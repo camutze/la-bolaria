@@ -20,6 +20,12 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias.
   - Bolo de Café (sem cobertura), Granulé e Nutella: sem pasta no Sults;
   - Piscininha Coração Red Velvet: a pasta tem só vídeos no começo.
 
+- [ ] Publicar os **dias de funcionamento por loja** (feito e testado localmente em 13/12/2026, sem migration):
+  - commit, push e `npm run deploy:worker`;
+  - no painel, conferir os dias de funcionamento da HAUER e da aguaverde. Quem tinha só `{}` passa a funcionar todos os dias; quem salvou a agenda mantém os dias salvos (a HAUER deve estar com o domingo fechado);
+  - no cardápio, conferir o aviso de loja fechada num dia desmarcado;
+  - no celular, conferir que tocar numa categoria não faz a página pular para baixo (`centerChip` rola só a faixa de categorias).
+
 ## 2. Sincronização automática com o Google Agenda (opcional, M)
 
 Os pedidos agendados estão prontos (ver o histórico). Hoje o painel tem o link gratuito "Adicionar ao Google Agenda", um clique por pedido. A sincronização automática só deve ser feita **se o usuário pedir**, porque exige configuração no Google Cloud.

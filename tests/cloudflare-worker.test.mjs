@@ -325,6 +325,7 @@ function createImageBucket() {
 }
 
 const origin = 'https://camutze.github.io';
+const OPEN_WEEKDAYS_CONFIG = JSON.stringify({ enabled: false, closedWeekdays: [], blockedDates: [] });
 
 const googleKeyPair = await crypto.subtle.generateKey({
   name: 'RSASSA-PKCS1-v1_5',
@@ -557,7 +558,7 @@ test('paid Maps config and quote endpoints are no longer available', async () =>
 
 test('pickup orders can be registered without a customer phone number', async () => {
   const env = createEnv();
-  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234' });
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG });
   env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
   const response = await worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
     method: 'POST',
@@ -581,7 +582,7 @@ test('pickup orders can be registered without a customer phone number', async ()
 
 test('delivery orders require an address and return a free Maps route link, with or without a store origin', async () => {
   const env = createEnv();
-  const unit = { id: 'store-1', name: 'Loja', whatsapp: '5541999991234' };
+  const unit = { id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG };
   env.DB.units.push(unit);
   env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 1200, available: 1 });
   const submit = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
@@ -653,7 +654,7 @@ test('invalid optional phone numbers are rejected', async () => {
 
 test('order registration is rate limited without calling Maps APIs', async () => {
   const env = createEnv();
-  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234' });
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG });
   env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
   const submit = () => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
     method: 'POST',
@@ -1453,7 +1454,7 @@ test('public menu lists product sizes with their own prices', async () => {
 
 test('orders charge the chosen size and require a valid, available size', async () => {
   const env = createEnv();
-  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234' });
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG });
   env.DB.products.push(
     { id: 'cake-1', name: 'Bolo de Cenoura', price_cents: 2200, available: 1 },
     { id: 'pudim', name: 'Pudim', price_cents: 1500, available: 1 },
@@ -1912,6 +1913,7 @@ test('T03: /api/menu exposes each store public agenda without slot capacity', as
   const [on, off] = menu.units;
   assert.equal(on.agenda.enabled, true);
   assert.deepEqual(on.agenda.slots, [{ id: '09-12', label: 'Manhã' }, { id: '15-18', label: '15h–18h' }]);
+  assert.deepEqual(on.agenda.closedWeekdays, []);
   assert.equal(JSON.stringify(on.agenda).includes('capacity'), false);
   assert.equal(off.agenda.enabled, false, 'loja sem schedule_config fica desligada');
 });
@@ -1987,14 +1989,17 @@ test('T05: admin reads and saves a store agenda, which reaches the public menu',
   assert.match((await invalid.json()).error, /início antes do fim/);
   assert.equal((await agenda('PUT', { enabled: true }, undefined, 'nao-existe')).status, 404);
 
-  const saved = await agenda('PUT', { enabled: true, slots: [{ id: '09-12', capacity: 3 }] });
+  const saved = await agenda('PUT', { enabled: true, closedWeekdays: [1], slots: [{ id: '09-12', capacity: 3 }] });
   assert.equal(saved.status, 200);
-  assert.deepEqual((await saved.json()).agenda.slots, [{ id: '09-12', label: '9h–12h', capacity: 3 }]);
+  const savedData = await saved.json();
+  assert.deepEqual(savedData.agenda.slots, [{ id: '09-12', label: '9h–12h', capacity: 3 }]);
+  assert.deepEqual(savedData.agenda.closedWeekdays, [1]);
   assert.equal(JSON.parse(env.DB.units[0].schedule_config).enabled, true);
   assert.equal((await (await agenda('GET')).json()).agenda.slots[0].capacity, 3);
 
   const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu'), env)).json();
   assert.equal(menu.units[0].agenda.enabled, true);
+  assert.deepEqual(menu.units[0].agenda.closedWeekdays, [1]);
 });
 
 function postOrder(env, body) {
@@ -2007,7 +2012,7 @@ function postOrder(env, body) {
 
 test('T06: an order with a made-to-order item must be scheduled', async () => {
   const env = createEnv();
-  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234' });
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG });
   env.DB.products.push(
     { id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 },
     { id: 'cake-2', name: 'Decorado', price_cents: 12000, available: 1, made_to_order: 1, lead_time_hours: 48 },
@@ -2017,6 +2022,73 @@ test('T06: an order with a made-to-order item must be scheduled', async () => {
   assert.equal(refused.status, 400);
   assert.equal((await refused.json()).error, 'Este pedido tem item sob encomenda: escolha uma data.');
   assert.equal(env.DB.orders.length, 1);
+});
+
+test('T06b: immediate orders are blocked on closed weekdays even if scheduling is disabled', async () => {
+  const { addDays, brasiliaToday, weekdayOf } = await import('../cloudflare/schedule.mjs');
+  const env = createEnv();
+  const today = brasiliaToday().date;
+  const closedDate = addDays(today, 5);
+  const config = {
+    enabled: false,
+    closedWeekdays: [weekdayOf(today)],
+    blockedDates: [],
+    slots: [{ id: '09-12', capacity: 5 }],
+  };
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: JSON.stringify(config) });
+  env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
+  const items = [{ productId: 'cake-1', quantity: 1 }];
+
+  const closed = await postOrder(env, { items });
+  assert.equal(closed.status, 409);
+  assert.match((await closed.json()).error, /fechada hoje/);
+  assert.equal(env.DB.orders.length, 0);
+
+  config.closedWeekdays = [weekdayOf(closedDate)];
+  env.DB.units[0].schedule_config = JSON.stringify(config);
+  assert.equal((await postOrder(env, { items })).status, 201);
+  assert.equal(env.DB.orders.length, 1);
+});
+
+test('T06d: on a closed day with the agenda on, "as soon as possible" is refused but an open date is accepted', async () => {
+  const { addDays, brasiliaToday, weekdayOf } = await import('../cloudflare/schedule.mjs');
+  const env = createEnv();
+  const today = brasiliaToday().date;
+  const config = { ...JSON.parse(SCHEDULE_ON), closedWeekdays: [weekdayOf(today)] };
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: JSON.stringify(config) });
+  env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
+  const items = [{ productId: 'cake-1', quantity: 1 }];
+
+  const asap = await postOrder(env, { items });
+  assert.equal(asap.status, 409);
+  assert.match((await asap.json()).error, /fechada hoje\. Escolha um agendamento/);
+  assert.equal(env.DB.orders.length, 0);
+
+  // Uma data aberta (amanhã é outro dia da semana) passa, mesmo com hoje fechado.
+  const openDate = addDays(today, 1);
+  const scheduled = await postOrder(env, { items, customerPhone: '41999991234', agendamento: { data: openDate, faixa: '15-18' } });
+  assert.equal(scheduled.status, 201);
+  assert.equal(env.DB.orders.length, 1);
+  assert.equal(env.DB.orders[0].scheduled_date, openDate);
+});
+
+test('T06c: a scheduled order is rejected for a closed weekday even when today is open', async () => {
+  const { addDays, brasiliaToday, weekdayOf } = await import('../cloudflare/schedule.mjs');
+  const env = createEnv();
+  const today = brasiliaToday().date;
+  const closedDate = addDays(today, 5);
+  const config = { ...JSON.parse(SCHEDULE_ON), closedWeekdays: [weekdayOf(closedDate)] };
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: JSON.stringify(config) });
+  env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
+
+  const response = await postOrder(env, {
+    items: [{ productId: 'cake-1', quantity: 1 }],
+    customerPhone: '41999991234',
+    agendamento: { data: closedDate, faixa: '09-12' },
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /não atende nessa data/);
+  assert.equal(env.DB.orders.length, 0);
 });
 
 test('T07: public agenda lists days with remaining slots and applies made-to-order lead time', async () => {

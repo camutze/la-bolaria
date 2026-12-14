@@ -78,7 +78,7 @@ function renderUnitList() {
       </div>
     </form>
     <details data-unit-agenda="${escapeAdminHtml(unit.id)}" class="mt-3 rounded-xl border border-bolaria-sage/25 bg-white/70">
-      <summary class="cursor-pointer select-none p-3 text-sm font-semibold">📅 Agenda de encomendas <span class="font-normal text-bolaria-forest/60">· ${unit.agenda?.enabled ? 'ativa' : 'desligada'}</span></summary>
+      <summary class="cursor-pointer select-none p-3 text-sm font-semibold">📅 Funcionamento e agenda de encomendas <span class="font-normal text-bolaria-forest/60">· agenda ${unit.agenda?.enabled ? 'ativa' : 'desligada'}</span></summary>
       <form data-unit-agenda-form="${escapeAdminHtml(unit.id)}" class="space-y-3 px-3 pb-3">
         <p class="text-xs text-bolaria-forest/65">Carregando agenda…</p>
       </form>
@@ -176,11 +176,12 @@ function renderAgendaForm(form, config) {
       </label>
     </div>
     <fieldset>
-      <legend class="text-xs font-semibold">Dias fechados</legend>
+      <legend class="text-xs font-semibold">Dias de funcionamento</legend>
+      <p class="mt-1 text-xs text-bolaria-forest/65">Pedidos imediatos e agendados ficam indisponíveis nos dias desmarcados. Esta configuração vale mesmo quando a agenda está desligada.</p>
       <div class="mt-1 flex flex-wrap gap-1.5">
         ${AGENDA_WEEKDAYS.map((label, day) => `
           <label class="inline-flex items-center gap-1 rounded-full bg-bolaria-cream px-2.5 py-1 text-xs font-semibold">
-            <input data-closed-weekday="${day}" type="checkbox" ${config.closedWeekdays.includes(day) ? 'checked' : ''} class="h-3.5 w-3.5 accent-bolaria-olive" /> ${label}
+            <input data-open-weekday="${day}" type="checkbox" ${config.closedWeekdays.includes(day) ? '' : 'checked'} class="h-3.5 w-3.5 accent-bolaria-olive" /> ${label}
           </label>`).join('')}
       </div>
     </fieldset>
@@ -249,9 +250,9 @@ function readAgendaForm(form) {
     enabled: form.elements.namedItem('enabled').checked,
     leadTimeHours: whole('leadTimeHours', 'a antecedência mínima'),
     maxDaysAhead: whole('maxDaysAhead', 'quantos dias à frente a agenda abre'),
-    closedWeekdays: [...form.querySelectorAll('[data-closed-weekday]')]
-      .filter((box) => box.checked)
-      .map((box) => Number(box.dataset.closedWeekday)),
+    closedWeekdays: [...form.querySelectorAll('[data-open-weekday]')]
+      .filter((box) => !box.checked)
+      .map((box) => Number(box.dataset.openWeekday)),
     blockedDates: [...form.querySelectorAll('[data-blocked-date]')].map((chip) => chip.dataset.blockedDate),
     slots: [...form.querySelectorAll('[data-agenda-slot]')].map((row) => {
       const id = `${row.querySelector('[data-slot-start]').value}-${row.querySelector('[data-slot-end]').value}`;

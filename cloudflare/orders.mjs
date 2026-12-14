@@ -15,6 +15,7 @@ import {
   addDays,
   availableDays,
   brasiliaToday,
+  isOpenDay,
   normalizeScheduleConfig,
   requiredLeadHours,
   scheduledLabel,
@@ -278,6 +279,7 @@ export async function handleCreateOrder(request, env, origin, url) {
   if (catalog.hasMadeToOrder && body.agendamento == null) {
     return responseJson({ error: 'Este pedido tem item sob encomenda: escolha uma data.' }, 400, origin);
   }
+  const scheduleConfig = normalizeScheduleConfig(unit.schedule_config);
   // Pedido agendado (encomenda): data e faixa validadas aqui; a vaga é garantida no INSERT.
   let schedule = null;
   if (body.agendamento != null) {
@@ -287,18 +289,22 @@ export async function handleCreateOrder(request, env, origin, url) {
       return responseJson({ error: 'Escolha a data e a faixa de horário do agendamento.' }, 400, origin);
     }
     if (!customerPhone) return responseJson({ error: 'Informe o WhatsApp para agendar.' }, 400, origin);
-    const config = normalizeScheduleConfig(unit.schedule_config);
-    const checked = validateScheduleChoice(config, {
+    const checked = validateScheduleChoice(scheduleConfig, {
       date: choice.data,
       slotId: choice.faixa,
-      leadHours: requiredLeadHours(config, catalog.leadTimes),
+      leadHours: requiredLeadHours(scheduleConfig, catalog.leadTimes),
     });
     if (checked.error) return responseJson({ error: checked.error }, checked.status, origin);
     schedule = {
       date: choice.data,
       slot: checked.slot,
-      label: scheduledLabel(config, choice.data, choice.faixa),
+      label: scheduledLabel(scheduleConfig, choice.data, choice.faixa),
     };
+  } else if (!isOpenDay(scheduleConfig, brasiliaToday().date)) {
+    const error = scheduleConfig.enabled
+      ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
+      : 'A loja está fechada hoje e não está aceitando agendamentos no momento.';
+    return responseJson({ error }, 409, origin);
   }
   let deliveryAddress = '';
   let routeUrl = '';

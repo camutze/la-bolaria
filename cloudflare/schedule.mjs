@@ -21,7 +21,9 @@ export const DEFAULT_SCHEDULE = Object.freeze({
   enabled: false,
   leadTimeHours: 24,
   maxDaysAhead: 30,
-  closedWeekdays: [0],
+  // Dias da semana em que a loja não funciona (0 = domingo). Valem para pedidos imediatos e
+  // agendados, mesmo com a agenda desligada. Loja sem configuração funciona todos os dias.
+  closedWeekdays: [],
   blockedDates: [],
   slots: [
     { id: '09-12', label: '9h–12h', capacity: 5 },
@@ -196,7 +198,8 @@ export function requiredLeadHours(config, itemLeadTimes = []) {
   return Math.max(config.leadTimeHours, ...itemLeadTimes.filter((hours) => Number.isSafeInteger(hours) && hours >= 0));
 }
 
-function isOpenDay(config, date) {
+/** A loja funciona nessa data? Dia da semana aberto e data não bloqueada. */
+export function isOpenDay(config, date) {
   return !config.closedWeekdays.includes(weekdayOf(date)) && !config.blockedDates.includes(date);
 }
 

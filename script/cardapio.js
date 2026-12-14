@@ -402,6 +402,24 @@ function scheduleEnabled() {
   return Boolean(unidadeAtiva()?.agenda?.enabled);
 }
 
+function isUnitOpenToday(unit, now = Date.now()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
+  const weekdays = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const weekday = weekdays[parts.weekday];
+  const date = `${parts.year}-${parts.month}-${parts.day}`;
+  const agenda = unit?.agenda;
+  const closedWeekdays = Array.isArray(agenda?.closedWeekdays) ? agenda.closedWeekdays : [];
+  const blockedDates = Array.isArray(agenda?.blockedDates) ? agenda.blockedDates : [];
+  return !(Number.isInteger(weekday) && closedWeekdays.includes(weekday))
+    && !blockedDates.includes(date);
+}
+
 function bagProductIds() {
   return [...new Set(Object.keys(state.sacola).map((key) => key.split('|')[0]))].sort();
 }
@@ -424,24 +442,38 @@ function leadTimeLabel(hours) {
 function updateWhenOptions() {
   const fieldset = $('#bag-when');
   if (!fieldset) return;
+  const unit = unidadeAtiva();
   const enabled = scheduleEnabled();
+  const openToday = isUnitOpenToday(unit);
   const madeToOrder = bagMadeToOrder();
-  if (!enabled) state.quando = 'asap';
-  else if (madeToOrder.required) state.quando = 'scheduled';
+  if (madeToOrder.required) state.quando = 'scheduled';
+  else if (!openToday) state.quando = enabled ? 'scheduled' : 'asap';
+  else if (!enabled) state.quando = 'asap';
   const scheduled = state.quando === 'scheduled';
   if (!scheduled) state.agendamento = null;
 
   fieldset.classList.toggle('hidden', !enabled);
+  const asapOption = $('#when-asap-option');
+  asapOption.classList.toggle('hidden', !openToday);
   const asap = fieldset.querySelector('input[value="asap"]');
   asap.checked = !scheduled;
-  asap.disabled = enabled && madeToOrder.required;
+  asap.disabled = !openToday || (enabled && madeToOrder.required);
   fieldset.querySelector('input[value="scheduled"]').checked = scheduled;
 
+  const closedNotice = $('#bag-closed-notice');
+  closedNotice.classList.toggle('hidden', openToday);
+  closedNotice.classList.toggle('flex', !openToday);
+  $('#bag-closed-message').textContent = enabled
+    ? 'Você pode agendar para um próximo dia de funcionamento.'
+    : 'Não há agendamentos disponíveis agora. Volte em um dia de funcionamento.';
+
   const notice = $('#bag-made-to-order');
-  const showNotice = enabled && madeToOrder.required;
+  const showNotice = madeToOrder.required;
   notice.classList.toggle('hidden', !showNotice);
   notice.textContent = showNotice
-    ? `Este pedido tem item sob encomenda: escolha uma data.${madeToOrder.leadHours ? ` Antecedência mínima: ${leadTimeLabel(madeToOrder.leadHours)}.` : ''}`
+    ? enabled
+      ? `Este pedido tem item sob encomenda: escolha uma data.${madeToOrder.leadHours ? ` Antecedência mínima: ${leadTimeLabel(madeToOrder.leadHours)}.` : ''}`
+      : 'Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.'
     : '';
 
   const phone = $('#customer-phone');
@@ -511,7 +543,7 @@ function renderSchedule() {
     box.innerHTML = message('Carregando horários…');
     return;
   }
-  if (!agendaState.days.length) {
+  if (!agendaState.days.some((item) => item.slots.some((slot) => slot.disponivel))) {
     box.innerHTML = message('Sem horários disponíveis nos próximos dias.');
     return;
   }
@@ -759,17 +791,41 @@ function showToast(message) {
 }
 
 /* ---------- Eventos ---------- */
+/**
+ * Centraliza o botão da categoria rolando só a faixa de categorias, na horizontal.
+ * Não use scrollIntoView: a faixa é sticky e ele rola também a página, que "pula" para baixo.
+ */
+function centerChip(id, smooth = true) {
+  const chips = $('#chips');
+  const chip = chips && [...chips.querySelectorAll('[data-categoria]')].find((b) => b.dataset.categoria === id);
+  if (!chip || typeof chips.scrollTo !== 'function') return;
+  const left = chip.offsetLeft - (chips.clientWidth - chip.offsetWidth) / 2;
+  chips.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
+}
+
+/** Se a pessoa já desceu além do começo da lista, volta para o primeiro produto filtrado. */
+function scrollToResultsIfPast() {
+  const filters = document.querySelector('section[aria-label="Buscar e filtrar"]');
+  const results = $('#result-info');
+  if (!filters || !results?.getBoundingClientRect) return;
+  const filtersBottom = filters.getBoundingClientRect().bottom;
+  const resultsTop = results.getBoundingClientRect().top;
+  if (resultsTop >= filtersBottom) return; // a lista ainda começa abaixo da barra: não mexe
+  window.scrollTo({ top: window.scrollY + resultsTop - filtersBottom - 8, behavior: 'auto' });
+}
+
 function selectCategoria(id) {
   state.categoria = id;
   document.querySelectorAll('#chips [data-categoria]').forEach((b) =>
     b.setAttribute('aria-pressed', String(b.dataset.categoria === id))
   );
-  document.querySelector(`#chips [data-categoria="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  centerChip(id);
   const url = new URL(window.location.href);
   if (id === 'todos') url.searchParams.delete('categoria');
   else url.searchParams.set('categoria', id);
   history.replaceState(null, '', url);
   renderGrid();
+  scrollToResultsIfPast();
 }
 
 function bindEvents() {
@@ -870,6 +926,23 @@ function formatPhoneInput(value) {
 
 async function submitOrder() {
   if (orderSubmitting || !bagCount() || !unidadeAtiva().whatsapp) return;
+  const unit = unidadeAtiva();
+  const madeToOrder = bagMadeToOrder();
+  if (madeToOrder.required && !scheduleEnabled()) {
+    throw new Error('Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.');
+  }
+  if (!isUnitOpenToday(unit) && state.quando !== 'scheduled') {
+    throw new Error(scheduleEnabled()
+      ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
+      : 'A loja está fechada hoje e não está aceitando agendamentos no momento.');
+  }
+  if (state.quando === 'scheduled' && !scheduleEnabled()) {
+    throw new Error('A loja não está aceitando pedidos agendados no momento.');
+  }
+  if (state.quando === 'scheduled' && agendaState.days
+    && !agendaState.days.some((day) => day.slots.some((slot) => slot.disponivel))) {
+    throw new Error('Não há horários disponíveis para agendamento nos próximos dias.');
+  }
   const fulfillment = selectedFulfillment();
   const customerName = $('#customer-name').value.trim();
   const customerPhone = $('#customer-phone').value.trim();
@@ -981,6 +1054,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
 
   if (state.categoria !== 'todos') {
-    document.querySelector(`#chips [data-categoria="${state.categoria}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    centerChip(state.categoria, false);
   }
 });

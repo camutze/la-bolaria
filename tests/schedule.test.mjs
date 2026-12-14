@@ -7,6 +7,7 @@ import {
   brasiliaToday,
   dayLabel,
   isValidDate,
+  isOpenDay,
   normalizeScheduleConfig,
   publicScheduleConfig,
   requiredLeadHours,
@@ -17,8 +18,8 @@ import {
   validateScheduleConfig,
 } from '../cloudflare/schedule.mjs';
 
-// 12/12/2026 é sábado; 13/12 é domingo (fechado no padrão); 25/12 é sexta.
-const enabled = (overrides = {}) => validateScheduleConfig({ ...DEFAULT_SCHEDULE, enabled: true, ...overrides }).config;
+// 12/12/2026 é sábado; 13/12 é domingo (fechado nestes testes); 25/12 é sexta.
+const enabled = (overrides = {}) => validateScheduleConfig({ ...DEFAULT_SCHEDULE, enabled: true, closedWeekdays: [0], ...overrides }).config;
 const at = (iso) => Date.parse(iso); // sempre com offset explícito
 
 test('dates and labels are computed in Brasília time, not in the server time zone', () => {
@@ -78,6 +79,8 @@ test('schedule config is validated and normalized, with safe defaults', () => {
   assert.deepEqual(normalizeScheduleConfig('{"enabled":true,"slots":[]}'), structuredClone(DEFAULT_SCHEDULE));
   assert.equal(normalizeScheduleConfig('{"enabled":true}').enabled, true);
   assert.equal(normalizeScheduleConfig('{}').enabled, false);
+  // Loja que nunca salvou a agenda funciona todos os dias (pedidos imediatos não são bloqueados).
+  assert.deepEqual(normalizeScheduleConfig('{}').closedWeekdays, []);
 
   // O cardápio não vê os limites de cada faixa.
   assert.deepEqual(publicScheduleConfig(enabled()).slots[0], { id: '09-12', label: '9h–12h' });
@@ -113,6 +116,13 @@ test('available days skip closed and blocked days, respect lead time and show fu
   const fromMap = availableDays(config, { now, counts: new Map([['2026-12-15|15-18', 2]]) });
   assert.equal(fromMap[0].slots[2].vagas, 3);
   assert.deepEqual(availableDays(DEFAULT_SCHEDULE, { now }), []);
+});
+
+test('open-day rules are shared by immediate orders and scheduled dates', () => {
+  const config = enabled({ closedWeekdays: [0], blockedDates: ['2026-12-25'] });
+  assert.equal(isOpenDay(config, '2026-12-12'), true);
+  assert.equal(isOpenDay(config, '2026-12-13'), false);
+  assert.equal(isOpenDay(config, '2026-12-25'), false);
 });
 
 test('the customer choice is checked again in the Worker', () => {

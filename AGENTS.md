@@ -42,6 +42,10 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Aprovar ou rejeitar é sempre decisão humana explícita.
   - Abrir o link "Para a loja aprovar" (`/pages/admin?aprovar=<id>`) com a conta Google vinculada conta como decisão humana. Retirada é aprovada na hora. Entrega abre o pedido pedindo o frete, que pode ser um valor ou "frete grátis".
   - A referência de 7 km é só orientação para a loja conferir; não há cálculo de distância nem recusa automática.
+- **Dias de funcionamento:**
+  - Cada loja marca os dias da semana em que funciona (sem horário de abertura ou fechamento). A configuração é o `closedWeekdays` da agenda, mais as datas bloqueadas, e vale para pedidos imediatos e agendados, mesmo com a agenda desligada.
+  - Hoje fechado: o cardápio esconde "O quanto antes", mostra o aviso "Hoje a loja não funciona" e sugere agendar se a agenda estiver ligada. O Worker recusa com 409 o pedido imediato feito em dia fechado.
+  - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
   - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão, e a aguaverde segue desligada.
   - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga). Agendar exige WhatsApp.
@@ -107,6 +111,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - a data agendada aparece na mensagem do cliente, na mensagem de aprovação, no PDF (faixa "AGENDADO"), no CSV e no link do Google Agenda (`ctz=America/Sao_Paulo`).
   - cuidados:
     - toda data do Worker passa por `brasiliaToday` e `slotStartEpoch`; nunca use `new Date().getDate()`;
+    - "a loja funciona nesta data?" é sempre `isOpenDay` (agendamento e pedido imediato); no cardápio, `isUnitOpenToday` calcula o dia em `America/Sao_Paulo`;
     - não conte as vagas numa query e grave em outra: use o `INSERT` condicional;
     - remover uma faixa ou bloquear uma data não cancela pedidos já marcados; o rótulo cai para o id da faixa;
     - a regra do fechamento tem teste próprio (T12 em `tests/cloudflare-worker.test.mjs`); um erro ali apaga encomendas futuras.
@@ -121,7 +126,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - Uma página com três abas, cada uma com endereço próprio:
   - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico;
   - `#cardapio`: produtos, busca, novo produto e categorias;
-  - `#lojas`: lojas (cada uma com a "📅 Agenda de encomendas") e backup.
+  - `#lojas`: lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento) e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).
 
 ## Arquivos principais

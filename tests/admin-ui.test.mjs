@@ -509,6 +509,44 @@ test('WhatsApp field accepts only digits and formats them as a Brazilian phone',
   assert.match(html, /id="customer-phone"[^>]*maxlength="15"[^>]*inputmode="numeric"/);
 });
 
+test('choosing a category scrolls only the chip bar sideways and never pushes the page down', () => {
+  const chipScrolls = [];
+  const windowScrolls = [];
+  const chip = (id, offsetLeft) => ({ dataset: { categoria: id }, offsetLeft, offsetWidth: 80, setAttribute() {},
+    scrollIntoView() { throw new Error('scrollIntoView rola a página inteira'); } });
+  const buttons = [chip('todos', 0), chip('bolos', 400)];
+  const chips = { clientWidth: 300, querySelectorAll: () => buttons, scrollTo: (options) => chipScrolls.push(options) };
+  let resultsTop = 300;
+  const elements = {
+    '#chips': chips,
+    'section[aria-label="Buscar e filtrar"]': { getBoundingClientRect: () => ({ bottom: 180 }) },
+    '#result-info': { getBoundingClientRect: () => ({ top: resultsTop }) },
+  };
+  const context = loadScript('../script/cardapio.js', {
+    URL, URLSearchParams,
+    history: { replaceState() {} },
+    window: { location: { search: '', href: 'https://cleia.example/pages/cardapio' }, scrollY: 900,
+      scrollTo: (options) => windowScrolls.push(options) },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => elements[selector] ?? null,
+      querySelectorAll: (selector) => (selector === '#chips [data-categoria]' ? buttons : []),
+    },
+  });
+  context.renderGrid = () => {};
+
+  // No topo (lista abaixo da barra): só a faixa de categorias rola, centralizando o botão.
+  context.selectCategoria('bolos');
+  const plain = (value) => JSON.parse(JSON.stringify(value)); // objetos criados dentro do vm
+  assert.deepEqual(plain(chipScrolls), [{ left: 290, behavior: 'smooth' }]);
+  assert.deepEqual(windowScrolls, []);
+
+  // Já no meio da lista: volta para o começo dela, logo abaixo da barra fixa.
+  resultsTop = -500;
+  context.selectCategoria('todos');
+  assert.deepEqual(plain(windowScrolls), [{ top: 900 - 500 - 180 - 8, behavior: 'auto' }]);
+});
+
 test('store landing starts Google sign-in directly and labels the store list', () => {
   const html = readFileSync(new URL('../pages/stores.html', import.meta.url), 'utf8');
   const script = readFileSync(new URL('../script/stores.js', import.meta.url), 'utf8');
@@ -1471,6 +1509,9 @@ function loadScheduleScript({ agenda = { enabled: true }, products = [], fetch }
       addEventListener(_event, listener) { this.listener = listener; },
       choose(value) { this.listener({ target: radios[value] }); },
     },
+    'when-asap-option': { classList: fakeClassList() },
+    'bag-closed-notice': { classList: fakeClassList() },
+    'bag-closed-message': { textContent: '' },
     'bag-made-to-order': { classList: fakeClassList(), textContent: '' },
     'bag-schedule': { classList: fakeClassList(), innerHTML: '' },
     'customer-phone': { required: false, value: '', reportValidity() {} },
@@ -1531,6 +1572,36 @@ test('T15: "Para quando?" appears only when the store schedules online and toggl
   assert.equal(on.elements['bag-schedule'].classList.contains('hidden'), true);
 });
 
+test('closed weekdays hide immediate orders and explain scheduling availability', async () => {
+  const weekdayNames = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const todayName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date());
+  const today = weekdayNames[todayName];
+  const closed = loadScheduleScript({
+    agenda: { enabled: true, closedWeekdays: [today], blockedDates: [] },
+    fetch: agendaFetch(),
+  });
+  closed.context.setupWhenOption();
+  assert.equal(closed.elements['bag-when'].classList.contains('hidden'), false);
+  assert.equal(closed.elements['when-asap-option'].classList.contains('hidden'), true);
+  assert.equal(closed.radios.asap.disabled, true);
+  assert.equal(closed.radios.scheduled.checked, true);
+  assert.equal(closed.elements['bag-closed-notice'].classList.contains('hidden'), false);
+  assert.match(closed.elements['bag-closed-message'].textContent, /agendar para um próximo dia de funcionamento/);
+  await flush();
+  assert.match(closed.elements['bag-schedule'].innerHTML, /data-schedule-day=/);
+
+  const noAgenda = loadScheduleScript({
+    agenda: { enabled: false, closedWeekdays: [today], blockedDates: [] },
+    fetch: agendaFetch(),
+  });
+  noAgenda.context.setupWhenOption();
+  assert.equal(noAgenda.elements['bag-when'].classList.contains('hidden'), true);
+  assert.match(noAgenda.elements['bag-closed-message'].textContent, /Não há agendamentos disponíveis/);
+  vm.runInContext('state.sacola = { bolo: 1 }', noAgenda.context);
+  await assert.rejects(noAgenda.context.submitOrder(), /fechada hoje/);
+  assert.equal(noAgenda.requests.some((request) => request.url.endsWith('/api/orders')), false);
+});
+
 test('T16: choosing a day and an available slot fills the schedule; sold-out slots are disabled', async () => {
   const { context, elements, requests } = loadScheduleScript({ fetch: agendaFetch() });
   vm.runInContext("state.sacola = { 'bolo|grande': 1, 'bolo|baby': 2, torta: 1 }", context);
@@ -1557,6 +1628,8 @@ test('T16: choosing a day and an available slot fills the schedule; sold-out slo
   empty.elements['bag-when'].choose('scheduled');
   await flush();
   assert.match(empty.elements['bag-schedule'].innerHTML, /Sem horários disponíveis nos próximos dias\./);
+  vm.runInContext('state.sacola = { torta: 1 }', empty.context);
+  await assert.rejects(empty.context.submitOrder(), /Não há horários disponíveis para agendamento/);
 });
 
 test('T17: a made-to-order item locks the order on "Agendar" and makes WhatsApp required', async () => {
@@ -1646,6 +1719,7 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
     document: {
       addEventListener() {},
       querySelector: (selector) => ({ '#product-form': form, '#lead-time-field': leadField })[selector] ?? stub,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
     },
   });
   const calls = [];
@@ -1693,7 +1767,7 @@ test('T20: the store agenda form builds the Worker JSON and shows Worker errors'
   });
   const fields = { enabled: { checked: true }, leadTimeHours: { value: '48' }, maxDaysAhead: { value: '30' } };
   const nodes = {
-    '[data-closed-weekday]': [0, 1, 2, 3, 4, 5, 6].map((day) => ({ dataset: { closedWeekday: String(day) }, checked: day === 0 || day === 1 })),
+    '[data-open-weekday]': [0, 1, 2, 3, 4, 5, 6].map((day) => ({ dataset: { openWeekday: String(day) }, checked: day !== 0 && day !== 1 })),
     '[data-blocked-date]': [{ dataset: { blockedDate: '2026-12-25' } }, { dataset: { blockedDate: '2027-01-01' } }],
     '[data-agenda-slot]': [slotRow('09-12', 'Manhã', '09', '12', 4), slotRow('15-18', 'Tarde', '14', '18', 6)],
   };
@@ -1704,6 +1778,10 @@ test('T20: the store agenda form builds the Worker JSON and shows Worker errors'
   };
   const context = loadAdminScripts({
     window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' } },
+    document: {
+      addEventListener() {},
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
   });
   const calls = [];
   const feedback = [];
@@ -1721,6 +1799,15 @@ test('T20: the store agenda form builds the Worker JSON and shows Worker errors'
     // A faixa que mudou (15-18 → 14-18) perde o rótulo antigo; o Worker gera um novo.
     slots: [{ id: '09-12', label: 'Manhã', capacity: 4 }, { id: '14-18', label: '', capacity: 6 }],
   });
+  const rendered = { innerHTML: '' };
+  context.renderAgendaForm(rendered, {
+    enabled: false, leadTimeHours: 24, maxDaysAhead: 30, closedWeekdays: [0],
+    blockedDates: [], slots: [{ id: '09-12', label: '9h–12h', capacity: 5 }],
+  });
+  assert.match(rendered.innerHTML, /Dias de funcionamento/);
+  assert.match(rendered.innerHTML, /mesmo quando a agenda está desligada/);
+  assert.match(rendered.innerHTML, /data-open-weekday="1" type="checkbox" checked/);
+  assert.match(rendered.innerHTML, /data-open-weekday="0" type="checkbox"\s+class=/);
 
   let prevented = false;
   await context.saveUnitAgenda({ target: form, preventDefault() { prevented = true; } });
