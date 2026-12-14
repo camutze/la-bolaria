@@ -2146,6 +2146,8 @@ test('floating search bar: compact after 24 px scrolling down while stuck, back 
   const chips = { inert: false, toggleAttribute(name, force) { this.inert = force; } };
   const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
+    setTimeout,
+    clearTimeout,
     window: { location: { search: '' } },
     document: {
       addEventListener() {},
@@ -2200,14 +2202,24 @@ test('mobile: the search docks near the thumb when compact, keeping its place so
     addEventListener() {},
     querySelector: (selector) => ({ 'section[aria-label="Buscar e filtrar"]': bar, '.filters-search-slot': slot, '#search': search })[selector] || null,
   };
-  const context = loadScript('../public/script/cardapio.js', { URLSearchParams, window: { location: { search: '' } }, document: doc });
+  const context = loadScript('../public/script/cardapio.js', { URLSearchParams, setTimeout, clearTimeout, window: { location: { search: '' } }, document: doc });
   context.applyFiltersCompact(true);
   assert.equal(slot.style.minHeight, '50px', 'o slot guarda a altura da busca que saiu do fluxo');
   assert.equal(bar.dataset.compact, 'true');
 
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(max-width: 767px\) \{\s*\.filters-bar\[data-compact="true"\] \.filters-search \{\s*position: fixed;[^}]*bottom: calc\(1rem/);
-  assert.match(css, /body:has\(#bag-bar\[data-visible="true"\]\) \.filters-bar\[data-compact="true"\] \.filters-search \{\s*bottom: calc\(5\.5rem/);
+  // O carrinho desce junto: some do cabeçalho, aparece redondo acima da busca; a barra do pedido se recolhe.
+  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.header-bag \{[^}]*visibility: hidden/);
+  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) #bag-bar \{[^}]*visibility: hidden/);
+  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.dock-bag \{[^}]*visibility: visible/);
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(html, /<button type="button" id="dock-bag" data-open-bag class="dock-bag" aria-label="Abrir meu pedido">[\s\S]*?data-bag-count/);
+  assert.match(html, /data-open-bag\s+class="header-bag /);
+
+  // Voltando ao topo, a busca entra com animação própria.
+  context.applyFiltersCompact(false);
+  assert.equal(bar.dataset.returning, 'true');
   const script = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
   assert.match(script, /document\.activeElement === \$\('#search'\)/, 'digitando, a busca fica lá em cima');
 });

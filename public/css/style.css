@@ -668,7 +668,7 @@ html:has(.product-detail[open]) { overflow: hidden; }
   -webkit-backdrop-filter: blur(12px);
   transition: background-color 0.2s ease;
 }
-.filters-chips { transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0s; }
+.filters-chips { transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }
 /* Compacta: a faixa fica transparente (sem desfoque, para o vidro da busca enxergar os produtos)
    e só a pílula da busca recebe cliques; o resto da faixa deixa clicar nos produtos embaixo. */
 .filters-bar[data-compact="true"] {
@@ -682,7 +682,7 @@ html:has(.product-detail[open]) { overflow: hidden; }
   opacity: 0;
   transform: translateY(-6px);
   visibility: hidden;
-  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
 }
 .filters-bar #search { transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
 .filters-bar[data-compact="true"] #search {
@@ -705,21 +705,68 @@ html:has(.product-detail[open]) { overflow: hidden; }
   .filters-bar, .filters-chips, .filters-bar[data-compact="true"] .filters-chips, .filters-bar #search { transition: none; }
 }
 
-/* Celular: com a barra compacta, a busca desce para perto do polegar (aparece suavemente embaixo).
-   Rolando para cima, volta ao lugar normal. Acima da barra "itens no pedido", quando ela aparece. */
+/* Celular: com a barra compacta, a busca desce para perto do polegar (aparece suavemente embaixo)
+   e o carrinho do cabeçalho vira um botão redondo acima dela; a barra "itens no pedido" se recolhe.
+   Rolando para cima, tudo volta ao lugar. */
+.dock-bag { display: none; }
 @media (max-width: 767px) {
   .filters-bar[data-compact="true"] .filters-search {
     position: fixed;
     left: 1rem;
     right: 1rem;
     bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-    animation: search-dock-in 0.25s ease both;
+    animation: search-dock-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  body:has(#bag-bar[data-visible="true"]) .filters-bar[data-compact="true"] .filters-search {
-    bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  .filters-bar[data-returning="true"] .filters-search { animation: search-return-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+  .header-bag { transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }
+  body:has(.filters-bar[data-compact="true"]) .header-bag {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.9);
+    visibility: hidden;
+    transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
+  }
+
+  #bag-bar { transition: transform 0.3s ease, opacity 0.3s ease, visibility 0s linear 0s; }
+  body:has(.filters-bar[data-compact="true"]) #bag-bar {
+    opacity: 0;
+    visibility: hidden;
+    transition: transform 0.3s ease, opacity 0.25s ease, visibility 0s linear 0.3s;
+  }
+
+  .dock-bag {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + 3.125rem + 0.75rem + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    display: flex;
+    height: 3.25rem;
+    width: 3.25rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: #688048;
+    color: #fff;
+    box-shadow: 0 12px 28px -10px rgba(59, 75, 38, 0.6), 0 0 0 1px rgba(227, 180, 90, 0.5);
+    opacity: 0;
+    transform: translateY(16px) scale(0.85);
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.35s;
+  }
+  .dock-bag:focus-visible { outline: 3px solid #e3b45a; outline-offset: 3px; }
+  body:has(.filters-bar[data-compact="true"]) .dock-bag {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    /* Entra um instante depois da busca. */
+    transition: opacity 0.35s ease 0.08s, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.08s, visibility 0s linear 0s;
   }
 }
-@keyframes search-dock-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes search-dock-in { from { opacity: 0; transform: translateY(24px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes search-return-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .filters-bar[data-compact="true"] .filters-search { animation: none; }
+  .filters-bar[data-compact="true"] .filters-search, .filters-bar[data-returning="true"] .filters-search { animation: none; }
+  .header-bag, #bag-bar, .dock-bag { transition: none !important; }
 }

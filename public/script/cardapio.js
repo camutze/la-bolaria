@@ -1016,6 +1016,12 @@ function applyFiltersCompact(compact) {
   // No celular a busca sai do fluxo e desce para perto do polegar: o slot guarda a altura, sem pular.
   const slot = $('.filters-search-slot');
   if (compact && slot?.style && slot.offsetHeight) slot.style.minHeight = `${slot.offsetHeight}px`;
+  // Voltando ao topo, a busca entra com animação própria (sem "estalo").
+  if (!compact && bar.dataset.compact === 'true') {
+    bar.dataset.returning = 'true';
+    clearTimeout(applyFiltersCompact.timer);
+    applyFiltersCompact.timer = setTimeout(() => { delete bar.dataset.returning; }, 450);
+  }
   bar.dataset.compact = String(compact);
   // Categorias invisíveis não recebem foco nem são lidas.
   $('#chips')?.toggleAttribute?.('inert', compact);

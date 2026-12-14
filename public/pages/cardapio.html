@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=17" />
+  <link rel="stylesheet" href="../css/style.css?v=18" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -70,7 +70,7 @@
           Fechado hoje
         </span>
         <button type="button" data-open-bag
-          class="relative flex items-center gap-2 rounded-full bg-bolaria-olive px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-bolaria-olive/30 transition hover:bg-bolaria-oliveDark focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-caramel focus-visible:ring-offset-2"
+          class="header-bag relative flex items-center gap-2 rounded-full bg-bolaria-olive px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-bolaria-olive/30 transition hover:bg-bolaria-oliveDark focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-caramel focus-visible:ring-offset-2"
           aria-label="Abrir meu pedido">
           <i data-lucide="shopping-bag" class="h-4 w-4" aria-hidden="true"></i>
           <span class="hidden sm:inline">Meu pedido</span>
@@ -244,6 +244,12 @@
     </button>
   </div>
 
+  <!-- Carrinho perto do polegar (celular, barra de busca compacta): fica acima da busca. Ver style.css. -->
+  <button type="button" id="dock-bag" data-open-bag class="dock-bag" aria-label="Abrir meu pedido">
+    <i data-lucide="shopping-bag" class="h-5 w-5" aria-hidden="true"></i>
+    <span data-bag-count class="hidden absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-bolaria-gold px-1.5 text-xs font-bold text-bolaria-oliveDark ring-2 ring-white">0</span>
+  </button>
+
   <!-- Detalhes do produto: aberto pelo "Expandir" do card (cardapio.js, openProductDetail). -->
   <dialog id="product-detail" class="product-detail" aria-labelledby="product-detail-title">
     <div class="product-detail__panel">
@@ -349,6 +355,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/cardapio.js?v=26"></script>
+  <script src="../script/cardapio.js?v=27"></script>
 </body>
 </html>
