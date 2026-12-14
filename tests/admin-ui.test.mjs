@@ -2211,6 +2211,7 @@ test('mobile: the search docks near the thumb when compact, keeping its place so
   assert.match(css, /@media \(max-width: 767px\) \{\s*\.filters-bar\[data-compact="true"\] \.filters-search \{\s*position: fixed;[^}]*bottom: calc\(1rem/);
   // O carrinho desce junto: some do cabeçalho, aparece redondo acima da busca; a barra do pedido se recolhe.
   assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.header-bag \{[^}]*visibility: hidden/);
+  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.site-header \{[^}]*transform: translateY\(-100%\)/, 'o cabeçalho também sobe e some');
   assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) #bag-bar \{[^}]*visibility: hidden/);
   assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.dock-bag \{[^}]*visibility: visible/);
   const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
