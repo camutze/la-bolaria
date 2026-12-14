@@ -46,6 +46,34 @@ function buildOrderApprovalMessage(order) {
   return lines.join('\n');
 }
 
+const HISTORY_STATUS_FILTERS = {
+  all: { label: 'Todos', empty: 'Ainda não há pedidos no histórico.' },
+  approved: { label: 'Aprovados', empty: 'Nenhum pedido aprovado no histórico.' },
+  cancelled: { label: 'Cancelados', empty: 'Nenhum pedido cancelado no histórico.' },
+  rejected: { label: 'Rejeitados', empty: 'Nenhum pedido rejeitado no histórico.' },
+};
+
+/** Histórico filtrado pela situação escolhida em "Mostrar" (as outras listas não filtram). */
+function filterOrdersByStatus(orders, status) {
+  return status && status !== 'all' && HISTORY_STATUS_FILTERS[status] ? orders.filter((order) => order.status === status) : orders;
+}
+
+/** Mostra o "Mostrar" só no Histórico, com a contagem de cada situação nas opções. */
+function updateOrderStatusFilter() {
+  const label = admin$('#order-status-filter-label');
+  const select = admin$('#order-status-filter');
+  if (!label || !select) return;
+  const history = adminState.orderView === 'history';
+  label.classList.toggle('hidden', !history);
+  // Com o "Mostrar" visível, ele empurra a "Ordem" para a direita; senão, a "Ordem" faz isso.
+  admin$('label[for="order-sort"]')?.classList.toggle('ml-auto', !history);
+  for (const option of select.options || []) {
+    const count = filterOrdersByStatus(adminState.orders, option.value).length;
+    option.textContent = `${HISTORY_STATUS_FILTERS[option.value].label} (${count})`;
+  }
+  select.value = adminState.orderStatusFilter;
+}
+
 function sortOrders(orders, direction) {
   const sign = direction === 'newest' ? -1 : 1;
   return [...orders].sort((a, b) => sign * ((a.createdAt - b.createdAt) || a.id.localeCompare(b.id)));
@@ -110,18 +138,21 @@ function googleCalendarUrl(order) {
 function renderOrders() {
   const list = admin$('#orders-list');
   const scheduledView = adminState.orderView === 'scheduled';
-  if (!adminState.orders.length) {
+  const historyView = adminState.orderView === 'history';
+  updateOrderStatusFilter();
+  const visibleOrders = historyView ? filterOrdersByStatus(adminState.orders, adminState.orderStatusFilter) : adminState.orders;
+  if (!visibleOrders.length) {
     const empty = {
       pending: 'Não há pedidos pendentes.',
       scheduled: 'Não há pedidos agendados de hoje em diante.',
-    }[adminState.orderView] || 'Ainda não há pedidos no histórico.';
+    }[adminState.orderView] || HISTORY_STATUS_FILTERS[adminState.orderStatusFilter]?.empty || HISTORY_STATUS_FILTERS.all.empty;
     list.innerHTML = `<p class="rounded-2xl bg-bolaria-cream p-5 text-center text-sm text-bolaria-forest/70">${empty}</p>`;
     return;
   }
 
   let currentDay = '';
   // Agendados chegam do Worker na ordem da agenda (data, faixa, chegada) e são agrupados pela data marcada.
-  const orders = scheduledView ? adminState.orders : sortOrders(adminState.orders, adminState.orderSort);
+  const orders = scheduledView ? visibleOrders : sortOrders(visibleOrders, adminState.orderSort);
   list.innerHTML = orders.map((order) => {
     const day = scheduledView ? scheduledDayLabel(order.scheduledDate) : orderDayLabel(order.createdAt);
     const dayHeading = day !== currentDay

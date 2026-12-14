@@ -24,6 +24,8 @@ const adminState = {
   orders: [],
   orderView: 'pending',
   orderSort: readStoredOrderSort(),
+  // Filtro do Histórico por situação: all | approved | cancelled | rejected.
+  orderStatusFilter: 'all',
   approvalLinkOrderId: readApprovalLinkOrderId(window.location?.search),
   receiptLinks: {},
   // Pedidos com a "Mensagem de aprovação" aberta: renderOrders mantém abertos ao redesenhar.

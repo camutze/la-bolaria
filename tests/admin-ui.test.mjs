@@ -2224,3 +2224,43 @@ test('mobile: the search docks near the thumb when compact, keeping its place so
   const script = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
   assert.match(script, /document\.activeElement === \$\('#search'\)/, 'digitando, a busca fica lá em cima');
 });
+
+test('history can be filtered by status (approved, cancelled, rejected) with counts, only in the history view', () => {
+  const options = ['all', 'approved', 'cancelled', 'rejected'].map((value) => ({ value, textContent: '' }));
+  const nodes = {
+    '#order-status-filter-label': { classList: fakeClassList() },
+    '#order-status-filter': { options, value: 'all' },
+    'label[for="order-sort"]': { classList: fakeClassList() },
+    '#orders-list': { innerHTML: '' },
+  };
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test' },
+    document: { addEventListener() {}, querySelector: (selector) => nodes[selector] || null },
+  });
+  const orders = [
+    { id: 'a', status: 'approved' }, { id: 'b', status: 'approved' },
+    { id: 'c', status: 'cancelled' }, { id: 'd', status: 'rejected' },
+  ];
+  assert.deepEqual([...context.filterOrdersByStatus(orders, 'approved')].map((o) => o.id), ['a', 'b']);
+  assert.deepEqual([...context.filterOrdersByStatus(orders, 'cancelled')].map((o) => o.id), ['c']);
+  assert.equal(context.filterOrdersByStatus(orders, 'all').length, 4);
+  assert.equal(context.filterOrdersByStatus(orders, 'qualquer').length, 4, 'valor desconhecido não esconde nada');
+
+  vm.runInContext(`adminState.orders = ${JSON.stringify(orders)}; adminState.orderView = 'history'; adminState.orderStatusFilter = 'cancelled';`, context);
+  context.updateOrderStatusFilter();
+  assert.equal(nodes['#order-status-filter-label'].classList.contains('hidden'), false);
+  assert.deepEqual(options.map((o) => o.textContent), ['Todos (4)', 'Aprovados (2)', 'Cancelados (1)', 'Rejeitados (1)']);
+  assert.equal(nodes['#order-status-filter'].value, 'cancelled');
+
+  vm.runInContext("adminState.orderView = 'pending'", context);
+  context.updateOrderStatusFilter();
+  assert.equal(nodes['#order-status-filter-label'].classList.contains('hidden'), true, 'fora do Histórico, some');
+
+  // Filtro sem resultado mostra a mensagem própria.
+  vm.runInContext(`adminState.orders = [${JSON.stringify(orders[0])}]; adminState.orderView = 'history'; adminState.orderStatusFilter = 'rejected';`, context);
+  context.renderOrders();
+  assert.match(nodes['#orders-list'].innerHTML, /Nenhum pedido rejeitado no histórico/);
+
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<select id="order-status-filter"[\s\S]*?value="approved">Aprovados[\s\S]*?value="cancelled">Cancelados[\s\S]*?value="rejected">Rejeitados/);
+});

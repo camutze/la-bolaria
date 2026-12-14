@@ -145,7 +145,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Painel**
 - Uma página com três abas, cada uma com endereço próprio:
-  - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico;
+  - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
   - `#cardapio`: produtos, busca, novo produto e categorias;
   - `#lojas`: lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento) e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).

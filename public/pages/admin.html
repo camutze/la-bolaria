@@ -104,6 +104,15 @@
           <button type="button" data-order-view="pending" aria-pressed="true" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white">Pendentes</button>
           <button type="button" data-order-view="scheduled" aria-pressed="false" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Agendados</button>
           <button type="button" data-order-view="history" aria-pressed="false" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Histórico</button>
+          <!-- Só no Histórico: filtra por situação (no navegador; o Worker devolve todos os decididos). -->
+          <label id="order-status-filter-label" for="order-status-filter" class="hidden ml-auto flex items-center gap-2 text-sm font-semibold">Mostrar
+            <select id="order-status-filter" class="rounded-full border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal">
+              <option value="all">Todos</option>
+              <option value="approved">Aprovados</option>
+              <option value="cancelled">Cancelados</option>
+              <option value="rejected">Rejeitados</option>
+            </select>
+          </label>
           <label for="order-sort" class="ml-auto flex items-center gap-2 text-sm font-semibold">Ordem
             <select id="order-sort" class="rounded-full border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal">
               <option value="oldest">Mais antigos primeiro</option>
@@ -297,11 +306,11 @@
   </div>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/admin/core.js?v=11"></script>
+  <script src="../script/admin/core.js?v=12"></script>
   <script src="../script/admin/catalog.js?v=4"></script>
   <script src="../script/admin/units.js?v=9"></script>
-  <script src="../script/admin/orders.js?v=10"></script>
+  <script src="../script/admin/orders.js?v=11"></script>
   <script src="../script/admin/backup.js?v=2"></script>
-  <script src="../script/admin/main.js?v=11"></script>
+  <script src="../script/admin/main.js?v=12"></script>
 </body>
 </html>

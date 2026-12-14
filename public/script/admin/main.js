@@ -189,6 +189,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     renderOrders();
   });
+  admin$('#order-status-filter').addEventListener('change', (event) => {
+    adminState.orderStatusFilter = HISTORY_STATUS_FILTERS[event.target.value] ? event.target.value : 'all';
+    renderOrders();
+  });
   admin$('#refresh-orders').addEventListener('click', () => {
     refreshOrders().catch((error) => showFeedback(error.message, true));
   });
