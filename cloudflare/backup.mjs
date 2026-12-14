@@ -1,4 +1,8 @@
-// Backup ZIP: exportação, validação e restauração (inclusive em blocos).
+// Backup: exportação, validação e restauração.
+// O painel monta e lê o ZIP no navegador: no plano grátis, o Worker tem só 10 ms de CPU por requisição,
+// e montar ou abrir um ZIP com ~100 fotos gasta de 40 a 100 ms. Por isso o Worker só entrega os dados
+// (/backup/data; as fotos vêm de /media, com cache) e recebe cada foto separada (/import/image) antes
+// dos dados (/import/apply). As rotas /export e /import (ZIP inteiro no Worker) ficam para scripts e testes.
 import {
   BackupArchiveError,
   createBackupZipStream,
@@ -6,7 +10,7 @@ import {
   readBackupZip,
 } from './backup-archive.mjs';
 import { invalidateMenuCache, validCategoryId } from './catalog.mjs';
-import { addCorsHeaders, isHttpsUrl, readJson, readLimitedBody, responseJson } from './http.mjs';
+import { addCorsHeaders, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson } from './http.mjs';
 import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validUnitSlug } from './units.mjs';
@@ -14,11 +18,17 @@ import { normalizeCouponCode } from './coupons.mjs';
 
 const MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024;
 
-const BACKUP_CHUNK_BYTES = 25 * 1024 * 1024;
-
-const MAX_BACKUP_CHUNKS = Math.ceil(MAX_BACKUP_ARCHIVE_BYTES / BACKUP_CHUNK_BYTES);
-
-const BACKUP_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_BACKUP_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_DISCARD_KEYS = 1000;
+const STAGED_IMAGE_KEY = /^products\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(webp|jpg|png)$/;
+const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
+const ascii = (bytes, start, end) => String.fromCharCode(...bytes.subarray(start, end));
+// Assinatura dos primeiros bytes: só aceita foto de verdade com a extensão certa.
+const IMAGE_SIGNATURES = {
+  webp: (bytes) => ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP',
+  png: (bytes) => bytes[0] === 0x89 && ascii(bytes, 1, 4) === 'PNG',
+  jpg: (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8,
+};
 
 // Versão 2 (desde a migration 0012) não traz `categories.shape`, `products.art` nem `products.ifood_url`.
 // Backups da versão 1 continuam aceitos: esses campos são ignorados na restauração.
@@ -364,76 +374,12 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
   };
 }
 
-function backupChunkKey(uploadId, index) {
-  return `backup-uploads/${uploadId}/${index}.part`;
-}
-
-function backupChunksStream(imageBucket, uploadId, chunkCount) {
-  let index = 0;
-  let reader;
-  return new ReadableStream({
-    async pull(controller) {
-      try {
-        while (true) {
-          if (reader) {
-            const { value, done } = await reader.read();
-            if (!done) {
-              controller.enqueue(value);
-              return;
-            }
-            reader.releaseLock();
-            reader = null;
-            index += 1;
-          }
-          if (index >= chunkCount) {
-            controller.close();
-            return;
-          }
-          const object = await imageBucket.get(backupChunkKey(uploadId, index));
-          if (!object?.body) throw new Error('Uma parte do backup temporário não foi encontrada.');
-          reader = object.body.getReader();
-        }
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-    async cancel() {
-      if (reader) await reader.cancel();
-    },
-  });
-}
-
-async function deleteBackupChunks(imageBucket, uploadId) {
-  const results = await Promise.allSettled(
-    Array.from({ length: MAX_BACKUP_CHUNKS }, (_, index) => imageBucket.delete(backupChunkKey(uploadId, index))),
-  );
-  const failed = results.filter((result) => result.status === 'rejected').length;
-  if (failed) console.error('Unable to remove temporary backup chunks from R2', failed);
-}
-
-async function removeExpiredBackupChunks(imageBucket) {
-  const cutoff = Date.now() - BACKUP_UPLOAD_TTL_MS;
-  let cursor;
-  do {
-    const page = await imageBucket.list({ prefix: 'backup-uploads/', cursor, limit: 1000 });
-    const expiredKeys = (page.objects || [])
-      .filter((object) => object.uploaded && new Date(object.uploaded).getTime() < cutoff)
-      .map((object) => object.key);
-    const results = await Promise.allSettled(expiredKeys.map((key) => imageBucket.delete(key)));
-    if (results.some((result) => result.status === 'rejected')) {
-      throw new Error('Não foi possível limpar backups temporários expirados do R2.');
-    }
-    if (!page.truncated || !page.cursor) break;
-    cursor = page.cursor;
-  } while (true);
-}
-
-/** Rotas administrativas de backup (exportação e importação em blocos). Retorna null quando a rota não é deste módulo. */
 /**
- * Dados e fotos do backup atual: { backupJson, imageKeys }. Usado pelo download do painel e pelo
- * backup automático no Google Drive. Erros de tamanho ou de foto ausente vêm como BackupArchiveError.
+ * Dados e fotos do backup atual: { backup, backupJson, imageKeys }. Usado pelo backup do painel e pelo
+ * backup no Google Drive. Erros de tamanho ou de foto ausente vêm como BackupArchiveError.
+ * `checkImages` confere no R2 se cada foto existe (o painel confere sozinho ao baixar pelo /media).
  */
-export async function collectBackup(env) {
+export async function collectBackup(env, { checkImages = true } = {}) {
   const [units, categories, products, settings, orders, variants, coupons, promotions] = await Promise.all([
     env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
@@ -471,7 +417,7 @@ export async function collectBackup(env) {
     .map((product) => product.image_key)
     .filter((key) => typeof key === 'string' && key))];
   let estimatedBytes = backupBytes + 120;
-  for (const imageKey of imageKeys) {
+  for (const imageKey of checkImages ? imageKeys : []) {
     const image = await env.IMAGES.head(imageKey);
     if (!image) throw new BackupArchiveError(`A foto ${imageKey} não foi encontrada no armazenamento.`, 409);
     estimatedBytes += image.size + 120 + 2 * `images/${imageKey}`.length;
@@ -479,81 +425,75 @@ export async function collectBackup(env) {
       throw new BackupArchiveError('O backup ZIP excederia o limite de 150 MB.', 413);
     }
   }
-  return { backupJson, imageKeys };
+  return { backup, backupJson, imageKeys };
 }
 
+/** Rotas administrativas de backup. Retorna null quando a rota não é deste módulo. */
 export async function handleBackupAdmin(request, env, url, origin) {
-  if (url.pathname === '/api/admin/backup/import/start' && request.method === 'POST') {
-    await removeExpiredBackupChunks(env.IMAGES);
-    return responseJson({
-      uploadId: crypto.randomUUID(),
-      chunkBytes: BACKUP_CHUNK_BYTES,
-    }, 201, origin);
-  }
-
-  const uploadChunkMatch = url.pathname.match(/^\/api\/admin\/backup\/import\/chunk\/([a-f0-9-]{36})\/(\d+)$/i);
-  if (uploadChunkMatch && request.method === 'PUT') {
-    const index = Number(uploadChunkMatch[2]);
-    if (!Number.isSafeInteger(index) || index < 0 || index >= MAX_BACKUP_CHUNKS) {
-      return responseJson({ error: 'Número de parte do backup inválido.' }, 400, origin);
-    }
-    const result = await readLimitedBody(request, BACKUP_CHUNK_BYTES);
-    if (result.error) return responseJson({ error: result.error }, 413, origin);
-    await env.IMAGES.put(backupChunkKey(uploadChunkMatch[1], index), result.bytes, {
-      httpMetadata: { contentType: 'application/octet-stream' },
-    });
-    return responseJson({ ok: true }, 201, origin);
-  }
-
-  const cancelUploadMatch = url.pathname.match(/^\/api\/admin\/backup\/import\/cancel\/([a-f0-9-]{36})$/i);
-  if (cancelUploadMatch && request.method === 'DELETE') {
-    await deleteBackupChunks(env.IMAGES, cancelUploadMatch[1]);
-    return responseJson({ ok: true }, 200, origin);
-  }
-
-  if (url.pathname === '/api/admin/backup/import/complete' && request.method === 'POST') {
-    const body = await readJson(request);
-    if (!body || typeof body.uploadId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.uploadId)
-      || !Number.isSafeInteger(body.size) || body.size <= 0 || body.size > MAX_BACKUP_ARCHIVE_BYTES
-      || !Number.isSafeInteger(body.chunks)) {
-      return responseJson({ error: 'Dados de envio do backup inválidos.' }, 400, origin);
-    }
-    const expectedChunks = Math.ceil(body.size / BACKUP_CHUNK_BYTES);
-    if (body.chunks !== expectedChunks || expectedChunks > MAX_BACKUP_CHUNKS) {
-      await deleteBackupChunks(env.IMAGES, body.uploadId);
-      return responseJson({ error: 'O número de partes do backup não corresponde ao tamanho do arquivo.' }, 400, origin);
-    }
-
-    let archive;
-    let keepImages = false;
+  // Dados do backup, sem as fotos: o painel baixa as fotos pelo /media e monta o ZIP.
+  if (url.pathname === '/api/admin/backup/data' && request.method === 'GET') {
     try {
-      for (let index = 0; index < expectedChunks; index += 1) {
-        const chunk = await env.IMAGES.head(backupChunkKey(body.uploadId, index));
-        const expectedSize = Math.min(BACKUP_CHUNK_BYTES, body.size - index * BACKUP_CHUNK_BYTES);
-        if (!chunk || chunk.size !== expectedSize) {
-          return responseJson({ error: 'O envio do backup está incompleto. Tente novamente.' }, 400, origin);
-        }
-      }
-
-      archive = await readBackupZip(
-        backupChunksStream(env.IMAGES, body.uploadId, expectedChunks),
-        body.size,
-        env.IMAGES,
-        validBackupRows,
-      );
-      const validationError = validBackupRows(archive.backup);
-      if (validationError) return responseJson({ error: validationError }, 400, origin);
-      const imported = await replaceBackup(env, archive.backup, archive.stagedImages);
-      keepImages = true;
-      await invalidateMenuCache(url.origin);
-      return responseJson({ ok: true, imported }, 200, origin);
+      const { backup, imageKeys } = await collectBackup(env, { checkImages: false });
+      return responseJson({ backup, imageKeys }, 200, origin, NO_STORE);
     } catch (error) {
       if (error instanceof BackupArchiveError) return responseJson({ error: error.message }, error.status, origin);
       throw error;
-    } finally {
-      if (archive) await archive.cleanup(keepImages);
-      await deleteBackupChunks(env.IMAGES, body.uploadId);
     }
+  }
+
+  // Uma foto do ZIP que o painel abriu: guarda com uma chave nova e devolve a chave.
+  if (url.pathname === '/api/admin/backup/import/image' && request.method === 'PUT') {
+    const extension = url.searchParams.get('ext');
+    if (!IMAGE_CONTENT_TYPES[extension]) return responseJson({ error: 'Formato de foto não aceito.' }, 400, origin);
+    const result = await readLimitedBody(request, MAX_BACKUP_IMAGE_BYTES);
+    if (result.error) return responseJson({ error: 'Uma foto do backup passa de 5 MB ou está vazia.' }, 413, origin);
+    if (!IMAGE_SIGNATURES[extension](result.bytes)) {
+      return responseJson({ error: 'Uma foto do backup não é uma imagem válida.' }, 400, origin);
+    }
+    const key = `products/${crypto.randomUUID()}.${extension}`;
+    await env.IMAGES.put(key, result.bytes, {
+      httpMetadata: { contentType: IMAGE_CONTENT_TYPES[extension], cacheControl: 'public, max-age=31536000, immutable' },
+    });
+    return responseJson({ key }, 201, origin);
+  }
+
+  // Dados do backup e o mapa "foto do backup → foto enviada": substitui tudo de uma vez.
+  if (url.pathname === '/api/admin/backup/import/apply' && request.method === 'POST') {
+    const result = await readBackup(request);
+    if (result.error) return responseJson({ error: result.error }, 400, origin);
+    const { backup, images = {} } = result.backup || {};
+    if (!backup || !images || typeof images !== 'object' || Array.isArray(images)) {
+      return responseJson({ error: 'Dados de importação inválidos.' }, 400, origin);
+    }
+    const validationError = validBackupRows(backup);
+    if (validationError) return responseJson({ error: validationError }, 400, origin);
+    const referenced = new Set(backup.tables.products.map((product) => product.image_key).filter(Boolean));
+    const entries = Object.entries(images);
+    for (const [oldKey, newKey] of entries) {
+      if (!referenced.has(oldKey) || typeof newKey !== 'string' || !STAGED_IMAGE_KEY.test(newKey)) {
+        return responseJson({ error: 'O backup contém uma foto inesperada.' }, 400, origin);
+      }
+      if (!await env.IMAGES.head(newKey)) {
+        return responseJson({ error: 'Uma foto enviada não foi encontrada. Importe de novo.' }, 409, origin);
+      }
+    }
+    const imported = await replaceBackup(env, backup, new Map(entries));
+    await invalidateMenuCache(url.origin);
+    return responseJson({ ok: true, imported }, 200, origin);
+  }
+
+  // Importação que falhou: apaga as fotos enviadas, menos as que algum produto já usa.
+  if (url.pathname === '/api/admin/backup/import/discard' && request.method === 'POST') {
+    const body = await readJson(request);
+    const keys = body?.keys;
+    if (!Array.isArray(keys) || keys.length > MAX_DISCARD_KEYS || keys.some((key) => typeof key !== 'string' || !STAGED_IMAGE_KEY.test(key))) {
+      return responseJson({ error: 'Lista de fotos inválida.' }, 400, origin);
+    }
+    const inUse = new Set(((await env.DB.prepare('SELECT image_key FROM products WHERE image_key IS NOT NULL').all()).results || [])
+      .map((row) => row.image_key));
+    const removable = keys.filter((key) => !inUse.has(key));
+    await Promise.allSettled(removable.map((key) => env.IMAGES.delete(key)));
+    return responseJson({ deleted: removable.length }, 200, origin);
   }
 
   if (url.pathname === '/api/admin/backup/export' && request.method === 'GET') {

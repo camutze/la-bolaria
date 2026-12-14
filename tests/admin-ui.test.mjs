@@ -1009,61 +1009,73 @@ test('selected product images are converted to WebP without retaining the source
   assert.equal(closed, true);
 });
 
-test('ZIP uploads are sent in ordered chunks and finalized after all chunks succeed', async () => {
-  const calls = [];
-  const context = loadAdminScripts( {
-    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' } },
+test('backup ZIP is built in the browser from the data route and the cached /media photos', async () => {
+  const downloads = [];
+  const feedback = [];
+  const context = loadAdminScripts({
+    document: { addEventListener() {}, querySelector: () => null },
+    fetch: async (url) => {
+      assert.match(url, /^\/media\/aaaa\.webp$|^\/media\/bbbb\.webp$/);
+      return new Response(url.includes('aaaa') ? 'foto-a' : 'foto-b');
+    },
   });
-  context.showFeedback = () => {};
-  context.adminRequest = async (path, options = {}) => {
-    calls.push({ path, options });
-    if (path.endsWith('/start')) return { uploadId: '00000000-0000-4000-8000-000000000001', chunkBytes: 2 };
-    if (path.endsWith('/complete')) return { ok: true };
-    return { ok: true };
-  };
+  context.adminUrl = (path) => path;
+  context.showFeedback = (message) => feedback.push(message);
+  context.downloadBinaryFile = (name, bytes, type) => downloads.push({ name, bytes, type });
+  const backup = { format: 'la-bolaria-d1-backup', version: 5, tables: { products: [{ image_key: 'products/aaaa.webp' }, { image_key: 'products/bbbb.webp' }] } };
+  const requests = [];
+  context.adminRequest = async (path) => { requests.push(path); return { backup, imageKeys: ['products/aaaa.webp', 'products/bbbb.webp'] }; };
 
-  const result = await context.uploadBackupZip({
-    size: 5,
-    slice(start, end) { return new Uint8Array(end - start); },
-  });
+  await context.exportBackup();
+  assert.deepEqual(requests, ['/api/admin/backup/data']);
+  const [download] = downloads;
+  assert.match(download.name, /^la-bolaria-backup-\d{4}-\d{2}-\d{2}\.zip$/);
+  assert.equal(download.type, 'application/zip');
+  const fflate = vm.runInContext('fflate', context);
+  const files = fflate.unzipSync(download.bytes);
+  // Mesmo formato de antes: backup.json primeiro, fotos em images/<chave>.
+  assert.deepEqual(Object.keys(files), ['backup.json', 'images/products/aaaa.webp', 'images/products/bbbb.webp']);
+  assert.equal(new TextDecoder().decode(files['images/products/bbbb.webp']), 'foto-b');
+  assert.match(feedback.at(-1), /Backup baixado: dados e 2 fotos/);
 
-  assert.deepEqual(result, { ok: true });
-  assert.deepEqual(calls.map(({ path }) => path), [
-    '/api/admin/backup/import/start',
-    '/api/admin/backup/import/chunk/00000000-0000-4000-8000-000000000001/0',
-    '/api/admin/backup/import/chunk/00000000-0000-4000-8000-000000000001/1',
-    '/api/admin/backup/import/chunk/00000000-0000-4000-8000-000000000001/2',
-    '/api/admin/backup/import/complete',
-  ]);
-  assert.deepEqual(calls.slice(1, 4).map(({ options }) => options.body.byteLength), [2, 2, 1]);
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
-    uploadId: '00000000-0000-4000-8000-000000000001',
-    size: 5,
-    chunks: 3,
-  });
+  // O mesmo ZIP volta pelo leitor do navegador.
+  const read = context.readBackupZipFile(download.bytes);
+  assert.equal(read.backup.version, 5);
+  assert.deepEqual([...read.images.keys()], ['products/aaaa.webp', 'products/bbbb.webp']);
+  const withoutPhoto = fflate.zipSync({ 'backup.json': new TextEncoder().encode(JSON.stringify(backup)) });
+  assert.throws(() => context.readBackupZipFile(withoutPhoto), /não tem a foto products\/aaaa\.webp/);
+  assert.throws(() => context.readBackupZipFile(new Uint8Array([1, 2, 3])), /Não foi possível abrir o ZIP/);
 });
 
-test('failed ZIP chunk uploads trigger server-side cleanup', async () => {
+test('backup restore sends each photo, then the data with the photo map; a failure discards the sent photos', async () => {
+  const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null } });
+  context.showFeedback = () => {};
   const calls = [];
-  const context = loadAdminScripts( {
-    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' } },
-  });
-  context.adminRequest = async (path) => {
-    calls.push(path);
-    if (path.endsWith('/start')) return { uploadId: '00000000-0000-4000-8000-000000000001', chunkBytes: 2 };
-    if (path.endsWith('/0')) throw new Error('upload failed');
-    return { ok: true };
+  let applyFails = false;
+  context.adminRequest = async (path, options = {}) => {
+    calls.push({ path, body: options.body });
+    if (path.startsWith('/api/admin/backup/import/image')) return { key: `products/novo-${calls.length}.webp` };
+    if (path === '/api/admin/backup/import/apply') {
+      if (applyFails) throw new Error('backup inválido');
+      return { ok: true, imported: { units: 1 } };
+    }
+    return { deleted: 1 };
   };
+  const backup = { tables: { products: [{ image_key: 'products/a.webp' }] } };
+  const images = new Map([['products/a.webp', new Uint8Array([1])]]);
 
-  await assert.rejects(
-    context.uploadBackupZip({ size: 3, slice(start, end) { return new Uint8Array(end - start); } }),
-    /upload failed/,
-  );
-  assert.deepEqual(calls, [
-    '/api/admin/backup/import/start',
-    '/api/admin/backup/import/chunk/00000000-0000-4000-8000-000000000001/0',
-    '/api/admin/backup/import/cancel/00000000-0000-4000-8000-000000000001',
+  const result = await context.restoreBackup(backup, images);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, imported: { units: 1 } });
+  assert.deepEqual(calls.map((call) => call.path), ['/api/admin/backup/import/image?ext=webp', '/api/admin/backup/import/apply']);
+  assert.deepEqual(JSON.parse(calls[1].body).images, { 'products/a.webp': 'products/novo-1.webp' });
+
+  calls.length = 0;
+  applyFails = true;
+  await assert.rejects(context.restoreBackup(backup, images), /backup inválido/);
+  assert.deepEqual(calls.map((call) => call.path), [
+    '/api/admin/backup/import/image?ext=webp', '/api/admin/backup/import/apply', '/api/admin/backup/import/discard',
   ]);
+  assert.deepEqual(JSON.parse(calls[2].body), { keys: ['products/novo-1.webp'] });
 });
 
 test('admin orders are sorted by time and grouped by day', () => {

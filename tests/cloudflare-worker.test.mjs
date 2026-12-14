@@ -1400,9 +1400,8 @@ test('ZIP backup restores every included image and rejects missing photos before
   assert.deepEqual([...images.objects.get(restoredProduct.image_key).bytes], [...imageBytes]);
 });
 
-test('admin imports ZIP backups in chunks and keeps restored images after replacing data', async () => {
-  const imageKey = 'products/00000000-0000-4000-8000-000000000003.webp';
-  const imageBytes = strToU8('chunked-webp-image');
+test('backup routes for the browser: data without photos, one photo per request, apply with the photo map, discard', async () => {
+  const oldKey = 'products/00000000-0000-4000-8000-000000000003.webp';
   const backup = {
     format: 'la-bolaria-d1-backup',
     version: 1,
@@ -1412,64 +1411,62 @@ test('admin imports ZIP backups in chunks and keeps restored images after replac
         location_url: '', instagram_url: '', delivery99_url: '', ifood_url: '',
         yooga_url: '', facebook_url: '', custom_links: '[]',
       }],
-      categories: [{
-        id: 'bolos', name: 'Bolos', icon: 'cake', shape: 'bolo', color: '#688048', description: '', position: 0,
-      }],
+      categories: [{ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0 }],
       products: [{
         id: 'product-1', category_id: 'bolos', name: 'Bolo', description: '', tags: '[]',
-        price_cents: 5000, image_key: imageKey, ifood_url: '', available: 1, position: 0, art: '{}',
+        price_cents: 5000, image_key: oldKey, available: 1, position: 0,
       }],
       admin_settings: [],
     },
   };
   const images = createImageBucket();
   const env = createEnv({ IMAGES: images });
+  env.DB.categories.push({ ...backup.tables.categories[0] });
+  env.DB.products.push({ ...backup.tables.products[0], id: 'atual', name: 'Atual' });
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
-  const archive = zipSync({
-    'backup.json': strToU8(JSON.stringify(backup)),
-    [`images/${imageKey}`]: imageBytes,
-  });
-  const start = () => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/start', {
-    method: 'POST',
-    headers,
-  }), env);
+  const api = (path, init = {}) => worker.fetch(new Request(`https://api.example.workers.dev${path}`, { headers, ...init }), env);
 
-  const upload = await (await start()).json();
-  assert.equal(upload.chunkBytes, 25 * 1024 * 1024);
-  const chunk = await worker.fetch(new Request(
-    `https://api.example.workers.dev/api/admin/backup/import/chunk/${upload.uploadId}/0`,
-    { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body: archive },
-  ), env);
-  assert.equal(chunk.status, 201);
+  // Dados: sem conferir as fotos no R2 (o navegador baixa pelo /media).
+  const data = await api('/api/admin/backup/data');
+  assert.equal(data.status, 200);
+  const exported = await data.json();
+  assert.equal(exported.backup.version, 5);
+  assert.deepEqual(exported.imageKeys, [oldKey]);
 
-  const completed = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/complete', {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ uploadId: upload.uploadId, size: archive.byteLength, chunks: 1 }),
-  }), env);
-  assert.equal(completed.status, 200);
-  assert.deepEqual((await completed.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, promotions: 0, images: 1 });
+  const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
+  const sendImage = (ext, body) => api(`/api/admin/backup/import/image?ext=${ext}`, { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body });
+  assert.equal((await sendImage('gif', webp)).status, 400);
+  assert.equal((await sendImage('webp', strToU8('não é imagem'))).status, 400);
+  assert.equal((await sendImage('webp', new Uint8Array(5 * 1024 * 1024 + 1))).status, 413);
+  const sent = await sendImage('webp', webp);
+  assert.equal(sent.status, 201);
+  const { key: newKey } = await sent.json();
+  assert.match(newKey, /^products\/[a-f0-9-]{36}\.webp$/);
+  assert.equal(images.objects.get(newKey).contentType, 'image/webp');
+
+  const apply = (body) => api('/api/admin/backup/import/apply', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await apply({ backup, images: { 'products/outra.webp': newKey } })).status, 400, 'foto que o backup não usa');
+  assert.equal((await apply({ backup, images: { [oldKey]: 'units/x.webp' } })).status, 400);
+  assert.equal((await apply({ backup, images: { [oldKey]: 'products/00000000-0000-4000-8000-00000000000f.webp' } })).status, 409, 'foto não enviada');
+  assert.equal((await apply({ backup: { ...backup, version: 99 }, images: {} })).status, 400);
+  assert.equal(env.DB.batchLength, 0, 'nada foi substituído');
+
+  const applied = await apply({ backup, images: { [oldKey]: newKey } });
+  assert.equal(applied.status, 200);
+  assert.deepEqual((await applied.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, promotions: 0, images: 1 });
   const productsInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products'));
-  const restoredProduct = JSON.parse(productsInsert.boundValues[0])[0];
-  assert.notEqual(restoredProduct.image_key, imageKey);
-  assert.deepEqual([...images.objects.get(restoredProduct.image_key).bytes], [...imageBytes]);
-  assert.deepEqual([...images.objects.keys()], [restoredProduct.image_key]);
+  assert.equal(JSON.parse(productsInsert.boundValues[0])[0].image_key, newKey);
 
-  images.objects.set('backup-uploads/expired/0.part', {
-    bytes: strToU8('expired'),
-    uploaded: new Date(Date.now() - 25 * 60 * 60 * 1000),
-  });
-  const incompleteUpload = await (await start()).json();
-  assert.equal(images.objects.has('backup-uploads/expired/0.part'), false);
-  const incomplete = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/complete', {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ uploadId: incompleteUpload.uploadId, size: archive.byteLength, chunks: 1 }),
-  }), env);
-  assert.equal(incomplete.status, 400);
-  assert.equal(env.DB.batchLength, 17);
-  assert.deepEqual([...images.objects.keys()], [restoredProduct.image_key]);
+  // Descartar: apaga as fotos enviadas, menos as que um produto usa.
+  const discard = (keys) => api('/api/admin/backup/import/discard', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ keys }) });
+  assert.equal((await discard(['../segredo'])).status, 400);
+  const extra = (await (await sendImage('webp', webp)).json()).key;
+  env.DB.products[0].image_key = newKey;
+  const discarded = await discard([newKey, extra]);
+  assert.deepEqual(await discarded.json(), { deleted: 1 });
+  assert.equal(images.objects.has(newKey), true);
+  assert.equal(images.objects.has(extra), false);
 });
 
 test('unit settings update WhatsApp and links while validating HTTPS URLs', async () => {

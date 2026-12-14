@@ -1,65 +1,102 @@
 // Painel · backup: exportar e restaurar o ZIP do banco e das imagens.
-async function exportBackup() {
-  const response = await fetch(adminUrl('/api/admin/backup/export'), {
-    headers: { Authorization: `Bearer ${adminState.token}` },
-  });
-  if (!response.ok) {
-    let data = {};
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error(`Não foi possível exportar o backup (${response.status}).`);
+// O ZIP é montado e aberto aqui no navegador (fflate): no plano grátis, o Worker tem só 10 ms de CPU por
+// requisição, pouco para um ZIP com ~100 fotos. O Worker só entrega os dados e guarda cada foto.
+// Formato do ZIP (o mesmo de antes): backup.json primeiro e as fotos em images/<chave no R2>.
+
+const BACKUP_FETCH_CONCURRENCY = 6;
+const MAX_BACKUP_ZIP_BYTES = 150 * 1024 * 1024;
+const MAX_BACKUP_JSON_FILE_BYTES = 20 * 1024 * 1024;
+
+/** Roda `task` para cada item, no máximo `limit` de cada vez, avisando o progresso. */
+async function runLimited(items, limit, task, onProgress = () => {}) {
+  const results = new Array(items.length);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index], index);
+      done += 1;
+      onProgress(done, items.length);
     }
-    if (response.status === 401) {
-      localStorage.removeItem('labolaria-admin-token');
-      adminState.token = '';
-      setAuthenticated(false);
-    }
-    throw new Error(data.error || `Não foi possível exportar o backup (${response.status}).`);
-  }
-  const file = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a');
-  link.href = file;
-  link.download = `la-bolaria-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(file), 1000);
-  showFeedback('Backup ZIP do banco e das fotos exportado.');
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
-async function uploadBackupZip(file) {
-  const upload = await adminRequest('/api/admin/backup/import/start', {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
-  const uploadId = upload.uploadId;
-  if (typeof uploadId !== 'string' || !/^[a-f0-9-]{36}$/i.test(uploadId)) {
-    throw new Error('O servidor retornou um identificador de envio inválido.');
-  }
+/** Foto do R2 pelo endereço público /media (com cache), como bytes. */
+async function fetchBackupImage(key) {
+  const response = await fetch(adminUrl(`/media/${encodeURIComponent(key.slice('products/'.length))}`));
+  if (!response.ok) throw new Error(`A foto ${key} não foi encontrada (${response.status}).`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function backupZipFiles(backup, images) {
+  const files = { 'backup.json': [new TextEncoder().encode(JSON.stringify(backup)), { level: 6 }] };
+  for (const [key, bytes] of images) files[`images/${key}`] = [bytes, { level: 0 }]; // WebP já é comprimido
+  return files;
+}
+
+async function exportBackup() {
+  if (!globalThis.fflate?.zipSync) throw new Error('O gerador de ZIP não carregou. Recarregue a página.');
+  showFeedback('Preparando o backup…');
+  const { backup, imageKeys } = await adminRequest('/api/admin/backup/data');
+  const images = await runLimited(imageKeys, BACKUP_FETCH_CONCURRENCY, async (key) => [key, await fetchBackupImage(key)],
+    (done, total) => showFeedback(`Baixando as fotos: ${done} de ${total}.`));
+  const zip = fflate.zipSync(backupZipFiles(backup, images));
+  downloadBinaryFile(`la-bolaria-backup-${new Date().toISOString().slice(0, 10)}.zip`, zip, 'application/zip');
+  showFeedback(`Backup baixado: dados e ${images.length} fotos (${(zip.byteLength / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB).`);
+}
+
+/** Abre o ZIP: { backup, images: Map(chave → bytes) }. Confere se cada foto dos produtos está no arquivo. */
+function readBackupZipFile(bytes) {
+  let files;
   try {
-    if (!Number.isSafeInteger(upload.chunkBytes) || upload.chunkBytes <= 0) {
-      throw new Error('O servidor retornou um tamanho de parte inválido.');
-    }
-    const chunks = Math.ceil(file.size / upload.chunkBytes);
-    for (let index = 0; index < chunks; index += 1) {
-      const start = index * upload.chunkBytes;
-      const part = file.slice(start, Math.min(start + upload.chunkBytes, file.size));
-      await adminRequest(`/api/admin/backup/import/chunk/${encodeURIComponent(uploadId)}/${index}`, {
+    files = fflate.unzipSync(bytes);
+  } catch {
+    throw new Error('Não foi possível abrir o ZIP. Confira se é um backup baixado pelo painel.');
+  }
+  if (!files['backup.json']) throw new Error('O ZIP não tem o backup.json: não é um backup do painel.');
+  let backup;
+  try {
+    backup = JSON.parse(new TextDecoder().decode(files['backup.json']));
+  } catch {
+    throw new Error('O backup.json do ZIP não contém JSON válido.');
+  }
+  const images = new Map();
+  for (const key of new Set((backup?.tables?.products || []).map((product) => product.image_key).filter(Boolean))) {
+    const image = files[`images/${key}`];
+    if (!image?.byteLength) throw new Error(`O ZIP não tem a foto ${key}. Use um backup completo.`);
+    images.set(key, image);
+  }
+  return { backup, images };
+}
+
+/** Envia as fotos (cada uma numa requisição) e depois os dados. Se falhar, apaga as fotos enviadas. */
+async function restoreBackup(backup, images) {
+  const uploaded = [];
+  try {
+    const entries = await runLimited([...images], BACKUP_FETCH_CONCURRENCY, async ([key, bytes]) => {
+      const extension = /\.(webp|jpg|png)$/.exec(key)?.[1];
+      if (!extension) throw new Error(`A foto ${key} tem um formato não aceito.`);
+      const { key: storedKey } = await adminRequest(`/api/admin/backup/import/image?ext=${extension}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/octet-stream' },
-        body: part,
+        body: bytes,
       });
-      showFeedback(`Enviando backup: ${Math.round(((index + 1) / chunks) * 100)}%.`);
-    }
-    return await adminRequest('/api/admin/backup/import/complete', {
+      uploaded.push(storedKey);
+      return [key, storedKey];
+    }, (done, total) => showFeedback(`Enviando as fotos: ${done} de ${total}.`));
+    showFeedback('Restaurando os dados…');
+    return await adminRequest('/api/admin/backup/import/apply', {
       method: 'POST',
-      body: JSON.stringify({ uploadId, size: file.size, chunks }),
+      body: JSON.stringify({ backup, images: Object.fromEntries(entries) }),
     });
   } catch (error) {
-    try {
-      await adminRequest(`/api/admin/backup/import/cancel/${encodeURIComponent(uploadId)}`, { method: 'DELETE' });
-    } catch (cleanupError) {
-      console.error('Não foi possível cancelar o envio incompleto do backup.', cleanupError);
-      throw new Error(`${error.message} Também não foi possível limpar as partes temporárias do backup.`);
+    if (uploaded.length) {
+      await adminRequest('/api/admin/backup/import/discard', { method: 'POST', body: JSON.stringify({ keys: uploaded }) })
+        .catch((cleanupError) => console.error('Não foi possível apagar as fotos enviadas.', cleanupError));
     }
     throw error;
   }
@@ -71,26 +108,30 @@ async function importBackup(event) {
   const file = form.elements.namedItem('backup').files[0];
   if (!file) throw new Error('Selecione um arquivo ZIP ou JSON de backup.');
   if (!file.size) throw new Error('O arquivo selecionado está vazio.');
-  const isZip = /\.zip$/i.test(file.name) || /zip/i.test(file.type);
-  if (file.size > (isZip ? 150 : 20) * 1024 * 1024) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
+  if (file.size > (isZip ? MAX_BACKUP_ZIP_BYTES : MAX_BACKUP_JSON_FILE_BYTES)) {
     throw new Error(`O arquivo ${isZip ? 'ZIP' : 'JSON'} excede o limite permitido.`);
   }
 
-  let result;
+  let backup;
+  let images = new Map();
   if (isZip) {
-    if (!window.confirm('A importação substituirá os dados atuais, inclusive pedidos, e restaurará as fotos incluídas no ZIP. Deseja continuar?')) return;
-    result = await uploadBackupZip(file);
+    if (!globalThis.fflate?.unzipSync) throw new Error('O leitor de ZIP não carregou. Recarregue a página.');
+    ({ backup, images } = readBackupZipFile(bytes));
   } else {
-    const content = await file.text();
     try {
-      JSON.parse(content);
+      backup = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       throw new Error('O arquivo selecionado não contém JSON válido.');
     }
-    if (!window.confirm('A importação substituirá lojas, links, categorias, produtos e pedidos atuais. Deseja continuar?')) return;
-    result = await adminRequest('/api/admin/backup/import', { method: 'POST', body: content });
   }
+  const message = isZip
+    ? `A importação substituirá os dados atuais, inclusive pedidos, e restaurará ${images.size} foto(s) do ZIP. Deseja continuar?`
+    : 'A importação substituirá lojas, links, categorias, produtos e pedidos atuais. Deseja continuar?';
+  if (!window.confirm(message)) return;
 
+  const result = await restoreBackup(backup, images);
   form.reset();
   await refreshMenu();
   showFeedback(`Backup importado: ${result.imported.units} lojas, ${result.imported.categories} categorias, ${result.imported.products} produtos e ${result.imported.images || 0} fotos.`);

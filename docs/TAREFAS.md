@@ -134,13 +134,18 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 - **A. A conta da La Bolaria vira a conta do painel.** Troque o `ADMIN_GOOGLE_EMAIL` no `wrangler.toml`, publique e refaça o vínculo (ver "Este painel já está vinculado a outra conta Google" em Problemas comuns do [IMPLANTACAO.md](./IMPLANTACAO.md)). Nenhum código muda, mas quem programa deixa de entrar com a conta pessoal.
 - **B. O painel continua com a conta atual, e o Google conecta a da La Bolaria.** Pequena mudança: uma variável `GOOGLE_INTEGRATION_EMAIL` no `[vars]`; o callback aceita a conta com esse e-mail (conferir `email` e `email_verified` do `id_token`) no lugar do `sub` do painel. Ajuste o teste "google: connecting needs the client secret…" e o texto do cartão ("Conecte a mesma conta Google do login").
 
+**Refazer o backup no Drive antes de ligar:** `runDriveBackup` (`cloudflare/drive-backup.mjs`) monta o ZIP no Worker, e isso estoura os 10 ms de CPU do plano grátis (medido em 14/12/2026: cerca de 100 ms para 100 fotos; foi por isso que o "Exportar banco" passou a montar o ZIP no navegador). Caminho sugerido:
+- **"Fazer backup agora":** o navegador monta o ZIP (reaproveite `exportBackup` em `public/script/admin/backup.js`), pede ao Worker um access token curto (só `drive.file`) e envia direto ao Drive, sem passar pelo Worker;
+- **Automático (Cron):** sem ZIP. Envia só o `backup.json` (versionado, os 2 mais recentes) e copia para a subpasta "fotos" só as fotos novas (as chaves do R2 nunca mudam de conteúdo). Repasse o corpo do R2 direto ao `fetch` do Drive, sem ler os bytes em JS. Atenção ao limite de 50 subrequisições por execução do plano grátis: envie no máximo ~40 fotos por dia e o resto nas próximas;
+- para restaurar, o painel aceitaria, além do ZIP, o `backup.json` mais a pasta de fotos baixada do Drive.
+
 **Passos** (passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), feitos na conta da La Bolaria)
 1. Decidir entre A e B (pergunte ao usuário).
 2. Google Cloud: o ideal é o projeto ficar na conta da La Bolaria. Hoje o ID do cliente (`GOOGLE_CLIENT_ID`) é de um projeto da conta pessoal; criar um projeto novo muda o ID e afeta também o login do painel (passo 4 do IMPLANTACAO). Alternativa: adicionar a conta da La Bolaria como proprietária do projeto atual (IAM).
 3. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://cleia.camutze.com/api/google/callback` nos URIs de redirecionamento.
 4. Quem tiver o terminal grava a chave: `npx wrangler secret put GOOGLE_CLIENT_SECRET` (nunca no código, na documentação ou no chat).
 5. No painel, "Conectar Google" com a conta da La Bolaria, marcando todas as caixas.
-6. Conferir: "Fazer backup agora" (o ZIP abre? o tempo de CPU do plano grátis aguenta?), a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).
+6. Conferir: "Fazer backup agora", a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).
 7. Atualizar o AGENTS ("Google Drive e Agenda") com a conta usada e apagar este item.
 
 ### 5. Fechamento de caixa no Google Drive (P)

@@ -146,7 +146,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup` e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
   - a Agenda sincroniza em `ctx.waitUntil` depois de aprovar ou cancelar (`syncOrderCalendar`): o `ctx` do `fetch` passa por `handleAdmin` para os handlers;
   - o backup monta o ZIP com `collectBackup` (o mesmo do download) e o guarda na memória antes de enviar (limite de 90 MB; o Worker tem 128 MB). O envio usa o upload "resumable" do Drive; os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu;
-  - no plano grátis da Cloudflare, o Worker tem pouco tempo de CPU. Se o backup automático falhar por tempo, o erro aparece no cartão ("Falhou em …").
+  - **pendência:** o backup no Drive ainda monta o ZIP no Worker e vai estourar os 10 ms de CPU do plano grátis (ver a seção Backup). Precisa ser refeito antes de ser ligado; o plano está no item 4 do [TAREFAS.md](./docs/TAREFAS.md).
 - **Fechar caixa**, em duas etapas:
   1. `POST /api/admin/orders/close` marca todos os pedidos decididos com o mesmo `closed_at` e os devolve.
   2. O painel gera a planilha e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
@@ -184,7 +184,11 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **WhatsApp:** links com mensagem usam `https://api.whatsapp.com/send?phone=…&text=…`. Não use `wa.me`: o redirecionamento dele troca emojis por "�".
 
 **Backup** ([cloudflare/backup.mjs](./cloudflare/backup.mjs))
-- ZIP autenticado com `backup.json` e as imagens, até 150 MB (JSON até 20 MB), enviado em partes de 25 MB.
+- ZIP com `backup.json` (primeiro) e as fotos em `images/<chave no R2>`, até 150 MB (JSON até 20 MB).
+- **O ZIP é montado e aberto no navegador** ([public/script/admin/backup.js](./public/script/admin/backup.js), com o fflate). O plano grátis da Cloudflare dá 10 ms de CPU por requisição, e em 14/12/2026 montar o ZIP de 100 fotos (11,6 MB) gastava cerca de 100 ms e abrir, 40 ms: o download parava no meio.
+  - Exportar: `GET /api/admin/backup/data` devolve `{backup, imageKeys}`, e o navegador baixa cada foto pelo `/media` (com cache), 6 por vez.
+  - Importar: o navegador abre o ZIP e confere se cada foto dos produtos está nele. Depois envia cada foto (`PUT /api/admin/backup/import/image?ext=webp`, até 5 MB, com conferência da assinatura do arquivo e chave nova no R2) e, por fim, `POST /api/admin/backup/import/apply {backup, images: {chave antiga: chave nova}}`. Se algo falhar, `POST /api/admin/backup/import/discard {keys}` apaga as fotos enviadas que nenhum produto usa. JSON antigo (sem fotos) vai direto ao `apply`.
+  - `GET /api/admin/backup/export` e `POST /api/admin/backup/import` (ZIP inteiro no Worker) continuam para os testes e scripts, mas **não funcionam em produção** no plano grátis. Não volte o painel para elas.
 - Formato atual: versão 5 (com cupons, o desconto dos pedidos e os descontos automáticos); também importa as versões 1 a 4.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
