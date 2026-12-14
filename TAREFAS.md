@@ -72,7 +72,8 @@ Ideia da loja: uma aba **Motoboys** para cadastrar nome e WhatsApp de cada motob
 Detalhes no `git log`.
 
 - **14/12/2026**
-  - **Aviso de loja fechada** ([plano](./PLANO_AVISO_LOJA_FECHADA.md)): banner no topo do cardápio, selo no cabeçalho e aviso da sacola com o mesmo estado; texto diferente com e sem agenda. Sem mudança no Worker.
+  - **Login único:** só na página "Seja bem-vinda, Cléia"; "Acesso administrativo" no rodapé de todas as páginas públicas; o painel sem sessão manda para lá e volta ao mesmo endereço (inclusive o link de aprovação).
+  - **Aviso de loja fechada:** banner no topo do cardápio, selo no cabeçalho e aviso da sacola com o mesmo estado; texto diferente com e sem agenda. Sem mudança no Worker.
 - **13/12/2026**
   - **Dias de funcionamento por loja** (sem migration): os dias da agenda valem para pedidos imediatos e agendados; o Worker recusa pedido imediato em dia fechado; o padrão passa a ser aberto todos os dias. Em produção, a HAUER (única loja) está com o domingo fechado.
   - **Cardápio:** escolher categoria não faz mais a página pular para baixo.

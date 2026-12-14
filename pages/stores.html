@@ -64,9 +64,14 @@
           <p class="mt-2 max-w-xl text-sm leading-relaxed text-bolaria-forest/75 sm:mt-4 sm:text-base">
             Escolha uma de nossas lojas e encontre o cardápio, os endereços e os canais de atendimento.
           </p>
-          <div id="google-signin-button" class="mt-4 min-h-12 w-full sm:mt-6" aria-label="Autenticar com Google"></div>
-          <p id="google-signin-feedback" class="mt-2 hidden text-sm text-red-800" role="status" aria-live="polite"></p>
-          <p class="mt-1 pl-4 text-xs text-bolaria-forest/60 sm:mt-2">Acesso administrativo protegido pela sua Conta Google</p>
+          <!-- Único lugar de login do painel: o rodapé de todas as páginas aponta para cá. -->
+          <div id="acesso-administrativo" class="scroll-mt-6">
+            <p id="admin-return-hint" class="mt-4 hidden rounded-2xl bg-bolaria-creamWarm px-4 py-2.5 text-sm font-medium text-bolaria-oliveDark sm:mt-6">Entre com a sua Conta Google para continuar no painel.</p>
+            <a id="open-admin-link" href="/pages/admin" class="mt-4 hidden w-fit items-center gap-2 rounded-full bg-bolaria-olive px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-bolaria-oliveDark focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50 sm:mt-6">Abrir o painel <span aria-hidden="true">→</span></a>
+            <div id="google-signin-button" class="mt-4 min-h-12 w-full sm:mt-6" aria-label="Autenticar com Google"></div>
+            <p id="google-signin-feedback" class="mt-2 hidden text-sm text-red-800" role="status" aria-live="polite"></p>
+            <p class="mt-1 pl-4 text-xs text-bolaria-forest/60 sm:mt-2">Acesso administrativo protegido pela sua Conta Google</p>
+          </div>
         </div>
         <div class="relative mx-auto hidden w-fit md:mr-2 md:block">
           <span class="absolute -left-4 top-4 h-10 w-10 rounded-full bg-bolaria-gold/50 blur-sm" aria-hidden="true"></span>
@@ -96,9 +101,10 @@
     <footer class="relative mt-10 flex flex-col items-center justify-between gap-3 border-t border-bolaria-sage/20 pt-5 text-center text-xs text-bolaria-forest/55 sm:flex-row sm:text-left">
       <p>© <span id="year"></span> La Bolaria · Curitiba/PR</p>
       <p>Feito com carinho e tradição mineira <span class="text-[#B05A6A]">♥</span></p>
+      <a href="/#acesso-administrativo" class="text-bolaria-forest/45 hover:text-bolaria-forest/80">Acesso administrativo</a>
     </footer>
   </main>
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/stores.js?v=4"></script>
+  <script src="../script/stores.js?v=5"></script>
 </body>
 </html>

@@ -43,11 +43,10 @@
   <main class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">
     <div id="feedback" class="hidden" role="status" aria-live="polite" title="Toque para fechar"></div>
 
-    <section id="login-panel" class="mx-auto max-w-md rounded-3xl bg-white p-6 shadow-lg ring-1 ring-black/5 md:p-8">
-      <h1 class="font-serif text-3xl font-semibold text-bolaria-oliveDark">Entrar com Google</h1>
-      <p class="mt-2 text-sm text-bolaria-forest/70">Use a única conta Google autorizada para administrar o cardápio.</p>
-      <div id="google-signin-button" class="mt-6 min-h-10" aria-label="Entrar com Google"></div>
-    </section>
+    <!-- O login fica só na página inicial ("Seja bem-vinda, Cléia"); sem sessão, o painel manda para lá. -->
+    <p id="auth-redirect" class="py-16 text-center text-sm text-bolaria-forest/70">
+      Abrindo o acesso administrativo… <a href="/#acesso-administrativo" class="font-semibold underline">Continuar</a>
+    </p>
 
     <section id="admin-panel" class="hidden">
       <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -249,11 +248,11 @@
   </main>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/admin/core.js?v=8"></script>
+  <script src="../script/admin/core.js?v=9"></script>
   <script src="../script/admin/catalog.js?v=4"></script>
   <script src="../script/admin/units.js?v=7"></script>
   <script src="../script/admin/orders.js?v=10"></script>
   <script src="../script/admin/backup.js?v=2"></script>
-  <script src="../script/admin/main.js?v=8"></script>
+  <script src="../script/admin/main.js?v=9"></script>
 </body>
 </html>

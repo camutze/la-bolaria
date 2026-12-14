@@ -1,5 +1,28 @@
 const storesContainer = document.getElementById('store-list');
 
+/**
+ * Para onde voltar depois do login. O painel manda para cá com ?voltar=<endereço do painel>
+ * (inclusive ?aprovar=<id>). Só aceita caminhos do próprio painel: nada de outro site.
+ */
+function adminReturnPath(search = window.location?.search || '') {
+  const value = new URLSearchParams(search).get('voltar') || '';
+  const isPanelPath = /^\/pages\/admin(?:\.html)?(?:[?#].*)?$/.test(value);
+  return isPanelPath && !value.includes('//') && !value.includes('\\') ? value : '/pages/admin';
+}
+
+/** Com sessão salva, mostra o atalho para o painel; vindo do painel, explica por que entrar. */
+function setupAdminAccess() {
+  const returning = new URLSearchParams(window.location?.search || '').has('voltar');
+  const hint = document.getElementById('admin-return-hint');
+  if (hint && returning) hint.classList.remove('hidden');
+  const openPanel = document.getElementById('open-admin-link');
+  if (openPanel && localStorage.getItem('labolaria-admin-token')) {
+    openPanel.href = adminReturnPath();
+    openPanel.classList.remove('hidden');
+    openPanel.classList.add('inline-flex');
+  }
+}
+
 function showGoogleSignInFeedback(message) {
   const feedback = document.getElementById('google-signin-feedback');
   if (!feedback) return;
@@ -28,7 +51,7 @@ async function completeStoreGoogleSignIn(credential) {
     throw new Error('O servidor não retornou uma sessão administrativa válida.');
   }
   localStorage.setItem('labolaria-admin-token', result.token);
-  window.location.assign('/pages/admin');
+  window.location.assign(adminReturnPath());
 }
 
 async function initializeStoreGoogleSignIn() {
@@ -130,5 +153,6 @@ async function loadStores() {
 }
 
 document.getElementById('year').textContent = new Date().getFullYear();
+setupAdminAccess();
 loadStores();
 initializeStoreGoogleSignIn();

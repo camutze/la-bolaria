@@ -1,54 +1,10 @@
-// Painel · inicialização: login Google, sair e os listeners da página. Carregue por último.
-async function handleGoogleCredential(credential) {
-  if (typeof credential !== 'string' || !credential) {
-    throw new Error('O Google não retornou uma credencial válida.');
-  }
-  const result = await adminRequest('/api/auth/google', {
-    method: 'POST',
-    body: JSON.stringify({ credential }),
-  });
-  adminState.token = result.token;
-  localStorage.setItem('labolaria-admin-token', result.token);
-  setAuthenticated(true);
-  showFeedback(`Acesso autorizado para ${result.email}.`);
-  await refreshMenu();
-  await refreshOrders();
-  await handleApprovalLink();
-}
-
-async function initializeGoogleSignIn() {
-  const { clientId } = await adminRequest('/api/auth/google/config');
-  await new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Não foi possível carregar o login do Google.'));
-    document.head.appendChild(script);
-  });
-  if (!window.google?.accounts?.id) throw new Error('O login do Google não ficou disponível.');
-  window.google.accounts.id.initialize({
-    client_id: clientId,
-    callback: ({ credential }) => {
-      handleGoogleCredential(credential).catch((error) => showFeedback(error.message, true));
-    },
-    auto_select: false,
-  });
-  window.google.accounts.id.renderButton(admin$('#google-signin-button'), {
-    theme: 'outline',
-    size: 'large',
-    shape: 'pill',
-    text: 'signin_with',
-    width: 320,
-  });
-}
-
+// Painel · inicialização: sessão, sair e os listeners da página. Carregue por último.
+// O login Google fica só na página inicial (pages/stores.html + script/stores.js).
 function logoutAdmin() {
   localStorage.removeItem('labolaria-admin-token');
   adminState.token = '';
   window.google?.accounts?.id?.disableAutoSelect();
-  setAuthenticated(false);
-  showFeedback('Você saiu do painel.');
+  setAuthPanel('auth-redirect');
   window.location.assign('/');
 }
 
@@ -327,18 +283,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch (error) {
         showFeedback(error.message, true);
       }
-    } catch (error) {
+    } catch {
+      // Sessão expirada ou inválida: entra de novo pela página inicial.
       localStorage.removeItem('labolaria-admin-token');
       adminState.token = '';
-      setAuthenticated(false);
-      showFeedback(error.message, true);
     }
   }
-  if (!adminState.token) {
-    try {
-      await initializeGoogleSignIn();
-    } catch (error) {
-      showFeedback(error.message, true);
-    }
-  }
+  if (!adminState.token) setAuthenticated(false);
 });

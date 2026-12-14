@@ -66,6 +66,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Login e sessão**
 - Login só pelo Google Identity Services. `ADMIN_GOOGLE_EMAIL` autoriza o primeiro vínculo, e o `sub` da conta fica salvo em `admin_google_account`.
+- O único lugar de login é a página inicial "Seja bem-vinda, Cléia" (`/`, âncora `#acesso-administrativo`). O rodapé do Linktree, do cardápio e da própria página inicial tem o link "Acesso administrativo" para lá. O painel não tem login próprio: sem sessão (ou com 401), vai para `/?voltar=<endereço do painel>`, e o login devolve a pessoa a esse endereço (`adminReturnPath` aceita só caminhos `/pages/admin…`). Com sessão salva, a página inicial mostra "Abrir o painel".
 - Sessão de 12 horas, assinada com `SESSION_SECRET` (secret, mínimo de 32 caracteres). O token fica no `localStorage` e vale em todas as abas; "Sair" o apaga.
 - `GOOGLE_CLIENT_ID` e `ADMIN_GOOGLE_EMAIL` ficam no `[vars]` do `wrangler.toml`. Não há senha local.
 
@@ -138,7 +139,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
-- [pages/stores.html](./pages/stores.html) e [script/stores.js](./script/stores.js): página inicial e login direto.
+- [pages/stores.html](./pages/stores.html) e [script/stores.js](./script/stores.js): página inicial e único login do painel.
 - [linktree.html](./linktree.html) e [script/links.js](./script/links.js): Linktree.
 - [pages/cardapio.html](./pages/cardapio.html) e [script/cardapio.js](./script/cardapio.js): cardápio, sacola e envio do pedido.
 - [pages/admin.html](./pages/admin.html) e [script/admin/](./script/admin/): painel.

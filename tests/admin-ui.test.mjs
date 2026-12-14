@@ -95,14 +95,14 @@ test('saving a store uses the submitted form from the delegated submit event', a
   });
 });
 
-test('admin page exposes only Google sign-in and no password recovery form', () => {
+test('admin page has no login of its own: sign-in lives only on the welcome page', () => {
   const html = readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();
 
-  assert.match(html, /id="google-signin-button"/);
+  assert.doesNotMatch(html, /id="google-signin-button"|id="login-panel"/);
   assert.doesNotMatch(html, /type="password"|id="login-form"|password-recovery-form|account-setup-form/);
-  assert.match(script, /accounts\.google\.com\/gsi\/client/);
-  assert.match(script, /\/api\/auth\/google/);
+  assert.doesNotMatch(script, /accounts\.google\.com\/gsi\/client/);
+  assert.match(html, /id="auth-redirect"[\s\S]*href="\/#acesso-administrativo"/);
   assert.doesNotMatch(html, /maps\.js|GOOGLE_MAPS/);
   assert.match(script, /deliveryOriginAddress/);
 });
@@ -560,13 +560,64 @@ test('store landing starts Google sign-in directly and labels the store list', (
   assert.match(script, /accounts\.google\.com\/gsi\/client/);
   assert.match(script, /\/api\/auth\/google/);
   assert.match(script, /localStorage\.setItem\('labolaria-admin-token', result\.token\)/);
-  assert.match(script, /window\.location\.assign\('\/pages\/admin'\)/);
+  assert.match(script, /window\.location\.assign\(adminReturnPath\(\)\)/);
+  assert.match(html, /id="acesso-administrativo"/);
+});
+
+test('every public page links "Acesso administrativo" to the welcome page sign-in', () => {
+  for (const file of ['../linktree.html', '../pages/cardapio.html', '../pages/stores.html']) {
+    const html = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(html, /<a href="\/#acesso-administrativo"[^>]*>Acesso administrativo<\/a>/, file);
+    assert.doesNotMatch(html, /href="pages\/admin\.html"/, file);
+  }
+});
+
+test('without a session the panel sends to the welcome page and comes back to the same address', () => {
+  const replaced = [];
+  const context = loadAdminScripts({
+    URLSearchParams,
+    window: {
+      LABOLARIA_API_URL: 'https://api.example.test',
+      location: {
+        pathname: '/pages/admin', search: '?aprovar=12345678-abcd-4abc-8abc-123456789abc', hash: '#pedidos',
+        replace(url) { replaced.push(url); },
+      },
+    },
+    document: { addEventListener() {}, querySelector: () => ({ classList: { toggle() {} } }) },
+  });
+  context.setAuthenticated(false);
+  assert.deepEqual(replaced, ['/?voltar=%2Fpages%2Fadmin%3Faprovar%3D12345678-abcd-4abc-8abc-123456789abc%23pedidos#acesso-administrativo']);
+});
+
+test('the welcome page only returns to panel addresses after sign-in', () => {
+  const context = loadScript('../script/stores.js', {
+    URLSearchParams,
+    document: {
+      getElementById: (id) => ({ 'store-list': { replaceChildren() {}, appendChild() {} }, year: { textContent: '' } })[id] || null,
+      createElement: () => ({ classList: { remove() {} }, append() {} }),
+    },
+    fetch: async () => ({ ok: true, json: async () => ({ units: [] }) }),
+    AbortController: class { signal = {}; abort() {} },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    console: { error() {} },
+    window: { location: { search: '', origin: 'https://bolaria.example' } },
+  });
+  const back = (value) => context.adminReturnPath(`?voltar=${encodeURIComponent(value)}`);
+  assert.equal(back('/pages/admin?aprovar=12345678-abcd-4abc-8abc-123456789abc#pedidos'), '/pages/admin?aprovar=12345678-abcd-4abc-8abc-123456789abc#pedidos');
+  assert.equal(back('/pages/admin.html#lojas'), '/pages/admin.html#lojas');
+  assert.equal(back('https://evil.example/pages/admin'), '/pages/admin');
+  assert.equal(back('//evil.example/pages/admin'), '/pages/admin');
+  assert.equal(back('/pages/admin?x=//evil.example'), '/pages/admin');
+  assert.equal(back('/pages/administrador'), '/pages/admin');
+  assert.equal(context.adminReturnPath(''), '/pages/admin');
 });
 
 test('direct Google sign-in stores the verified session and opens the admin panel after success', async () => {
   const calls = [];
   const stored = {};
   const context = loadScript('../script/stores.js', {
+    URLSearchParams,
     document: {
       getElementById: (id) => ({
         'store-list': { replaceChildren() {}, appendChild() {} },
@@ -868,6 +919,7 @@ test('store selector renders large links to each configured store slug', () => {
     }),
   };
   const context = loadScript('../script/stores.js', {
+    URLSearchParams,
     document,
     fetch: () => new Promise(() => {}),
     AbortController: class { signal = {}; abort() {} },
@@ -1072,7 +1124,7 @@ test('logout clears the admin session and redirects to root', () => {
       location: { assign(url) { assigned.push(url); } },
     },
   });
-  context.setAuthenticated = () => {};
+  context.setAuthPanel = () => {};
   context.showFeedback = () => {};
 
   context.logoutAdmin();
