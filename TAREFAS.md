@@ -20,11 +20,9 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias.
   - Bolo de Café (sem cobertura), Granulé e Nutella: sem pasta no Sults;
   - Piscininha Coração Red Velvet: a pasta tem só vídeos no começo.
 
-- [ ] Publicar os **dias de funcionamento por loja** (feito e testado localmente em 13/12/2026, sem migration):
-  - commit, push e `npm run deploy:worker`;
-  - no painel, conferir os dias de funcionamento da HAUER e da aguaverde. Quem tinha só `{}` passa a funcionar todos os dias; quem salvou a agenda mantém os dias salvos (a HAUER deve estar com o domingo fechado);
-  - no cardápio, conferir o aviso de loja fechada num dia desmarcado;
-  - no celular, conferir que tocar numa categoria não faz a página pular para baixo (`centerChip` rola só a faixa de categorias).
+- [ ] Conferir no celular, no cardápio da HAUER:
+  - num domingo (dia fechado), o aviso "Hoje a loja não funciona" e só a opção de agendar;
+  - tocar numa categoria não faz a página pular para baixo.
 
 ## 2. Sincronização automática com o Google Agenda (opcional, M)
 
@@ -73,6 +71,9 @@ Ideia da loja: uma aba **Motoboys** para cadastrar nome e WhatsApp de cada motob
 
 Detalhes no `git log`.
 
+- **13/12/2026**
+  - **Dias de funcionamento por loja** (sem migration): os dias da agenda valem para pedidos imediatos e agendados; o Worker recusa pedido imediato em dia fechado; o padrão passa a ser aberto todos os dias. Em produção, a HAUER (única loja) está com o domingo fechado.
+  - **Cardápio:** escolher categoria não faz mais a página pular para baixo.
 - **12/12/2026**
   - **Fotos do cardápio:** 99 produtos com foto do Sults (backup antes em `~/backups-la-bolaria/d1-antes-fotos-sults-2026-12-12.sql`).
   - **Pedidos agendados (encomendas), migration 0014:**

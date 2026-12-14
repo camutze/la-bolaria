@@ -47,7 +47,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Hoje fechado: o cardápio esconde "O quanto antes", mostra o aviso "Hoje a loja não funciona" e sugere agendar se a agenda estiver ligada. O Worker recusa com 409 o pedido imediato feito em dia fechado.
   - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
-  - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão, e a aguaverde segue desligada.
+  - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.
   - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga). Agendar exige WhatsApp.
   - Produto "sob encomenda" obriga o agendamento. A antecedência exigida é a maior entre a da loja e a dos itens.
   - O Google Agenda é só um link gratuito ("Adicionar ao Google Agenda"). A sincronização automática é opcional e está descrita no [TAREFAS.md](./TAREFAS.md).
