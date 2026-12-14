@@ -495,7 +495,7 @@ test('WhatsApp order message includes manual freight note and route without requ
   assert.match(message, /^🧁 \*Novo pedido · La Bolaria Loja\*\n🧾 Pedido \*12345678\*/);
   assert.match(message, /🛒 \*Itens\*\n• 1x Bolo — R\$\s*15,00 cada/);
   assert.match(message, /🛵 \*Entrega\*\n📍 Rua de destino, 123/);
-  assert.ok(message.endsWith('✅ *Vendedor, clique para aprovar:*\nhttps://cleia.example/pages/admin?aprovar=12345678-abcd'));
+  assert.ok(message.endsWith('✅ *Vendedor, clique para aprovar:*\nhttps://cleia.example/pages/admin?aprovar=12345678-abcd\n\n\nClique em enviar ——>'));
 });
 
 test('WhatsApp field accepts only digits and formats them as a Brazilian phone', () => {

@@ -10,7 +10,7 @@ Site da La Bolaria em `https://cleia.camutze.com`. Funciona num Worker da Cloudf
   - Tem busca, categorias, fotos e tamanhos com preço próprio.
   - A sacola permite retirar na loja ou receber em casa.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
-  - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar".
+  - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
 - **Painel (`/pages/admin`):** abre com o cartão "Seja bem-vinda, Cléia Kochem" (saudação e nome editáveis), entra só com a conta Google autorizada e tem três abas:
   - **Pedidos:**
     - aprovar, rejeitar ou cancelar;

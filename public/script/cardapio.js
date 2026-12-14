@@ -916,6 +916,10 @@ function buildWhatsAppUrl(order) {
     '──────────',
     '✅ *Vendedor, clique para aprovar:*',
     orderApprovalUrl(order.id),
+    // Última linha, a que fica visível ao lado do botão de enviar no WhatsApp: lembra o cliente de enviar.
+    '',
+    '',
+    'Clique em enviar ——>',
   ].join('\n');
   // api.whatsapp.com direto: o redirecionamento do wa.me corrompe emojis fora do BMP (viram �).
   return `https://api.whatsapp.com/send?phone=${unit.whatsapp}&text=${encodeURIComponent(msg)}`;
