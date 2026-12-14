@@ -34,6 +34,20 @@ async function handleAdmin(request, env, url, origin) {
   return responseJson({ error: 'Rota administrativa não encontrada.' }, 404, origin);
 }
 
+/** /<slug> sem loja cadastrada: a página estilizada pages/loja-nao-encontrada.html, com status 404. */
+async function storeNotFound(env, url) {
+  const fallback = () => new Response('Loja não encontrada.', {
+    status: 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+  if (!env.ASSETS) return fallback();
+  const page = await env.ASSETS.fetch(new Request(new URL('/pages/loja-nao-encontrada', url)));
+  if (!page.ok) return fallback();
+  const headers = new Headers(page.headers);
+  headers.set('Cache-Control', 'no-store'); // a loja pode ser criada a qualquer momento
+  return new Response(page.body, { status: 404, headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin');
@@ -100,7 +114,7 @@ export default {
             return Response.redirect(new URL(`/${slug}${url.search}`, url.origin), 301);
           }
           const unit = await env.DB.prepare('SELECT id FROM units WHERE slug = ?').bind(slug).first();
-          if (!unit) return new Response('Loja não encontrada.', { status: 404 });
+          if (!unit) return await storeNotFound(env, url);
           if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
           return env.ASSETS.fetch(new Request(new URL('/linktree', url), request));
         }

@@ -72,6 +72,7 @@ Ideia da loja: uma aba **Motoboys** para cadastrar nome e WhatsApp de cada motob
 Detalhes no `git log`.
 
 - **14/12/2026**
+  - **Loja não encontrada:** página estilizada e leve (404) no lugar do texto puro.
   - **Login único:** só na página "Seja bem-vinda, Cléia"; "Acesso administrativo" no rodapé de todas as páginas públicas; o painel sem sessão manda para lá e volta ao mesmo endereço (inclusive o link de aprovação).
   - **Aviso de loja fechada:** banner no topo do cardápio, selo no cabeçalho e aviso da sacola com o mesmo estado; texto diferente com e sem agenda. Sem mudança no Worker.
 - **13/12/2026**

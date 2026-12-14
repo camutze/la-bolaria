@@ -141,6 +141,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [pages/stores.html](./pages/stores.html) e [script/stores.js](./script/stores.js): página inicial e único login do painel.
 - [linktree.html](./linktree.html) e [script/links.js](./script/links.js): Linktree.
+- [pages/loja-nao-encontrada.html](./pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [pages/cardapio.html](./pages/cardapio.html) e [script/cardapio.js](./script/cardapio.js): cardápio, sacola e envio do pedido.
 - [pages/admin.html](./pages/admin.html) e [script/admin/](./script/admin/): painel.
   - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos), `catalog`, `units`, `orders`, `backup`, `main` (login e eventos).

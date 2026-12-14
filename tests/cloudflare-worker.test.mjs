@@ -465,6 +465,14 @@ test('root serves the generic template and only created slugs resolve as stores'
 
   const missing = await worker.fetch(new Request('https://api.example.workers.dev/not-a-store'), env);
   assert.equal(missing.status, 404);
+  assert.equal(await missing.text(), 'shared Linktree template', 'serve a página estilizada pelo ASSETS');
+  assert.equal(missing.headers.get('Cache-Control'), 'no-store');
+  assert.equal(assetPaths.at(-1), '/pages/loja-nao-encontrada');
+
+  // Sem o serviço de páginas, continua um 404 em texto.
+  const plain = await worker.fetch(new Request('https://api.example.workers.dev/not-a-store'), { ...env, ASSETS: undefined });
+  assert.equal(plain.status, 404);
+  assert.equal(await plain.text(), 'Loja não encontrada.');
 });
 
 test('menu image links use the public R2 media route', async () => {

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loja não encontrada · La Bolaria</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#96B08A" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- Página servida pelo Worker (status 404) quando /<slug> não é uma loja cadastrada.
+       CSS próprio e pequeno, sem Tailwind, para carregar rápido. -->
+  <style>
+    :root {
+      --sage: #96b08a;
+      --sage-light: #e6ede2;
+      --forest: #3d5237;
+      --olive: #688048;
+      --olive-dark: #3b4b26;
+      --cream: #fafbf8;
+      --cream-warm: #f5eac8;
+      --gold: #e3b45a;
+      --gold-text: #6b4f1d;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5rem;
+      padding: 2rem 1.25rem;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(150, 176, 138, 0.35), transparent 38%),
+        radial-gradient(circle at 90% 85%, rgba(227, 180, 90, 0.22), transparent 40%),
+        var(--cream);
+      color: var(--forest);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .card {
+      position: relative;
+      width: 100%;
+      max-width: 30rem;
+      padding: 2.5rem 1.75rem 2rem;
+      border-radius: 2rem;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 24px 60px -30px rgba(61, 82, 55, 0.45);
+      outline: 1px solid rgba(150, 176, 138, 0.25);
+      text-align: center;
+    }
+    .logo {
+      display: block;
+      width: 5.5rem;
+      height: 5.5rem;
+      margin: 0 auto;
+      border-radius: 9999px;
+      box-shadow: 0 0 0 4px #fff, 0 10px 24px -10px rgba(61, 82, 55, 0.5);
+    }
+    .cake { display: block; width: 7.5rem; height: auto; margin: 1.5rem auto 0; }
+    .eyebrow {
+      display: inline-block;
+      margin: 1.25rem 0 0;
+      padding: 0.35rem 0.85rem;
+      border-radius: 9999px;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0.75rem 0 0;
+      color: var(--olive-dark);
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(1.9rem, 7vw, 2.4rem);
+      font-weight: 600;
+      line-height: 1.15;
+    }
+    .lead {
+      margin: 0.75rem auto 0;
+      max-width: 24rem;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: rgba(61, 82, 55, 0.82);
+    }
+    .path {
+      padding: 0.1rem 0.45rem;
+      border-radius: 0.5rem;
+      background: var(--sage-light);
+      color: var(--olive-dark);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-top: 1.75rem;
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 2.9rem;
+      padding: 0.75rem 1.4rem;
+      border-radius: 9999px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .button--primary { background: var(--olive-dark); color: #fff; }
+    .button--primary:hover { background: var(--forest); }
+    .button--ghost { color: var(--olive); }
+    .button--ghost:hover { background: var(--sage-light); color: var(--olive-dark); }
+    .button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    footer { font-size: 0.75rem; color: rgba(61, 82, 55, 0.55); text-align: center; }
+    .tagline { margin: 1.5rem 0 0; font-family: 'Playfair Display', Georgia, serif; font-style: italic; color: rgba(61, 82, 55, 0.7); }
+    @media (min-width: 30rem) {
+      .card { padding: 3rem 2.75rem 2.5rem; }
+      .actions { flex-direction: row; justify-content: center; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <a href="/" aria-label="La Bolaria: ver nossas lojas"><img class="logo" src="/src/logo.png" alt="La Bolaria" width="88" height="88" /></a>
+
+    <!-- Fatia de bolo com o pedaço faltando, nas cores da marca. -->
+    <svg class="cake" viewBox="0 0 120 84" aria-hidden="true">
+      <ellipse cx="60" cy="76" rx="50" ry="6" fill="#e6ede2" />
+      <path d="M14 38h70v32a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4z" fill="#f5eac8" />
+      <path d="M14 50h70v6H14z" fill="#e3b45a" opacity=".55" />
+      <path d="M14 38c0-10 8-16 20-16h30c12 0 20 6 20 16z" fill="#96b08a" />
+      <path d="M14 38c4 5 8 5 12 0s8-5 12 0 8 5 12 0 8-5 12 0 8 5 12 0 6-4 10 0" fill="none" stroke="#fafbf8" stroke-width="3" stroke-linecap="round" />
+      <circle cx="49" cy="16" r="5" fill="#c0504d" />
+      <path d="M49 11c1-4 4-6 7-6" fill="none" stroke="#688048" stroke-width="2" stroke-linecap="round" />
+      <path d="M92 44l18-6v30a4 4 0 0 1-4 4H92z" fill="none" stroke="#96b08a" stroke-width="2" stroke-dasharray="4 4" stroke-linejoin="round" />
+    </svg>
+
+    <p class="eyebrow">Erro 404</p>
+    <h1>Loja não encontrada</h1>
+    <p class="lead">
+      Não encontramos nenhuma loja La Bolaria em <span id="missing-path" class="path">este endereço</span>.
+      Confira se o link está certo ou escolha uma das nossas lojas.
+    </p>
+
+    <div class="actions">
+      <a class="button button--primary" href="/">Ver nossas lojas <span aria-hidden="true">→</span></a>
+      <a class="button button--ghost" href="https://labolaria.com.br/" target="_blank" rel="noopener noreferrer">Site oficial</a>
+    </div>
+
+    <p class="tagline">Bolo com sabor de Casa de Vó.</p>
+  </main>
+
+  <footer>© <span id="year">2026</span> La Bolaria · Curitiba/PR</footer>
+
+  <script>
+    // Mostra o endereço digitado (como texto, nunca como HTML).
+    let path = window.location.pathname;
+    try { path = decodeURIComponent(path); } catch { /* endereço malformado: mostra como veio */ }
+    path = path.replace(/\/+$/, '');
+    if (path && path !== '/pages/loja-nao-encontrada') document.getElementById('missing-path').textContent = path;
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
