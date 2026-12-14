@@ -1314,3 +1314,25 @@ html:has(.product-detail[open]) { overflow: hidden; }
 .coupon-ticket__actions .coupon-link-menu__list button { width: 100%; text-align: left; }
 /* Tamanho marcado (fundo escuro): o preço com desconto clareia para manter o contraste. */
 .size-option[aria-checked='true'] .promo-new { color: #ffd9cc; }
+
+/* "Itens no pedido" dentro da janela do "Expandir": no celular, presa embaixo; no computador, abaixo do cartão. */
+.product-detail__bag {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: 1rem;
+  z-index: 2;
+  max-width: 28rem;
+  margin-inline: auto;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.product-detail__bag[data-visible='false'] { transform: translateY(150%); opacity: 0; pointer-events: none; }
+.product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__body { padding-bottom: 6.5rem; }
+@media (min-width: 768px) {
+  .product-detail[open] { flex-direction: column; gap: 1rem; }
+  .product-detail__bag { position: static; width: 100%; flex: 0 0 auto; }
+  .product-detail__bag[data-visible='false'] { display: none; }
+  .product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__panel,
+  .product-detail:has(.product-detail__bag[data-visible='true']) #product-detail-content { max-height: calc(100vh - 9rem); }
+  .product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__body { padding-bottom: 2rem; }
+}
+@media (prefers-reduced-motion: reduce) { .product-detail__bag { transition: none; } }

@@ -1281,7 +1281,15 @@ function renderBag() {
   bar.dataset.visible = String(count > 0); // a busca flutuante do celular sobe acima desta barra
   bar.setAttribute('aria-hidden', String(count === 0));
   bar.querySelector('button').tabIndex = count === 0 ? -1 : 0;
-  $('#bag-bar-label').textContent = `${count} ${count === 1 ? 'item' : 'itens'} no pedido`;
+  document.querySelectorAll('[data-bag-bar-label]').forEach((el) => {
+    el.textContent = `${count} ${count === 1 ? 'item' : 'itens'} no pedido`;
+  });
+  // Cópia da barra dentro da janela de detalhes ("Expandir"), que cobre a de baixo.
+  const detailBag = $('#product-detail-bag');
+  if (detailBag) {
+    detailBag.dataset.visible = String(count > 0);
+    detailBag.querySelector('button').tabIndex = count === 0 ? -1 : 0;
+  }
 
   const list = $('#bag-list');
   if (!ids.length) {

@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=22" />
+  <link rel="stylesheet" href="../css/style.css?v=23" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -259,7 +259,7 @@
         <span class="flex h-11 w-11 items-center justify-center rounded-full bg-bolaria-gold text-bolaria-oliveDark">
           <i data-lucide="shopping-bag" class="h-5 w-5" aria-hidden="true"></i>
         </span>
-        <span id="bag-bar-label" class="text-sm font-semibold">0 itens no pedido</span>
+        <span id="bag-bar-label" data-bag-bar-label class="text-sm font-semibold">0 itens no pedido</span>
       </span>
       <span class="flex items-center gap-1 text-sm font-semibold text-bolaria-gold">Ver pedido <i data-lucide="chevron-right" class="h-4 w-4" aria-hidden="true"></i></span>
     </button>
@@ -278,6 +278,19 @@
         <i data-lucide="x" class="h-5 w-5" aria-hidden="true"></i>
       </button>
       <div id="product-detail-content"></div>
+    </div>
+    <!-- A janela fica por cima da página (e da barra de baixo): repete aqui "itens no pedido". -->
+    <div id="product-detail-bag" class="product-detail__bag" data-visible="false">
+      <button type="button" data-open-bag
+        class="flex w-full items-center justify-between gap-3 rounded-full bg-bolaria-oliveDark py-2 pl-2 pr-5 text-white shadow-2xl shadow-bolaria-oliveDark/40 ring-1 ring-bolaria-gold/50 transition hover:bg-[#2f3c1e]">
+        <span class="flex items-center gap-3">
+          <span class="flex h-11 w-11 items-center justify-center rounded-full bg-bolaria-gold text-bolaria-oliveDark">
+            <i data-lucide="shopping-bag" class="h-5 w-5" aria-hidden="true"></i>
+          </span>
+          <span data-bag-bar-label class="text-sm font-semibold">0 itens no pedido</span>
+        </span>
+        <span class="flex items-center gap-1 text-sm font-semibold text-bolaria-gold">Ver pedido <i data-lucide="chevron-right" class="h-4 w-4" aria-hidden="true"></i></span>
+      </button>
     </div>
   </dialog>
 
@@ -401,6 +414,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/cardapio.js?v=32"></script>
+  <script src="../script/cardapio.js?v=33"></script>
 </body>
 </html>

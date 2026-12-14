@@ -107,6 +107,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 **Detalhes do produto (cardápio)**
 - O card mostra a descrição em até 3 linhas. O botão "Expandir" na foto (ou a própria foto) abre o `<dialog id="product-detail">`: tela cheia no celular, foto e texto lado a lado no computador, com descrição inteira, tamanhos, preço e botão de adicionar.
 - A janela usa os mesmos `data-sizes`, `data-price` e `data-action` do card; `updateCardAction` atualiza todas as cópias. Abrir faz `history.pushState`, então o "voltar" do celular só fecha a janela.
+- A janela (`showModal`) cobre a barra "itens no pedido" da página, por isso tem a própria cópia (`#product-detail-bag`, rótulos `[data-bag-bar-label]` atualizados no `renderBag`): presa embaixo no celular, abaixo do cartão no computador. O clique fecha a janela e abre a sacola.
 
 **Lojas** ([cloudflare/units.mjs](./cloudflare/units.mjs))
 - Cada loja tem WhatsApp, links, até 20 botões personalizados e um endereço de origem opcional para a rota.
