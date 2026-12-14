@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'main'];
+const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -669,7 +669,7 @@ test('admin page starts with the login card hidden (no flash) and has the standb
   assert.match(html, /<div id="standby" class="standby hidden" role="dialog"[^>]*>/);
   assert.match(html, /id="standby-name"/);
   const main = readFileSync(new URL('../public/script/admin/main.js', import.meta.url), 'utf8');
-  assert.match(main, /if \(adminState\.token && !adminState\.approvalLinkOrderId\) showStandby\(\);/);
+  assert.match(main, /if \(adminState\.token && !adminState\.approvalLinkOrderId && !\/\[\?&\]google=\/\.test\(window\.location\.search \|\| ''\)\) showStandby\(\);/);
 });
 
 test('the welcome form loads and saves the greeting and the name', async () => {
@@ -2619,4 +2619,38 @@ test('menu sheet: applying asks for confirmation, and big price changes need APL
   ] }]]);
   assert.equal(adminState.menuSheetPlan, null);
   assert.equal(context.refreshed, true);
+});
+
+test('google card: setup hint, connect button and the connected Drive and Agenda controls', () => {
+  const box = { innerHTML: '' };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => (selector === '#google-card' ? box : null),
+      createElement: () => ({ textContent: '', get innerHTML() { return this.textContent.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); } }),
+    },
+  });
+  const state = vm.runInContext('adminState', context);
+  state.google = { configured: false, connected: false };
+  context.renderGoogleCard();
+  assert.match(box.innerHTML, /GOOGLE_CLIENT_SECRET/);
+  assert.doesNotMatch(box.innerHTML, /data-google-connect/);
+
+  state.google = { configured: true, connected: false };
+  context.renderGoogleCard();
+  assert.match(box.innerHTML, /data-google-connect[^>]*>🔗 Conectar Google/);
+
+  state.google = {
+    configured: true, connected: true, email: 'cleia@example.test', drive: true, calendar: false, calendarEnabled: true,
+    driveWeekdays: [1, 4], driveFolderUrl: 'https://drive.google.com/drive/folders/x', lastBackupAt: Date.UTC(2026, 11, 17, 6),
+    lastBackupName: 'la-bolaria-backup-2026-12-17-0300.zip', lastBackupError: null, tokenError: null,
+  };
+  context.renderGoogleCard();
+  assert.match(box.innerHTML, /Falta a permissão do Agenda/);
+  assert.match(box.innerHTML, /data-google-day="1" checked/);
+  assert.doesNotMatch(box.innerHTML, /data-google-day="2" checked/);
+  assert.match(box.innerHTML, /Último backup: 17\/12\/2026 às 03:00/);
+  assert.match(box.innerHTML, /data-google-calendar checked disabled/);
+  assert.equal(context.googleWeekdaysLabel([1, 4]), 'Backup automático às seg, qui, às 3h (2× por semana).');
+  assert.equal(context.googleWeekdaysLabel([]), 'Backup automático desligado.');
 });

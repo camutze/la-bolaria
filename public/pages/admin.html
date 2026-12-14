@@ -30,7 +30,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="../css/style.css?v=24" />
+  <link rel="stylesheet" href="../css/style.css?v=25" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -353,6 +353,12 @@
         <div id="unit-list" class="mt-4 grid gap-4 md:grid-cols-2"></div>
       </section>
 
+      <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="google-heading">
+        <h2 id="google-heading" class="font-serif text-2xl font-semibold">Google Drive e Agenda</h2>
+        <p class="mt-1 text-sm text-bolaria-forest/70">Backup automático no Drive e as encomendas aprovadas direto no Google Agenda.</p>
+        <div id="google-card" class="mt-4" aria-live="polite"></div>
+      </section>
+
       <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
         <h2 class="font-serif text-2xl font-semibold">Backup do banco de dados</h2>
         <p class="mt-1 text-sm text-bolaria-forest/70">O ZIP inclui os dados e as fotos dos produtos, até 150 MB. Importá-lo substitui os dados atuais e restaura as fotos. JSON antigo (até 20 MB) não contém as imagens.</p>
@@ -520,10 +526,11 @@
   <script src="../script/admin/catalog.js?v=4"></script>
   <script src="../script/admin/catalog-sheet.js?v=1"></script>
   <script src="../script/admin/units.js?v=10"></script>
-  <script src="../script/admin/orders.js?v=14"></script>
+  <script src="../script/admin/orders.js?v=15"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=1"></script>
   <script src="../script/admin/backup.js?v=2"></script>
-  <script src="../script/admin/main.js?v=15"></script>
+  <script src="../script/admin/google.js?v=1"></script>
+  <script src="../script/admin/main.js?v=16"></script>
 </body>
 </html>

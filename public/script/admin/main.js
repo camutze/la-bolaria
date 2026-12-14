@@ -16,6 +16,7 @@ async function handleGoogleCredential(credential) {
   loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
   loadCoupons().catch((error) => showFeedback(error.message, true));
   loadPromotions().catch((error) => showFeedback(error.message, true));
+  loadGoogleStatus().catch((error) => showFeedback(error.message, true));
   await refreshOrders();
   await handleApprovalLink();
 }
@@ -66,7 +67,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   applyWelcome(readCachedWelcome());
   startStandbyWatch();
   // Com sessão, o painel abre na tela de espera (menos quando chega pelo link de aprovação).
-  if (adminState.token && !adminState.approvalLinkOrderId) showStandby();
+  // Na volta do Google (?google=…) também não: o aviso da conexão aparece direto.
+  if (adminState.token && !adminState.approvalLinkOrderId && !/[?&]google=/.test(window.location.search || '')) showStandby();
   admin$('#product-form').addEventListener('submit', (event) => {
     saveProduct(event).catch((error) => showFeedback(error.message, true));
   });
@@ -113,6 +115,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCouponForm();
   setupPromotionForm();
   setupMenuSheet();
+  setupGoogleCard();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));
@@ -220,6 +223,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch (error) {
         showFeedback(error.message, true);
       }
+      return;
+    }
+
+    const calendarRetryButton = event.target.closest('[data-calendar-retry]');
+    if (calendarRetryButton) {
+      retryOrderCalendar(calendarRetryButton).catch((error) => showFeedback(error.message, true));
       return;
     }
 
@@ -349,6 +358,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
       loadCoupons().catch((error) => showFeedback(error.message, true));
       loadPromotions().catch((error) => showFeedback(error.message, true));
+      loadGoogleStatus().catch((error) => showFeedback(error.message, true));
       try {
         await refreshOrders();
         await handleApprovalLink();

@@ -56,7 +56,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.
   - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga). Agendar exige WhatsApp.
   - Produto "sob encomenda" obriga o agendamento. A antecedência exigida é a maior entre a da loja e a dos itens.
-  - O Google Agenda é só um link gratuito ("Adicionar ao Google Agenda"). A sincronização automática é opcional e está descrita no [TAREFAS.md](./docs/TAREFAS.md).
+  - Google Agenda: com a conta Google conectada no painel, o evento é criado ao aprovar (ver "Google Drive e Agenda" abaixo); sem ela, fica o link gratuito "Adicionar ao Google Agenda".
 - **Cupons de desconto** (desde 14/12/2026):
   - Cadastrados na aba "Cupons" do painel: código (letras maiúsculas, números, `-` e `_`, de 3 a 24 caracteres; o código não muda depois de criado), desconto em % (1 a 100) ou valor fixo, pedido mínimo opcional, loja (ou todas) e expiração por data e hora, por número de usos, pelas duas ou por nenhuma. Também dá para pausar, reativar e excluir.
   - O cliente aplica o cupom na sacola ("Tem um cupom?"). O Worker confere tudo de novo ao criar o pedido, com o subtotal recalculado do catálogo; o desconto incide só sobre os produtos, nunca sobre o frete, e nunca passa do subtotal.
@@ -70,6 +70,10 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - No cardápio: faixa "Ofertas de hoje" (`#promo-strip`), filtro "Promoções" (categoria virtual `promocoes`, só quando há desconto no ar), etiqueta pendurada na foto (`.promo-tag`), preço riscado no cartão, nos tamanhos e na sacola, e a linha "Você já economiza …". A mensagem do WhatsApp risca o preço de tabela (`~R$ 25,00~`).
   - O Worker refaz a conta ao registrar o pedido; o item guarda `unitPriceCents` com desconto, `listPriceCents` e o nome da promoção (`promotion`). O subtotal do pedido já vem com o desconto.
 - **Apagar loja** também apaga os cupons e os descontos só daquela loja.
+- **Google Drive e Agenda** (desde 14/12/2026, opcional; configuração no passo 11 do [IMPLANTACAO.md](./docs/IMPLANTACAO.md)):
+  - Conecta-se uma vez em "Lojas e backup", **só com a conta Google vinculada ao painel**. Escopos `drive.file` (só os arquivos que o site cria) e `calendar.events`.
+  - **Agenda:** aprovar uma encomenda (pedido com data) cria o evento na agenda principal; cancelar o apaga. Pode ser desligado no painel. Uma falha não desfaz a decisão: fica em `orders.calendar_sync_error`, e o cartão do pedido mostra "Agenda falhou · tentar de novo". O link manual "Adicionar ao Google Agenda" continua quando não há evento.
+  - **Backup no Drive:** o mesmo ZIP do "Exportar banco", na pasta "La Bolaria · Backups", nos dias da semana escolhidos (padrão: segunda e quinta), às 3h. Ficam os **2 mais recentes**; os antigos vão para a lixeira do Drive. "Fazer backup agora" envia na hora.
 - **Planilha do cardápio** (desde 14/12/2026), na aba Cardápio, "📊 Preços pela planilha":
   - "Baixar planilha" gera um .xlsx com Categoria, Produto, Tamanho, Preço, Disponível e "Código (não altere)" (`produto` ou `produto|tamanho`), mais a aba "Como usar". Produto com tamanhos tem a linha "Todos os tamanhos", que só liga ou desliga o produto inteiro.
   - "Importar planilha" aceita .xlsx ou .csv (`;`, `,` ou tabulação). Casa pelo código; sem ele, pelo nome do produto e do tamanho (sem acento nem caixa). Linhas que não batem com o cardápio, repetidas ou com valor inválido são **ignoradas** e listadas. Só muda preço e disponibilidade; produtos novos continuam sendo cadastrados no painel.
@@ -83,7 +87,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Infraestrutura**
 - Worker `link-tree-cleia` em `https://cleia.camutze.com`; D1 e R2 `la-bolaria-cardapio` (IDs e bindings em [wrangler.toml](./wrangler.toml)).
-- Migrations **0001 a 0016** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`).
+- Migrations **0001 a 0017** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`).
+- Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup`.
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).
 - `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque a zona tem um Browser Cache TTL de 4 h que sobrescreveria um `max-age=0`.
 - Toda alteração administrativa no catálogo, nas lojas ou no backup invalida o cache do POP atual. Nos outros POPs a mudança pode levar até 60 s para aparecer.
@@ -96,6 +101,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - A página inicial (`/`) é institucional, sem login: título "La Bolaria Curitiba", apresenta as lojas franqueadas, com os botões "Site oficial La Bolaria" e "Área do franqueado" (`/pages/admin`) e a lista de lojas. O rodapé de todas as páginas públicas (Linktree, cardápio, página inicial e "Loja não encontrada") tem o botão "Área do franqueado" (classe `.admin-access`, com cadeado) para `/pages/admin`.
 - Sessão de 12 horas, assinada com `SESSION_SECRET` (secret, mínimo de 32 caracteres). O token fica no `localStorage` e vale em todas as abas; "Sair" o apaga.
 - `GOOGLE_CLIENT_ID` e `ADMIN_GOOGLE_EMAIL` ficam no `[vars]` do `wrangler.toml`. Não há senha local.
+- `GOOGLE_CLIENT_SECRET` (secret, opcional) só serve à conexão do Drive e da Agenda; sem ele, essa parte fica desligada e o login continua igual.
 
 **Catálogo** ([cloudflare/catalog.mjs](./cloudflare/catalog.mjs))
 - Vem 100% do cadastro, sem nada fixo no código. Produto sem foto mostra o ícone e a cor da categoria.
@@ -134,6 +140,13 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - PDF 1.4 feito à mão, com logo ASCII, número com `#`, faixas pretas e valores à direita;
   - na entrega, um QR code com a rota só com destino (`deliveryRouteUrl`, via `qrcode-generator`);
   - link assinado por HMAC (`SESSION_SECRET`), válido por 7 dias e sem tabela no D1. Cancelar o pedido invalida o link.
+- **Google** ([cloudflare/google.mjs](./cloudflare/google.mjs) e [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs), migration 0017):
+  - `POST /api/admin/google/connect` devolve o endereço do OAuth (`access_type=offline`, `prompt=consent`) com um `state` assinado (HMAC do `SESSION_SECRET`, 10 minutos, com o `sub` da conta vinculada). `GET /api/google/callback` (público) troca o código, recusa outra conta (`sub` do `id_token`) e volta para `/pages/admin?google=<status>#lojas`;
+  - o refresh token fica em `google_connection` (uma linha, `id = 1`) **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`; nunca vai ao navegador nem ao backup. Trocar o `SESSION_SECRET` exige conectar de novo. `invalid_grant` grava `token_error`, e o painel pede "Conectar de novo";
+  - `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup` e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
+  - a Agenda sincroniza em `ctx.waitUntil` depois de aprovar ou cancelar (`syncOrderCalendar`): o `ctx` do `fetch` passa por `handleAdmin` para os handlers;
+  - o backup monta o ZIP com `collectBackup` (o mesmo do download) e o guarda na memória antes de enviar (limite de 90 MB; o Worker tem 128 MB). O envio usa o upload "resumable" do Drive; os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu;
+  - no plano grátis da Cloudflare, o Worker tem pouco tempo de CPU. Se o backup automático falhar por tempo, o erro aparece no cartão ("Falhou em …").
 - **Fechar caixa**, em duas etapas:
   1. `POST /api/admin/orders/close` marca todos os pedidos decididos com o mesmo `closed_at` e os devolve.
   2. O painel gera a planilha e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
@@ -148,7 +161,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
   Textos vão como strings inline: o Excel não executa fórmulas vindas do cliente.
 - **Agendamento** ([cloudflare/schedule.mjs](./cloudflare/schedule.mjs), migration 0014):
-  - colunas `orders.scheduled_date` (`AAAA-MM-DD`, Brasília) e `scheduled_slot` (`HH-HH`); `products.made_to_order` e `lead_time_hours`; `units.schedule_config` (JSON; `{}` = padrão desligado). `calendar_event_id` e `calendar_sync_error` estão reservadas para a sincronização opcional;
+  - colunas `orders.scheduled_date` (`AAAA-MM-DD`, Brasília) e `scheduled_slot` (`HH-HH`); `products.made_to_order` e `lead_time_hours`; `units.schedule_config` (JSON; `{}` = padrão desligado). `calendar_event_id` e `calendar_sync_error` guardam o evento do Google Agenda e a última falha;
   - `GET /api/units/<id>/agenda?itens=a,b` devolve os dias e faixas com vagas (sem cache). `GET|PUT /api/admin/units/<id>/agenda` lê e salva a configuração completa, com os limites;
   - a vaga é garantida no próprio `INSERT … SELECT … WHERE (contagem) < limite`: dois pedidos na última vaga dão um 201 e um 409. Pedidos rejeitados e cancelados liberam a vaga;
   - a data agendada aparece na mensagem do cliente, na mensagem de aprovação, no PDF (faixa "AGENDADO"), na planilha do fechamento e no link do Google Agenda (`ctz=America/Sao_Paulo`).
@@ -180,7 +193,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
   - `#cardapio`: "📊 Preços pela planilha", produtos, busca, novo produto e categorias;
   - `#cupons`: seletor "🎟️ Cupons | 🏷️ Descontos" (lembrado em `labolaria-discount-view`). Cupons: formulário com prévia do tíquete e a lista (status, barra de usos aprovados e reservados, copiar, link, editar, pausar e excluir). Descontos: formulário com busca de produtos, dias da semana e prévia "Assim aparece no cardápio", e a lista com status;
-  - `#lojas`: lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento) e backup.
+  - `#lojas`: boas-vindas, lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento), "Google Drive e Agenda" e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).
 
 ## Arquivos principais
@@ -191,6 +204,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code.
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel).
+- [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (envio, rotação dos 2 mais recentes e Cron).
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.
@@ -199,7 +213,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `google` (Drive e Agenda), `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

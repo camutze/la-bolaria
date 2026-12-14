@@ -184,6 +184,27 @@ No navegador, confira também:
   - o logo em [public/src/](../public/src/) e os favicons;
   - o logo ASCII do PDF, em [cloudflare/order-receipt.mjs](../cloudflare/order-receipt.mjs).
 
+## 11. Google Drive e Agenda (opcional)
+
+Liga o backup automático no Google Drive e os eventos das encomendas no Google Agenda. Tudo é gratuito, e sem esta parte o site funciona igual. Use o **mesmo projeto e o mesmo ID do cliente** do passo 4.
+
+1. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API** e a **Google Calendar API**.
+2. Em **Tela de consentimento OAuth → Acesso a dados** (ou "Escopos"), adicione:
+   - `.../auth/drive.file`: o site só enxerga os arquivos que ele mesmo cria;
+   - `.../auth/calendar.events`: cria e apaga os eventos das encomendas.
+3. Em **Público-alvo**, clique em **Publicar app** (status "Em produção"). No modo "Teste", o Google derruba a conexão a cada 7 dias. Não precisa enviar para verificação: com uma conta só, basta passar pelo aviso "O Google não verificou este app" (**Avançado → Acessar**) ao conectar.
+4. Em **Credenciais**, abra o ID do cliente e acrescente em **URIs de redirecionamento autorizados**:
+   - `https://<domínio>/api/google/callback`;
+   - `http://localhost:8787/api/google/callback`, para testar no computador.
+5. Ainda no ID do cliente, copie a **chave secreta do cliente** e grave-a no Worker (ela não vai para o `wrangler.toml` nem para o Git):
+   ```bash
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   ```
+6. No painel, em **Lojas e backup → Google Drive e Agenda**, clique em **Conectar Google**, entre com a conta do painel e **marque todas as caixas** de permissão.
+7. Escolha os dias do backup, clique em **Fazer backup agora** e confira a pasta "La Bolaria · Backups" no Drive.
+
+O Cron do `wrangler.toml` (`0 6 * * *`, 3h em Brasília) roda todo dia e só envia nos dias escolhidos. Ficam os 2 backups mais recentes; os antigos vão para a lixeira do Drive.
+
 ## Problemas comuns
 
 | Sintoma | Causa provável |
@@ -196,3 +217,6 @@ No navegador, confira também:
 | Erro "no such table" na API | As migrations não foram aplicadas no banco remoto (`npm run db:migrate:remote`). |
 | Fotos não sobem | O bucket R2 não existe ou o nome no `wrangler.toml` está diferente. |
 | O cardápio demora a mostrar uma mudança | O cache de borda do `/api/menu` dura até 60 s. |
+| "redirect_uri_mismatch" ao conectar o Google | Falta `https://<domínio>/api/google/callback` nos URIs de redirecionamento do ID do cliente (passo 11). |
+| "Conecte de novo" no cartão do Google | A senha da conta mudou, o acesso foi removido em myaccount.google.com, o app voltou para o modo "Teste" ou o `SESSION_SECRET` foi trocado. |
+| Backup no Drive falha com "passou de 90 MB" | As fotos cresceram demais para o envio automático; use "Exportar banco". |

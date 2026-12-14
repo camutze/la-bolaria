@@ -33,3 +33,7 @@ bucket_name = "la-bolaria-cardapio"
 ALLOWED_ORIGINS = "https://cleia.camutze.com,https://camutze.github.io,http://localhost:8000,http://127.0.0.1:8000,http://localhost:8787,http://127.0.0.1:8787"
 GOOGLE_CLIENT_ID = "467302088209-dnko8a8lepvetjo4sqem3q521rkau9da.apps.googleusercontent.com"
 ADMIN_GOOGLE_EMAIL = "camutze@gmail.com"
+
+# Backup no Google Drive: roda todo dia às 3h (Brasília) e só envia nos dias escolhidos no painel.
+[triggers]
+crons = ["0 6 * * *"]

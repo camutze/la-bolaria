@@ -1353,3 +1353,11 @@ html:has(.product-detail[open]) { overflow: hidden; }
 .menu-sheet-delta { margin-left: 0.35rem; border-radius: 999px; background: #eef2e6; padding: 0.05rem 0.45rem; font-size: 0.75rem; font-weight: 700; }
 .menu-sheet-delta--big { background: #fde4e1; color: #a12a1c; }
 .menu-sheet-row--big { background: #fff6f4; }
+
+/* Painel · Google Drive e Agenda */
+.google-chip { margin-left: 0.35rem; display: inline-block; border-radius: 999px; background: #eef2e6; padding: 0.1rem 0.55rem; font-size: 0.75rem; font-weight: 700; }
+.google-chip--off { background: #fde4e1; color: #a12a1c; text-decoration: line-through; }
+.google-day span { display: inline-block; min-width: 2.9rem; cursor: pointer; border-radius: 999px; border: 1px solid rgb(104 128 72 / 0.45); background: #fff; padding: 0.35rem 0.6rem; text-align: center; font-size: 0.8rem; font-weight: 700; }
+.google-day input:checked + span { border-color: #688048; background: #688048; color: #fff; }
+.google-day input:focus-visible + span { outline: 3px solid rgb(104 128 72 / 0.4); outline-offset: 2px; }
+fieldset:disabled .google-day span { cursor: not-allowed; opacity: 0.5; }

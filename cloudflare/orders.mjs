@@ -17,6 +17,7 @@ import {
   normalizeCouponCode,
   publicCoupon,
 } from './coupons.mjs';
+import { syncOrderCalendar } from './google.mjs';
 import { createOrderReceiptPdf, formatOrderNumber } from './order-receipt.mjs';
 import { bestPromotion, loadCurrentPromotions } from './promotions.mjs';
 import {
@@ -553,10 +554,12 @@ function orderForAdmin(order) {
     scheduledLabel: order.scheduled_date
       ? scheduledLabel(normalizeScheduleConfig(order.unit_schedule_config), order.scheduled_date, order.scheduled_slot)
       : '',
+    calendarEventId: order.calendar_event_id ?? null,
+    calendarSyncError: order.calendar_sync_error ?? null,
   };
 }
 
-export async function handleOrdersAdmin(request, env, url, origin, secret) {
+export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) {
   if (url.pathname === '/api/admin/orders' && request.method === 'GET') {
     const view = url.searchParams.get('view') || 'pending';
     const select = `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config
@@ -716,6 +719,11 @@ export async function handleOrdersAdmin(request, env, url, origin, secret) {
     }
     if (!result.meta?.changes) {
       return responseJson({ error: 'O pedido foi alterado por outra ação. Atualize a lista antes de continuar.' }, 409, origin);
+    }
+    // Google Agenda (se conectado): aprovar cria o evento da encomenda, cancelar o remove. Em segundo
+    // plano: uma falha não desfaz a decisão, fica em calendar_sync_error.
+    if (action !== 'reject' && ctx?.waitUntil) {
+      ctx.waitUntil(syncOrderCalendar(env, orderId).catch((error) => console.error('Calendar sync failed', error)));
     }
     return responseJson({
       ok: true,

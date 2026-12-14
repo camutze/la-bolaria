@@ -429,6 +429,59 @@ async function removeExpiredBackupChunks(imageBucket) {
 }
 
 /** Rotas administrativas de backup (exportação e importação em blocos). Retorna null quando a rota não é deste módulo. */
+/**
+ * Dados e fotos do backup atual: { backupJson, imageKeys }. Usado pelo download do painel e pelo
+ * backup automático no Google Drive. Erros de tamanho ou de foto ausente vêm como BackupArchiveError.
+ */
+export async function collectBackup(env) {
+  const [units, categories, products, settings, orders, variants, coupons, promotions] = await Promise.all([
+    env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
+    env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
+    env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
+    env.DB.prepare('SELECT * FROM admin_settings ORDER BY key').all(),
+    env.DB.prepare('SELECT * FROM orders ORDER BY created_at').all(),
+    env.DB.prepare('SELECT * FROM product_variants ORDER BY product_id, position').all(),
+    env.DB.prepare('SELECT * FROM coupons ORDER BY created_at').all(),
+    env.DB.prepare('SELECT * FROM promotions ORDER BY created_at').all(),
+  ]);
+  const backup = {
+    format: 'la-bolaria-d1-backup',
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    tables: {
+      units: units.results || [],
+      categories: (categories.results || []).map((row) => withoutFields(row, LEGACY_CATEGORY_FIELDS)),
+      products: (products.results || []).map((row) => withoutFields(row, LEGACY_PRODUCT_FIELDS)),
+      admin_settings: settings.results || [],
+      orders: orders.results || [],
+      product_variants: variants.results || [],
+      coupons: coupons.results || [],
+      promotions: promotions.results || [],
+    },
+  };
+  const backupJson = JSON.stringify(backup);
+  const backupBytes = new TextEncoder().encode(backupJson).byteLength;
+  if (backupBytes > MAX_BACKUP_JSON_BYTES) {
+    throw new BackupArchiveError('Os dados JSON do backup excedem o limite de 20 MB.', 413);
+  }
+  const validationError = validBackupRows(backup);
+  if (validationError) throw new BackupArchiveError(`Não foi possível exportar: ${validationError}`, 500);
+
+  const imageKeys = [...new Set((products.results || [])
+    .map((product) => product.image_key)
+    .filter((key) => typeof key === 'string' && key))];
+  let estimatedBytes = backupBytes + 120;
+  for (const imageKey of imageKeys) {
+    const image = await env.IMAGES.head(imageKey);
+    if (!image) throw new BackupArchiveError(`A foto ${imageKey} não foi encontrada no armazenamento.`, 409);
+    estimatedBytes += image.size + 120 + 2 * `images/${imageKey}`.length;
+    if (estimatedBytes > MAX_BACKUP_ARCHIVE_BYTES) {
+      throw new BackupArchiveError('O backup ZIP excederia o limite de 150 MB.', 413);
+    }
+  }
+  return { backupJson, imageKeys };
+}
+
 export async function handleBackupAdmin(request, env, url, origin) {
   if (url.pathname === '/api/admin/backup/import/start' && request.method === 'POST') {
     await removeExpiredBackupChunks(env.IMAGES);
@@ -504,51 +557,14 @@ export async function handleBackupAdmin(request, env, url, origin) {
   }
 
   if (url.pathname === '/api/admin/backup/export' && request.method === 'GET') {
-    const [units, categories, products, settings, orders, variants, coupons, promotions] = await Promise.all([
-      env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
-      env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
-      env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
-      env.DB.prepare('SELECT * FROM admin_settings ORDER BY key').all(),
-      env.DB.prepare('SELECT * FROM orders ORDER BY created_at').all(),
-      env.DB.prepare('SELECT * FROM product_variants ORDER BY product_id, position').all(),
-      env.DB.prepare('SELECT * FROM coupons ORDER BY created_at').all(),
-      env.DB.prepare('SELECT * FROM promotions ORDER BY created_at').all(),
-    ]);
-    const backup = {
-      format: 'la-bolaria-d1-backup',
-      version: BACKUP_VERSION,
-      exportedAt: new Date().toISOString(),
-      tables: {
-        units: units.results || [],
-        categories: (categories.results || []).map((row) => withoutFields(row, LEGACY_CATEGORY_FIELDS)),
-        products: (products.results || []).map((row) => withoutFields(row, LEGACY_PRODUCT_FIELDS)),
-        admin_settings: settings.results || [],
-        orders: orders.results || [],
-        product_variants: variants.results || [],
-        coupons: coupons.results || [],
-        promotions: promotions.results || [],
-      },
-    };
-    const backupJson = JSON.stringify(backup);
-    const backupBytes = new TextEncoder().encode(backupJson).byteLength;
-    if (backupBytes > MAX_BACKUP_JSON_BYTES) {
-      return responseJson({ error: 'Os dados JSON do backup excedem o limite de 20 MB.' }, 413, origin);
+    let collected;
+    try {
+      collected = await collectBackup(env);
+    } catch (error) {
+      if (error instanceof BackupArchiveError) return responseJson({ error: error.message }, error.status, origin);
+      throw error;
     }
-    const validationError = validBackupRows(backup);
-    if (validationError) return responseJson({ error: `Não foi possível exportar: ${validationError}` }, 500, origin);
-
-    const imageKeys = [...new Set((products.results || [])
-      .map((product) => product.image_key)
-      .filter((key) => typeof key === 'string' && key))];
-    let estimatedBytes = backupBytes + 120;
-    for (const imageKey of imageKeys) {
-      const image = await env.IMAGES.head(imageKey);
-      if (!image) return responseJson({ error: `A foto ${imageKey} não foi encontrada no armazenamento.` }, 409, origin);
-      estimatedBytes += image.size + 120 + 2 * `images/${imageKey}`.length;
-      if (estimatedBytes > MAX_BACKUP_ARCHIVE_BYTES) {
-        return responseJson({ error: 'O backup ZIP excederia o limite de 150 MB.' }, 413, origin);
-      }
-    }
+    const { backupJson, imageKeys } = collected;
     const headers = new Headers({
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="la-bolaria-backup-${new Date().toISOString().slice(0, 10)}.zip"`,

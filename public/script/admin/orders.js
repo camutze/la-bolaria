@@ -219,8 +219,11 @@ function renderOrders() {
          </details>`
       : '';
     const calendarUrl = order.status === 'approved' ? googleCalendarUrl(order) : '';
-    const calendarLink = calendarUrl
-      ? `<a href="${escapeAdminHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">📅 Adicionar ao Google Agenda</a>`
+    // Com a Agenda conectada, o evento é criado sozinho; o link manual fica para quando não há evento.
+    const calendarLink = calendarUrl && order.calendarEventId && !order.calendarSyncError
+      ? '<span class="inline-flex rounded-full bg-bolaria-sageLight px-4 py-2 text-sm font-semibold">📅 Na Google Agenda</span>'
+      : calendarUrl
+      ? `${order.calendarSyncError ? `<button type="button" data-calendar-retry="${escapeAdminHtml(order.id)}" title="${escapeAdminHtml(order.calendarSyncError)}" class="inline-flex rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-100">⚠️ Agenda falhou · tentar de novo</button>` : ''}<a href="${escapeAdminHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">📅 Adicionar ao Google Agenda</a>`
       : '';
     const delivery = order.fulfillment === 'delivery'
       ? `<p><span class="font-semibold">Entrega:</span> ${escapeAdminHtml(order.deliveryAddress)}</p>`

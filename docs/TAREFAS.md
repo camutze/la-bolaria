@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 14/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0017).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0018).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -23,6 +23,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
   - descontos: criar um para um produto e outro para a loja toda; conferir a etiqueta, o preço riscado, a faixa "Ofertas de hoje" e o pedido no WhatsApp.
   - planilha do cardápio: baixar, abrir no Excel e no Google Planilhas, mudar um preço, salvar e importar de volta (no Google Planilhas, baixar como .xlsx ou .csv).
+  - Google Drive e Agenda: fazer a configuração do passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), conectar, rodar "Fazer backup agora" (conferir se o ZIP abre e se o tempo de CPU do plano grátis aguenta) e aprovar uma encomenda de teste para ver o evento na Agenda.
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 
@@ -125,33 +126,11 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 3. **Entregas do dia por motoboy:** a loja arrasta a lista para definir a ordem (`orders.route_position`). "Rota completa" é um link grátis do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
 4. **Testes:** cadastro, seletor na aprovação (motoboy inativo é recusado), ordem da rota e backup.
 
-### 4. Sincronização automática com o Google Agenda (opcional, M)
+### 5. Fechamento de caixa no Google Drive (P)
 
-Hoje existe o link gratuito "Adicionar ao Google Agenda". Só faça **se o usuário pedir**, porque exige configuração no Google Cloud.
+**Ideia:** além do download, o "Fechar caixa" salva a planilha (.xlsx) numa pasta do Google Drive.
 
-**Configuração** (no projeto do login)
-- tela de consentimento em "Produção";
-- escopo `https://www.googleapis.com/auth/calendar.events`;
-- redirect `https://<domínio>/api/admin/google-calendar/callback`;
-- `GOOGLE_CLIENT_SECRET` como secret.
-
-**Passos**
-1. "Conectar Google Agenda" abre o OAuth com `access_type=offline` e `prompt=consent`. O callback confere se o `sub` é o da conta vinculada.
-2. Migration com a tabela `google_calendar`: o refresh token fica **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`, junto com o id da agenda "Encomendas La Bolaria".
-3. Aprovar um pedido agendado cria o evento (`orders.calendar_event_id`, coluna que já existe) e cancelar o remove. Uma falha vai para `orders.calendar_sync_error` (também já existe), e o painel mostra "Tentar de novo".
-4. Token revogado: o painel mostra "Reconectar Google Agenda".
-
-Essa mesma conexão OAuth serve ao item 5 (CSV no Google Drive).
-
-### 5. Fechamento de caixa no Google Drive (M)
-
-**Ideia:** além do download, o "Fechar caixa" salva o CSV numa pasta do Google Drive da conta de login.
-
-**Como seria**
-- O acesso ao Drive se limita ao escopo `drive.file`: só os arquivos criados pelo próprio site.
-- Usa a mesma conexão OAuth do item 4: refresh token criptografado e "Conectar Google". Faça o item 4 antes ou junto.
-- Depois do CSV, o painel chama `POST /api/admin/orders/drive-upload` com o conteúdo, e o Worker envia para a pasta "La Bolaria · Fechamentos", criada na primeira vez.
-- Uma falha no Drive não impede o download nem a limpeza, mas aparece no aviso.
+**Como seria:** a conexão com o Google (`cloudflare/google.mjs`, escopo `drive.file`) e o envio "resumable" (`cloudflare/drive-backup.mjs`) já existem. Falta uma rota `POST /api/admin/orders/drive-upload` que receba a planilha do painel e a envie para a pasta "La Bolaria · Fechamentos", criada na primeira vez. Uma falha no Drive não impede o download nem a limpeza, mas aparece no aviso.
 
 **Pergunta:** uma pasta por loja ou uma só?
 

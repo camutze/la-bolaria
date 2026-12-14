@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
+import { runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
+import { decryptToken, encryptToken, readConnectState } from '../cloudflare/google.mjs';
 
 class MockDatabase {
   constructor(recentLoginAttempts = 0) {
@@ -20,6 +22,7 @@ class MockDatabase {
     this.batchStatements = [];
     this.lastBindings = [];
     this.linkedGoogleAdmin = null;
+    this.googleConnection = null;
   }
 
   prepare(query) {
@@ -121,6 +124,7 @@ class MockDatabase {
         return { results: [] };
       },
       async first() {
+        if (query.includes('FROM google_connection')) return database.googleConnection;
         if (query.includes('FROM promotions WHERE id = ?')) {
           return database.promotions.find((item) => item.id === values[0]) || null;
         }
@@ -182,6 +186,36 @@ class MockDatabase {
       },
       async run() {
         database.lastBindings = values;
+        // Google: SET genérico ("col = ?" ou "col = NULL", na ordem dos valores).
+        const assignSet = (target) => {
+          let index = 0;
+          const set = query.slice(query.indexOf(' SET ') + 5, query.indexOf(' WHERE '));
+          for (const part of set.split(',')) {
+            const [column, value] = part.split('=').map((text) => text.trim());
+            target[column] = value === '?' ? values[index++] : null;
+          }
+        };
+        if (query.startsWith('INSERT INTO google_connection')) {
+          const [google_sub, email, refresh_token, scopes, connected_at, updated_at] = values;
+          database.googleConnection = {
+            calendar_enabled: 1, drive_weekdays: '[1,4]', drive_folder_id: null, last_backup_at: null,
+            ...database.googleConnection, id: 1, google_sub, email, refresh_token, scopes, token_error: null, connected_at, updated_at,
+          };
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('UPDATE google_connection')) {
+          if (database.googleConnection) assignSet(database.googleConnection);
+          return { meta: { changes: database.googleConnection ? 1 : 0 } };
+        }
+        if (query.startsWith('DELETE FROM google_connection')) {
+          database.googleConnection = null;
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('UPDATE orders SET calendar_')) {
+          const order = database.orders.find((item) => item.id === values.at(-1));
+          if (order) assignSet(order);
+          return { meta: { changes: order ? 1 : 0 } };
+        }
         if (query.startsWith('UPDATE products SET available = ? WHERE id = ?')) {
           const product = database.products.find((item) => item.id === values[1]);
           if (!product) return { meta: { changes: 0 } };
@@ -2983,4 +3017,209 @@ test('menu sheet import updates prices and availability in one batch, and refuse
     ['UPDATE products SET pr', ['cenoura', 'cenoura']],
   ]);
   assert.match(env.DB.batchStatements.at(-1).query, /MIN\(price_cents\) FROM product_variants/);
+});
+
+/* ---------- Google Drive e Agenda ---------- */
+
+const GOOGLE_TEST_SCOPES = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.events';
+
+/** fetch falso: `routes` = [[(url, init) => bool, (url, init) => Response]]; guarda as chamadas. */
+function mockGoogleFetch(routes) {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    const method = init.method || 'GET';
+    calls.push({ url, method, body: init.body });
+    const route = routes.find(([match]) => match(url, method));
+    if (!route) throw new Error(`fetch inesperado: ${method} ${url}`);
+    return route[1](url, init);
+  };
+  return { calls, restore: () => { globalThis.fetch = originalFetch; } };
+}
+
+const jsonResponse = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+const fakeIdToken = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y`;
+
+async function connectedGoogleEnv(overrides = {}) {
+  const env = createEnv({ GOOGLE_CLIENT_SECRET: 'client-secret', ...overrides });
+  env.DB.googleConnection = {
+    id: 1, google_sub: 'google-admin-sub', email: 'admin@example.test',
+    refresh_token: await encryptToken('refresh-1', env.SESSION_SECRET), scopes: GOOGLE_TEST_SCOPES, token_error: null,
+    calendar_enabled: 1, drive_folder_id: null, drive_weekdays: '[1,4]', last_backup_at: null, connected_at: 1, updated_at: 1,
+  };
+  return env;
+}
+
+test('google: connecting needs the client secret, then the callback stores an encrypted token only for the panel account', async () => {
+  const env = createEnv();
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const api = (path, init = {}) => worker.fetch(new Request(`https://cleia.example${path}`, { headers, ...init }), env);
+
+  assert.deepEqual(await (await api('/api/admin/google')).json(), { configured: false, connected: false });
+  assert.equal((await api('/api/admin/google/connect', { method: 'POST', body: '{}' })).status, 503);
+
+  env.GOOGLE_CLIENT_SECRET = 'client-secret';
+  const connect = await api('/api/admin/google/connect', { method: 'POST', body: '{}' });
+  assert.equal(connect.status, 200);
+  const authUrl = new URL((await connect.json()).url);
+  assert.equal(authUrl.origin + authUrl.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(authUrl.searchParams.get('redirect_uri'), 'https://cleia.example/api/google/callback');
+  assert.equal(authUrl.searchParams.get('access_type'), 'offline');
+  assert.match(authUrl.searchParams.get('scope'), /drive\.file .*calendar\.events/);
+  const state = authUrl.searchParams.get('state');
+  assert.equal((await readConnectState(state, env.SESSION_SECRET)).sub, 'google-admin-sub');
+  assert.equal(await readConnectState(`${state}x`, env.SESSION_SECRET), null);
+  assert.equal(await readConnectState(state, env.SESSION_SECRET, Date.now() + 11 * 60 * 1000), null, 'vale 10 minutos');
+
+  const callback = (query) => worker.fetch(new Request(`https://cleia.example/api/google/callback?${query}`), env);
+  let claims = { sub: 'google-admin-sub', email: 'admin@example.test' };
+  const google = mockGoogleFetch([[
+    (url) => url === 'https://oauth2.googleapis.com/token',
+    () => jsonResponse({ access_token: 'at', refresh_token: 'refresh-1', scope: GOOGLE_TEST_SCOPES, id_token: fakeIdToken(claims) }),
+  ]]);
+  try {
+    assert.match((await callback('error=access_denied')).headers.get('Location'), /google=cancelado#lojas$/);
+    assert.match((await callback(`code=c&state=bad.${state.split('.')[1]}`)).headers.get('Location'), /google=expirado/);
+    assert.equal(env.DB.googleConnection, null);
+
+    claims = { sub: 'outra-conta', email: 'x@example.test' };
+    assert.match((await callback(`code=c&state=${state}`)).headers.get('Location'), /google=outra-conta/);
+    assert.equal(env.DB.googleConnection, null);
+
+    claims = { sub: 'google-admin-sub', email: 'admin@example.test' };
+    const ok = await callback(`code=c&state=${state}`);
+    assert.equal(ok.status, 303);
+    assert.equal(ok.headers.get('Location'), 'https://cleia.example/pages/admin?google=conectado#lojas');
+  } finally {
+    google.restore();
+  }
+  const exchange = new URLSearchParams(google.calls.at(-1).body);
+  assert.equal(exchange.get('client_secret'), 'client-secret');
+  assert.equal(exchange.get('redirect_uri'), 'https://cleia.example/api/google/callback');
+  // O refresh token fica criptografado no banco.
+  assert.doesNotMatch(env.DB.googleConnection.refresh_token, /refresh-1/);
+  assert.equal(await decryptToken(env.DB.googleConnection.refresh_token, env.SESSION_SECRET), 'refresh-1');
+  await assert.rejects(decryptToken(env.DB.googleConnection.refresh_token, 'outra-chave-com-tamanho-suficiente-123'), /Conecte de novo/);
+
+  const status = await (await api('/api/admin/google')).json();
+  assert.equal(status.connected, true);
+  assert.equal(status.drive, true);
+  assert.equal(status.calendar, true);
+  assert.deepEqual(status.driveWeekdays, [1, 4]);
+  assert.equal(JSON.stringify(status).includes('refresh'), false, 'o token nunca vai ao navegador');
+
+  assert.equal((await api('/api/admin/google/settings', { method: 'PUT', body: JSON.stringify({ driveWeekdays: [7] }) })).status, 400);
+  const saved = await (await api('/api/admin/google/settings', { method: 'PUT', body: JSON.stringify({ driveWeekdays: [5, 0, 5], calendarEnabled: false }) })).json();
+  assert.deepEqual(saved.driveWeekdays, [0, 5]);
+  assert.equal(saved.calendarEnabled, false);
+
+  const revoke = mockGoogleFetch([[(url) => url === 'https://oauth2.googleapis.com/revoke', () => new Response('')]]);
+  try {
+    assert.equal((await api('/api/admin/google', { method: 'DELETE' })).status, 200);
+  } finally {
+    revoke.restore();
+  }
+  assert.equal(new URLSearchParams(revoke.calls[0].body).get('token'), 'refresh-1');
+  assert.equal(env.DB.googleConnection, null);
+});
+
+test('google: approving an order for a date creates the calendar event, cancelling removes it, failures can be retried', async () => {
+  const env = await connectedGoogleEnv();
+  env.DB.units.push({ id: 'store-1', name: 'Hauer', slug: 'hauer', schedule_config: OPEN_WEEKDAYS_CONFIG });
+  const orderId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  env.DB.orders.push({ ...makeOrderRecord({ id: orderId, fulfillment: 'pickup' }), scheduled_date: '2026-12-19', scheduled_slot: '09-12', calendar_event_id: null, calendar_sync_error: null });
+  const token = await login(env);
+  const pending = [];
+  const ctx = { waitUntil: (promise) => pending.push(promise) };
+  const act = async (path, body = '{}') => {
+    const response = await worker.fetch(new Request(`https://cleia.example/api/admin/orders/${orderId}/${path}`, {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body,
+    }), env, ctx);
+    await Promise.all(pending.splice(0));
+    return response;
+  };
+  let calendarFails = false;
+  const google = mockGoogleFetch([
+    [(url) => url === 'https://oauth2.googleapis.com/token', () => jsonResponse({ access_token: 'at' })],
+    [(url, method) => url.endsWith('/calendars/primary/events') && method === 'POST',
+      () => (calendarFails ? jsonResponse({ error: { message: 'Quota' } }, 403) : jsonResponse({ id: 'evento-1' }))],
+    [(url, method) => url.endsWith('/events/evento-1') && method === 'DELETE', () => new Response(null, { status: 204 })],
+  ]);
+  try {
+    calendarFails = true;
+    assert.equal((await act('approve')).status, 200, 'a falha da Agenda não desfaz a aprovação');
+    const order = env.DB.orders[0];
+    assert.equal(order.status, 'approved');
+    assert.match(order.calendar_sync_error, /Google respondeu 403: Quota/);
+
+    calendarFails = false;
+    const retry = await act('calendar');
+    assert.equal(retry.status, 200);
+    assert.equal(order.calendar_event_id, 'evento-1');
+    assert.equal(order.calendar_sync_error, null);
+    const event = JSON.parse(google.calls.filter((call) => call.method === 'POST' && call.url.includes('/events')).at(-1).body);
+    assert.deepEqual(event.start, { dateTime: '2026-12-19T09:00:00', timeZone: 'America/Sao_Paulo' });
+    assert.deepEqual(event.end, { dateTime: '2026-12-19T12:00:00', timeZone: 'America/Sao_Paulo' });
+    assert.match(event.summary, /^🧁 Pedido #\d{10} · Cliente$/);
+    assert.match(event.description, /2x Bolo — R\$\s*50,00/);
+    assert.equal(event.location, 'Retirada na loja Hauer');
+
+    assert.equal((await act('cancel')).status, 200);
+    assert.equal(order.calendar_event_id, null);
+    assert.ok(google.calls.some((call) => call.method === 'DELETE' && call.url.endsWith('/events/evento-1')));
+
+    // Agenda desligada no painel: nada é chamado.
+    env.DB.googleConnection.calendar_enabled = 0;
+    const before = google.calls.length;
+    order.status = 'pending';
+    assert.equal((await act('approve')).status, 200);
+    assert.equal(google.calls.length, before);
+  } finally {
+    google.restore();
+  }
+});
+
+test('google: the Drive backup uploads the ZIP, keeps the 2 newest and runs only on the chosen days', async () => {
+  const env = await connectedGoogleEnv({ IMAGES: createImageBucket() });
+  const google = mockGoogleFetch([
+    [(url) => url === 'https://oauth2.googleapis.com/token', () => jsonResponse({ access_token: 'at' })],
+    [(url, method) => url.startsWith('https://www.googleapis.com/drive/v3/files?fields=id') && method === 'POST', () => jsonResponse({ id: 'pasta-1' })],
+    [(url) => url.startsWith('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable'),
+      () => new Response(null, { status: 200, headers: { Location: 'https://upload.example/sessao' } })],
+    [(url, method) => url === 'https://upload.example/sessao' && method === 'PUT', () => jsonResponse({ id: 'novo' })],
+    [(url, method) => url.startsWith('https://www.googleapis.com/drive/v3/files?') && method === 'GET',
+      () => jsonResponse({ files: [{ id: 'novo', name: 'n.zip' }, { id: 'velho-1', name: 'v1.zip' }, { id: 'velho-2', name: 'v2.zip' }] })],
+    [(url, method) => url.endsWith('/files/velho-2') && method === 'PATCH', () => jsonResponse({ id: 'velho-2' })],
+  ]);
+  const thursday = Date.parse('2026-12-17T06:00:00Z'); // quinta, 3h em Brasília
+  try {
+    assert.deepEqual(await runScheduledBackup(env, Date.parse('2026-12-16T06:00:00Z')), { skipped: 'not-today' });
+    const result = await runScheduledBackup(env, thursday);
+    assert.equal(result.name, 'la-bolaria-backup-2026-12-17-0300.zip');
+    assert.deepEqual(result.trashed, ['v2.zip']);
+    assert.deepEqual(await runScheduledBackup(env, thursday + 60_000), { skipped: 'already-done' });
+  } finally {
+    google.restore();
+  }
+  const upload = google.calls.find((call) => call.url === 'https://upload.example/sessao');
+  const zip = unzipSync(new Uint8Array(upload.body));
+  assert.equal(JSON.parse(strFromU8(zip['backup.json'])).format, 'la-bolaria-d1-backup');
+  const metadata = JSON.parse(google.calls.find((call) => call.url.includes('uploadType=resumable')).body);
+  assert.deepEqual(metadata.parents, ['pasta-1']);
+  assert.equal(env.DB.googleConnection.drive_folder_id, 'pasta-1');
+  assert.equal(env.DB.googleConnection.last_backup_name, 'la-bolaria-backup-2026-12-17-0300.zip');
+  assert.equal(env.DB.googleConnection.last_backup_error, null);
+  assert.ok(!google.calls.some((call) => call.url.endsWith('/files/velho-1') && call.method === 'PATCH'), 'o anterior fica');
+
+  // Acesso revogado: o erro fica registrado e o painel pede para conectar de novo.
+  const revoked = mockGoogleFetch([[(url) => url === 'https://oauth2.googleapis.com/token', () => jsonResponse({ error: 'invalid_grant' }, 400)]]);
+  try {
+    await assert.rejects(runDriveBackup(env), /Conecte de novo/);
+  } finally {
+    revoked.restore();
+  }
+  assert.match(env.DB.googleConnection.token_error, /Conecte de novo/);
+  assert.match(env.DB.googleConnection.last_backup_error, /Conecte de novo/);
 });

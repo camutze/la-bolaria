@@ -10,6 +10,8 @@ import {
 import { handleBackupAdmin } from './backup.mjs';
 import { handleCatalogAdmin, imageResponse, menuResponse } from './catalog.mjs';
 import { handleCouponsAdmin } from './coupons.mjs';
+import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
+import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import {
   handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin, handleUnitAgenda,
@@ -19,7 +21,7 @@ import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
 /** Rotas administrativas: exigem sessão válida da conta Google vinculada. */
-async function handleAdmin(request, env, url, origin) {
+async function handleAdmin(request, env, url, origin, ctx) {
   const secret = sessionSecret(env, url);
   const session = await readSession(request, secret);
   if (!session) return responseJson({ error: 'Sessão inválida ou expirada. Entre novamente.' }, 401, origin);
@@ -33,9 +35,9 @@ async function handleAdmin(request, env, url, origin) {
   }
 
   for (const handle of [
-    handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin,
   ]) {
-    const response = await handle(request, env, url, origin, secret);
+    const response = await handle(request, env, url, origin, secret, ctx);
     if (response) return response;
   }
   return responseJson({ error: 'Rota administrativa não encontrada.' }, 404, origin);
@@ -56,6 +58,11 @@ async function storeNotFound(env, url) {
 }
 
 export default {
+  // Cron do wrangler.toml: backup no Google Drive nos dias escolhidos no painel (se conectado).
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runScheduledBackup(env, controller.scheduledTime));
+  },
+
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin');
     if (!allowedOrigin(origin, env)) return responseJson({ error: 'Origem não autorizada.' }, 403, null);
@@ -102,7 +109,12 @@ export default {
         return await authenticateGoogle(request, env, origin, url);
       }
 
-      if (url.pathname.startsWith('/api/admin/')) return await handleAdmin(request, env, url, origin);
+      // Volta do Google ao conectar Drive e Agenda (navegação, sem a sessão do painel; o `state` é assinado).
+      if (url.pathname === '/api/google/callback' && request.method === 'GET') {
+        return await handleGoogleCallback(env, url);
+      }
+
+      if (url.pathname.startsWith('/api/admin/')) return await handleAdmin(request, env, url, origin, ctx);
       if (url.pathname.startsWith('/api/')) {
         return responseJson({ error: 'Rota da API não encontrada.' }, 404, origin);
       }
