@@ -23,7 +23,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
   - descontos: criar um para um produto e outro para a loja toda; conferir a etiqueta, o preço riscado, a faixa "Ofertas de hoje" e o pedido no WhatsApp.
   - planilha do cardápio: baixar, abrir no Excel e no Google Planilhas, mudar um preço, salvar e importar de volta (no Google Planilhas, baixar como .xlsx ou .csv).
-  - Google Drive e Agenda: fazer a configuração do passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), conectar, rodar "Fazer backup agora" (conferir se o ZIP abre e se o tempo de CPU do plano grátis aguenta) e aprovar uma encomenda de teste para ver o evento na Agenda.
+  - Google Drive e Agenda: depende do item 4 (configurar na conta da La Bolaria).
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 
@@ -125,6 +125,23 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
    - "Enviar para o motoboy" abre o `api.whatsapp.com/send` com cliente, telefone, endereço, rota e valor.
 3. **Entregas do dia por motoboy:** a loja arrasta a lista para definir a ordem (`orders.route_position`). "Rota completa" é um link grátis do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
 4. **Testes:** cadastro, seletor na aprovação (motoboy inativo é recusado), ordem da rota e backup.
+
+### 4. Google Drive e Agenda na conta da La Bolaria (P)
+
+**Objetivo:** ligar o backup no Drive e os eventos das encomendas **direto na conta Google da La Bolaria**, e não na conta pessoal de quem programa. O código já está no ar (commit `3d31d18`), desligado até existir o secret `GOOGLE_CLIENT_SECRET`.
+
+**Atenção antes de começar:** hoje só a conta vinculada ao painel (`ADMIN_GOOGLE_EMAIL`, hoje `camutze@gmail.com`) pode conectar o Google (`handleGoogleCallback` em `cloudflare/google.mjs` recusa outro `sub`). É preciso decidir um destes caminhos:
+- **A. A conta da La Bolaria vira a conta do painel.** Troque o `ADMIN_GOOGLE_EMAIL` no `wrangler.toml`, publique e refaça o vínculo (ver "Este painel já está vinculado a outra conta Google" em Problemas comuns do [IMPLANTACAO.md](./IMPLANTACAO.md)). Nenhum código muda, mas quem programa deixa de entrar com a conta pessoal.
+- **B. O painel continua com a conta atual, e o Google conecta a da La Bolaria.** Pequena mudança: uma variável `GOOGLE_INTEGRATION_EMAIL` no `[vars]`; o callback aceita a conta com esse e-mail (conferir `email` e `email_verified` do `id_token`) no lugar do `sub` do painel. Ajuste o teste "google: connecting needs the client secret…" e o texto do cartão ("Conecte a mesma conta Google do login").
+
+**Passos** (passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), feitos na conta da La Bolaria)
+1. Decidir entre A e B (pergunte ao usuário).
+2. Google Cloud: o ideal é o projeto ficar na conta da La Bolaria. Hoje o ID do cliente (`GOOGLE_CLIENT_ID`) é de um projeto da conta pessoal; criar um projeto novo muda o ID e afeta também o login do painel (passo 4 do IMPLANTACAO). Alternativa: adicionar a conta da La Bolaria como proprietária do projeto atual (IAM).
+3. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://cleia.camutze.com/api/google/callback` nos URIs de redirecionamento.
+4. Quem tiver o terminal grava a chave: `npx wrangler secret put GOOGLE_CLIENT_SECRET` (nunca no código, na documentação ou no chat).
+5. No painel, "Conectar Google" com a conta da La Bolaria, marcando todas as caixas.
+6. Conferir: "Fazer backup agora" (o ZIP abre? o tempo de CPU do plano grátis aguenta?), a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).
+7. Atualizar o AGENTS ("Google Drive e Agenda") com a conta usada e apagar este item.
 
 ### 5. Fechamento de caixa no Google Drive (P)
 
