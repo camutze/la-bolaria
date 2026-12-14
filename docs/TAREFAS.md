@@ -1,19 +1,26 @@
 # Tarefas e plano · La Bolaria
 
-Backlog e plano de implementação em ordem de prioridade, atualizado em 14/12/2026. Regras, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). Ideias ainda sem plano: [ideias.md](./ideias.md). O que já foi feito está no `git log`.
+Backlog e plano de implementação, atualizado em 14/12/2026. Regras, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). O que já foi feito está no `git log`. Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
 
-**Como usar:** implemente uma seção por vez, na ordem. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
+**Categorias**
+- **Implementar:** já planejado, sem custo e sem depender de terceiros. Faça na ordem.
+- **Futuros:** viável, mas depende de uma decisão do usuário, de custo ou de configuração externa. Só comece com o aval dele.
+- **Sonho:** grande ou ainda indefinido. Precisa de conversa antes de virar plano.
+
+**Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
 Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0015).
 
-## 0. Aguardando (sem desenvolvimento)
+## Aguardando (sem desenvolvimento)
 
 - [ ] Primeiro "Fechar caixa" com a limpeza: conferir o CSV no Excel e se o banco ficou só com os pendentes (o CSV inclui os 8 pedidos fechados antes da mudança).
 - [ ] Domínio próprio: aguardando a Cléia comprar. Depois, seguir o [IMPLANTACAO.md](./IMPLANTACAO.md).
 
 As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo painel.
 
-## 1. Página inicial institucional e boas-vindas no painel (M)
+## Implementar
+
+### 1. Página inicial institucional e boas-vindas no painel (M)
 
 **Objetivo**
 - `/` deixa de ser a página da Cléia. Ela passa a:
@@ -71,7 +78,7 @@ As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo 
 
 **Pergunta aberta:** usar a foto [`imagens/hauer-cleia.jpeg`](./imagens/hauer-cleia.jpeg) no cartão de boas-vindas? Padrão: não, fica só o logo.
 
-## 2. Cardápio: barra de pesquisa flutuante e "Montar pedido agendado" (P)
+### 2. Cardápio: barra de pesquisa flutuante e "Montar pedido agendado" (P)
 
 Tudo em `public/pages/cardapio.html`, `public/script/cardapio.js` e `public/css/style.css`. Não há mudança no Worker.
 
@@ -101,7 +108,7 @@ Tudo em `public/pages/cardapio.html`, `public/script/cardapio.js` e `public/css/
 
 Incremente o `?v=` de `cardapio.js` e de `style.css`, em todos os HTML que carregam o `style.css`. Confira no celular.
 
-## 3. Rotatividade dos itens (M)
+### 3. Rotatividade dos itens (M)
 
 **Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.
 
@@ -131,7 +138,9 @@ Incremente o `?v=` de `cardapio.js` e de `style.css`, em todos os HTML que carre
 
 **Pergunta aberta:** contar no dia do pedido ou no dia da entrega? Padrão: na data agendada e, sem ela, no dia do pedido.
 
-## 4. Integração com o WhatsApp Business (G, tem custo)
+## Futuros
+
+### 4. Integração com o WhatsApp Business (G, tem custo)
 
 **Hoje** (gratuito, sem API):
 - o pedido do cliente sai pelo `api.whatsapp.com/send` com o link "Vendedor, clique para aprovar";
@@ -168,54 +177,25 @@ Incremente o `?v=` de `cardapio.js` e de `style.css`, em todos os HTML que carre
 - Quais mensagens valem o custo?
 - Aprovar por um botão no WhatsApp? Isso mexe na regra de "decisão humana explícita"; só com o aval do usuário.
 
-## 5. Motoboys: cadastro, aplicativo, ponto e rotas (G)
+### 5. Motoboys: cadastro e entregas (G)
 
-**Objetivo:**
-- a loja cadastra motoboys e atribui as entregas;
-- o motoboy usa um **aplicativo**, uma página instalável (PWA) em `/pages/motoboy`, onde entra, vê as entregas dele com a rota organizada, marca "entregue" e **registra o ponto** (entrada e saída).
+**Objetivo:** a loja cadastra os motoboys, escolhe um ao aprovar cada entrega e manda os dados para ele pelo WhatsApp, de graça. O aplicativo do próprio motoboy está em Sonho (item 8).
 
 **Perguntas antes de codar**
 - O motoboy é de uma loja ou atende todas?
-- Como ele entra? Padrão: o painel gera um código de acesso de 6 dígitos para cada motoboy, que entra com WhatsApp e código; não usa Google.
-- Há taxa por entrega no fechamento ou no CSV? O ponto precisa de relatório de horas?
-- "Rota organizada": basta a ordem definida pela loja ou precisa ser automática? A otimização automática de verdade exige um serviço de rotas, e as APIs do Google são pagas (fora das regras). A alternativa grátis é ordenar à mão, arrastando.
+- Há taxa por entrega no fechamento ou no CSV?
 
 **Passos**
-1. **Migration:**
-   - `couriers` (`id`, `name`, `whatsapp`, `access_code_hash`, `active`, `unit_id` opcional, `position`);
-   - `orders.courier_id`, `REFERENCES couriers ON DELETE SET NULL`, e `orders.delivered_at`;
-   - `courier_shifts` (`id`, `courier_id`, `started_at`, `ended_at`);
-   - o backup inclui tudo.
-2. **Sessão do motoboy:** `POST /api/courier/login` (WhatsApp e código; o hash do código usa o `SESSION_SECRET`; tem limite de tentativas, como `order_rate_limits`). Um token próprio, com escopo `courier`, que não abre o painel administrativo. Use `cloudflare/auth.mjs` como modelo.
-3. **Painel:**
-   - aba **Motoboys**: cadastrar, editar, ativar ou desativar, gerar um código novo e ver o ponto;
-   - na aprovação de entrega, inclusive pelo link de aprovação, um seletor "Motoboy" (ativos, mais "Definir depois");
+1. **Migration:** `couriers` (`id`, `name`, `whatsapp`, `active`, `unit_id` opcional, `position`), mais `orders.courier_id` (`REFERENCES couriers ON DELETE SET NULL`) e `orders.route_position`. O backup inclui tudo.
+2. **Painel:**
+   - aba **Motoboys**: cadastrar, editar, ativar ou desativar e apagar;
+   - na aprovação de entrega, inclusive pelo link de aprovação, um seletor "Motoboy" (ativos, mais "Definir depois"); o Worker confere se ele existe e está ativo;
    - nome no cartão e no PDF;
-   - "Enviar para o motoboy" (`api.whatsapp.com/send`).
-4. **Aplicativo** `/pages/motoboy` (mais `public/script/courier.js`, `manifest.webmanifest` e o ícone):
-   - login;
-   - "Bater ponto" (entrada e saída);
-   - "Minhas entregas de hoje", na ordem definida pela loja, cada uma com cliente, endereço, valor a cobrar, o botão "Rota" (link grátis do Maps) e "Entregue";
-   - "Rota completa": um link do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
-5. **Ordem das entregas:** a loja arrasta a lista "Entregas do dia por motoboy" no painel, e a ordem fica em `orders.route_position`.
-6. **Testes:**
-   - sessão do motoboy separada da administrativa (um token de motoboy recebe 401 em `/api/admin/*`);
-   - limite de tentativas;
-   - o motoboy só vê as entregas dele;
-   - ponto aberto e fechado;
-   - backup.
+   - "Enviar para o motoboy" abre o `api.whatsapp.com/send` com cliente, telefone, endereço, rota e valor.
+3. **Entregas do dia por motoboy:** a loja arrasta a lista para definir a ordem (`orders.route_position`). "Rota completa" é um link grátis do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
+4. **Testes:** cadastro, seletor na aprovação (motoboy inativo é recusado), ordem da rota e backup.
 
-## 6. Cadastro de clientes com aprovação (ideia do fre, a definir)
-
-**Ideia:** o cliente se cadastra (nome, WhatsApp, endereço) e a loja aprova o cadastro.
-
-**Defina com o usuário antes de planejar**
-- Para que serve a aprovação? Por exemplo: liberar a entrega, a compra fiada ou o pedido sem confirmação.
-- O pedido continua possível sem cadastro?
-- Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver a seção 4) ou conta Google.
-- Há dados pessoais novos guardados? Se sim, o backup e a política de privacidade mudam.
-
-## 7. Sincronização automática com o Google Agenda (opcional, M)
+### 6. Sincronização automática com o Google Agenda (opcional, M)
 
 Hoje existe o link gratuito "Adicionar ao Google Agenda". Só faça **se o usuário pedir**, porque exige configuração no Google Cloud.
 
@@ -231,7 +211,45 @@ Hoje existe o link gratuito "Adicionar ao Google Agenda". Só faça **se o usuá
 3. Aprovar um pedido agendado cria o evento (`orders.calendar_event_id`, coluna que já existe) e cancelar o remove. Uma falha vai para `orders.calendar_sync_error` (também já existe), e o painel mostra "Tentar de novo".
 4. Token revogado: o painel mostra "Reconectar Google Agenda".
 
-Essa mesma conexão OAuth serve à ideia do CSV no Google Drive (ver [ideias.md](./ideias.md)).
+Essa mesma conexão OAuth serve ao item 7 (CSV no Google Drive).
+
+### 7. Fechamento de caixa no Google Drive (M)
+
+**Ideia:** além do download, o "Fechar caixa" salva o CSV numa pasta do Google Drive da conta de login.
+
+**Como seria**
+- O acesso ao Drive se limita ao escopo `drive.file`: só os arquivos criados pelo próprio site.
+- Usa a mesma conexão OAuth do item 6: refresh token criptografado e "Conectar Google". Faça o item 6 antes ou junto.
+- Depois do CSV, o painel chama `POST /api/admin/orders/drive-upload` com o conteúdo, e o Worker envia para a pasta "La Bolaria · Fechamentos", criada na primeira vez.
+- Uma falha no Drive não impede o download nem a limpeza, mas aparece no aviso.
+
+**Pergunta:** uma pasta por loja ou uma só?
+
+## Sonho
+
+### 8. Aplicativo do motoboy, com ponto e rota (G)
+
+**Ideia:** o motoboy instala uma página no celular (PWA, em `/pages/motoboy`), entra, vê as entregas dele na ordem da rota, marca "entregue" e **registra o ponto** (entrada e saída). Depende do item 5.
+
+**Defina antes de planejar**
+- Como ele entra? Sugestão: o painel gera um código de 6 dígitos por motoboy, e ele entra com WhatsApp e código, sem Google.
+- O ponto precisa de relatório de horas? Vale como registro oficial (com regras trabalhistas) ou só como controle interno?
+- "Rota organizada": a ordem definida pela loja basta? A otimização automática exige um serviço de rotas, e as APIs do Google são pagas (fora das regras).
+
+**Esboço técnico**
+- Migration: `couriers.access_code_hash`, `orders.delivered_at` e `courier_shifts` (`id`, `courier_id`, `started_at`, `ended_at`).
+- `POST /api/courier/login` com limite de tentativas (como `order_rate_limits`) e um token com escopo `courier` que recebe 401 em `/api/admin/*`. Use `cloudflare/auth.mjs` como modelo.
+- A página tem "Bater ponto", "Minhas entregas de hoje" (cliente, endereço, valor, "Rota" e "Entregue") e "Rota completa". Mais `public/script/courier.js`, `manifest.webmanifest` e o ícone.
+
+### 9. Cadastro de clientes com aprovação (ideia do fre, a definir)
+
+**Ideia:** o cliente se cadastra (nome, WhatsApp, endereço) e a loja aprova o cadastro.
+
+**Defina com o usuário antes de planejar**
+- Para que serve a aprovação? Por exemplo: liberar a entrega, a compra fiada ou o pedido sem confirmação.
+- O pedido continua possível sem cadastro?
+- Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver o item 4) ou conta Google.
+- Há dados pessoais novos guardados? Se sim, o backup e a política de privacidade mudam.
 
 ## Descartados (não reabrir sem pedido do usuário)
 
