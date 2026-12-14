@@ -35,5 +35,5 @@ npm run deploy:worker  # publica; recusa se houver alteração sem commit
 
 Antes de mexer no projeto, leia o [AGENTS.md](./AGENTS.md). Ele traz as regras de publicação, as decisões de produto, a arquitetura e o mapa de arquivos.
 
-- O que falta fazer e o plano de cada item: [TAREFAS.md](./TAREFAS.md).
-- Publicar em outro domínio ou outra conta da Cloudflare: [IMPLANTACAO.md](./IMPLANTACAO.md).
+- O que falta fazer e o plano de cada item: [TAREFAS.md](./docs/TAREFAS.md).
+- Publicar em outro domínio ou outra conta da Cloudflare: [IMPLANTACAO.md](./docs/IMPLANTACAO.md).

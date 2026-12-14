@@ -1,6 +1,6 @@
 # Guia para agentes
 
-Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Leia também o [TAREFAS.md](./TAREFAS.md), com o que falta fazer e o plano de cada item. Para publicar o projeto em outro domínio ou outra conta da Cloudflare, siga o [IMPLANTACAO.md](./IMPLANTACAO.md). Responda em português, salvo pedido em outro idioma.
+Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Leia também o [TAREFAS.md](./docs/TAREFAS.md), com o que falta fazer e o plano de cada item. Para publicar o projeto em outro domínio ou outra conta da Cloudflare, siga o [IMPLANTACAO.md](./docs/IMPLANTACAO.md). Responda em português, salvo pedido em outro idioma.
 
 ## Regras de trabalho
 
@@ -18,7 +18,13 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   Aplique migrations com `npm run db:migrate:remote` e nunca reaplique as que já estão aplicadas.
 - **Antes de concluir:** `npm test` (`node --test`), `git diff --check`, e revise `git diff` e `git status`.
 - **Cache dos arquivos:** alterou CSS ou JS? Incremente o `?v=N` no HTML que carrega o arquivo.
-- **Arquivos públicos:** o site publica a raiz do repositório como arquivos estáticos. Tudo que não deve ser público precisa estar no [.assetsignore](./.assetsignore), que hoje cobre `*.md`, `*.txt`, `cloudflare/`, `tests/`, `wrangler.toml` e `package*.json`.
+- **Arquivos públicos:** o site publica só a pasta [public/](./public/) (`[assets] directory` no `wrangler.toml`), com os mesmos endereços (`public/css/style.css` → `/css/style.css`). Nada fora dela vai para o ar; não coloque em `public/` nada que não possa ser público.
+- **Organização das pastas:**
+  - `public/`: o site (HTML, `css/`, `script/`, `src/` com o logo, `pages/`, ícones);
+  - `cloudflare/`: o Worker e as migrations;
+  - `tests/`: os testes;
+  - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [ideias](./docs/ideias.md) e `imagens/`;
+  - na raiz ficam só o `README.md`, este `AGENTS.md` (os agentes o leem automaticamente da raiz) e a configuração.
 - **Secrets e cobrança:**
   - nunca grave secrets no código nem na documentação;
   - não configure faturamento nem chaves pagas de Maps;
@@ -26,7 +32,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Produção:**
   - não crie lojas de teste em produção;
   - não reverta alterações que já estavam no worktree.
-- **Ao terminar um item:** apague-o do [TAREFAS.md](./TAREFAS.md) (o histórico fica no `git log`) e atualize este arquivo, se o estado ou alguma decisão mudar.
+- **Ao terminar um item:** apague-o do [TAREFAS.md](./docs/TAREFAS.md) (o histórico fica no `git log`) e atualize este arquivo, se o estado ou alguma decisão mudar.
 
 ## Decisões de produto
 
@@ -44,13 +50,13 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - A referência de 7 km é só orientação para a loja conferir; não há cálculo de distância nem recusa automática.
 - **Dias de funcionamento:**
   - Cada loja marca os dias da semana em que funciona (sem horário de abertura ou fechamento). A configuração é o `closedWeekdays` da agenda, mais as datas bloqueadas, e vale para pedidos imediatos e agendados, mesmo com a agenda desligada.
-  - Hoje fechado: o cardápio mostra, antes de qualquer produto, o banner "Hoje não abrimos" (`#unit-closed-banner`) e o selo "Fechado hoje" no cabeçalho; a sacola repete o aviso e esconde "O quanto antes". Com a agenda ligada, o banner explica que só dá para agendar e o botão "Montar pedido agendado" abre a sacola (ou leva aos produtos, se ela estiver vazia); com a agenda desligada, não promete agendamento e oferece "Falar com a loja". Os três leem o mesmo estado (`unitAvailabilityState` em `script/cardapio.js`), reavaliado ao voltar à aba e a cada minuto. O Worker recusa com 409 o pedido imediato feito em dia fechado.
+  - Hoje fechado: o cardápio mostra, antes de qualquer produto, o banner "Hoje não abrimos" (`#unit-closed-banner`) e o selo "Fechado hoje" no cabeçalho; a sacola repete o aviso e esconde "O quanto antes". Com a agenda ligada, o banner explica que só dá para agendar e o botão "Montar pedido agendado" abre a sacola (ou leva aos produtos, se ela estiver vazia); com a agenda desligada, não promete agendamento e oferece "Falar com a loja". Os três leem o mesmo estado (`unitAvailabilityState` em `public/script/cardapio.js`), reavaliado ao voltar à aba e a cada minuto. O Worker recusa com 409 o pedido imediato feito em dia fechado.
   - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
   - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.
   - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga). Agendar exige WhatsApp.
   - Produto "sob encomenda" obriga o agendamento. A antecedência exigida é a maior entre a da loja e a dos itens.
-  - O Google Agenda é só um link gratuito ("Adicionar ao Google Agenda"). A sincronização automática é opcional e está descrita no [TAREFAS.md](./TAREFAS.md).
+  - O Google Agenda é só um link gratuito ("Adicionar ao Google Agenda"). A sincronização automática é opcional e está descrita no [TAREFAS.md](./docs/TAREFAS.md).
 - **Fechar caixa:** o painel baixa o CSV e **depois apaga do banco** os pedidos fechados; o CSV passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
 - **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
@@ -139,11 +145,11 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
-- [pages/stores.html](./pages/stores.html) e [script/stores.js](./script/stores.js): página inicial e único login do painel.
-- [linktree.html](./linktree.html) e [script/links.js](./script/links.js): Linktree.
-- [pages/loja-nao-encontrada.html](./pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
-- [pages/cardapio.html](./pages/cardapio.html) e [script/cardapio.js](./script/cardapio.js): cardápio, sacola e envio do pedido.
-- [pages/admin.html](./pages/admin.html) e [script/admin/](./script/admin/): painel.
+- [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial e único login do painel.
+- [linktree.html](./public/linktree.html) e [public/script/links.js](./public/script/links.js): Linktree.
+- [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
+- [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
+- [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
   - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos), `catalog`, `units`, `orders`, `backup`, `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.

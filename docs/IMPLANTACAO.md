@@ -64,8 +64,8 @@ bucket_name = "la-bolaria-cardapio"
 ```
 
 Se mudar os nomes, mude também:
-- o script `db:migrate:remote` do [package.json](./package.json);
-- o comando de backup no [AGENTS.md](./AGENTS.md).
+- o script `db:migrate:remote` do [package.json](../package.json);
+- o comando de backup no [AGENTS.md](../AGENTS.md).
 
 **Não mude** os campos `binding` (`DB` e `IMAGES`), porque o código usa esses nomes.
 
@@ -176,13 +176,13 @@ No navegador, confira também:
 
 - **Site antigo:** ele continua no ar até ser desligado. Para não receber pedidos nos dois, remova o domínio personalizado do Worker antigo ou apague o Worker. Essa decisão é do dono da conta antiga.
 - **Documentação:** troque o domínio e os nomes:
-  - no [README.md](./README.md), no [AGENTS.md](./AGENTS.md) (seção "Infraestrutura") e no [TAREFAS.md](./TAREFAS.md);
+  - no [README.md](../README.md), no [AGENTS.md](../AGENTS.md) (seção "Infraestrutura") e no [TAREFAS.md](./TAREFAS.md);
   - no comando de backup do D1, se o nome do banco mudou.
 - **Cache do navegador (opcional):** no painel da Cloudflare, em **Caching → Configuration → Browser Cache TTL**, a opção "Respect Existing Headers" deixa as mudanças do site chegarem mais rápido. O código já funciona com o padrão de 4 h.
 - **Outra marca:** se o projeto for usado por outro negócio, estes textos e imagens estão fixos e precisam ser trocados:
-  - os textos "La Bolaria" (procure com `grep -rn "La Bolaria" --include=*.html --include=*.js --include=*.mjs .`);
-  - o logo em [src/](./src/) e os favicons;
-  - o logo ASCII do PDF, em [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs).
+  - os textos "La Bolaria" (procure com `grep -rn "La Bolaria" --include=*.html --include=*.js --include=*.mjs public cloudflare`);
+  - o logo em [public/src/](../public/src/) e os favicons;
+  - o logo ASCII do PDF, em [cloudflare/order-receipt.mjs](../cloudflare/order-receipt.mjs).
 
 ## Problemas comuns
 

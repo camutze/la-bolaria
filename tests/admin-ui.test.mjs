@@ -19,14 +19,14 @@ const ADMIN_SCRIPTS = ['core', 'catalog', 'units', 'orders', 'backup', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
-    .map((name) => readFileSync(new URL(`../script/admin/${name}.js`, import.meta.url), 'utf8'))
+    .map((name) => readFileSync(new URL(`../public/script/admin/${name}.js`, import.meta.url), 'utf8'))
     .join('\n');
 }
 
 function loadAdminScripts(globals = {}) {
-  const context = loadScript('../script/admin/core.js', globals);
+  const context = loadScript('../public/script/admin/core.js', globals);
   for (const name of ADMIN_SCRIPTS.slice(1)) {
-    vm.runInContext(readFileSync(new URL(`../script/admin/${name}.js`, import.meta.url), 'utf8'), context);
+    vm.runInContext(readFileSync(new URL(`../public/script/admin/${name}.js`, import.meta.url), 'utf8'), context);
   }
   return context;
 }
@@ -96,7 +96,7 @@ test('saving a store uses the submitted form from the delegated submit event', a
 });
 
 test('admin page has no login of its own: sign-in lives only on the welcome page', () => {
-  const html = readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();
 
   assert.doesNotMatch(html, /id="google-signin-button"|id="login-panel"/);
@@ -108,7 +108,7 @@ test('admin page has no login of its own: sign-in lives only on the welcome page
 });
 
 test('admin panel exposes pending orders, history, and manual human decisions', () => {
-  const html = readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();
 
   assert.match(html, /id="orders-heading"[^>]*>Pedidos/);
@@ -252,8 +252,8 @@ test('PDF receipt links are validated and added to the approval message', async 
 });
 
 test('cardapio requires an address for delivery, keeps phone optional and explains manual freight', () => {
-  const html = readFileSync(new URL('../pages/cardapio.html', import.meta.url), 'utf8');
-  const script = readFileSync(new URL('../script/cardapio.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
 
   assert.match(html, /id="customer-name"/);
   assert.match(html, /id="customer-phone"/);
@@ -299,7 +299,7 @@ test('delivery address becomes required only when delivery is selected', () => {
     },
     'delivery-address': { required: true, value: 'old address', focus() { this.focused = true; } },
   };
-  const context = loadScript('../script/cardapio.js', {
+  const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
     window: { location: { search: '' } },
     document: {
@@ -326,7 +326,7 @@ test('delivery address becomes required only when delivery is selected', () => {
 
 function loadMenuScript({ fetch, storage = {} } = {}) {
   const status = { textContent: '', classList: { hidden: true, toggle(_name, value) { this.hidden = value; } } };
-  const context = loadScript('../script/cardapio.js', {
+  const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
     AbortController,
     setTimeout,
@@ -351,7 +351,7 @@ function loadMenuScript({ fetch, storage = {} } = {}) {
 }
 
 test('cardapio has no hardcoded catalog or generated illustrations', () => {
-  const script = readFileSync(new URL('../script/cardapio.js', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
   assert.doesNotMatch(script, /Bolo de Cenoura|cakeSvg|arteAutomatica|SABORES|svgPiscininha/);
   assert.match(script, /\/api\/menu/);
 });
@@ -464,7 +464,7 @@ test('admin size rows are validated and the product list shows the starting pric
 });
 
 test('WhatsApp order message includes manual freight note and route without requiring a phone', () => {
-  const context = loadScript('../script/cardapio.js', {
+  const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
     URL,
     window: { location: { search: '', origin: 'https://cleia.example' } },
@@ -498,14 +498,14 @@ test('WhatsApp order message includes manual freight note and route without requ
 });
 
 test('WhatsApp field accepts only digits and formats them as a Brazilian phone', () => {
-  const context = loadScript('../script/cardapio.js', { URLSearchParams, window: { location: { search: '' } } });
+  const context = loadScript('../public/script/cardapio.js', { URLSearchParams, window: { location: { search: '' } } });
   assert.equal(context.formatPhoneInput('41abc9'), '(41) 9');
   assert.equal(context.formatPhoneInput('4133334444'), '(41) 3333-4444');
   assert.equal(context.formatPhoneInput('41999991234'), '(41) 99999-1234');
   assert.equal(context.formatPhoneInput('+55 41 99999-1234'), '(41) 99999-1234');
   assert.equal(context.formatPhoneInput('419999912345678'), '(41) 99999-1234');
   assert.equal(context.formatPhoneInput(''), '');
-  const html = readFileSync(new URL('../pages/cardapio.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
   assert.match(html, /id="customer-phone"[^>]*maxlength="15"[^>]*inputmode="numeric"/);
 });
 
@@ -522,7 +522,7 @@ test('choosing a category scrolls only the chip bar sideways and never pushes th
     'section[aria-label="Buscar e filtrar"]': { getBoundingClientRect: () => ({ bottom: 180 }) },
     '#result-info': { getBoundingClientRect: () => ({ top: resultsTop }) },
   };
-  const context = loadScript('../script/cardapio.js', {
+  const context = loadScript('../public/script/cardapio.js', {
     URL, URLSearchParams,
     history: { replaceState() {} },
     window: { location: { search: '', href: 'https://cleia.example/pages/cardapio' }, scrollY: 900,
@@ -548,8 +548,8 @@ test('choosing a category scrolls only the chip bar sideways and never pushes th
 });
 
 test('store landing starts Google sign-in directly and labels the store list', () => {
-  const html = readFileSync(new URL('../pages/stores.html', import.meta.url), 'utf8');
-  const script = readFileSync(new URL('../script/stores.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/stores.html', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../public/script/stores.js', import.meta.url), 'utf8');
 
   assert.match(html, /Seja bem-vinda,/);
   assert.match(html, /Cléia Kochem/);
@@ -565,7 +565,7 @@ test('store landing starts Google sign-in directly and labels the store list', (
 });
 
 test('every public page links "Acesso administrativo" to the welcome page sign-in', () => {
-  for (const file of ['../linktree.html', '../pages/cardapio.html', '../pages/stores.html']) {
+  for (const file of ['../public/linktree.html', '../public/pages/cardapio.html', '../public/pages/stores.html']) {
     const html = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(html, /<a href="\/#acesso-administrativo"[^>]*>Acesso administrativo<\/a>/, file);
     assert.doesNotMatch(html, /href="pages\/admin\.html"/, file);
@@ -590,7 +590,7 @@ test('without a session the panel sends to the welcome page and comes back to th
 });
 
 test('the welcome page only returns to panel addresses after sign-in', () => {
-  const context = loadScript('../script/stores.js', {
+  const context = loadScript('../public/script/stores.js', {
     URLSearchParams,
     document: {
       getElementById: (id) => ({ 'store-list': { replaceChildren() {}, appendChild() {} }, year: { textContent: '' } })[id] || null,
@@ -616,7 +616,7 @@ test('the welcome page only returns to panel addresses after sign-in', () => {
 test('direct Google sign-in stores the verified session and opens the admin panel after success', async () => {
   const calls = [];
   const stored = {};
-  const context = loadScript('../script/stores.js', {
+  const context = loadScript('../public/script/stores.js', {
     URLSearchParams,
     document: {
       getElementById: (id) => ({
@@ -755,7 +755,7 @@ test('product list renders the availability action beside Edit', () => {
 });
 
 test('Linktree keeps its first actions visible on a compact mobile screen', () => {
-  const html = readFileSync(new URL('../linktree.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/linktree.html', import.meta.url), 'utf8');
 
   assert.match(html, /pt-8/);
   assert.match(html, /md:pt-20/);
@@ -766,9 +766,9 @@ test('Linktree keeps its first actions visible on a compact mobile screen', () =
 });
 
 test('Linktree loads its logo effects only on the Linktree and respects reduced motion', () => {
-  const html = readFileSync(new URL('../linktree.html', import.meta.url), 'utf8');
-  const storesHtml = readFileSync(new URL('../pages/stores.html', import.meta.url), 'utf8');
-  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/linktree.html', import.meta.url), 'utf8');
+  const storesHtml = readFileSync(new URL('../public/pages/stores.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
 
   assert.match(html, /data-logo-motion/);
   assert.match(html, /script\/logo-fx\.js\?v=\d+/);
@@ -792,7 +792,7 @@ test('logo effects react to pointer and touch, then reset smoothly', () => {
       return this.entry;
     },
   };
-  const context = loadScript('../script/logo-fx.js', {
+  const context = loadScript('../public/script/logo-fx.js', {
     document: {
       querySelector: () => logo,
       querySelectorAll: () => [blob],
@@ -833,7 +833,7 @@ test('logo effects stay inactive when reduced motion is requested', () => {
     style: { transform: '' },
     animate() { assert.fail('Entry animation must be disabled'); },
   };
-  const context = loadScript('../script/logo-fx.js', {
+  const context = loadScript('../public/script/logo-fx.js', {
     document: {
       querySelector: () => logo,
       querySelectorAll: () => [{ style: { setProperty() {} } }],
@@ -875,7 +875,7 @@ test('Linktree renders only links with a non-empty URL', () => {
       appendChild(element) { this.children.push(element); },
     }),
   };
-  const context = loadScript('../script/links.js', { document });
+  const context = loadScript('../public/script/links.js', { document });
 
   context.renderLinks([
     { title: 'Vazio', url: '' },
@@ -918,7 +918,7 @@ test('store selector renders large links to each configured store slug', () => {
       get textContent() { return this.text || this.children.map((child) => child.textContent).join(''); },
     }),
   };
-  const context = loadScript('../script/stores.js', {
+  const context = loadScript('../public/script/stores.js', {
     URLSearchParams,
     document,
     fetch: () => new Promise(() => {}),
@@ -1038,7 +1038,7 @@ test('admin orders are sorted by time and grouped by day', () => {
   assert.equal(context.orderDayLabel(orders[1].createdAt, now), 'Ontem');
   assert.match(context.orderDayLabel(new Date(2026, 11, 1).getTime(), now), /01\/12\/2026/);
 
-  const html = readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.match(html, /id="order-sort"[\s\S]*value="oldest"[\s\S]*value="newest"/);
 });
 
@@ -1098,8 +1098,8 @@ test('approval link approves a pickup order only after the admin session is read
 });
 
 test('selected size keeps its contrast on hover and the home logo links to the official site', () => {
-  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
-  const stores = readFileSync(new URL('../pages/stores.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  const stores = readFileSync(new URL('../public/pages/stores.html', import.meta.url), 'utf8');
 
   // O hover não pode trocar o fundo do tamanho escolhido (a letra branca sumia).
   assert.match(css, /\.size-option\[aria-checked='true'\],\s*\.size-option\[aria-checked='true'\]:hover:not\(:disabled\)\s*\{[^}]*background: var\(--accent\);[^}]*color: white;/);
@@ -1309,7 +1309,7 @@ test('Linktree shows WhatsApp only as a floating button, hidden when the store h
     classList: { toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } },
     setAttribute(name, value) { attributes[name] = value; },
   };
-  const context = loadScript('../script/links.js', {
+  const context = loadScript('../public/script/links.js', {
     document: { addEventListener() {}, getElementById: (id) => (id === 'whatsapp-float' ? button : null) },
   });
   const unit = { id: 'store-1', nome: 'Hauer', whatsapp: '+55 (41) 99999-1234' };
@@ -1328,7 +1328,7 @@ test('Linktree shows WhatsApp only as a floating button, hidden when the store h
   context.renderWhatsAppFloat({ ...unit, whatsapp: '' });
   assert.equal(classes.has('hidden'), true);
 
-  const html = readFileSync(new URL('../linktree.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/linktree.html', import.meta.url), 'utf8');
   assert.match(html, /<a id="whatsapp-float"[^>]*class="[^"]*fixed[^"]*hidden/);
 });
 
@@ -1374,7 +1374,7 @@ test('admin product search ignores accents, matches every word and filters by ca
 });
 
 test('WhatsApp links with text use api.whatsapp.com, because the wa.me redirect breaks emojis', () => {
-  for (const file of ['../script/links.js', '../script/cardapio.js', '../script/admin/orders.js']) {
+  for (const file of ['../public/script/links.js', '../public/script/cardapio.js', '../public/script/admin/orders.js']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /wa\.me\/[^`'"]*\?text=/, file);
     assert.match(source, /api\.whatsapp\.com\/send\?phone=\$\{[^}]+\}&text=\$\{encodeURIComponent\(/, file);
@@ -1385,7 +1385,7 @@ test('cardapio without a valid store uses the only store or sends to the store l
   const replaced = [];
   const historyCalls = [];
   const status = { textContent: '', classList: { toggle() {} } };
-  const context = loadScript('../script/cardapio.js', {
+  const context = loadScript('../public/script/cardapio.js', {
     URL,
     URLSearchParams,
     history: { replaceState: (_state, _title, url) => historyCalls.push(String(url)) },
@@ -1416,7 +1416,7 @@ test('cardapio without a valid store uses the only store or sends to the store l
 });
 
 test('admin links the public menu of each store with its id', () => {
-  const html = readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /href="cardapio\.html"/, 'sem link de cardápio sem loja');
   const container = { innerHTML: '' };
   const context = loadAdminScripts({
@@ -1436,7 +1436,7 @@ test('admin links the public menu of each store with its id', () => {
 });
 
 test('customer order message ends with the store thanks before the approval link', () => {
-  const source = readFileSync(new URL('../script/cardapio.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
   assert.match(source, /`💚 \*La Bolaria \$\{unit\.nome\} agradece!\*`,/);
   assert.doesNotMatch(source, /Aguardo a confirmação do pedido/);
 });
@@ -1469,7 +1469,7 @@ test('admin feedback floats over the page and hides itself', () => {
 });
 
 test('admin panel has three tabs with their own address, Pedidos being the main one', () => {
-  const html = readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   for (const [tab, label] of [['pedidos', 'Pedidos'], ['cardapio', 'Cardápio'], ['lojas', 'Lojas e backup']]) {
     assert.match(html, new RegExp(`href="#${tab}" data-admin-tab-link="${tab}"[^>]*>${label}<`));
     assert.match(html, new RegExp(`data-admin-tab="${tab}"`));
@@ -1575,7 +1575,7 @@ function loadScheduleScript({ agenda = { enabled: true }, products = [], fetch }
     'customer-phone-hint': { textContent: '(opcional)' },
   };
   const requests = [];
-  const context = loadScript('../script/cardapio.js', {
+  const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
     URL,
     console: { error() {} },
@@ -1954,7 +1954,7 @@ test('T20: the store agenda form builds the Worker JSON and shows Worker errors'
   fields.leadTimeHours.value = '';
   assert.throws(() => context.readAgendaForm(form), /antecedência mínima em número inteiro/);
 
-  const main = readFileSync(new URL('../script/admin/main.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../public/script/admin/main.js', import.meta.url), 'utf8');
   assert.match(main, /\[data-unit-agenda-form\]'\)\) \{\n\s+saveUnitAgenda\(event\)\.catch\(\(error\) => showFeedback\(error\.message, true\)\)/);
 });
 
@@ -2006,7 +2006,7 @@ test('T21: the scheduled view groups orders by scheduled date and every list sho
   adminState.orders = [];
   context.renderOrders();
   assert.match(list.innerHTML, /Não há pedidos agendados de hoje em diante\./);
-  assert.match(readFileSync(new URL('../pages/admin.html', import.meta.url), 'utf8'), /data-order-view="scheduled"[^>]*>Agendados</);
+  assert.match(readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8'), /data-order-view="scheduled"[^>]*>Agendados</);
 });
 
 test('T22: approval message carries the schedule and the Google Calendar link has the slot times', () => {

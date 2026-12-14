@@ -1,6 +1,6 @@
 # Tarefas e plano · La Bolaria
 
-Backlog e plano de implementação, atualizado em 14/12/2026. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](./AGENTS.md). O que já foi feito está no `git log`.
+Backlog e plano de implementação, atualizado em 14/12/2026. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). O que já foi feito está no `git log`.
 
 **Como usar:** implemente uma seção por vez, na ordem. Cada plano já indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui (sem histórico).
 
@@ -41,13 +41,13 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
    - `BACKUP_VERSION = 4`, com `app_settings` na exportação e na importação;
    - `SUPPORTED_BACKUP_VERSIONS` passa a aceitar de 1 a 4;
    - backup sem a tabela mantém os valores atuais.
-4. **Painel volta a ter login próprio.** Desfaça só a parte do painel do commit `a109f5f` (`git show a109f5f -- script/admin/core.js script/admin/main.js pages/admin.html`):
+4. **Painel volta a ter login próprio.** Desfaça só a parte do painel do commit `a109f5f`, quando os arquivos ainda estavam fora de `public/` (`git show a109f5f -- script/admin/core.js script/admin/main.js pages/admin.html`):
    - `core.js`: `setAuthenticated` volta a alternar `login-panel`/`admin-panel`. Remova `adminLoginUrl` e o `window.location.replace`.
    - `main.js`: restaure `handleGoogleCredential` e `initializeGoogleSignIn`, e chame `initializeGoogleSignIn()` quando não houver token. O link de aprovação já funciona depois do login, via `handleApprovalLink()`.
-   - `admin.html`: troque `#auth-redirect` por `#login-panel`, no visual do cartão de boas-vindas de `pages/stores.html` (selo "Que alegria ter você aqui", `h1` com `<span id="manager-greeting">` e `<span id="manager-name">`, logo e botão `#google-signin-button`).
+   - `admin.html`: troque `#auth-redirect` por `#login-panel`, no visual do cartão de boas-vindas de `public/pages/stores.html` (selo "Que alegria ter você aqui", `h1` com `<span id="manager-greeting">` e `<span id="manager-name">`, logo e botão `#google-signin-button`).
    - `initializeGoogleSignIn` preenche os dois spans com `textContent`, a partir da resposta do config.
-5. **Edição no painel**, na aba "Lojas e backup" (`pages/admin.html` e `script/admin/units.js`): um formulário "Boas-vindas do painel" com os campos Saudação e Nome e o botão Salvar, que chama `PUT /api/admin/settings` e depois `showFeedback`.
-6. **Nova `/`** (`pages/stores.html` e `script/stores.js`):
+5. **Edição no painel**, na aba "Lojas e backup" (`public/pages/admin.html` e `public/script/admin/units.js`): um formulário "Boas-vindas do painel" com os campos Saudação e Nome e o botão Salvar, que chama `PUT /api/admin/settings` e depois `showFeedback`.
+6. **Nova `/`** (`public/pages/stores.html` e `public/script/stores.js`):
    - Remova o cartão "Seja bem-vinda" e o bloco `#acesso-administrativo`.
    - Remova de `stores.js` as funções `completeStoreGoogleSignIn`, `initializeStoreGoogleSignIn`, `adminReturnPath` e `setupAdminAccess`, e as chamadas a elas no fim do arquivo.
    - Novo topo:
@@ -56,7 +56,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
      - o texto "Este site foi desenvolvido para as lojas franqueadas da La Bolaria: cardápio, pedidos e links de cada unidade. Para conhecer a marca, visite o site oficial.";
      - um botão primário "Site oficial La Bolaria" e um secundário "Área do franqueado" (`/pages/admin`).
    - A lista "Lojas cadastradas" e `loadStores` continuam iguais.
-7. **Links do rodapé:** troque `/#acesso-administrativo` por `/pages/admin` em `linktree.html`, `pages/cardapio.html` e `pages/stores.html`. Incremente o `?v=` dos JS alterados.
+7. **Links do rodapé:** troque `/#acesso-administrativo` por `/pages/admin` em `public/linktree.html`, `public/pages/cardapio.html` e `public/pages/stores.html`. Incremente o `?v=` dos JS alterados.
 8. **Testes:**
    - `tests/admin-ui.test.mjs`:
      - desfaça os testes de `a109f5f` ("admin page has no login of its own", "without a session the panel sends…", "the welcome page only returns…");
@@ -71,7 +71,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 9. **Documentação:** AGENTS ("Login e sessão", mapa de arquivos, backup v4), README ("Página inicial") e IMPLANTACAO (o nome vem da migration e se edita no painel).
 
 **Perguntas abertas** (sem resposta, siga o padrão)
-- Usar a foto `hauer cleia.jpeg`, que está na raiz e fora do git, no cartão de boas-vindas? Padrão: não, fica só o logo.
+- Usar a foto [`imagens/hauer-cleia.jpeg`](./imagens/hauer-cleia.jpeg) no cartão de boas-vindas? Padrão: não, fica só o logo.
 
 ## 2. Integração com o WhatsApp Business (G, tem custo)
 
