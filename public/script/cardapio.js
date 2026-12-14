@@ -62,8 +62,7 @@ function refreshIcons() {
   if (window.lucide) window.lucide.createIcons();
 }
 
-/* ---------- Sacola (persistida no navegador) ---------- */
-/* ---------- Produtos com tamanhos ---------- */
+/* ---------- Produtos com tamanhos e sacola (persistida no navegador) ---------- */
 function bagKey(productId, sizeId = '') {
   return sizeId ? `${productId}|${sizeId}` : productId;
 }
@@ -287,6 +286,42 @@ function cardHtml(bolo, index) {
     </article>`;
 }
 
+function sectionHeaderHtml(cat, primeira) {
+  return `
+    <div class="col-span-full ${primeira ? '' : 'mt-8'} flex items-end gap-4 border-b-2 pb-3" style="border-color:${cat.cor}40">
+      <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md" style="background:${cat.cor}"><i data-lucide="${escapeHtml(cat.icone)}" class="h-5 w-5" aria-hidden="true"></i></span>
+      <div>
+        <h2 class="font-serif text-2xl font-semibold leading-tight md:text-3xl" style="color:${cat.cor}">${escapeHtml(cat.nome)}</h2>
+        ${cat.descricao ? `<p class="mt-0.5 text-sm text-bolaria-forest/65">${escapeHtml(cat.descricao)}</p>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderGrid() {
+  const lista = filteredBolos();
+  let html = '';
+  if (state.categoria === 'todos') {
+    // Agrupa por categoria, com um título colorido em cada grupo
+    let i = 0;
+    categorias.slice(1).forEach((cat) => {
+      const doGrupo = lista.filter((b) => b.categoria === cat.id);
+      if (!doGrupo.length) return;
+      html += sectionHeaderHtml(cat, i === 0) + doGrupo.map((b) => cardHtml(b, i++)).join('');
+    });
+  } else {
+    const cat = categorias.find((c) => c.id === state.categoria);
+    html = (lista.length ? sectionHeaderHtml(cat, true) : '') + lista.map(cardHtml).join('');
+  }
+  $('#grid').innerHTML = html;
+  $('#empty').classList.toggle('hidden', lista.length > 0);
+  const cat = categorias.find((c) => c.id === state.categoria);
+  $('#result-info').textContent =
+    `${lista.length} ${lista.length === 1 ? 'opção' : 'opções'}` +
+    (state.categoria !== 'todos' ? ` em ${cat.nome}` : '') +
+    (state.busca.trim() ? ` para “${state.busca.trim()}”` : '');
+  refreshIcons();
+}
+
 /* ---------- Detalhes do produto (botão "Expandir" do card) ---------- */
 // Janela em tela cheia no celular e centralizada no computador, com foto grande, descrição inteira,
 // tamanhos e o botão de adicionar (os mesmos data-* do card, atualizados juntos por updateCardAction).
@@ -372,42 +407,7 @@ function setupProductDetail() {
   });
 }
 
-function sectionHeaderHtml(cat, primeira) {
-  return `
-    <div class="col-span-full ${primeira ? '' : 'mt-8'} flex items-end gap-4 border-b-2 pb-3" style="border-color:${cat.cor}40">
-      <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md" style="background:${cat.cor}"><i data-lucide="${escapeHtml(cat.icone)}" class="h-5 w-5" aria-hidden="true"></i></span>
-      <div>
-        <h2 class="font-serif text-2xl font-semibold leading-tight md:text-3xl" style="color:${cat.cor}">${escapeHtml(cat.nome)}</h2>
-        ${cat.descricao ? `<p class="mt-0.5 text-sm text-bolaria-forest/65">${escapeHtml(cat.descricao)}</p>` : ''}
-      </div>
-    </div>`;
-}
-
-function renderGrid() {
-  const lista = filteredBolos();
-  let html = '';
-  if (state.categoria === 'todos') {
-    // Agrupa por categoria, com um título colorido em cada grupo
-    let i = 0;
-    categorias.slice(1).forEach((cat) => {
-      const doGrupo = lista.filter((b) => b.categoria === cat.id);
-      if (!doGrupo.length) return;
-      html += sectionHeaderHtml(cat, i === 0) + doGrupo.map((b) => cardHtml(b, i++)).join('');
-    });
-  } else {
-    const cat = categorias.find((c) => c.id === state.categoria);
-    html = (lista.length ? sectionHeaderHtml(cat, true) : '') + lista.map(cardHtml).join('');
-  }
-  $('#grid').innerHTML = html;
-  $('#empty').classList.toggle('hidden', lista.length > 0);
-  const cat = categorias.find((c) => c.id === state.categoria);
-  $('#result-info').textContent =
-    `${lista.length} ${lista.length === 1 ? 'opção' : 'opções'}` +
-    (state.categoria !== 'todos' ? ` em ${cat.nome}` : '') +
-    (state.busca.trim() ? ` para “${state.busca.trim()}”` : '');
-  refreshIcons();
-}
-
+/* ---------- Loja: dados, contato e forma de entrega ---------- */
 function formatCurrency(value) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 }
@@ -752,6 +752,7 @@ function chooseScheduleSlot(slotId) {
   renderSchedule();
 }
 
+/* ---------- Carregamento do cardápio e da loja ---------- */
 function showMenuStatus(message) {
   const status = $('#menu-status');
   status.textContent = message;
@@ -960,7 +961,7 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.add('opacity-0', 'translate-y-4'), 2200);
 }
 
-/* ---------- Eventos ---------- */
+/* ---------- Navegação por categorias ---------- */
 /**
  * Centraliza o botão da categoria rolando só a faixa de categorias, na horizontal.
  * Não use scrollIntoView: a faixa é sticky e ele rola também a página, que "pula" para baixo.
@@ -1078,6 +1079,7 @@ function setupFiltersBar() {
   });
 }
 
+/* ---------- Eventos ---------- */
 function bindEvents() {
   setupFiltersBar();
   $('#chips').addEventListener('click', (e) => {
@@ -1172,6 +1174,7 @@ function bindEvents() {
   });
 }
 
+/* ---------- Envio do pedido ---------- */
 /** Máscara do WhatsApp: só números, DDD + 8 ou 9 dígitos, no formato (41) 99999-9999. */
 function formatPhoneInput(value) {
   let digits = String(value).replace(/\D/g, '');

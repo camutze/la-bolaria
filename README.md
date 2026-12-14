@@ -7,13 +7,17 @@ Site da La Bolaria em `https://cleia.camutze.com`. Funciona num Worker da Cloudf
 - **Página inicial (`/`):** "La Bolaria Curitiba", o site das lojas franqueadas, com o link do site oficial, o botão "Área do franqueado" e a lista das lojas cadastradas. Cada loja tem um Linktree próprio em `/<slug>`, com WhatsApp flutuante, localização, Instagram, 99, iFood e botões personalizados.
 - **Cardápio:**
   - É o mesmo para todas as lojas e sai só do cadastro feito no painel.
-  - Tem busca, categorias, fotos e tamanhos com preço próprio.
+  - Tem busca, categorias, fotos e tamanhos com preço próprio (o Médio já vem marcado).
+  - O botão "Expandir" abre o produto com foto grande e descrição completa.
+  - No celular, ao descer a lista, a busca e o carrinho vão para perto do polegar e o cabeçalho some; ao subir, voltam.
+  - Em dia fechado, avisa no topo e só aceita pedido agendado (se a agenda estiver ligada).
   - A sacola permite retirar na loja ou receber em casa.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
   - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
-- **Painel (`/pages/admin`):** abre com o cartão "Seja bem-vinda, Cléia Kochem" (saudação e nome editáveis), entra só com a conta Google autorizada e tem três abas:
+- **Painel (`/pages/admin`):** abre com o cartão "Seja bem-vinda, Cléia Kochem" (saudação e nome editáveis), entra só com a conta Google autorizada, mostra uma tela de espera depois de 20 minutos sem uso e tem três abas:
   - **Pedidos:**
     - aprovar, rejeitar ou cancelar;
+    - histórico filtrável por aprovados, cancelados ou rejeitados;
     - frete combinado ou grátis;
     - mensagem de aprovação para o WhatsApp;
     - PDF térmico de 80 mm, com QR code da rota na entrega;

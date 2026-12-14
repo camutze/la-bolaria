@@ -1,3 +1,4 @@
+// Linktree: monta os botões da loja (`/<slug>`) a partir de /api/menu e esconde os que não têm URL.
 function currentUnitSlug() {
   const page = window.location.pathname.split('/').pop()?.toLowerCase() || '';
   if (!page || page === 'linktree' || page === 'linktree.html') return '';

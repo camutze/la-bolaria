@@ -15,12 +15,16 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 
 - [ ] Primeiro "Fechar caixa" com a limpeza: conferir o CSV no Excel e se o banco ficou só com os pendentes (o CSV inclui os 8 pedidos fechados antes da mudança).
 - [ ] Domínio próprio: aguardando a Cléia comprar. Depois, seguir o [IMPLANTACAO.md](./IMPLANTACAO.md).
+- [ ] Conferir no uso real o que os testes e os prints não cobrem:
+  - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
+  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo;
+  - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar.
 
-As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo painel.
+Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 
 ## Implementar
 
-### 2. Rotatividade dos itens (M)
+### 1. Rotatividade dos itens (M)
 
 **Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.
 
@@ -52,7 +56,7 @@ As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo 
 
 ## Futuros
 
-### 3. Integração com o WhatsApp Business (G, tem custo)
+### 2. Integração com o WhatsApp Business (G, tem custo)
 
 **Hoje** (gratuito, sem API):
 - o pedido do cliente sai pelo `api.whatsapp.com/send` com o link "Vendedor, clique para aprovar";
@@ -89,9 +93,9 @@ As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo 
 - Quais mensagens valem o custo?
 - Aprovar por um botão no WhatsApp? Isso mexe na regra de "decisão humana explícita"; só com o aval do usuário.
 
-### 4. Motoboys: cadastro e entregas (G)
+### 3. Motoboys: cadastro e entregas (G)
 
-**Objetivo:** a loja cadastra os motoboys, escolhe um ao aprovar cada entrega e manda os dados para ele pelo WhatsApp, de graça. O aplicativo do próprio motoboy está em Sonho (item 7).
+**Objetivo:** a loja cadastra os motoboys, escolhe um ao aprovar cada entrega e manda os dados para ele pelo WhatsApp, de graça. O aplicativo do próprio motoboy está em Sonho (item 6).
 
 **Perguntas antes de codar**
 - O motoboy é de uma loja ou atende todas?
@@ -107,7 +111,7 @@ As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo 
 3. **Entregas do dia por motoboy:** a loja arrasta a lista para definir a ordem (`orders.route_position`). "Rota completa" é um link grátis do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
 4. **Testes:** cadastro, seletor na aprovação (motoboy inativo é recusado), ordem da rota e backup.
 
-### 5. Sincronização automática com o Google Agenda (opcional, M)
+### 4. Sincronização automática com o Google Agenda (opcional, M)
 
 Hoje existe o link gratuito "Adicionar ao Google Agenda". Só faça **se o usuário pedir**, porque exige configuração no Google Cloud.
 
@@ -123,15 +127,15 @@ Hoje existe o link gratuito "Adicionar ao Google Agenda". Só faça **se o usuá
 3. Aprovar um pedido agendado cria o evento (`orders.calendar_event_id`, coluna que já existe) e cancelar o remove. Uma falha vai para `orders.calendar_sync_error` (também já existe), e o painel mostra "Tentar de novo".
 4. Token revogado: o painel mostra "Reconectar Google Agenda".
 
-Essa mesma conexão OAuth serve ao item 6 (CSV no Google Drive).
+Essa mesma conexão OAuth serve ao item 5 (CSV no Google Drive).
 
-### 6. Fechamento de caixa no Google Drive (M)
+### 5. Fechamento de caixa no Google Drive (M)
 
 **Ideia:** além do download, o "Fechar caixa" salva o CSV numa pasta do Google Drive da conta de login.
 
 **Como seria**
 - O acesso ao Drive se limita ao escopo `drive.file`: só os arquivos criados pelo próprio site.
-- Usa a mesma conexão OAuth do item 5: refresh token criptografado e "Conectar Google". Faça o item 5 antes ou junto.
+- Usa a mesma conexão OAuth do item 4: refresh token criptografado e "Conectar Google". Faça o item 4 antes ou junto.
 - Depois do CSV, o painel chama `POST /api/admin/orders/drive-upload` com o conteúdo, e o Worker envia para a pasta "La Bolaria · Fechamentos", criada na primeira vez.
 - Uma falha no Drive não impede o download nem a limpeza, mas aparece no aviso.
 
@@ -139,9 +143,9 @@ Essa mesma conexão OAuth serve ao item 6 (CSV no Google Drive).
 
 ## Sonho
 
-### 7. Aplicativo do motoboy, com ponto e rota (G)
+### 6. Aplicativo do motoboy, com ponto e rota (G)
 
-**Ideia:** o motoboy instala uma página no celular (PWA, em `/pages/motoboy`), entra, vê as entregas dele na ordem da rota, marca "entregue" e **registra o ponto** (entrada e saída). Depende do item 4.
+**Ideia:** o motoboy instala uma página no celular (PWA, em `/pages/motoboy`), entra, vê as entregas dele na ordem da rota, marca "entregue" e **registra o ponto** (entrada e saída). Depende do item 3.
 
 **Defina antes de planejar**
 - Como ele entra? Sugestão: o painel gera um código de 6 dígitos por motoboy, e ele entra com WhatsApp e código, sem Google.
@@ -153,14 +157,14 @@ Essa mesma conexão OAuth serve ao item 6 (CSV no Google Drive).
 - `POST /api/courier/login` com limite de tentativas (como `order_rate_limits`) e um token com escopo `courier` que recebe 401 em `/api/admin/*`. Use `cloudflare/auth.mjs` como modelo.
 - A página tem "Bater ponto", "Minhas entregas de hoje" (cliente, endereço, valor, "Rota" e "Entregue") e "Rota completa". Mais `public/script/courier.js`, `manifest.webmanifest` e o ícone.
 
-### 8. Cadastro de clientes com aprovação (ideia do fre, a definir)
+### 7. Cadastro de clientes com aprovação (ideia do fre, a definir)
 
 **Ideia:** o cliente se cadastra (nome, WhatsApp, endereço) e a loja aprova o cadastro.
 
 **Defina com o usuário antes de planejar**
 - Para que serve a aprovação? Por exemplo: liberar a entrega, a compra fiada ou o pedido sem confirmação.
 - O pedido continua possível sem cadastro?
-- Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver o item 3) ou conta Google.
+- Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver o item 2) ou conta Google.
 - Há dados pessoais novos guardados? Se sim, o backup e a política de privacidade mudam.
 
 ## Descartados (não reabrir sem pedido do usuário)

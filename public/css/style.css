@@ -602,6 +602,8 @@ body {
   background: transparent;
 }
 .product-detail::backdrop { background: rgba(59, 75, 38, 0.55); backdrop-filter: blur(4px); }
+/* Com a janela aberta, a página atrás não rola. */
+html:has(.product-detail[open]) { overflow: hidden; }
 .product-detail[open] { display: flex; align-items: stretch; justify-content: center; }
 .product-detail__panel {
   position: relative;
@@ -659,7 +661,6 @@ body {
   .product-detail__panel { animation: none; }
   .product-expand { transition: none; }
 }
-html:has(.product-detail[open]) { overflow: hidden; }
 
 /* ---------- Cardápio: barra de busca flutuante com efeito de vidro (data-compact em cardapio.js) ---------- */
 .filters-bar {

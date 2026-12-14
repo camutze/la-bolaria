@@ -150,13 +150,6 @@ function showAdminTab(tab) {
   return current;
 }
 
-/** Abre uma aba trocando o endereço (o botão Voltar do navegador volta para a anterior). */
-function goToAdminTab(tab) {
-  if (adminTabFromHash(window.location.hash) === tab && window.location.hash) return showAdminTab(tab);
-  window.location.hash = tab; // dispara hashchange, que chama showAdminTab
-  return tab;
-}
-
 // Sem sessão, o painel mostra o cartão de boas-vindas com o login Google (#login-panel).
 function setAuthenticated(authenticated) {
   setAuthPanel(authenticated ? 'admin-panel' : 'login-panel');

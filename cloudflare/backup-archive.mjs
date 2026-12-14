@@ -1,3 +1,4 @@
+// Formato ZIP do backup (fflate): monta o arquivo com backup.json e as imagens, e lê de volta com limites de tamanho.
 import { Unzip, UnzipInflate, UnzipPassThrough, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
 export const MAX_BACKUP_ARCHIVE_BYTES = 150 * 1024 * 1024;

@@ -61,7 +61,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
 
-## Arquitetura e estado (verificado em produção em 12/12/2026)
+## Arquitetura e estado (verificado em produção em 14/12/2026)
 
 **Infraestrutura**
 - Worker `link-tree-cleia` em `https://cleia.camutze.com`; D1 e R2 `la-bolaria-cardapio` (IDs e bindings em [wrangler.toml](./wrangler.toml)).
@@ -161,6 +161,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.
 - [linktree.html](./public/linktree.html) e [public/script/links.js](./public/script/links.js): Linktree.
+- [public/script/config.js](./public/script/config.js): endereço da API (a própria origem). [public/script/logo-fx.js](./public/script/logo-fx.js): efeito do logo e das bolhas do topo do Linktree.
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.

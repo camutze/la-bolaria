@@ -1,3 +1,4 @@
+// Efeito do logo e das bolhas do topo do Linktree, que acompanham a rolagem. Respeita o prefers-reduced-motion.
 function initializeLogoEffects() {
   const logo = document.querySelector('[data-logo-motion]');
   const blobs = [...document.querySelectorAll('.blob')];
