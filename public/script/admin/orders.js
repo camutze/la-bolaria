@@ -464,21 +464,7 @@ function brasiliaParts(timestamp) {
   return Object.fromEntries(BRASILIA_DATE_TIME.formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]));
 }
 
-/** Campo de CSV entre aspas; valores que começam com = + - @ viram texto para a planilha não executá-los. */
-function csvField(value) {
-  let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function csvMoney(cents) {
-  return cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
-}
-
-/**
- * Data agendada do pedido para o CSV (ex.: "20/12/2026 9h–12h"); vazio quando é "o quanto antes".
- * Usa `scheduledDate` (AAAA-MM-DD) e `scheduledSlot` (ex.: "09-12"), que o Worker envia com cada pedido.
- */
+/** Data agendada do pedido (ex.: "20/12/2026 9h–12h"); vazio quando é "o quanto antes". */
 function scheduledLabel(order) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(order.scheduledDate || '');
   if (!match) return '';
@@ -486,70 +472,159 @@ function scheduledLabel(order) {
   return `${match[3]}/${match[2]}/${match[1]}${slot ? ` ${Number(slot[1])}h–${Number(slot[2])}h` : ''}`;
 }
 
+/** "Bolo · Médio" com variantName "Médio" → { product: "Bolo", size: "Médio" }. */
+function splitItemName(item) {
+  const size = item.variantName || '';
+  const suffix = size ? ` · ${size}` : '';
+  const product = suffix && item.name.endsWith(suffix) ? item.name.slice(0, -suffix.length) : item.name;
+  return { product, size };
+}
+
+function promotionSavingsCents(order) {
+  return order.items.reduce((sum, item) => sum + (item.listPriceCents ? (item.listPriceCents - item.unitPriceCents) * item.quantity : 0), 0);
+}
+
+function formatPhoneForSheet(phone) {
+  const digits = String(phone || '').replace(/^55(?=\d{10,11}$)/, '');
+  if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  return phone || '';
+}
+
 /**
- * CSV no padrão do Excel brasileiro: separador `;`, vírgula decimal, BOM UTF-8 e CRLF.
- * Começa com um cabeçalho do fechamento (loja no título, caixa, data, contagens e total), uma linha em branco
- * e depois a tabela de pedidos.
+ * Planilha do fechamento (.xlsx), com 4 abas:
+ * - Resumo: caixa, contagens e valores dos aprovados;
+ * - Pedidos: um pedido por linha (valores em R$ como números, data de verdade, WhatsApp como texto);
+ * - Itens: um produto por linha, para filtrar e somar;
+ * - Produtos: quanto saiu de cada produto e tamanho nos aprovados.
  */
-function ordersToCsv(orders, { cashier = '', closedAt = Date.now() } = {}) {
+function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.now() } = {}) {
   const closed = brasiliaParts(closedAt);
   const approved = orders.filter((order) => order.status === 'approved');
-  const orderTotal = orderTotalCents;
   const countStatus = (status) => orders.filter((order) => order.status === status).length;
+  const sum = (list, pick) => list.reduce((total, order) => total + (pick(order) || 0), 0);
   const stores = [...new Set(orders.map((order) => order.unitName).filter(Boolean))].join(', ');
-  const summary = [
-    [['La Bolaria', stores, 'Fechamento de caixa'].filter(Boolean).join(' — ')],
-    ['Caixa', cashier],
-    ['Fechado em', `${closed.day}/${closed.month}/${closed.year} ${closed.hour}:${closed.minute}`],
-    ['Pedidos', String(orders.length)],
-    ['Agendados', String(orders.filter((order) => order.scheduledDate).length)],
-    ['Aprovados', String(approved.length)],
-    ['Rejeitados', String(countStatus('rejected'))],
-    ['Cancelados', String(countStatus('cancelled'))],
-    ['Descontos de cupom nos aprovados (R$)', csvMoney(approved.reduce((sum, order) => sum + (order.discountCents || 0), 0))],
-    ['Total aprovado (R$)', csvMoney(approved.reduce((sum, order) => sum + orderTotal(order), 0))],
-    [],
-  ];
-  const header = ['Pedido', 'Data', 'Hora', 'Agendado para', 'Loja', 'Cliente', 'WhatsApp', 'Situação', 'Modalidade', 'Endereço',
-    'Itens', 'Subtotal (R$)', 'Cupom', 'Desconto (R$)', 'Frete (R$)', 'Total (R$)', 'Observações'];
-  const rows = orders.map((order) => {
-    const when = brasiliaParts(order.createdAt);
-    const fee = order.fulfillment === 'delivery' ? order.deliveryFeeCents ?? null : null;
+  const fee = (order) => (order.fulfillment === 'delivery' ? order.deliveryFeeCents ?? null : null);
+  const approvedTotal = sum(approved, orderTotalCents);
+  const dateOf = (timestamp) => {
+    const parts = brasiliaParts(timestamp);
+    return { date: { year: parts.year, month: parts.month, day: parts.day }, time: `${parts.hour}:${parts.minute}` };
+  };
+  const label = (text) => ({ value: text, type: 'bold' });
+  const int = (value) => ({ value, type: 'int' });
+  const money = (value) => ({ value, type: 'money' });
+
+  const summary = {
+    name: 'Resumo',
+    table: false,
+    columns: [{ width: 44 }, { width: 24 }],
+    rows: [
+      [{ value: ['La Bolaria', stores, 'Fechamento de caixa'].filter(Boolean).join(' — '), type: 'title' }],
+      [],
+      ['Caixa', cashier],
+      ['Fechado em', `${closed.day}/${closed.month}/${closed.year} ${closed.hour}:${closed.minute}`],
+      [],
+      [label('Pedidos')],
+      ['Total de pedidos', int(orders.length)],
+      ['Aprovados (entram no caixa)', int(approved.length)],
+      ['Rejeitados', int(countStatus('rejected'))],
+      ['Cancelados', int(countStatus('cancelled'))],
+      ['Agendados (encomendas)', int(orders.filter((order) => order.scheduledDate).length)],
+      ['Entregas aprovadas', int(approved.filter((order) => order.fulfillment === 'delivery').length)],
+      ['Retiradas aprovadas', int(approved.filter((order) => order.fulfillment !== 'delivery').length)],
+      [],
+      [label('Valores dos aprovados')],
+      ['Produtos (subtotal, já com as promoções)', money(sum(approved, (order) => order.subtotalCents))],
+      ['Economia dos clientes com promoções', money(sum(approved, promotionSavingsCents))],
+      ['Descontos de cupom', money(sum(approved, (order) => order.discountCents))],
+      ['Frete', money(sum(approved, fee))],
+      [label('Total aprovado'), { value: approvedTotal, type: 'moneyBold' }],
+      ['Ticket médio', money(approved.length ? Math.round(approvedTotal / approved.length) : 0)],
+      [],
+      [{ value: 'Abas: "Pedidos" (um por linha), "Itens" (um produto por linha) e "Produtos" (o que saiu nos aprovados). Use os filtros do cabeçalho para separar por situação. Os pedidos desta planilha foram apagados do banco: guarde este arquivo.', type: 'note' }],
+    ],
+  };
+
+  const orderRows = orders.map((order) => {
+    const when = dateOf(order.createdAt);
     return [
       orderNumberLabel(order),
-      `${when.day}/${when.month}/${when.year}`,
-      `${when.hour}:${when.minute}`,
+      { value: when.date, type: 'date' },
+      when.time,
       scheduledLabel(order),
       order.unitName,
       order.customerName,
-      order.customerPhone || '',
+      formatPhoneForSheet(order.customerPhone),
       orderStatusLabel(order.status),
+      order.status === 'approved' ? 'Sim' : 'Não',
       order.fulfillment === 'delivery' ? 'Entrega' : 'Retirada',
       order.fulfillment === 'delivery' ? order.deliveryAddress : '',
-      order.items.map((item) => `${item.quantity}x ${item.name}`).join(' | '),
-      csvMoney(order.subtotalCents),
+      order.items.map((item) => `${item.quantity}x ${item.name}`).join('\n'),
+      order.subtotalCents,
       order.couponCode || '',
-      csvMoney(order.discountCents || 0),
-      csvMoney(fee),
-      csvMoney(orderTotalCents(order)),
+      order.discountCents || 0,
+      fee(order),
+      orderTotalCents(order),
       order.notes || '',
     ];
   });
-  return `\uFEFF${[...summary, header, ...rows].map((row) => row.map(csvField).join(';')).join('\r\n')}\r\n`;
+  const ordersSheet = {
+    name: 'Pedidos',
+    columns: [
+      { header: 'Pedido', width: 13, type: 'code' }, { header: 'Data', width: 11, type: 'date' }, { header: 'Hora', width: 7 },
+      { header: 'Agendado para', width: 18 }, { header: 'Loja', width: 12 }, { header: 'Cliente', width: 24 },
+      { header: 'WhatsApp', width: 16, type: 'code' }, { header: 'Situação', width: 11 }, { header: 'Entra no caixa', width: 13 },
+      { header: 'Modalidade', width: 11 }, { header: 'Endereço', width: 30, type: 'wrap' }, { header: 'Itens', width: 42, type: 'wrap' },
+      { header: 'Subtotal', width: 12, type: 'money' }, { header: 'Cupom', width: 12 }, { header: 'Desconto do cupom', width: 12, type: 'money' },
+      { header: 'Frete', width: 10, type: 'money' }, { header: 'Total', width: 12, type: 'money' }, { header: 'Observações', width: 30, type: 'wrap' },
+    ],
+    rows: orderRows,
+  };
+
+  const itemsSheet = {
+    name: 'Itens',
+    columns: [
+      { header: 'Pedido', width: 13, type: 'code' }, { header: 'Data', width: 11, type: 'date' }, { header: 'Situação', width: 11 },
+      { header: 'Cliente', width: 22 }, { header: 'Produto', width: 36 }, { header: 'Tamanho', width: 10 },
+      { header: 'Quantidade', width: 11, type: 'int' }, { header: 'Preço unitário', width: 13, type: 'money' },
+      { header: 'Preço de tabela', width: 13, type: 'money' }, { header: 'Promoção', width: 20 }, { header: 'Total do item', width: 13, type: 'money' },
+    ],
+    rows: orders.flatMap((order) => order.items.map((item) => {
+      const { product, size } = splitItemName(item);
+      return [
+        orderNumberLabel(order), { value: dateOf(order.createdAt).date, type: 'date' }, orderStatusLabel(order.status),
+        order.customerName, product, size, item.quantity, item.unitPriceCents,
+        item.listPriceCents ?? null, item.promotion || '', item.lineTotalCents,
+      ];
+    })),
+  };
+
+  const byProduct = new Map();
+  for (const order of approved) {
+    for (const item of order.items) {
+      const { product, size } = splitItemName(item);
+      const key = `${product}|${size}`;
+      const entry = byProduct.get(key) || { product, size, quantity: 0, total: 0, orders: new Set() };
+      entry.quantity += item.quantity;
+      entry.total += item.lineTotalCents;
+      entry.orders.add(order.id);
+      byProduct.set(key, entry);
+    }
+  }
+  const productsSheet = {
+    name: 'Produtos',
+    columns: [
+      { header: 'Produto', width: 36 }, { header: 'Tamanho', width: 10 }, { header: 'Quantidade', width: 11, type: 'int' },
+      { header: 'Total vendido', width: 14, type: 'money' }, { header: 'Pedidos', width: 9, type: 'int' },
+    ],
+    rows: [...byProduct.values()]
+      .sort((left, right) => right.quantity - left.quantity || right.total - left.total || left.product.localeCompare(right.product))
+      .map((entry) => [entry.product, entry.size, entry.quantity, entry.total, entry.orders.size]),
+  };
+  return [summary, ordersSheet, itemsSheet, productsSheet];
 }
 
-function downloadTextFile(filename, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** Baixa o CSV dos pedidos decididos e os tira do histórico (continuam no banco e no backup). */
+/** Baixa a planilha (.xlsx) dos pedidos decididos e depois os apaga do banco. */
 async function closeRegister(button) {
   const lastCashier = globalThis.localStorage?.getItem('labolaria-cashier-name') || '';
   const typed = window.prompt('Nome de quem está fechando o caixa:', lastCashier);
@@ -560,7 +635,7 @@ async function closeRegister(button) {
     return;
   }
   globalThis.localStorage?.setItem('labolaria-cashier-name', cashier);
-  if (!window.confirm(`Fechar o caixa em nome de ${cashier}?\n\nVai baixar um CSV com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde o CSV: ele passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return;
+  if (!window.confirm(`Fechar o caixa em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return;
   button.disabled = true;
   try {
     const result = await adminRequest('/api/admin/orders/close', { method: 'POST', body: JSON.stringify({}) });
@@ -573,15 +648,14 @@ async function closeRegister(button) {
     const when = brasiliaParts(result.closedAt);
     const cashierSlug = cashier.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    downloadTextFile(
-      `fechamento-${when.year}-${when.month}-${when.day}-${when.hour}${when.minute}${cashierSlug ? `-${cashierSlug}` : ''}.csv`,
-      ordersToCsv(result.orders, { cashier, closedAt: result.closedAt }),
-      'text/csv;charset=utf-8',
+    downloadBinaryFile(
+      `fechamento-${when.year}-${when.month}-${when.day}-${when.hour}${when.minute}${cashierSlug ? `-${cashierSlug}` : ''}.xlsx`,
+      buildXlsx(closingWorkbookSheets(result.orders, { cashier, closedAt: result.closedAt })),
     );
     const approved = result.orders.filter((order) => order.status === 'approved');
     const approvedTotal = approved.reduce((sum, order) => sum + orderTotalCents(order), 0);
-    const summary = `Caixa fechado por ${cashier}: ${result.orders.length} pedido(s) no CSV, ${approved.length} aprovado(s) somando ${formatAdminCurrency(approvedTotal)}.`;
-    // Só depois de o CSV ser gerado: apaga do banco exatamente os pedidos deste fechamento.
+    const summary = `Caixa fechado por ${cashier}: ${result.orders.length} pedido(s) na planilha, ${approved.length} aprovado(s) somando ${formatAdminCurrency(approvedTotal)}.`;
+    // Só depois de a planilha ser gerada: apaga do banco exatamente os pedidos deste fechamento.
     // Se falhar, eles continuam marcados e entram de novo no próximo fechamento.
     try {
       await adminRequest('/api/admin/orders/purge', { method: 'POST', body: JSON.stringify({ closedAt: result.closedAt }) });

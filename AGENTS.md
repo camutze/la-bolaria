@@ -62,7 +62,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - O cliente aplica o cupom na sacola ("Tem um cupom?"). O Worker confere tudo de novo ao criar o pedido, com o subtotal recalculado do catálogo; o desconto incide só sobre os produtos, nunca sobre o frete, e nunca passa do subtotal.
   - **Contagem:** pedido pendente **reserva** o uso (conta para o limite, mas não para `used_count`); aprovar soma 1 em `used_count`; rejeitar libera a reserva sem contar; cancelar um pedido aprovado devolve o uso. A reserva entra no mesmo `INSERT … SELECT … WHERE` da vaga da agenda, então dois pedidos no último uso dão um 201 e um 409.
   - Pedido com cupom recusado pelo Worker volta com 409 e `coupon: 'invalid'`; o cardápio tira o cupom e pede para conferir o total.
-  - O desconto aparece na mensagem do WhatsApp, no cartão do pedido, na mensagem de aprovação, no PDF, no Google Agenda e no CSV (colunas "Cupom" e "Desconto (R$)", mais o total de descontos no cabeçalho).
+  - O desconto aparece na mensagem do WhatsApp, no cartão do pedido, na mensagem de aprovação, no PDF, no Google Agenda e na planilha do fechamento (colunas "Cupom" e "Desconto do cupom", mais o total no Resumo).
   - **Link que já aplica o cupom:** `/pages/cardapio?unidade=<id>&cupom=CODIGO` (botão "🔗 Link" no cupom; com várias lojas, escolhe-se a loja). O Linktree repassa `/<slug>?cupom=CODIGO` ao botão do cardápio. O cardápio tira o código do endereço, guarda por loja (`labolaria-<loja>:sacola:cupom-link`), mostra o aviso "Cupom … guardado!" e aplica sozinho quando a sacola tiver produtos (o Worker precisa dos itens para conferir o mínimo).
 - **Descontos automáticos (promoções)** (desde 14/12/2026):
   - Ficam na aba "Cupons", no seletor "🏷️ Descontos". Sem código: valem sozinhos para **produtos escolhidos ou a loja toda**, numa loja ou em todas, com começo e fim opcionais e dias da semana (todos marcados = todos os dias).
@@ -70,7 +70,12 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - No cardápio: faixa "Ofertas de hoje" (`#promo-strip`), filtro "Promoções" (categoria virtual `promocoes`, só quando há desconto no ar), etiqueta pendurada na foto (`.promo-tag`), preço riscado no cartão, nos tamanhos e na sacola, e a linha "Você já economiza …". A mensagem do WhatsApp risca o preço de tabela (`~R$ 25,00~`).
   - O Worker refaz a conta ao registrar o pedido; o item guarda `unitPriceCents` com desconto, `listPriceCents` e o nome da promoção (`promotion`). O subtotal do pedido já vem com o desconto.
 - **Apagar loja** também apaga os cupons e os descontos só daquela loja.
-- **Fechar caixa:** o painel baixa o CSV e **depois apaga do banco** os pedidos fechados; o CSV passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
+- **Planilha do cardápio** (desde 14/12/2026), na aba Cardápio, "📊 Preços pela planilha":
+  - "Baixar planilha" gera um .xlsx com Categoria, Produto, Tamanho, Preço, Disponível e "Código (não altere)" (`produto` ou `produto|tamanho`), mais a aba "Como usar". Produto com tamanhos tem a linha "Todos os tamanhos", que só liga ou desliga o produto inteiro.
+  - "Importar planilha" aceita .xlsx ou .csv (`;`, `,` ou tabulação). Casa pelo código; sem ele, pelo nome do produto e do tamanho (sem acento nem caixa). Linhas que não batem com o cardápio, repetidas ou com valor inválido são **ignoradas** e listadas. Só muda preço e disponibilidade; produtos novos continuam sendo cadastrados no painel.
+  - Nada muda antes da revisão "de → para" e do "OK". Preço que muda 30% ou mais (ou vai a R$ 0,00) pede ainda que se digite APLICAR.
+  - `POST /api/admin/catalog/prices {changes:[{productId, variantId?, priceCents?, available?}]}` (até 2000) aplica tudo num `batch`; produto ou tamanho que sumiu dá 409 e nada é aplicado. O preço "a partir de" do produto segue o menor tamanho.
+- **Fechar caixa:** o painel baixa uma planilha do Excel (.xlsx) e **depois apaga do banco** os pedidos fechados; a planilha passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
 - **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
 
@@ -131,19 +136,22 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - link assinado por HMAC (`SESSION_SECRET`), válido por 7 dias e sem tabela no D1. Cancelar o pedido invalida o link.
 - **Fechar caixa**, em duas etapas:
   1. `POST /api/admin/orders/close` marca todos os pedidos decididos com o mesmo `closed_at` e os devolve.
-  2. O painel gera o CSV e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
+  2. O painel gera a planilha e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
 
   Se a limpeza falhar, os pedidos entram de novo no próximo fechamento.
 
-  O CSV:
-  - usa `;`, vírgula decimal, BOM e CRLF;
-  - começa com o cabeçalho "La Bolaria — <loja> — Fechamento de caixa", a pessoa do caixa (perguntada e lembrada no `localStorage`; não vai para o D1), as contagens, os agendados e o total aprovado;
-  - já tem a coluna "Agendado para".
+  A planilha (`closingWorkbookSheets` em `orders.js`, gravada por `buildXlsx` em `sheets.js`) tem 4 abas:
+  - **Resumo:** "La Bolaria — <loja> — Fechamento de caixa", a pessoa do caixa (perguntada e lembrada no `localStorage`; não vai para o D1), as contagens e os valores dos aprovados (subtotal, economia com promoções, cupons, frete, total e ticket médio);
+  - **Pedidos:** um por linha, com cabeçalho fixo e filtro, data de verdade, valores em R$ como números, WhatsApp formatado como texto, "Agendado para" e "Entra no caixa";
+  - **Itens:** um produto por linha (preço, preço de tabela e promoção);
+  - **Produtos:** quanto saiu de cada produto e tamanho nos aprovados.
+
+  Textos vão como strings inline: o Excel não executa fórmulas vindas do cliente.
 - **Agendamento** ([cloudflare/schedule.mjs](./cloudflare/schedule.mjs), migration 0014):
   - colunas `orders.scheduled_date` (`AAAA-MM-DD`, Brasília) e `scheduled_slot` (`HH-HH`); `products.made_to_order` e `lead_time_hours`; `units.schedule_config` (JSON; `{}` = padrão desligado). `calendar_event_id` e `calendar_sync_error` estão reservadas para a sincronização opcional;
   - `GET /api/units/<id>/agenda?itens=a,b` devolve os dias e faixas com vagas (sem cache). `GET|PUT /api/admin/units/<id>/agenda` lê e salva a configuração completa, com os limites;
   - a vaga é garantida no próprio `INSERT … SELECT … WHERE (contagem) < limite`: dois pedidos na última vaga dão um 201 e um 409. Pedidos rejeitados e cancelados liberam a vaga;
-  - a data agendada aparece na mensagem do cliente, na mensagem de aprovação, no PDF (faixa "AGENDADO"), no CSV e no link do Google Agenda (`ctz=America/Sao_Paulo`).
+  - a data agendada aparece na mensagem do cliente, na mensagem de aprovação, no PDF (faixa "AGENDADO"), na planilha do fechamento e no link do Google Agenda (`ctz=America/Sao_Paulo`).
   - cuidados:
     - toda data do Worker passa por `brasiliaToday` e `slotStartEpoch`; nunca use `new Date().getDate()`;
     - "a loja funciona nesta data?" é sempre `isOpenDay` (agendamento e pedido imediato); no cardápio, `isUnitOpenToday` calcula o dia em `America/Sao_Paulo`;
@@ -170,7 +178,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 **Painel**
 - Uma página com quatro abas, cada uma com endereço próprio:
   - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
-  - `#cardapio`: produtos, busca, novo produto e categorias;
+  - `#cardapio`: "📊 Preços pela planilha", produtos, busca, novo produto e categorias;
   - `#cupons`: seletor "🎟️ Cupons | 🏷️ Descontos" (lembrado em `labolaria-discount-view`). Cupons: formulário com prévia do tíquete e a lista (status, barra de usos aprovados e reservados, copiar, link, editar, pausar e excluir). Descontos: formulário com busca de produtos, dias da semana e prévia "Assim aparece no cardápio", e a lista com status;
   - `#lojas`: lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento) e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).
@@ -191,7 +199,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos, tela de espera), `catalog`, `units`, `orders`, `coupons`, `promotions`, `backup`, `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

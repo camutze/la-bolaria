@@ -24,8 +24,8 @@ Site da La Bolaria em `https://cleia.camutze.com`. Funciona num Worker da Cloudf
     - mensagem de aprovação para o WhatsApp;
     - PDF térmico de 80 mm, com QR code da rota na entrega;
     - pedidos agendados (encomendas) numa lista própria, com botão "Adicionar ao Google Agenda";
-    - fechar caixa: baixa um CSV e depois apaga do banco os pedidos fechados.
-  - **Cardápio:** produtos, tamanhos, fotos, disponibilidade rápida e categorias.
+    - fechar caixa: baixa uma planilha do Excel (resumo, pedidos, itens e produtos) e depois apaga do banco os pedidos fechados.
+  - **Cardápio:** produtos, tamanhos, fotos, disponibilidade rápida e categorias. Preços e disponibilidade também podem ser alterados numa planilha (baixar, editar e importar, com revisão antes de aplicar).
   - **Cupons:** cria cupons em % ou valor fixo, com pedido mínimo, loja e expiração por data, por número de usos ou pelas duas. O uso fica reservado enquanto o pedido está pendente, conta quando é aprovado e volta se for rejeitado. Cada cupom tem um link que já o aplica no cardápio.
     No seletor **Descontos**, cria descontos automáticos (sem código) para produtos escolhidos ou a loja toda, com período e dias da semana.
   - **Lojas e backup:** boas-vindas do painel, links e agenda de encomendas de cada loja, apagar loja e backup ZIP do banco com as fotos.

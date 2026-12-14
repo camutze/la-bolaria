@@ -30,7 +30,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="../css/style.css?v=23" />
+  <link rel="stylesheet" href="../css/style.css?v=24" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -374,6 +374,22 @@
 
       <div data-admin-tab="cardapio" class="hidden">
       <p class="mt-6 text-sm text-bolaria-forest/70">Produtos e preços são compartilhados entre todas as lojas cadastradas.</p>
+      <section class="menu-sheet mt-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="menu-sheet-title">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 id="menu-sheet-title" class="font-serif text-xl font-semibold">📊 Preços pela planilha</h2>
+            <p class="mt-1 text-sm text-bolaria-forest/70">Baixe o cardápio, mude preços e disponibilidade no Excel ou no Google Planilhas e importe de volta. Você confere tudo antes de aplicar.</p>
+          </div>
+          <div class="flex shrink-0 flex-wrap gap-2">
+            <button id="menu-sheet-download" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">📤 Baixar planilha</button>
+            <label class="cursor-pointer rounded-full bg-bolaria-olive px-4 py-2 text-sm font-bold text-white hover:bg-bolaria-oliveDark focus-within:ring-4 focus-within:ring-bolaria-sage/40">
+              📥 Importar planilha
+              <input id="menu-sheet-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="sr-only" />
+            </label>
+          </div>
+        </div>
+        <div id="menu-sheet-review" class="hidden mt-4" aria-live="polite"></div>
+      </section>
       <div id="empty-catalog" class="hidden mt-6 rounded-2xl border border-bolaria-creamBorder bg-bolaria-creamWarm p-5">
         <p class="font-semibold text-bolaria-oliveDark">Nenhum produto cadastrado.</p>
         <p class="mt-1 text-sm text-bolaria-oliveDark/80">Cadastre as categorias e os produtos manualmente. Todo produto precisa de preço; use R$ 0,00 se for gratuito.</p>
@@ -498,13 +514,16 @@
   </div>
 
   <script src="../script/config.js?v=3"></script>
+  <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/admin/core.js?v=15"></script>
+  <script src="../script/admin/sheets.js?v=1"></script>
   <script src="../script/admin/catalog.js?v=4"></script>
-  <script src="../script/admin/units.js?v=9"></script>
-  <script src="../script/admin/orders.js?v=13"></script>
+  <script src="../script/admin/catalog-sheet.js?v=1"></script>
+  <script src="../script/admin/units.js?v=10"></script>
+  <script src="../script/admin/orders.js?v=14"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=1"></script>
   <script src="../script/admin/backup.js?v=2"></script>
-  <script src="../script/admin/main.js?v=14"></script>
+  <script src="../script/admin/main.js?v=15"></script>
 </body>
 </html>

@@ -13,15 +13,16 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 
 ## Aguardando (sem desenvolvimento)
 
-- [ ] Primeiro "Fechar caixa" com a limpeza: conferir o CSV no Excel e se o banco ficou só com os pendentes (o CSV inclui os 8 pedidos fechados antes da mudança).
+- [ ] Primeiro "Fechar caixa" com a limpeza: conferir a planilha (.xlsx) no Excel e se o banco ficou só com os pendentes (ela inclui os 8 pedidos fechados antes da mudança).
 - [ ] Domínio próprio: aguardando a Cléia comprar. Depois, seguir o [IMPLANTACAO.md](./IMPLANTACAO.md).
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
   - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo;
   - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar;
-  - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e no CSV do fechamento;
+  - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e na planilha do fechamento;
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
   - descontos: criar um para um produto e outro para a loja toda; conferir a etiqueta, o preço riscado, a faixa "Ofertas de hoje" e o pedido no WhatsApp.
+  - planilha do cardápio: baixar, abrir no Excel e no Google Planilhas, mudar um preço, salvar e importar de volta (no Google Planilhas, baixar como .xlsx ou .csv).
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 

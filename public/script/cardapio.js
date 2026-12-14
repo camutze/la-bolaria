@@ -366,6 +366,7 @@ function productDetailHtml(bolo) {
   return `
     <div class="product-detail__media" style="background:${productBackground(bolo)}">
       ${productVisual(bolo, { iconSize: 'h-16 w-16', frameSize: 'h-32 w-32' }).replace(' loading="lazy"', '')}
+      ${productPromotion(bolo) ? promoTagHtml(productPromotion(bolo)) : ''}
     </div>
     <div class="product-detail__body" style="--accent:${categoria?.cor || COR_PADRAO}">
       <p class="text-xs font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>

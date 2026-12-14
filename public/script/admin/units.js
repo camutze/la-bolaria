@@ -357,7 +357,7 @@ async function deleteUnit(unitId) {
     if (!orderCount) throw error;
     const closedCount = Number(error.data?.closedOrderCount || 0);
     const closedNote = closedCount ? `, ${closedCount} deles já fechados no caixa` : '';
-    const confirmed = window.confirm(`A loja "${unit.nome}" tem ${orderCount} pedido(s)${closedNote}.\n\nApagar a loja E TODOS esses pedidos para sempre? O histórico deles some do painel e do banco; só fica nos CSVs já baixados e em backups feitos antes.\n\nSe quiser guardar, cancele e baixe um backup na aba Lojas e backup.`);
+    const confirmed = window.confirm(`A loja "${unit.nome}" tem ${orderCount} pedido(s)${closedNote}.\n\nApagar a loja E TODOS esses pedidos para sempre? O histórico deles some do painel e do banco; só fica nas planilhas de fechamento já baixadas e em backups feitos antes.\n\nSe quiser guardar, cancele e baixe um backup na aba Lojas e backup.`);
     if (!confirmed) {
       showFeedback('A loja não foi apagada.');
       return;

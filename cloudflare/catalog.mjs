@@ -231,6 +231,70 @@ function insertVariantStatements(env, productId, variants) {
   ).bind(variant.id, productId, variant.name, variant.priceCents, variant.available, variant.position));
 }
 
+const MAX_BULK_CHANGES = 2000;
+
+/**
+ * Importação da planilha do cardápio: preços e disponibilidade de produtos e tamanhos, num único batch.
+ * Corpo: { changes: [{ productId, variantId?, priceCents?, available? }] }. Produto com tamanhos só
+ * muda de preço pelos tamanhos; o "a partir de" (products.price_cents) é recalculado.
+ */
+async function applyCatalogChanges(env, body, url, origin) {
+  const changes = body?.changes;
+  if (!Array.isArray(changes) || !changes.length || changes.length > MAX_BULK_CHANGES) {
+    return responseJson({ error: 'Nenhuma alteração para aplicar.' }, 400, origin);
+  }
+  const [productResult, variantResult] = await Promise.all([
+    env.DB.prepare('SELECT id, name FROM products').all(),
+    env.DB.prepare('SELECT id, product_id FROM product_variants').all(),
+  ]);
+  const products = new Map((productResult.results || []).map((row) => [row.id, row]));
+  const variants = new Map((variantResult.results || []).map((row) => [row.id, row]));
+  const productsWithVariants = new Set([...variants.values()].map((row) => row.product_id));
+  const seen = new Set();
+  const statements = [];
+  const repriced = new Set();
+  for (const change of changes) {
+    const key = `${change?.productId}|${change?.variantId ?? ''}`;
+    const hasPrice = change?.priceCents !== undefined;
+    const hasAvailability = change?.available !== undefined;
+    if (!change || typeof change.productId !== 'string' || seen.has(key) || (!hasPrice && !hasAvailability)
+      || (hasPrice && !(Number.isSafeInteger(change.priceCents) && change.priceCents >= 0 && change.priceCents <= 10_000_000))
+      || (hasAvailability && typeof change.available !== 'boolean')
+      || (change.variantId !== undefined && typeof change.variantId !== 'string')) {
+      return responseJson({ error: 'A lista de alterações é inválida.' }, 400, origin);
+    }
+    seen.add(key);
+    if (!products.has(change.productId)
+      || (change.variantId !== undefined && variants.get(change.variantId)?.product_id !== change.productId)) {
+      return responseJson({ error: 'Um ou mais produtos mudaram desde que a planilha foi lida. Importe de novo.' }, 409, origin);
+    }
+    const price = hasPrice ? change.priceCents : null;
+    const available = hasAvailability ? (change.available ? 1 : 0) : null;
+    if (change.variantId !== undefined) {
+      statements.push(env.DB.prepare(
+        'UPDATE product_variants SET price_cents = COALESCE(?, price_cents), available = COALESCE(?, available) WHERE id = ? AND product_id = ?',
+      ).bind(price, available, change.variantId, change.productId));
+      if (hasPrice) repriced.add(change.productId);
+    } else {
+      if (hasPrice && productsWithVariants.has(change.productId)) {
+        return responseJson({ error: `"${products.get(change.productId).name}" tem tamanhos: mude o preço de cada tamanho.` }, 400, origin);
+      }
+      statements.push(env.DB.prepare(
+        'UPDATE products SET price_cents = COALESCE(?, price_cents), available = COALESCE(?, available) WHERE id = ?',
+      ).bind(price, available, change.productId));
+    }
+  }
+  // O preço "a partir de" do produto acompanha o menor preço dos tamanhos (como ao salvar o produto).
+  for (const productId of repriced) {
+    statements.push(env.DB.prepare(
+      'UPDATE products SET price_cents = (SELECT MIN(price_cents) FROM product_variants WHERE product_id = ?) WHERE id = ?',
+    ).bind(productId, productId));
+  }
+  await env.DB.batch(statements);
+  await invalidateMenuCache(url.origin);
+  return responseJson({ updated: changes.length }, 200, origin);
+}
+
 export function validCategoryId(value) {
   return typeof value === 'string' && /^[a-z0-9-]{1,40}$/i.test(value);
 }
@@ -323,6 +387,10 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     ]);
     await invalidateMenuCache(url.origin);
     return responseJson({ id }, 201, origin);
+  }
+
+  if (url.pathname === '/api/admin/catalog/prices' && request.method === 'POST') {
+    return applyCatalogChanges(env, await readJson(request), url, origin);
   }
 
   const productAvailabilityMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)\/availability$/i);

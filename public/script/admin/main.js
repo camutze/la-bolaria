@@ -112,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }, true);
   setupCouponForm();
   setupPromotionForm();
+  setupMenuSheet();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));

@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'main'];
+const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -24,7 +24,9 @@ function readAdminScripts() {
 }
 
 function loadAdminScripts(globals = {}) {
-  const context = loadScript('../public/script/admin/core.js', globals);
+  const context = loadScript('../public/script/admin/core.js', { TextDecoder, TextEncoder, ...globals });
+  // O fflate (ZIP do .xlsx) vem antes do núcleo no admin.html; aqui basta estar no mesmo contexto.
+  vm.runInContext(readFileSync(new URL('../public/script/vendor/fflate.js', import.meta.url), 'utf8'), context);
   for (const name of ADMIN_SCRIPTS.slice(1)) {
     vm.runInContext(readFileSync(new URL(`../public/script/admin/${name}.js`, import.meta.url), 'utf8'), context);
   }
@@ -118,7 +120,7 @@ test('admin panel exposes pending orders, history, and manual human decisions', 
   assert.match(html, /id="orders-list"/);
   assert.match(html, /script\/admin\/orders\.js\?v=\d+/);
   // Os scripts do painel carregam do núcleo para a inicialização, na ordem de ADMIN_SCRIPTS.
-  const loaded = [...html.matchAll(/script\/admin\/(\w+)\.js\?v=\d+/g)].map((match) => match[1]);
+  const loaded = [...html.matchAll(/script\/admin\/([\w-]+)\.js\?v=\d+/g)].map((match) => match[1]);
   assert.deepEqual(loaded, ADMIN_SCRIPTS);
   assert.match(script, /\/api\/admin\/orders/);
   assert.match(script, /data-delivery-fee/);
@@ -1230,7 +1232,7 @@ test('store deletion requires typing the exact store name and reloads stores on 
   await assert.rejects(context.deleteUnit('store-1'), /Esta loja tem pedidos e não pode ser apagada\./);
 });
 
-test('closing the register downloads a Brazilian Excel CSV and refreshes the list', async () => {
+test('closing the register downloads an Excel workbook and refreshes the list', async () => {
   const downloads = [];
   const feedback = [];
   const stored = {};
@@ -1243,13 +1245,13 @@ test('closing the register downloads a Brazilian Excel CSV and refreshes the lis
     },
     localStorage: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; }, removeItem() {} },
     URL: { createObjectURL: (blob) => { downloads.push(blob); return 'blob:x'; }, revokeObjectURL() {} },
-    Blob: class { constructor(parts, options) { this.text = parts.join(''); this.type = options.type; } },
+    Blob: class { constructor(parts, options) { this.bytes = parts[0]; this.type = options.type; } },
     setTimeout: () => {},
     document: {
       addEventListener() {},
       querySelector: () => null,
       body: { appendChild() {} },
-      createElement: () => ({ click() { downloads.push(this.download); }, remove() {} }),
+      createElement: () => ({ click() { downloads.push(this.download); }, remove() {}, textContent: '', get innerHTML() { return this.textContent; } }),
     },
   });
   const orders = [{
@@ -1288,31 +1290,33 @@ test('closing the register downloads a Brazilian Excel CSV and refreshes the lis
   assert.match(context.confirmation, /em nome de Maria da Silva\?/);
   assert.equal(stored['labolaria-cashier-name'], 'Maria da Silva');
   const [blob, filename] = downloads;
-  assert.equal(filename, 'fechamento-2026-12-12-1905-maria-da-silva.csv');
-  assert.equal(blob.type, 'text/csv;charset=utf-8');
-  const lines = blob.text.replace(/^﻿/, '').trim().split('\r\n');
-  assert.ok(blob.text.startsWith('﻿'), 'BOM para o Excel reconhecer UTF-8');
-  // Cabeçalho do fechamento antes da tabela.
-  assert.deepEqual(lines.slice(0, 11), [
-    '"La Bolaria — Hauer — Fechamento de caixa"',
-    '"Caixa";"Maria da Silva"',
-    '"Fechado em";"12/12/2026 19:05"',
-    '"Pedidos";"2"',
-    '"Agendados";"1"',
-    '"Aprovados";"1"',
-    '"Rejeitados";"1"',
-    '"Cancelados";"0"',
-    '"Descontos de cupom nos aprovados (R$)";"0,00"',
-    '"Total aprovado (R$)";"98,75"',
-    '',
-  ]);
-  lines.splice(0, 11);
-  assert.match(lines[0], /^"Pedido";"Data";"Hora";"Agendado para";"Loja";"Cliente"/);
-  assert.equal(lines[1], '"1212153045";"12/12/2026";"15:30";"";"Hauer";"\'=HYPERLINK(""x"")";"5541999991234";"Aprovado";"Entrega";"Rua ""A"", 1";"2x Bolo · Médio";"90,00";"";"0,00";"8,75";"98,75";"sem açúcar"');
-  assert.match(lines[2], /^"1212160000";"12\/12\/2026";"16:00";"20\/12\/2026 9h–12h";"Hauer"/);
-  assert.match(lines[2], /"Retirada";"";"1x Broa";"12,00";"";"0,00";"";"12,00";""$/);
+  assert.equal(filename, 'fechamento-2026-12-12-1905-maria-da-silva.xlsx');
+  assert.equal(blob.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const sheets = context.readXlsx(blob.bytes);
+  assert.deepEqual([...sheets.map((sheet) => sheet.name)], ['Resumo', 'Pedidos', 'Itens', 'Produtos']);
+  const [summary, ordersSheet, itemsSheet, productsSheet] = sheets.map((sheet) => sheet.rows.map((row) => [...row]));
+  const summaryValue = (label) => summary.find((row) => row[0] === label)?.[1];
+  assert.equal(summary[0][0], 'La Bolaria — Hauer — Fechamento de caixa');
+  assert.equal(summaryValue('Caixa'), 'Maria da Silva');
+  assert.equal(summaryValue('Fechado em'), '12/12/2026 19:05');
+  assert.equal(summaryValue('Total de pedidos'), 2);
+  assert.equal(summaryValue('Aprovados (entram no caixa)'), 1);
+  assert.equal(summaryValue('Rejeitados'), 1);
+  assert.equal(summaryValue('Agendados (encomendas)'), 1);
+  assert.equal(summaryValue('Frete'), 8.75);
+  assert.equal(summaryValue('Total aprovado'), 98.75);
+  assert.equal(summaryValue('Ticket médio'), 98.75);
+  assert.deepEqual(ordersSheet[0].slice(0, 9), ['Pedido', 'Data', 'Hora', 'Agendado para', 'Loja', 'Cliente', 'WhatsApp', 'Situação', 'Entra no caixa']);
+  // Data como data do Excel (número de série), WhatsApp formatado como texto, valores em reais.
+  // A fórmula vira texto puro numa célula de string: a planilha não a executa.
+  assert.deepEqual(ordersSheet[1], ['1212153045', 46368, '15:30', '', 'Hauer', '=HYPERLINK("x")', '(41) 99999-1234', 'Aprovado', 'Sim',
+    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'sem açúcar']);
+  assert.deepEqual(ordersSheet[2].slice(3, 13), ['20/12/2026 9h–12h', 'Hauer', 'Bia', '', 'Rejeitado', 'Não', 'Retirada', '', '1x Broa', 12]);
+  assert.deepEqual([...itemsSheet.map((row) => row[4])], ['Produto', 'Bolo · Médio', 'Broa']);
+  // Produtos: só os aprovados.
+  assert.deepEqual([...productsSheet.slice(1).map((row) => [row[0], row[2]])], [['Bolo · Médio', 2]]);
   assert.match(feedback.at(-1), /apagados do banco\. 1 pedido\(s\) pendente/);
-  assert.match(feedback.at(-1), /Caixa fechado por Maria da Silva: 2 pedido\(s\) no CSV, 1 aprovado\(s\) somando R\$\s*98,75\. Os pedidos foram apagados do banco\. 1 pedido\(s\) pendente/);
+  assert.match(feedback.at(-1), /Caixa fechado por Maria da Silva: 2 pedido\(s\) na planilha, 1 aprovado\(s\) somando R\$\s*98,75\. Os pedidos foram apagados do banco\. 1 pedido\(s\) pendente/);
   assert.equal(context.refreshed, true);
   assert.equal(button.disabled, false);
 
@@ -1320,7 +1324,7 @@ test('closing the register downloads a Brazilian Excel CSV and refreshes the lis
   purgeFails = true;
   downloads.length = 0;
   await context.closeRegister(button);
-  assert.equal(downloads.length, 2, 'CSV baixado mesmo assim');
+  assert.equal(downloads.length, 2, 'planilha baixada mesmo assim');
   assert.match(feedback.at(-1), /não foi possível apagá-los do banco \(falha de rede\); eles entram de novo no próximo fechamento/);
   purgeFails = false;
 
@@ -2522,4 +2526,97 @@ test('admin promotion form: products or whole store, weekdays and a live preview
   assert.equal(context.promotionWeekdaysText([0]), 'todo domingo');
   assert.equal(context.promotionWeekdaysText([1, 2, 3, 4, 5, 6]), 'todos os dias, exceto domingo');
   assert.match(context.couponMenuUrl('NATAL10', 'store-1', 'https://cleia.example'), /^https:\/\/cleia\.example\/pages\/cardapio\?unidade=store-1&cupom=NATAL10$/);
+});
+
+test('menu sheet: export, edit in Excel and import back with a reviewed plan; unknown rows are ignored', async () => {
+  const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null } });
+  const categories = [{ id: 'bolos', nome: 'Bolos' }, { id: 'salgados', nome: 'Salgados' }];
+  const products = [
+    { id: 'broa', nome: 'Broa', categoria: 'salgados', preco: 12, disponivel: true, tamanhos: [] },
+    { id: 'cenoura', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 40, disponivel: true, tamanhos: [
+      { id: 'v-p', nome: 'Pequeno', preco: 40, disponivel: true },
+      { id: 'v-m', nome: 'Médio', preco: 60, disponivel: false },
+    ] },
+  ];
+  const workbook = context.menuSheetWorkbook(products, categories);
+  const [sheet] = context.readXlsx(context.buildXlsx(workbook));
+  const rows = sheet.rows.map((row) => [...row]);
+  // Ordem das categorias; produto com tamanhos tem a linha "Todos os tamanhos" sem preço.
+  assert.deepEqual(JSON.parse(JSON.stringify(rows)), [
+    ['Categoria', 'Produto', 'Tamanho', 'Preço', 'Disponível', 'Código (não altere)'],
+    ['Bolos', 'Bolo de Cenoura', 'Todos os tamanhos', '', 'Sim', 'cenoura'],
+    ['Bolos', 'Bolo de Cenoura', 'Pequeno', 40, 'Sim', 'cenoura|v-p'],
+    ['Bolos', 'Bolo de Cenoura', 'Médio', 60, 'Não', 'cenoura|v-m'],
+    ['Salgados', 'Broa', '', 12, 'Sim', 'broa'],
+  ]);
+
+  // Edição: Pequeno 40 → 42 (pequena), Médio volta, Broa 12 → 20 (grande), linhas inventadas.
+  rows[2][3] = 42;
+  rows[3][4] = 'sim';
+  rows[4][3] = 'R$ 20,00';
+  rows.push(['Bolos', 'Bolo de Morango', '', 50, 'Sim', 'morango']);
+  rows.push(['', 'Pudim', '', 10, 'Sim', '']);
+  rows.push(['', 'broa', '', 'caro', 'Sim', '']);
+  rows.push(['', '', '', '', '', '']);
+  const plan = context.planMenuSheetImport([{ name: 'Cardápio', rows }], products);
+  assert.equal(plan.unchanged, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(plan.changes)), [
+    { productId: 'cenoura', name: 'Bolo de Cenoura', size: 'Pequeno', variantId: 'v-p', priceCents: 4200, oldPriceCents: 4000, oldAvailable: true, big: false },
+    { productId: 'cenoura', name: 'Bolo de Cenoura', size: 'Médio', variantId: 'v-m', available: true, oldPriceCents: 6000, oldAvailable: false, big: false },
+    { productId: 'broa', name: 'Broa', size: '', priceCents: 2000, oldPriceCents: 1200, oldAvailable: true, big: true },
+  ]);
+  assert.deepEqual([...plan.ignored.map((item) => item.reason)], [
+    'código que não existe no cardápio', 'produto que não existe no cardápio', 'linha repetida (vale a primeira)',
+  ]);
+
+  // CSV do Excel brasileiro (;) sem a coluna Código: casa pelo nome e tamanho, sem acento nem caixa.
+  const csv = context.parseCsv('Produto;Tamanho;Preço;Disponível\r\nbolo de cenoura;medio;"1.234,50";N\r\nBROA;;12;não\r\n');
+  const csvPlan = context.planMenuSheetImport([{ name: 'x.csv', rows: csv }], products);
+  assert.deepEqual([...csvPlan.changes.map((change) => [change.variantId || change.productId, change.priceCents, change.available, change.big])],
+    [['v-m', 123450, undefined, true], ['broa', undefined, false, false]]);
+
+  assert.equal(context.parseSheetPrice('22.5'), 2250);
+  assert.equal(context.parseSheetPrice(''), null);
+  assert.ok(Number.isNaN(context.parseSheetPrice('-3')));
+  assert.equal(context.parseSheetAvailable('Disponível'), true);
+  assert.equal(context.parseSheetAvailable('talvez'), undefined);
+  assert.throws(() => context.planMenuSheetImport([{ name: 'x', rows: [['a', 'b']] }], products), /Não achei as colunas/);
+});
+
+test('menu sheet: applying asks for confirmation, and big price changes need APLICAR typed', async () => {
+  const prompts = [];
+  let confirmAnswer = true;
+  let promptAnswer = 'aplicar';
+  const context = loadAdminScripts({
+    window: { confirm: () => confirmAnswer, prompt: (message) => { prompts.push(message); return promptAnswer; } },
+    document: { addEventListener() {}, querySelector: () => null },
+  });
+  const requests = [];
+  context.adminRequest = async (path, options) => { requests.push([path, JSON.parse(options.body)]); return { updated: 2 }; };
+  context.refreshMenu = async () => { context.refreshed = true; };
+  context.showFeedback = () => {};
+  const plan = () => ({ fileName: 'x.xlsx', unchanged: 0, ignored: [], changes: [
+    { productId: 'broa', name: 'Broa', size: '', priceCents: 2000, oldPriceCents: 1200, oldAvailable: true, big: true },
+    { productId: 'cenoura', variantId: 'v-m', name: 'Bolo', size: 'Médio', available: true, oldPriceCents: 6000, oldAvailable: false, big: false },
+  ] });
+
+  const adminState = vm.runInContext('adminState', context);
+  adminState.menuSheetPlan = plan();
+  confirmAnswer = false;
+  await context.applyMenuSheet();
+  assert.equal(requests.length, 0);
+
+  confirmAnswer = true;
+  promptAnswer = 'sim';
+  await assert.rejects(context.applyMenuSheet(), /Confirmação incorreta/);
+  assert.equal(requests.length, 0);
+  assert.match(prompts.at(-1), /Broa: R\$\s*12,00 → R\$\s*20,00/);
+
+  promptAnswer = ' aplicar ';
+  await context.applyMenuSheet();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [['/api/admin/catalog/prices', { changes: [
+    { productId: 'broa', priceCents: 2000 }, { productId: 'cenoura', variantId: 'v-m', available: true },
+  ] }]]);
+  assert.equal(adminState.menuSheetPlan, null);
+  assert.equal(context.refreshed, true);
 });

@@ -2929,3 +2929,58 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const insert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO promotions'));
   assert.equal(JSON.parse(insert.boundValues[0])[0].name, 'Natal');
 });
+
+test('menu sheet import updates prices and availability in one batch, and refuses stale or invalid rows', async () => {
+  const env = createEnv();
+  const token = await login(env);
+  env.DB.products.push(
+    { id: 'broa', name: 'Broa', price_cents: 1200, available: 1 },
+    { id: 'cenoura', name: 'Bolo de Cenoura', price_cents: 4000, available: 1 },
+  );
+  env.DB.variants.push(
+    { id: 'v-p', product_id: 'cenoura', name: 'Pequeno', price_cents: 4000, available: 1 },
+    { id: 'v-m', product_id: 'cenoura', name: 'Médio', price_cents: 6000, available: 0 },
+  );
+  const send = (changes) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/catalog/prices', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ changes }),
+  }), env);
+
+  const unauthenticated = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/catalog/prices', {
+    method: 'POST', headers: { Origin: origin }, body: '{}',
+  }), env);
+  assert.equal(unauthenticated.status, 401);
+  assert.equal((await send([])).status, 400);
+  assert.equal((await send([{ productId: 'broa', priceCents: -1 }])).status, 400);
+  assert.equal((await send([{ productId: 'broa', priceCents: 12.5 }])).status, 400);
+  assert.equal((await send([{ productId: 'broa' }])).status, 400);
+  assert.equal((await send([{ productId: 'broa', available: 1 }])).status, 400);
+  assert.equal((await send([{ productId: 'broa', priceCents: 1 }, { productId: 'broa', available: false }])).status, 400, 'linha repetida');
+  // Produto com tamanhos: o preço vai em cada tamanho.
+  const sizedPrice = await send([{ productId: 'cenoura', priceCents: 5000 }]);
+  assert.equal(sizedPrice.status, 400);
+  assert.match((await sizedPrice.json()).error, /tem tamanhos/);
+  // Produto ou tamanho que sumiu (ou tamanho de outro produto): nada é aplicado.
+  env.DB.batchStatements = null;
+  assert.equal((await send([{ productId: 'broa', priceCents: 1300 }, { productId: 'sumiu', priceCents: 1 }])).status, 409);
+  assert.equal((await send([{ productId: 'broa', variantId: 'v-p', priceCents: 1 }])).status, 409);
+  assert.equal(env.DB.batchStatements, null);
+
+  const applied = await send([
+    { productId: 'broa', priceCents: 1500 },
+    { productId: 'cenoura', variantId: 'v-p', priceCents: 4200 },
+    { productId: 'cenoura', variantId: 'v-m', available: true },
+    { productId: 'cenoura', available: false },
+  ]);
+  assert.equal(applied.status, 200);
+  assert.deepEqual(await applied.json(), { updated: 4 });
+  assert.deepEqual(env.DB.batchStatements.map((statement) => [statement.query.slice(0, 22), statement.boundValues]), [
+    ['UPDATE products SET pr', [1500, null, 'broa']],
+    ['UPDATE product_variant', [4200, null, 'v-p', 'cenoura']],
+    ['UPDATE product_variant', [null, 1, 'v-m', 'cenoura']],
+    ['UPDATE products SET pr', [null, 0, 'cenoura']],
+    ['UPDATE products SET pr', ['cenoura', 'cenoura']],
+  ]);
+  assert.match(env.DB.batchStatements.at(-1).query, /MIN\(price_cents\) FROM product_variants/);
+});

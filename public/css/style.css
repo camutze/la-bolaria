@@ -1336,3 +1336,20 @@ html:has(.product-detail[open]) { overflow: hidden; }
   .product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__body { padding-bottom: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) { .product-detail__bag { transition: none; } }
+
+/* Etiqueta de desconto na foto grande do "Expandir": maior e à esquerda (o X de fechar fica à direita). */
+.product-detail__media { position: relative; }
+.product-detail__media .promo-tag { left: 1.5rem; right: auto; }
+.product-detail__media .promo-tag::before { height: 1.25rem; }
+.product-detail__media .promo-tag__body { min-width: 4.6rem; padding: 1.35rem 0.8rem 0.75rem; font-size: 1.45rem; }
+.product-detail__media .promo-tag__body small { font-size: 0.65rem; }
+
+/* Painel · planilha do cardápio: revisão "de → para" antes de aplicar. */
+.menu-sheet-review { border-radius: 1.5rem; background: #f7f3e9; padding: 1.25rem; }
+.menu-sheet-pill { border-radius: 999px; background: #fff; padding: 0.3rem 0.75rem; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06); }
+.menu-sheet-pill--muted { color: rgb(0 0 0 / 0.5); }
+.menu-sheet-pill--warn { background: #fdf3dc; color: #8a5a00; }
+.menu-sheet-pill--danger { background: #fde4e1; color: #a12a1c; }
+.menu-sheet-delta { margin-left: 0.35rem; border-radius: 999px; background: #eef2e6; padding: 0.05rem 0.45rem; font-size: 0.75rem; font-weight: 700; }
+.menu-sheet-delta--big { background: #fde4e1; color: #a12a1c; }
+.menu-sheet-row--big { background: #fff6f4; }
