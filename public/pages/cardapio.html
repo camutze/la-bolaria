@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=20" />
+  <link rel="stylesheet" href="../css/style.css?v=21" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -333,10 +333,34 @@
           <input id="customer-phone" type="tel" maxlength="15" autocomplete="tel-national" inputmode="numeric" placeholder="(41) 99999-9999" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal" />
         </label>
       </div>
-      <div class="flex items-center justify-between border-b border-bolaria-sage/20 pb-3 font-semibold text-bolaria-oliveDark">
-        <span>Subtotal dos produtos</span>
-        <span id="bag-subtotal" aria-live="polite">R$ 0,00</span>
+      <!-- Cupom de desconto (cardapio.js: applyCoupon). O Worker recalcula e reserva o uso ao registrar. -->
+      <div id="bag-coupon" class="bag-coupon">
+        <details id="coupon-entry" class="coupon-entry">
+          <summary><span aria-hidden="true">🎟️</span> Tem um cupom de desconto?</summary>
+          <form id="coupon-entry-form" class="mt-2 flex gap-2" novalidate>
+            <label for="coupon-code" class="sr-only">Código do cupom</label>
+            <input id="coupon-code" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DIGITE O CÓDIGO"
+              class="min-w-0 flex-1 rounded-xl border border-dashed border-bolaria-gold bg-white px-3 py-2.5 font-mono text-sm uppercase tracking-wider text-bolaria-oliveDark placeholder:tracking-normal placeholder:text-bolaria-forest/40 focus:border-solid focus:outline-none focus:ring-4 focus:ring-bolaria-gold/25" />
+            <button id="coupon-apply" type="submit" class="shrink-0 rounded-xl bg-bolaria-oliveDark px-4 text-sm font-bold text-white transition hover:bg-[#2f3c1e] disabled:opacity-60">Aplicar</button>
+          </form>
+          <p id="coupon-error" class="mt-2 hidden text-sm font-medium text-[#9a3b2e]" role="alert"></p>
+        </details>
+        <div id="coupon-applied" class="hidden" aria-live="polite"></div>
       </div>
+      <dl class="space-y-1 border-b border-bolaria-sage/20 pb-3 text-bolaria-oliveDark">
+        <div class="flex items-center justify-between font-semibold">
+          <dt>Subtotal dos produtos</dt>
+          <dd id="bag-subtotal" aria-live="polite">R$ 0,00</dd>
+        </div>
+        <div id="bag-discount-row" class="hidden flex items-center justify-between text-sm font-semibold text-[#1E8A39]">
+          <dt id="bag-discount-label">Cupom</dt>
+          <dd id="bag-discount">−R$ 0,00</dd>
+        </div>
+        <div id="bag-total-row" class="hidden flex items-center justify-between pt-1 text-lg font-bold">
+          <dt>Total dos produtos</dt>
+          <dd id="bag-total" aria-live="polite">R$ 0,00</dd>
+        </div>
+      </dl>
       <label for="bag-notes" class="block text-sm font-semibold text-bolaria-forest">Observações <span class="font-normal text-bolaria-forest/60">(opcional)</span></label>
       <textarea id="bag-notes" rows="2" placeholder="Ex.: retirar sábado à tarde, bolo para aniversário…"
         class="w-full resize-none rounded-2xl border border-bolaria-sage/40 bg-white px-4 py-3 text-sm placeholder:text-bolaria-forest/40 focus:border-bolaria-sage focus:outline-none focus:ring-4 focus:ring-bolaria-sage/25"></textarea>
@@ -355,6 +379,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/cardapio.js?v=30"></script>
+  <script src="../script/cardapio.js?v=31"></script>
 </body>
 </html>

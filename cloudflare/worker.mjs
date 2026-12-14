@@ -9,8 +9,11 @@ import {
 } from './auth.mjs';
 import { handleBackupAdmin } from './backup.mjs';
 import { handleCatalogAdmin, imageResponse, menuResponse } from './catalog.mjs';
+import { handleCouponsAdmin } from './coupons.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
-import { handleCreateOrder, handleOrderReceipt, handleOrdersAdmin, handleUnitAgenda } from './orders.mjs';
+import {
+  handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin, handleUnitAgenda,
+} from './orders.mjs';
 import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
@@ -28,7 +31,9 @@ async function handleAdmin(request, env, url, origin) {
     return responseJson({ username: 'admin', email: linkedAccount.email }, 200, origin);
   }
 
-  for (const handle of [handleOrdersAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin]) {
+  for (const handle of [
+    handleOrdersAdmin, handleCouponsAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin,
+  ]) {
     const response = await handle(request, env, url, origin, secret);
     if (response) return response;
   }
@@ -69,6 +74,9 @@ export default {
         return await menuResponse(request, env, url.origin, origin, ctx);
       }
 
+      if (url.pathname === '/api/coupons/validate' && request.method === 'POST') {
+        return await handleCouponValidate(request, env, origin, url);
+      }
       if (url.pathname === '/api/orders' && request.method === 'POST') {
         return await handleCreateOrder(request, env, origin, url);
       }

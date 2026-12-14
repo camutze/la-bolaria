@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 14/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0015).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0016).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -18,7 +18,8 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
   - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo;
-  - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar.
+  - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar;
+  - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e no CSV do fechamento.
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 
@@ -45,7 +46,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
    - Para nunca contar em dobro (um purge que falha devolve os pedidos ao próximo fechamento), crie `orders.sales_counted INTEGER NOT NULL DEFAULT 0`: some só os pedidos com 0 e marque 1 no mesmo `batch`.
 3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve, por produto e tamanho, a quantidade, a receita e a média por dia, mais a lista de produtos disponíveis sem venda no período.
 4. **Painel:** uma seção "Rotatividade" na aba Pedidos (ou uma aba nova, "Relatórios"), com período (7, 30 ou 90 dias, ou personalizado), loja, a tabela ordenável e "Baixar CSV", que reaproveita o gerador de CSV do fechamento em `public/script/admin/orders.js`.
-5. **Backup v4:** inclua `product_sales` (hoje o backup está na v3).
+5. **Backup v5:** inclua `product_sales` (hoje o backup está na v4).
 6. **Testes:**
    - o fechamento soma corretamente, só os aprovados, com tamanhos separados, sem contar em dobro com `sales_counted`;
    - encomenda futura não entra;
@@ -55,6 +56,15 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 **Pergunta aberta:** contar no dia do pedido ou no dia da entrega? Padrão: na data agendada e, sem ela, no dia do pedido.
 
 ## Futuros
+
+### Cupons: próximos passos (P a M)
+
+A lógica de cupons já está no projeto (aba "Cupons" do painel, sacola, Worker, PDF, CSV e backup). Ideias para depois, com o aval do usuário:
+- **Um uso por cliente:** limitar pelo WhatsApp do pedido (`orders.customer_phone` + `coupon_code`, só pendentes e aprovados), para cupons como "primeira compra". Exige WhatsApp quando o cupom tiver essa regra.
+- **Cupom só para produtos ou categorias:** `coupons.category_ids` (JSON); o desconto incide só sobre esses itens.
+- **Link que já aplica o cupom:** `/cardapio?unidade=<id>&cupom=NATAL10`, para divulgar no Instagram; o painel ganha "Copiar link".
+- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 1 (Rotatividade) ou de somar no próprio `coupons`.
+- **Frete grátis como cupom:** novo `discount_type = 'free_delivery'`, aplicado na aprovação da entrega.
 
 ### 2. Integração com o WhatsApp Business (G, tem custo)
 

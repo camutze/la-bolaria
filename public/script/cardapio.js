@@ -44,6 +44,7 @@ const state = {
   quando: 'asap', // 'asap' (o quanto antes) ou 'scheduled' (agendado)
   diaAgenda: null, // dia aberto na escolha de horário
   agendamento: null, // { data, faixa, label } escolhidos
+  cupom: null, // { code, discountType, discountValue, minSubtotalCents, … } conferido pelo Worker
 };
 // Agenda carregada para os itens da sacola (key = ids dos produtos); days null = carregando.
 let agendaState = { key: null, days: null, error: '' };
@@ -804,6 +805,7 @@ async function loadRemoteMenu() {
     categorias = [CATEGORIA_TODOS, ...menu.categories];
     bolos = menu.products.filter((product) => isValidPrice(product.preco));
     state.sacola = loadBag();
+    loadCoupon();
     saveBag();
     if (!bolos.length) showMenuStatus('O cardápio está sendo preparado. Volte em instantes!');
   } catch (error) {
@@ -824,6 +826,144 @@ function updateCardAction(productId) {
   all('sizes').forEach((el) => { el.innerHTML = sizePickerHtml(bolo); });
   all('price').forEach((el) => { el.textContent = priceLabel(bolo); });
   refreshIcons();
+}
+
+/* ---------- Cupom de desconto ---------- */
+// O cardápio só mostra a conta; o Worker confere o cupom, recalcula o desconto e reserva o uso.
+let couponChecking = false;
+
+function couponStorageKey() {
+  return `${storageKey()}:cupom`;
+}
+
+function loadCoupon() {
+  try {
+    const coupon = JSON.parse(localStorage.getItem(couponStorageKey()) || 'null');
+    state.cupom = coupon && typeof coupon.code === 'string' && ['percent', 'fixed'].includes(coupon.discountType) ? coupon : null;
+  } catch {
+    state.cupom = null;
+  }
+}
+
+function saveCoupon() {
+  try {
+    if (state.cupom) localStorage.setItem(couponStorageKey(), JSON.stringify(state.cupom));
+    else localStorage.removeItem(couponStorageKey());
+  } catch {
+    // Sem armazenamento, o cupom vale até recarregar a página.
+  }
+}
+
+/** Mesma conta do Worker (cloudflare/coupons.mjs): % arredondada ou valor fixo, nunca acima do subtotal. */
+function couponDiscountCents(coupon, subtotalCents) {
+  if (!coupon || subtotalCents <= 0 || subtotalCents < (coupon.minSubtotalCents || 0)) return 0;
+  const discount = coupon.discountType === 'percent'
+    ? Math.round((subtotalCents * coupon.discountValue) / 100)
+    : coupon.discountValue;
+  return Math.max(0, Math.min(subtotalCents, discount));
+}
+
+function couponMissingCents(coupon, subtotalCents) {
+  return coupon ? Math.max(0, (coupon.minSubtotalCents || 0) - subtotalCents) : 0;
+}
+
+function couponOfferLabel(coupon) {
+  return coupon.discountType === 'percent'
+    ? `${coupon.discountValue}% OFF`
+    : `${formatCurrency(coupon.discountValue / 100)} OFF`;
+}
+
+function bagItemsPayload() {
+  return Object.entries(state.sacola).map(([key, quantity]) => {
+    const [productId, variantId] = key.split('|');
+    return variantId ? { productId, variantId, quantity } : { productId, quantity };
+  });
+}
+
+/** Tíquete do cupom aplicado e as linhas de desconto e total. Chamado a cada mudança da sacola. */
+function renderCoupon() {
+  const subtotal = bagSubtotalCents();
+  const coupon = state.cupom;
+  const applied = $('#coupon-applied');
+  const entry = $('#coupon-entry');
+  const discount = couponDiscountCents(coupon, subtotal);
+  const missing = couponMissingCents(coupon, subtotal);
+  entry?.classList.toggle('hidden', Boolean(coupon));
+  if (applied) {
+    applied.classList.toggle('hidden', !coupon);
+    applied.innerHTML = coupon ? `
+      <div class="coupon-applied ${missing ? 'coupon-applied--waiting' : ''}">
+        <span class="coupon-applied__badge">${escapeHtml(couponOfferLabel(coupon))}</span>
+        <span class="coupon-applied__text">
+          <strong class="font-mono tracking-wider">${escapeHtml(coupon.code)}</strong>
+          <span>${missing
+            ? `Faltam ${escapeHtml(formatCurrency(missing / 100))} para usar (mínimo ${escapeHtml(formatCurrency(coupon.minSubtotalCents / 100))})`
+            : `Você economiza ${escapeHtml(formatCurrency(discount / 100))} 🎉`}</span>
+        </span>
+        <button type="button" data-coupon-remove class="coupon-applied__remove" aria-label="Remover o cupom ${escapeHtml(coupon.code)}">Remover</button>
+      </div>` : '';
+  }
+  $('#bag-discount-row')?.classList.toggle('hidden', !discount);
+  $('#bag-total-row')?.classList.toggle('hidden', !discount);
+  if (discount) {
+    $('#bag-discount-label').textContent = `Cupom ${coupon.code}`;
+    $('#bag-discount').textContent = `−${formatCurrency(discount / 100)}`;
+    $('#bag-total').textContent = formatCurrency((subtotal - discount) / 100);
+  }
+}
+
+function showCouponError(message) {
+  const error = $('#coupon-error');
+  if (!error) return;
+  error.textContent = message;
+  error.classList.toggle('hidden', !message);
+}
+
+async function applyCoupon() {
+  const input = $('#coupon-code');
+  const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
+  if (couponChecking) return;
+  if (!/^[A-Z0-9][A-Z0-9_-]{2,23}$/.test(code)) {
+    showCouponError('Digite o código do cupom (letras e números).');
+    input.focus();
+    return;
+  }
+  if (!bagCount()) {
+    showCouponError('Adicione produtos ao pedido antes de aplicar o cupom.');
+    return;
+  }
+  const apiUrl = window.LABOLARIA_API_URL?.trim().replace(/\/+$/, '');
+  couponChecking = true;
+  $('#coupon-apply').disabled = true;
+  showCouponError('');
+  try {
+    const response = await fetch(`${apiUrl}/api/coupons/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, unitId: unidadeAtiva().id, items: bagItemsPayload() }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      showCouponError(data.error || 'Não foi possível conferir o cupom agora.');
+      return;
+    }
+    state.cupom = data.coupon;
+    saveCoupon();
+    input.value = '';
+    renderCoupon();
+    showToast(data.missingCents ? `Cupom ${data.coupon.code} guardado: ${data.message}` : `Cupom ${data.coupon.code} aplicado! 🎉`);
+  } catch {
+    showCouponError('Sem conexão para conferir o cupom. Tente de novo.');
+  } finally {
+    couponChecking = false;
+    $('#coupon-apply').disabled = false;
+  }
+}
+
+function removeCoupon() {
+  state.cupom = null;
+  saveCoupon();
+  renderCoupon();
 }
 
 /* ---------- Sacola / pedido ---------- */
@@ -882,6 +1022,7 @@ function renderBag() {
       .join('');
   }
   $('#bag-subtotal').textContent = formatCurrency(bagSubtotalCents() / 100);
+  renderCoupon();
   $('#bag-footer').classList.toggle('hidden', !ids.length);
   if (ids.length) updateWhenOptions();
   refreshIcons();
@@ -909,6 +1050,12 @@ function buildWhatsAppUrl(order) {
       `• ${item.quantity}x ${item.name} — ${formatCurrency(item.unitPriceCents / 100)} cada`),
     '',
     `💰 *Subtotal:* ${formatCurrency(order.subtotalCents / 100)}`,
+    ...(order.discountCents
+      ? [
+        `🎟️ *Cupom ${order.couponCode}:* −${formatCurrency(order.discountCents / 100)}`,
+        `💵 *Total dos produtos:* ${formatCurrency((order.subtotalCents - order.discountCents) / 100)}`,
+      ]
+      : []),
     ...(isDelivery
       ? [
         '🛵 *Entrega*',
@@ -1161,9 +1308,23 @@ function bindEvents() {
   $('#customer-phone').addEventListener('input', (event) => {
     event.target.value = formatPhoneInput(event.target.value);
   });
+  $('#coupon-entry-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyCoupon();
+  });
+  $('#coupon-code')?.addEventListener('input', (event) => {
+    event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    showCouponError('');
+  });
+  $('#coupon-applied')?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-coupon-remove]')) removeCoupon();
+  });
+
   $('#bag-clear').addEventListener('click', () => {
     const ids = Object.keys(state.sacola);
     state.sacola = {};
+    state.cupom = null;
+    saveCoupon();
     saveBag();
     new Set(ids.map((key) => key.split('|')[0])).forEach(updateCardAction);
     renderBag();
@@ -1223,6 +1384,10 @@ async function submitOrder() {
     $('#delivery-address').reportValidity();
     throw new Error('Informe o endereço onde deseja receber o pedido.');
   }
+  const coupon = state.cupom;
+  if (coupon && couponMissingCents(coupon, bagSubtotalCents())) {
+    throw new Error(`O cupom ${coupon.code} vale a partir de ${formatCurrency(coupon.minSubtotalCents / 100)}. Adicione itens ou remova o cupom.`);
+  }
   const schedule = state.quando === 'scheduled' ? state.agendamento : null;
   if (state.quando === 'scheduled') {
     if (!customerPhone) {
@@ -1252,10 +1417,8 @@ async function submitOrder() {
         fulfillment,
         address: fulfillment === 'delivery' ? $('#delivery-address').value.trim() : '',
         notes: $('#bag-notes').value.trim(),
-        items: Object.entries(state.sacola).map(([key, quantity]) => {
-          const [productId, variantId] = key.split('|');
-          return variantId ? { productId, variantId, quantity } : { productId, quantity };
-        }),
+        items: bagItemsPayload(),
+        ...(coupon ? { couponCode: coupon.code } : {}),
         ...(schedule ? { agendamento: { data: schedule.data, faixa: schedule.faixa } } : {}),
       }),
     });
@@ -1271,9 +1434,16 @@ async function submitOrder() {
       agendaState.key = null;
       updateWhenOptions();
     }
+    if (!response.ok && order.coupon === 'invalid') {
+      // Nunca envia sem o desconto prometido: tira o cupom e pede para conferir o novo total.
+      removeCoupon();
+      throw new Error(`${order.error} O cupom foi removido; confira o total e envie de novo.`);
+    }
     if (!response.ok) throw new Error(order.error || 'Não foi possível registrar o pedido.');
     orderSaved = true;
     state.sacola = {};
+    state.cupom = null;
+    saveCoupon();
     state.quando = 'asap';
     state.agendamento = null;
     agendaState = { key: null, days: null, error: '' };

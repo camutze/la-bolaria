@@ -57,6 +57,12 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga). Agendar exige WhatsApp.
   - Produto "sob encomenda" obriga o agendamento. A antecedência exigida é a maior entre a da loja e a dos itens.
   - O Google Agenda é só um link gratuito ("Adicionar ao Google Agenda"). A sincronização automática é opcional e está descrita no [TAREFAS.md](./docs/TAREFAS.md).
+- **Cupons de desconto** (desde 14/12/2026):
+  - Cadastrados na aba "Cupons" do painel: código (letras maiúsculas, números, `-` e `_`, de 3 a 24 caracteres; o código não muda depois de criado), desconto em % (1 a 100) ou valor fixo, pedido mínimo opcional, loja (ou todas) e expiração por data e hora, por número de usos, pelas duas ou por nenhuma. Também dá para pausar, reativar e excluir.
+  - O cliente aplica o cupom na sacola ("Tem um cupom?"). O Worker confere tudo de novo ao criar o pedido, com o subtotal recalculado do catálogo; o desconto incide só sobre os produtos, nunca sobre o frete, e nunca passa do subtotal.
+  - **Contagem:** pedido pendente **reserva** o uso (conta para o limite, mas não para `used_count`); aprovar soma 1 em `used_count`; rejeitar libera a reserva sem contar; cancelar um pedido aprovado devolve o uso. A reserva entra no mesmo `INSERT … SELECT … WHERE` da vaga da agenda, então dois pedidos no último uso dão um 201 e um 409.
+  - Pedido com cupom recusado pelo Worker volta com 409 e `coupon: 'invalid'`; o cardápio tira o cupom e pede para conferir o total.
+  - O desconto aparece na mensagem do WhatsApp, no cartão do pedido, na mensagem de aprovação, no PDF, no Google Agenda e no CSV (colunas "Cupom" e "Desconto (R$)", mais o total de descontos no cabeçalho).
 - **Fechar caixa:** o painel baixa o CSV e **depois apaga do banco** os pedidos fechados; o CSV passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
 - **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
@@ -65,7 +71,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Infraestrutura**
 - Worker `link-tree-cleia` em `https://cleia.camutze.com`; D1 e R2 `la-bolaria-cardapio` (IDs e bindings em [wrangler.toml](./wrangler.toml)).
-- Migrations **0001 a 0014** aplicadas.
+- Migrations **0001 a 0015** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`).
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).
 - `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque a zona tem um Browser Cache TTL de 4 h que sobrescreveria um `max-age=0`.
 - Toda alteração administrativa no catálogo, nas lojas ou no backup invalida o cache do POP atual. Nos outros POPs a mudança pode levar até 60 s para aparecer.
@@ -136,17 +142,23 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
     - não conte as vagas numa query e grave em outra: use o `INSERT` condicional;
     - remover uma faixa ou bloquear uma data não cancela pedidos já marcados; o rótulo cai para o id da faixa;
     - a regra do fechamento tem teste próprio (T12 em `tests/cloudflare-worker.test.mjs`); um erro ali apaga encomendas futuras.
+- **Cupons** ([cloudflare/coupons.mjs](./cloudflare/coupons.mjs), migration 0015):
+  - `POST /api/coupons/validate {code, unitId, items}` (público, limite de tentativas próprio, separado do de pedidos) devolve o cupom, o desconto e quanto falta para o mínimo;
+  - `GET|POST /api/admin/coupons`, `PUT|DELETE /api/admin/coupons/<id>`; a lista traz `pendingCount` e `status` (`active`, `paused`, `expired`, `exhausted`);
+  - a reserva é a condição `COUPON_RESERVATION_SQL` (usos aprovados + pendentes < limite) dentro do `INSERT` do pedido; aprovar e cancelar usam `env.DB.batch` com o `UPDATE coupons` condicionado ao `status_updated_at` do pedido, para nunca contar duas vezes;
+  - excluir um cupom não mexe nos pedidos: eles guardam `coupon_code` e `discount_cents`.
 - **WhatsApp:** links com mensagem usam `https://api.whatsapp.com/send?phone=…&text=…`. Não use `wa.me`: o redirecionamento dele troca emojis por "�".
 
 **Backup** ([cloudflare/backup.mjs](./cloudflare/backup.mjs))
 - ZIP autenticado com `backup.json` e as imagens, até 150 MB (JSON até 20 MB), enviado em partes de 25 MB.
-- Formato atual: versão 3 (com agenda das lojas, sob encomenda e pedidos agendados); também importa as versões 1 e 2.
+- Formato atual: versão 4 (com cupons e o desconto dos pedidos); também importa as versões 1 a 3.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
 **Painel**
-- Uma página com três abas, cada uma com endereço próprio:
+- Uma página com quatro abas, cada uma com endereço próprio:
   - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
   - `#cardapio`: produtos, busca, novo produto e categorias;
+  - `#cupons`: formulário com prévia do tíquete ao vivo e a lista de cupons (tíquetes com status, barra de usos aprovados e reservados, copiar, editar, pausar e excluir);
   - `#lojas`: lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento) e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).
 
@@ -157,6 +169,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/catalog.mjs](./cloudflare/catalog.mjs): cardápio, categorias, produtos, tamanhos e fotos. [cloudflare/units.mjs](./cloudflare/units.mjs): lojas.
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code.
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
+- [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel).
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.
@@ -165,7 +178,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos, tela de espera), `catalog`, `units`, `orders`, `backup`, `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos, tela de espera), `catalog`, `units`, `orders`, `coupons`, `backup`, `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

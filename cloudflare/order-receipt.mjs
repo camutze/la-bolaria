@@ -246,9 +246,12 @@ export function createOrderReceiptPdf(order) {
   }
   addRule(0.5, true);
   addRow('Subtotal', currency(order.subtotal_cents));
+  const discountCents = order.discount_cents || 0;
+  // Hífen comum, não "−": a fonte do PDF usa WinAnsi.
+  if (discountCents > 0) addRow(`Cupom ${order.coupon_code || ''}`.trim(), `-${currency(discountCents)}`, { bold: true });
   if (isDelivery) addRow('Frete', !hasFee ? 'a combinar' : order.delivery_fee_cents === 0 ? 'GRÁTIS' : currency(order.delivery_fee_cents), { bold: hasFee && order.delivery_fee_cents === 0 });
   addRule(2);
-  const totalCents = order.subtotal_cents + (hasFee ? order.delivery_fee_cents : 0);
+  const totalCents = order.subtotal_cents - discountCents + (hasFee ? order.delivery_fee_cents : 0);
   addRow(isDelivery && !hasFee ? 'TOTAL (sem frete)' : 'TOTAL', currency(totalCents), { size: 13, bold: true });
 
   // Rodapé.

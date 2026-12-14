@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'catalog', 'units', 'orders', 'backup', 'main'];
+const ADMIN_SCRIPTS = ['core', 'catalog', 'units', 'orders', 'coupons', 'backup', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -1293,7 +1293,7 @@ test('closing the register downloads a Brazilian Excel CSV and refreshes the lis
   const lines = blob.text.replace(/^﻿/, '').trim().split('\r\n');
   assert.ok(blob.text.startsWith('﻿'), 'BOM para o Excel reconhecer UTF-8');
   // Cabeçalho do fechamento antes da tabela.
-  assert.deepEqual(lines.slice(0, 10), [
+  assert.deepEqual(lines.slice(0, 11), [
     '"La Bolaria — Hauer — Fechamento de caixa"',
     '"Caixa";"Maria da Silva"',
     '"Fechado em";"12/12/2026 19:05"',
@@ -1302,14 +1302,15 @@ test('closing the register downloads a Brazilian Excel CSV and refreshes the lis
     '"Aprovados";"1"',
     '"Rejeitados";"1"',
     '"Cancelados";"0"',
+    '"Descontos de cupom nos aprovados (R$)";"0,00"',
     '"Total aprovado (R$)";"98,75"',
     '',
   ]);
-  lines.splice(0, 10);
+  lines.splice(0, 11);
   assert.match(lines[0], /^"Pedido";"Data";"Hora";"Agendado para";"Loja";"Cliente"/);
-  assert.equal(lines[1], '"1212153045";"12/12/2026";"15:30";"";"Hauer";"\'=HYPERLINK(""x"")";"5541999991234";"Aprovado";"Entrega";"Rua ""A"", 1";"2x Bolo · Médio";"90,00";"8,75";"98,75";"sem açúcar"');
+  assert.equal(lines[1], '"1212153045";"12/12/2026";"15:30";"";"Hauer";"\'=HYPERLINK(""x"")";"5541999991234";"Aprovado";"Entrega";"Rua ""A"", 1";"2x Bolo · Médio";"90,00";"";"0,00";"8,75";"98,75";"sem açúcar"');
   assert.match(lines[2], /^"1212160000";"12\/12\/2026";"16:00";"20\/12\/2026 9h–12h";"Hauer"/);
-  assert.match(lines[2], /"Retirada";"";"1x Broa";"12,00";"";"12,00";""$/);
+  assert.match(lines[2], /"Retirada";"";"1x Broa";"12,00";"";"0,00";"";"12,00";""$/);
   assert.match(feedback.at(-1), /apagados do banco\. 1 pedido\(s\) pendente/);
   assert.match(feedback.at(-1), /Caixa fechado por Maria da Silva: 2 pedido\(s\) no CSV, 1 aprovado\(s\) somando R\$\s*98,75\. Os pedidos foram apagados do banco\. 1 pedido\(s\) pendente/);
   assert.equal(context.refreshed, true);
@@ -1509,15 +1510,16 @@ test('admin feedback floats over the page and hides itself', () => {
   assert.equal(timers.at(-1)[1], 6000);
 });
 
-test('admin panel has three tabs with their own address, Pedidos being the main one', () => {
+test('admin panel has four tabs with their own address, Pedidos being the main one', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
-  for (const [tab, label] of [['pedidos', 'Pedidos'], ['cardapio', 'Cardápio'], ['lojas', 'Lojas e backup']]) {
+  for (const [tab, label] of [['pedidos', 'Pedidos'], ['cardapio', 'Cardápio'], ['cupons', 'Cupons'], ['lojas', 'Lojas']]) {
     assert.match(html, new RegExp(`href="#${tab}" data-admin-tab-link="${tab}"[^>]*>${label}<`));
     assert.match(html, new RegExp(`data-admin-tab="${tab}"`));
   }
   // Cada seção na aba certa.
   const between = (from, to) => html.slice(html.indexOf(from), html.indexOf(to));
-  assert.match(between('data-admin-tab="pedidos"', 'data-admin-tab="lojas"'), /id="orders-heading"/);
+  assert.match(between('data-admin-tab="pedidos"', 'data-admin-tab="cupons"'), /id="orders-heading"/);
+  assert.match(between('data-admin-tab="cupons"', 'data-admin-tab="lojas"'), /id="coupon-form"[\s\S]*id="coupon-list"/);
   assert.match(between('data-admin-tab="lojas"', 'data-admin-tab="cardapio"'), /id="unit-list"[\s\S]*Backup do banco/);
   assert.match(html.slice(html.indexOf('data-admin-tab="cardapio"')), /id="product-list"[\s\S]*id="product-form"[\s\S]*id="category-form"/);
 
@@ -2275,4 +2277,67 @@ test('history can be filtered by status (approved, cancelled, rejected) with cou
 
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.match(html, /<select id="order-status-filter"[\s\S]*?value="approved">Aprovados[\s\S]*?value="cancelled">Cancelados[\s\S]*?value="rejected">Rejeitados/);
+});
+
+test('coupon panel: rules, usage bar and form reading', () => {
+  const escapingDocument = {
+    addEventListener() {},
+    createElement: () => ({
+      set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+    }),
+  };
+  const context = loadAdminScripts({ document: escapingDocument });
+  vm.runInContext("adminState.units = [{ id: 'store-1', nome: 'HAUER' }]", context);
+  const now = Date.UTC(2026, 11, 14, 15);
+  const coupon = {
+    id: 'c1', code: 'BOLO10', discountType: 'percent', discountValue: 10, minSubtotalCents: 5000,
+    unitId: 'store-1', expiresAt: now + 3 * 86_400_000, maxUses: 10, usedCount: 3, pendingCount: 2, status: 'active', active: true,
+  };
+  const rules = [...context.couponRules(coupon, undefined, now)];
+  assert.equal(rules[0], '10% de desconto');
+  assert.match(rules[1], /pedidos a partir de R\$\s50,00/);
+  assert.equal(rules[2], 'só na loja HAUER');
+  assert.match(rules[3], /^válido até 17\/12\/2026 às 12:00$/);
+  assert.equal(rules[4], '10 usos no total');
+  assert.deepEqual({ ...context.couponUsage(coupon) }, { used: 3, pending: 2, max: 10, remaining: 5 });
+  assert.equal(context.couponRelativeExpiry(coupon.expiresAt, now), 'expira em 3 dias');
+  assert.equal(context.couponRelativeExpiry(now - 1, now), 'expirou');
+  const html = context.couponTicketHtml(coupon, { now });
+  assert.match(html, /BOLO10/);
+  assert.match(html, /data-coupon-delete="c1"|data-coupon-delete/);
+  assert.equal(context.couponRules({ discountType: 'fixed', discountValue: 500 }, [], now).at(-1), 'sem prazo e sem limite de usos');
+
+  const values = {
+    code: ' natal10 ', description: ' Natal ', discountType: 'fixed', discountValue: '7,50', minSubtotal: '40',
+    unitId: '', expiresByDate: false, expiresAt: '', expiresByUses: true, maxUses: '25',
+  };
+  const form = { elements: { namedItem: (name) => (typeof values[name] === 'boolean' ? { checked: values[name] } : { value: values[name] }) } };
+  assert.deepEqual({ ...context.readCouponForm(form) }, {
+    code: 'NATAL10', description: 'Natal', discountType: 'fixed', discountValue: 750, minSubtotalCents: 4000,
+    unitId: null, expiresAt: null, maxUses: 25, active: true,
+  });
+  values.discountType = 'percent';
+  values.discountValue = '120';
+  assert.throws(() => context.readCouponForm(form), /porcentagem de 1 a 100/);
+  values.discountValue = '15';
+  values.expiresByUses = false;
+  values.expiresByDate = true;
+  assert.throws(() => context.readCouponForm(form), /data e a hora/);
+  assert.match(context.generateCouponCode(() => 0), /^BOLARIA-[A-Z2-9]{4}$/);
+});
+
+test('menu coupon math matches the Worker: minimum, cap and percent rounding', () => {
+  const context = loadScript('../public/script/cardapio.js', { URLSearchParams, window: { location: { search: '' } } });
+  const percent = { code: 'BOLO10', discountType: 'percent', discountValue: 10, minSubtotalCents: 5000 };
+  assert.equal(context.couponDiscountCents(percent, 4999), 0);
+  assert.equal(context.couponMissingCents(percent, 4999), 1);
+  assert.equal(context.couponDiscountCents(percent, 5555), 556);
+  const fixed = { code: 'MENOS20', discountType: 'fixed', discountValue: 2000, minSubtotalCents: 0 };
+  assert.equal(context.couponDiscountCents(fixed, 1500), 1500);
+  assert.equal(context.couponDiscountCents(null, 1500), 0);
+  assert.match(context.couponOfferLabel(fixed), /R\$\s20,00 OFF/);
+  vm.runInContext("state.sacola = { 'cake-1': 2, 'cake-2|v-m': 1 }", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.bagItemsPayload())), [
+    { productId: 'cake-1', quantity: 2 }, { productId: 'cake-2', variantId: 'v-m', quantity: 1 },
+  ]);
 });

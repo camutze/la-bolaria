@@ -26,6 +26,8 @@ const adminState = {
   orderSort: readStoredOrderSort(),
   // Filtro do Histórico por situação: all | approved | cancelled | rejected.
   orderStatusFilter: 'all',
+  coupons: [],
+  editingCouponId: '',
   approvalLinkOrderId: readApprovalLinkOrderId(window.location?.search),
   receiptLinks: {},
   // Pedidos com a "Mensagem de aprovação" aberta: renderOrders mantém abertos ao redesenhar.
@@ -124,6 +126,7 @@ async function adminRequest(path, options = {}) {
 const ADMIN_TABS = {
   pedidos: 'Pedidos',
   cardapio: 'Cardápio',
+  cupons: 'Cupons',
   lojas: 'Lojas e backup',
 };
 

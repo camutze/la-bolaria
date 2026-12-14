@@ -10,6 +10,7 @@ import { addCorsHeaders, isHttpsUrl, readJson, readLimitedBody, responseJson } f
 import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validUnitSlug } from './units.mjs';
+import { normalizeCouponCode } from './coupons.mjs';
 
 const MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024;
 
@@ -23,8 +24,10 @@ const BACKUP_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 // Backups da versão 1 continuam aceitos: esses campos são ignorados na restauração.
 // Versão 3 (desde a migration 0014) traz agenda das lojas, produtos sob encomenda e pedidos agendados.
 // Em backups v1 e v2 esses campos faltam e a restauração usa os padrões do schema.
-const BACKUP_VERSION = 3;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3]);
+// Versão 4 (desde a migration 0015) traz a tabela `coupons` e o cupom e o desconto dos pedidos.
+// Em backups v1 a v3 não há cupons: a restauração deixa a tabela vazia e os pedidos sem desconto.
+const BACKUP_VERSION = 4;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -47,8 +50,10 @@ function validBackupRows(backup) {
     admin_settings: settings,
     orders = [],
     product_variants: variants = [],
+    coupons = [],
   } = backup.tables;
   if (!Array.isArray(variants)) return 'Os tamanhos dos produtos do backup são inválidos.';
+  if (!Array.isArray(coupons)) return 'Os cupons do backup são inválidos.';
   if (!Array.isArray(units) || !Array.isArray(categories) || !Array.isArray(products) || !Array.isArray(settings)) {
     return 'O backup contém tabelas inválidas.';
   }
@@ -180,7 +185,12 @@ function validBackupRows(backup) {
         && (!Number.isSafeInteger(order.closed_at) || order.closed_at < 0))
       || !['pending', 'approved', 'rejected', 'cancelled'].includes(order.status)
       || !['pending', 'paid', 'failed', 'refunded'].includes(order.payment_status)
-      || !Number.isSafeInteger(order.created_at) || order.created_at < 0) {
+      || !Number.isSafeInteger(order.created_at) || order.created_at < 0
+      || (order.coupon_code !== undefined && order.coupon_code !== null
+        && (typeof order.coupon_code !== 'string' || !normalizeCouponCode(order.coupon_code)))
+      || (order.discount_cents !== undefined && order.discount_cents !== null
+        && (!Number.isSafeInteger(order.discount_cents) || order.discount_cents < 0
+          || order.discount_cents > order.subtotal_cents))) {
       return 'Um ou mais pedidos do backup são inválidos.';
     }
     const hasDate = order.scheduled_date !== undefined && order.scheduled_date !== null;
@@ -210,6 +220,26 @@ function validBackupRows(backup) {
       return 'O subtotal ou a modalidade de um pedido do backup é inconsistente.';
     }
     orderIds.add(order.id);
+  }
+
+  const couponIds = new Set();
+  const couponCodes = new Set();
+  const optionalCount = (value) => value === undefined || value === null || (Number.isSafeInteger(value) && value >= 0);
+  for (const coupon of coupons) {
+    if (!coupon || typeof coupon.id !== 'string' || !coupon.id || coupon.id.length > 100 || couponIds.has(coupon.id)
+      || typeof coupon.code !== 'string' || normalizeCouponCode(coupon.code) !== coupon.code || couponCodes.has(coupon.code)
+      || (coupon.description !== undefined && (typeof coupon.description !== 'string' || coupon.description.length > 80))
+      || !['percent', 'fixed'].includes(coupon.discount_type)
+      || !Number.isSafeInteger(coupon.discount_value) || coupon.discount_value < 1
+      || (coupon.discount_type === 'percent' && coupon.discount_value > 100)
+      || !optionalCount(coupon.min_subtotal_cents) || !optionalCount(coupon.max_uses) || !optionalCount(coupon.expires_at)
+      || (coupon.unit_id !== undefined && coupon.unit_id !== null && !unitIds.has(coupon.unit_id))
+      || ![0, 1].includes(coupon.active) || !optionalCount(coupon.used_count)
+      || !Number.isSafeInteger(coupon.created_at) || coupon.created_at < 0) {
+      return 'Um ou mais cupons do backup são inválidos.';
+    }
+    couponIds.add(coupon.id);
+    couponCodes.add(coupon.code);
   }
 
   const settingKeys = new Set();
@@ -245,6 +275,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     admin_settings: settings,
     orders = [],
     product_variants: variants = [],
+    coupons = [],
   } = backup.tables;
   const imageKeyMap = new Map(stagedImages);
   const restoredProducts = products.map((product) => ({
@@ -253,6 +284,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
   }));
   const statements = [
     env.DB.prepare('DELETE FROM orders'),
+    env.DB.prepare('DELETE FROM coupons'),
     env.DB.prepare('DELETE FROM product_variants'),
     env.DB.prepare('DELETE FROM products'),
     env.DB.prepare('DELETE FROM categories'),
@@ -275,8 +307,11 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
     env.DB.prepare(
-      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\') FROM json_each(?)',
+      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0) FROM json_each(?)',
     ).bind(JSON.stringify(orders)),
+    env.DB.prepare(
+      'INSERT INTO coupons (id, code, description, discount_type, discount_value, min_subtotal_cents, max_uses, expires_at, unit_id, active, used_count, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.code\'), COALESCE(json_extract(value, \'$.description\'), \'\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0), json_extract(value, \'$.max_uses\'), json_extract(value, \'$.expires_at\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.active\'), COALESCE(json_extract(value, \'$.used_count\'), 0), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
+    ).bind(JSON.stringify(coupons)),
   ];
   await env.DB.batch(statements);
   return {
@@ -285,6 +320,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     products: products.length,
     variants: variants.length,
     orders: orders.length,
+    coupons: coupons.length,
     images: stagedImages.size,
   };
 }
@@ -429,13 +465,14 @@ export async function handleBackupAdmin(request, env, url, origin) {
   }
 
   if (url.pathname === '/api/admin/backup/export' && request.method === 'GET') {
-    const [units, categories, products, settings, orders, variants] = await Promise.all([
+    const [units, categories, products, settings, orders, variants, coupons] = await Promise.all([
       env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
       env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
       env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
       env.DB.prepare('SELECT * FROM admin_settings ORDER BY key').all(),
       env.DB.prepare('SELECT * FROM orders ORDER BY created_at').all(),
       env.DB.prepare('SELECT * FROM product_variants ORDER BY product_id, position').all(),
+      env.DB.prepare('SELECT * FROM coupons ORDER BY created_at').all(),
     ]);
     const backup = {
       format: 'la-bolaria-d1-backup',
@@ -448,6 +485,7 @@ export async function handleBackupAdmin(request, env, url, origin) {
         admin_settings: settings.results || [],
         orders: orders.results || [],
         product_variants: variants.results || [],
+        coupons: coupons.results || [],
       },
     };
     const backupJson = JSON.stringify(backup);

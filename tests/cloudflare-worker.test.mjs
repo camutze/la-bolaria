@@ -14,6 +14,7 @@ class MockDatabase {
     this.orders = [];
     this.orderRateLimits = [];
     this.settings = [];
+    this.coupons = [];
     this.batchQueries = [];
     this.batchStatements = [];
     this.lastBindings = [];
@@ -33,6 +34,14 @@ class MockDatabase {
         return values;
       },
       async all() {
+        // Antes dos pedidos: a lista de cupons tem "FROM orders" numa subconsulta.
+        if (query.includes('FROM coupons')) {
+          return {
+            results: [...database.coupons]
+              .sort((left, right) => right.created_at - left.created_at)
+              .map((coupon) => ({ ...coupon, pending_count: database.pendingCouponCount(coupon.code) })),
+          };
+        }
         if (query.includes('GROUP BY scheduled_date, scheduled_slot')) {
           const [unitId, fromDate, toDate] = values;
           const counts = new Map();
@@ -153,6 +162,11 @@ class MockDatabase {
               attempt.ip_hash === values[0] && attempt.attempted_at > cutoff).length,
           };
         }
+        if (query.includes('FROM coupons') && query.includes('WHERE coupons.')) {
+          const field = query.includes('WHERE coupons.code = ?') ? 'code' : 'id';
+          const coupon = database.coupons.find((item) => item[field] === values[0]);
+          return coupon ? { ...coupon, pending_count: database.pendingCouponCount(coupon.code) } : null;
+        }
         if (query.includes('FROM admin_google_account')) return database.linkedGoogleAdmin;
         return null;
       },
@@ -185,11 +199,22 @@ class MockDatabase {
         }
         if (query.startsWith('INSERT INTO orders')) {
           // Pedido agendado: INSERT … SELECT … WHERE (contagem da faixa) < capacidade.
-          if (query.includes('SELECT COUNT(*) FROM orders')) {
-            const [unitId, date, slot, capacity] = values.slice(13);
+          // Pedido com cupom: … AND EXISTS (cupom ativo, na validade, com uso livre).
+          let extra = values.slice(15);
+          if (query.includes('scheduled_slot = ?\n')) {
+            const [unitId, date, slot, capacity] = extra;
+            extra = extra.slice(4);
             const used = database.orders.filter((order) => order.unit_id === unitId && order.scheduled_date === date
               && order.scheduled_slot === slot && ['pending', 'approved'].includes(order.status)).length;
             if (used >= capacity) return { meta: { changes: 0 } };
+          }
+          if (query.includes('FROM coupons c')) {
+            const [code, unitId, now] = extra;
+            const coupon = database.coupons.find((item) => item.code === code);
+            const pending = database.orders.filter((order) => order.coupon_code === code && order.status === 'pending').length;
+            if (!coupon || !coupon.active || (coupon.unit_id && coupon.unit_id !== unitId)
+              || (coupon.expires_at != null && coupon.expires_at <= now)
+              || (coupon.max_uses != null && coupon.used_count + pending >= coupon.max_uses)) return { meta: { changes: 0 } };
           }
           database.orders.push({
             id: values[0],
@@ -207,6 +232,8 @@ class MockDatabase {
             status_updated_at: values[10],
             scheduled_date: values[11] ?? null,
             scheduled_slot: values[12] ?? null,
+            coupon_code: values[13] ?? null,
+            discount_cents: values[14] ?? 0,
           });
           return { meta: { changes: 1 } };
         }
@@ -240,6 +267,38 @@ class MockDatabase {
           if (isApproval) order.delivery_fee_cents = values[0];
           return { meta: { changes: 1 } };
         }
+        if (query.startsWith('UPDATE coupons SET used_count')) {
+          const [orderId, updatedAt] = values;
+          const wanted = query.includes("status = 'approved'") ? 'approved' : 'cancelled';
+          const order = database.orders.find((item) => item.id === orderId
+            && item.status === wanted && item.status_updated_at === updatedAt);
+          const coupon = order?.coupon_code && database.coupons.find((item) => item.code === order.coupon_code);
+          if (!coupon) return { meta: { changes: 0 } };
+          coupon.used_count = Math.max(0, coupon.used_count + (wanted === 'approved' ? 1 : -1));
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('INSERT INTO coupons')) {
+          if (database.coupons.some((item) => item.code === values[1])) return { meta: { changes: 0 } };
+          const [id, code, description, discount_type, discount_value, min_subtotal_cents,
+            max_uses, expires_at, unit_id, active, created_at, updated_at] = values;
+          database.coupons.push({
+            id, code, description, discount_type, discount_value, min_subtotal_cents,
+            max_uses, expires_at, unit_id, active, used_count: 0, created_at, updated_at,
+          });
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('UPDATE coupons SET description')) {
+          const coupon = database.coupons.find((item) => item.id === values.at(-1));
+          if (!coupon) return { meta: { changes: 0 } };
+          [coupon.description, coupon.discount_type, coupon.discount_value, coupon.min_subtotal_cents,
+            coupon.max_uses, coupon.expires_at, coupon.unit_id, coupon.active, coupon.updated_at] = values;
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('DELETE FROM coupons WHERE id = ?')) {
+          const before = database.coupons.length;
+          database.coupons = database.coupons.filter((item) => item.id !== values[0]);
+          return { meta: { changes: before - database.coupons.length } };
+        }
         if (query.startsWith('DELETE FROM order_rate_limits')) {
           database.orderRateLimits = database.orderRateLimits.filter((attempt) => attempt.attempted_at >= values[0]);
           return { meta: { changes: 1 } };
@@ -262,10 +321,20 @@ class MockDatabase {
     };
   }
 
+  pendingCouponCount(code) {
+    return this.orders.filter((order) => order.coupon_code === code && order.status === 'pending').length;
+  }
+
   async batch(statements) {
     this.batchLength = statements.length;
     this.batchStatements = statements;
     this.batchQueries = statements.map((statement) => statement.query);
+    // Decisões de pedido e contadores de cupom rodam de verdade, em ordem, como numa transação.
+    if (statements.some((statement) => statement.query.startsWith('UPDATE orders SET status ='))) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
+    }
     return statements.map((statement) => {
       const { query } = statement;
       const values = statement.boundValues;
@@ -1072,7 +1141,7 @@ test('admin can export and replace validated database backups', async () => {
   const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 3);
+  assert.equal(exportedBackup.version, 4);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1159,9 +1228,10 @@ test('admin can export and replace validated database backups', async () => {
 
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
-  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 7), [
+  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, images: 0 });
+  assert.deepEqual(env.DB.batchQueries.slice(0, 8), [
     'DELETE FROM orders',
+    'DELETE FROM coupons',
     'DELETE FROM product_variants',
     'DELETE FROM products',
     'DELETE FROM categories',
@@ -1169,11 +1239,11 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 13);
-  assert.equal(JSON.parse(env.DB.batchStatements[7].boundValues[0])[0].slug, 'nova-loja');
-  assert.equal(JSON.parse(env.DB.batchStatements[9].boundValues[0])[0].name, 'Bolo de Cenoura');
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[10].boundValues[0]), []);
-  assert.equal(JSON.parse(env.DB.batchStatements[12].boundValues[0])[0].customer_phone, '');
+  assert.equal(env.DB.batchLength, 15);
+  assert.equal(JSON.parse(env.DB.batchStatements[8].boundValues[0])[0].slug, 'nova-loja');
+  assert.equal(JSON.parse(env.DB.batchStatements[10].boundValues[0])[0].name, 'Bolo de Cenoura');
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[11].boundValues[0]), []);
+  assert.equal(JSON.parse(env.DB.batchStatements[13].boundValues[0])[0].customer_phone, '');
 
   const productId = backup.tables.products[0].id;
   const variant = { id: 'v-1', product_id: productId, name: 'Baby', price_cents: 2200, available: 1, position: 0 };
@@ -1190,7 +1260,7 @@ test('admin can export and replace validated database backups', async () => {
   const withSizes = await importBackup({ ...backup, tables: { ...backup.tables, product_variants: [variant] } });
   assert.equal(withSizes.status, 200);
   assert.equal((await withSizes.json()).imported.variants, 1);
-  assert.equal(JSON.parse(env.DB.batchStatements[10].boundValues[0])[0].name, 'Baby');
+  assert.equal(JSON.parse(env.DB.batchStatements[11].boundValues[0])[0].name, 'Baby');
 });
 
 test('ZIP backup restores every included image and rejects missing photos before replacing data', async () => {
@@ -1251,7 +1321,7 @@ test('ZIP backup restores every included image and rejects missing photos before
     [`images/${imageKey}`]: imageBytes,
   });
   assert.equal(imported.status, 200);
-  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, images: 1 });
+  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, images: 1 });
   const productsInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products'));
   const categoriesInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO categories'));
   // Backup versão 1 continua aceito; os campos legados (shape, art, ifood_url do produto) são ignorados.
@@ -1312,7 +1382,7 @@ test('admin imports ZIP backups in chunks and keeps restored images after replac
     body: JSON.stringify({ uploadId: upload.uploadId, size: archive.byteLength, chunks: 1 }),
   }), env);
   assert.equal(completed.status, 200);
-  assert.deepEqual((await completed.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, images: 1 });
+  assert.deepEqual((await completed.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, images: 1 });
   const productsInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products'));
   const restoredProduct = JSON.parse(productsInsert.boundValues[0])[0];
   assert.notEqual(restoredProduct.image_key, imageKey);
@@ -1331,7 +1401,7 @@ test('admin imports ZIP backups in chunks and keeps restored images after replac
     body: JSON.stringify({ uploadId: incompleteUpload.uploadId, size: archive.byteLength, chunks: 1 }),
   }), env);
   assert.equal(incomplete.status, 400);
-  assert.equal(env.DB.batchLength, 13);
+  assert.equal(env.DB.batchLength, 15);
   assert.deepEqual([...images.objects.keys()], [restoredProduct.image_key]);
 });
 
@@ -2384,9 +2454,9 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
 
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
-  assert.equal(exported.status, 200, exported.status === 200 ? '' : await exported.clone().text());
+  assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 3);
+  assert.equal(backup.version, 4);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -2400,7 +2470,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   const ordersInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO orders'));
-  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error\) SELECT/);
+  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents\) SELECT/);
   assert.equal(JSON.parse(ordersInsert.boundValues[0])[0].scheduled_slot, '09-12');
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
     /COALESCE\(json_extract\(value, '\$\.schedule_config'\), '\{\}'\)/);
@@ -2433,4 +2503,240 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
     },
   };
   assert.equal((await importBackup(v2)).status, 200);
+});
+
+/* ---------- Cupons ---------- */
+function couponEnv() {
+  const env = createEnv();
+  env.DB.units.push(
+    { id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG },
+    { id: 'store-2', name: 'Outra', whatsapp: '5541999990000', schedule_config: OPEN_WEEKDAYS_CONFIG },
+  );
+  env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
+  return env;
+}
+
+function addCoupon(env, fields = {}) {
+  const coupon = {
+    id: crypto.randomUUID(), code: 'BOLO10', description: '', discount_type: 'percent', discount_value: 10,
+    min_subtotal_cents: 0, max_uses: null, expires_at: null, unit_id: null, active: 1, used_count: 0,
+    created_at: Date.now(), updated_at: Date.now(), ...fields,
+  };
+  env.DB.coupons.push(coupon);
+  return coupon;
+}
+
+function validateCoupon(env, body) {
+  return worker.fetch(new Request('https://api.example.workers.dev/api/coupons/validate', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unitId: 'store-1', items: [{ productId: 'cake-1', quantity: 2 }], ...body }),
+  }), env);
+}
+
+test('coupon math: percent rounds, fixed never exceeds the subtotal, codes are normalized', async () => {
+  const { couponDiscountCents, normalizeCouponCode, couponStatus } = await import('../cloudflare/coupons.mjs');
+  assert.equal(couponDiscountCents({ discount_type: 'percent', discount_value: 10 }, 5000), 500);
+  assert.equal(couponDiscountCents({ discount_type: 'percent', discount_value: 15 }, 2999), 450);
+  assert.equal(couponDiscountCents({ discount_type: 'fixed', discount_value: 1000 }, 5000), 1000);
+  assert.equal(couponDiscountCents({ discount_type: 'fixed', discount_value: 9000 }, 5000), 5000, 'nunca passa do subtotal');
+  assert.equal(couponDiscountCents({ discount_type: 'percent', discount_value: 100 }, 0), 0);
+  assert.equal(normalizeCouponCode(' bolo 10 '), 'BOLO10');
+  assert.equal(normalizeCouponCode('ab'), '', 'curto demais');
+  assert.equal(normalizeCouponCode('BOLO!'), '');
+  const now = Date.now();
+  assert.equal(couponStatus({ active: 0, used_count: 0 }, now), 'paused');
+  assert.equal(couponStatus({ active: 1, expires_at: now - 1, used_count: 0 }, now), 'expired');
+  assert.equal(couponStatus({ active: 1, max_uses: 2, used_count: 1, pending_count: 1 }, now), 'exhausted', 'pendente reserva');
+  assert.equal(couponStatus({ active: 1, max_uses: 2, used_count: 1, pending_count: 0 }, now), 'active');
+});
+
+test('the bag validates a coupon: discount from the Worker subtotal, minimum, store, pause and expiry', async () => {
+  const env = couponEnv();
+  addCoupon(env);
+  let response = await validateCoupon(env, { code: 'bolo10' });
+  assert.equal(response.status, 200);
+  let data = await response.json();
+  assert.equal(data.coupon.code, 'BOLO10');
+  assert.equal(data.subtotalCents, 5000);
+  assert.equal(data.discountCents, 500);
+  assert.equal(data.missingCents, 0);
+
+  addCoupon(env, { code: 'MINIMO', discount_type: 'fixed', discount_value: 1000, min_subtotal_cents: 8000 });
+  data = await (await validateCoupon(env, { code: 'MINIMO' })).json();
+  assert.equal(data.discountCents, 0);
+  assert.equal(data.missingCents, 3000, 'diz quanto falta para o mínimo');
+  assert.match(data.message, /a partir de R\$\s*80,00\. Faltam R\$\s*30,00/);
+
+  addCoupon(env, { code: 'SOLOJA2', unit_id: 'store-2' });
+  response = await validateCoupon(env, { code: 'SOLOJA2' });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, 'Este cupom não vale para esta loja.');
+  addCoupon(env, { code: 'PAUSADO', active: 0 });
+  assert.equal((await validateCoupon(env, { code: 'PAUSADO' })).status, 409);
+  addCoupon(env, { code: 'VENCIDO', expires_at: Date.now() - 1000 });
+  response = await validateCoupon(env, { code: 'VENCIDO' });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /expirou em/);
+  assert.equal((await validateCoupon(env, { code: 'NAOEXISTE' })).status, 404);
+  assert.equal((await validateCoupon(env, { code: '!!' })).status, 400);
+});
+
+test('coupon checks have their own rate limit, apart from orders', async () => {
+  const env = couponEnv();
+  addCoupon(env);
+  for (let i = 0; i < 20; i += 1) assert.equal((await validateCoupon(env, { code: 'BOLO10' })).status, 200);
+  const blocked = await validateCoupon(env, { code: 'BOLO10' });
+  assert.equal(blocked.status, 429);
+  assert.match((await blocked.json()).error, /tentativas de cupom/);
+  assert.equal((await postOrder(env, { items: [{ productId: 'cake-1', quantity: 1 }] })).status, 201, 'pedidos não são afetados');
+});
+
+test('coupon lifecycle: a pending order reserves the last use, rejecting frees it, approving counts and cancelling gives it back', async () => {
+  const env = couponEnv();
+  const coupon = addCoupon(env, { code: 'ULTIMO', discount_type: 'fixed', discount_value: 700, max_uses: 1 });
+  const items = [{ productId: 'cake-1', quantity: 2 }];
+
+  const first = await postOrder(env, { items, couponCode: 'ultimo' });
+  assert.equal(first.status, 201);
+  const order = await first.json();
+  assert.equal(order.couponCode, 'ULTIMO');
+  assert.equal(order.discountCents, 700);
+  assert.equal(env.DB.orders[0].coupon_code, 'ULTIMO');
+  assert.equal(env.DB.orders[0].discount_cents, 700);
+  assert.equal(coupon.used_count, 0, 'pendente só reserva');
+
+  // O único uso está reservado: o segundo pedido não leva o cupom (e não é gravado).
+  const second = await postOrder(env, { items, couponCode: 'ULTIMO' });
+  assert.equal(second.status, 409);
+  const refused = await second.json();
+  assert.equal(refused.coupon, 'invalid');
+  assert.equal(refused.error, 'Este cupom já atingiu o limite de usos.');
+  assert.equal(env.DB.orders.length, 1);
+
+  const token = await login(env);
+  const decide = (id, action, body = {}) => worker.fetch(new Request(
+    `https://api.example.workers.dev/api/admin/orders/${id}/${action}`,
+    { method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  ), env);
+
+  // Rejeitar: o cupom não é usado e a reserva volta a ficar livre.
+  assert.equal((await decide(order.id, 'reject')).status, 200);
+  assert.equal(coupon.used_count, 0);
+  const again = await postOrder(env, { items, couponCode: 'ULTIMO' });
+  assert.equal(again.status, 201);
+  const reserved = await again.json();
+
+  // Aprovar: o contador sobe.
+  assert.equal((await decide(reserved.id, 'approve')).status, 200);
+  assert.equal(coupon.used_count, 1);
+  assert.equal((await postOrder(env, { items, couponCode: 'ULTIMO' })).status, 409, 'esgotado');
+
+  // Cancelar um aprovado devolve o uso.
+  assert.equal((await decide(reserved.id, 'cancel')).status, 200);
+  assert.equal(coupon.used_count, 0);
+  assert.equal((await postOrder(env, { items, couponCode: 'ULTIMO' })).status, 201);
+});
+
+test('orders refuse a coupon below its minimum, from another store or expired, and admin lists carry the discount', async () => {
+  const env = couponEnv();
+  addCoupon(env, { code: 'MINIMO', min_subtotal_cents: 9000 });
+  addCoupon(env, { code: 'SOLOJA2', unit_id: 'store-2' });
+  addCoupon(env, { code: 'METADE', discount_value: 50 });
+  const items = [{ productId: 'cake-1', quantity: 2 }];
+  const below = await postOrder(env, { items, couponCode: 'MINIMO' });
+  assert.equal(below.status, 409);
+  assert.match((await below.json()).error, /Faltam R\$\s*40,00/);
+  assert.equal((await postOrder(env, { items, couponCode: 'SOLOJA2' })).status, 409);
+  assert.equal((await postOrder(env, { items, couponCode: '!!' })).status, 400);
+  assert.equal(env.DB.orders.length, 0);
+
+  assert.equal((await postOrder(env, { items, couponCode: 'METADE' })).status, 201);
+  const token = await login(env);
+  const list = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/orders?view=pending', {
+    headers: { Origin: origin, Authorization: `Bearer ${token}` },
+  }), env);
+  const [listed] = (await list.json()).orders;
+  assert.equal(listed.couponCode, 'METADE');
+  assert.equal(listed.discountCents, 2500);
+});
+
+test('admin creates, lists, edits, pauses and deletes coupons with validation', async () => {
+  const env = couponEnv();
+  const token = await login(env);
+  const call = (path, method = 'GET', body) => worker.fetch(new Request(`https://api.example.workers.dev${path}`, {
+    method,
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }), env);
+  assert.equal((await worker.fetch(new Request('https://api.example.workers.dev/api/admin/coupons', {
+    headers: { Origin: origin },
+  }), env)).status, 401);
+
+  const base = { code: 'natal-25', description: '  Natal   2026 ', discountType: 'percent', discountValue: 25 };
+  for (const invalid of [
+    { ...base, code: 'x' },
+    { ...base, discountValue: 101 },
+    { ...base, discountType: 'fixed', discountValue: 0 },
+    { ...base, discountType: 'outro' },
+    { ...base, maxUses: 0 },
+    { ...base, expiresAt: Date.now() - 1 },
+    { ...base, unitId: 'nao-existe' },
+  ]) {
+    assert.equal((await call('/api/admin/coupons', 'POST', invalid)).status, 400, JSON.stringify(invalid));
+  }
+  const created = await call('/api/admin/coupons', 'POST', {
+    ...base, maxUses: 50, expiresAt: Date.now() + 86_400_000, unitId: 'store-1', minSubtotalCents: 3000,
+  });
+  assert.equal(created.status, 201);
+  const { coupon } = await created.json();
+  assert.equal(coupon.code, 'NATAL-25');
+  assert.equal(coupon.description, 'Natal 2026');
+  assert.equal(coupon.maxUses, 50);
+  assert.equal(coupon.status, 'active');
+  assert.equal((await call('/api/admin/coupons', 'POST', { ...base })).status, 409, 'código repetido');
+
+  const listed = await (await call('/api/admin/coupons')).json();
+  assert.equal(listed.coupons.length, 1);
+  assert.equal(listed.coupons[0].pendingCount, 0);
+
+  const paused = await call(`/api/admin/coupons/${coupon.id}`, 'PUT', {
+    description: 'Natal', discountType: 'fixed', discountValue: 500, minSubtotalCents: 0,
+    maxUses: null, expiresAt: null, unitId: null, active: false,
+  });
+  assert.equal(paused.status, 200);
+  const updated = (await paused.json()).coupon;
+  assert.equal(updated.status, 'paused');
+  assert.equal(updated.discountType, 'fixed');
+  assert.equal(updated.code, 'NATAL-25', 'o código não muda');
+  assert.equal((await validateCoupon(env, { code: 'NATAL-25' })).status, 409, 'pausado não vale');
+
+  assert.equal((await call(`/api/admin/coupons/${coupon.id}`, 'DELETE')).status, 200);
+  assert.equal(env.DB.coupons.length, 0);
+  assert.equal((await call(`/api/admin/coupons/${coupon.id}`, 'DELETE')).status, 404);
+});
+
+test('backup v4 carries coupons and the order discount, and rejects broken coupons', async () => {
+  // Lojas completas (com slug e posição), porque a exportação valida as linhas.
+  const env = createEnv();
+  addCoupon(env, { code: 'BACKUP5', used_count: 3, max_uses: 10 });
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}` };
+  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
+  assert.equal(exported.status, 200);
+  const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
+  assert.equal(backup.version, 4);
+  assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
+  assert.equal(backup.tables.coupons[0].used_count, 3);
+
+  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  }), env);
+  const broken = { ...backup, tables: { ...backup.tables, coupons: [{ ...backup.tables.coupons[0], code: 'minúsculo' }] } };
+  assert.equal((await importBackup(broken)).status, 400);
+  const imported = await importBackup(backup);
+  assert.equal(imported.status, 200);
+  assert.equal((await imported.json()).imported.coupons, 1);
+  const couponInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO coupons'));
+  assert.equal(JSON.parse(couponInsert.boundValues[0])[0].code, 'BACKUP5');
 });

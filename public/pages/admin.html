@@ -30,7 +30,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="../css/style.css?v=20" />
+  <link rel="stylesheet" href="../css/style.css?v=21" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -77,12 +77,13 @@
         <p id="public-menu-links" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-bolaria-forest/70"></p>
       </div>
 
-      <!-- Abas do painel: cada uma tem endereço próprio (#pedidos, #cardapio, #lojas). -->
+      <!-- Abas do painel: cada uma tem endereço próprio (#pedidos, #cardapio, #cupons, #lojas). -->
       <nav class="sticky top-0 z-30 -mx-4 mt-4 bg-bolaria-cream/95 px-4 py-2 backdrop-blur md:mx-0 md:rounded-full md:px-2" aria-label="Seções do painel">
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
           <a href="#pedidos" data-admin-tab-link="pedidos" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Pedidos</a>
           <a href="#cardapio" data-admin-tab-link="cardapio" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Cardápio</a>
-          <a href="#lojas" data-admin-tab-link="lojas" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Lojas e backup</a>
+          <a href="#cupons" data-admin-tab-link="cupons" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Cupons</a>
+          <a href="#lojas" data-admin-tab-link="lojas" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Lojas<span class="hidden sm:inline"> e backup</span></a>
         </div>
       </nav>
 
@@ -121,6 +122,94 @@
           </label>
         </div>
         <div id="orders-list" class="mt-4 space-y-3" aria-live="polite"></div>
+      </section>
+      </div>
+
+      <!-- Cupons: script/admin/coupons.js. Pedido pendente reserva o uso; aprovado conta; rejeitado libera. -->
+      <div data-admin-tab="cupons" class="hidden">
+      <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="coupon-form-heading">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="coupon-form-heading" class="font-serif text-2xl font-semibold">Novo cupom</h2>
+            <p class="mt-1 text-sm text-bolaria-forest/70">O cliente digita o código na sacola. Enquanto o pedido está pendente o uso fica reservado; ao aprovar, ele conta; ao rejeitar, volta a ficar livre.</p>
+          </div>
+        </div>
+        <form id="coupon-form" class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]" novalidate>
+          <div class="grid gap-3 rounded-2xl bg-bolaria-cream p-4 sm:grid-cols-2">
+            <label class="block text-sm font-semibold">Código
+              <div class="mt-1 flex gap-2">
+                <input name="code" maxlength="24" required autocomplete="off" spellcheck="false" placeholder="BOLO10"
+                  class="min-w-0 flex-1 rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-mono font-normal uppercase tracking-wider disabled:bg-bolaria-sageLight/60 disabled:text-bolaria-forest/60" />
+                <button type="button" id="coupon-generate" class="shrink-0 rounded-xl border border-bolaria-sage/50 bg-white px-3 text-sm font-semibold hover:bg-bolaria-sageLight" title="Gerar um código">🎲 Gerar</button>
+              </div>
+            </label>
+            <label class="block text-sm font-semibold">Descrição <span class="font-normal text-bolaria-forest/60">(só para você)</span>
+              <input name="description" maxlength="80" placeholder="Ex.: Inauguração, clientes do Instagram" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal" />
+            </label>
+            <fieldset class="sm:col-span-2">
+              <legend class="text-sm font-semibold">Desconto</legend>
+              <div class="mt-1 flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-full bg-white p-1 ring-1 ring-bolaria-sage/40" role="radiogroup" aria-label="Tipo de desconto">
+                  <label class="coupon-type"><input type="radio" name="discountType" value="percent" checked class="sr-only" /><span>% do pedido</span></label>
+                  <label class="coupon-type"><input type="radio" name="discountType" value="fixed" class="sr-only" /><span>R$ fixo</span></label>
+                </div>
+                <div class="flex items-center overflow-hidden rounded-xl border border-bolaria-sage/40 bg-white">
+                  <span id="coupon-value-prefix" class="hidden bg-bolaria-sageLight px-2.5 py-2.5 text-sm">R$</span>
+                  <input name="discountValue" type="number" min="1" step="1" inputmode="decimal" required placeholder="10" class="w-28 px-3 py-2.5 font-normal focus:outline-none" />
+                  <span id="coupon-value-suffix" class="bg-bolaria-sageLight px-2.5 py-2.5 text-sm">%</span>
+                </div>
+              </div>
+            </fieldset>
+            <label class="block text-sm font-semibold">Pedido mínimo <span class="font-normal text-bolaria-forest/60">(opcional)</span>
+              <div class="mt-1 flex items-center overflow-hidden rounded-xl border border-bolaria-sage/40 bg-white">
+                <span class="bg-bolaria-sageLight px-2.5 py-2.5 text-sm">R$</span>
+                <input name="minSubtotal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" class="min-w-0 flex-1 px-3 py-2.5 font-normal focus:outline-none" />
+              </div>
+            </label>
+            <label class="block text-sm font-semibold">Vale em
+              <select name="unitId" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal">
+                <option value="">Todas as lojas</option>
+              </select>
+            </label>
+            <fieldset class="sm:col-span-2 rounded-xl border border-dashed border-bolaria-sage/50 bg-white/60 p-3">
+              <legend class="px-1 text-sm font-semibold">Expira por <span class="font-normal text-bolaria-forest/60">(marque um, os dois ou nenhum)</span></legend>
+              <div class="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="expiresByDate" class="h-4 w-4 accent-bolaria-olive" /> ⏳ Data e hora</label>
+                  <input name="expiresAt" type="datetime-local" disabled class="mt-2 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm disabled:opacity-50" />
+                  <div class="mt-2 flex flex-wrap gap-1.5" data-coupon-quick-dates>
+                    <button type="button" data-coupon-days="1" class="coupon-chip">Hoje</button>
+                    <button type="button" data-coupon-days="7" class="coupon-chip">+7 dias</button>
+                    <button type="button" data-coupon-days="30" class="coupon-chip">+30 dias</button>
+                    <button type="button" data-coupon-days="month" class="coupon-chip">Fim do mês</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="expiresByUses" class="h-4 w-4 accent-bolaria-olive" /> 🎟️ Número de usos</label>
+                  <input name="maxUses" type="number" min="1" step="1" disabled placeholder="Ex.: 50" class="mt-2 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm disabled:opacity-50" />
+                  <p class="mt-2 text-xs text-bolaria-forest/60">Conta pedidos aprovados. Pendentes reservam o uso até a decisão.</p>
+                </div>
+              </div>
+            </fieldset>
+            <div class="flex flex-wrap gap-2 sm:col-span-2">
+              <button type="submit" id="coupon-submit" class="rounded-full bg-bolaria-gold px-5 py-3 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Criar cupom</button>
+              <button type="button" id="coupon-cancel-edit" class="hidden rounded-full border border-bolaria-sage px-5 py-3 text-sm font-semibold hover:bg-bolaria-sageLight">Cancelar edição</button>
+            </div>
+          </div>
+          <!-- Prévia: como o cupom fica para quem administra (o cliente vê o desconto na sacola). -->
+          <div class="flex flex-col gap-2">
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Prévia</p>
+            <div id="coupon-preview" aria-live="polite"></div>
+          </div>
+        </form>
+      </section>
+
+      <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="coupon-list-heading">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="coupon-list-heading" class="font-serif text-2xl font-semibold">Cupons cadastrados</h2>
+          <button type="button" id="coupon-refresh" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Atualizar</button>
+        </div>
+        <div id="coupon-list" class="mt-4 grid gap-4 md:grid-cols-2" aria-live="polite"></div>
       </section>
       </div>
 
@@ -306,11 +395,12 @@
   </div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/admin/core.js?v=13"></script>
+  <script src="../script/admin/core.js?v=14"></script>
   <script src="../script/admin/catalog.js?v=4"></script>
   <script src="../script/admin/units.js?v=9"></script>
-  <script src="../script/admin/orders.js?v=11"></script>
+  <script src="../script/admin/orders.js?v=12"></script>
+  <script src="../script/admin/coupons.js?v=1"></script>
   <script src="../script/admin/backup.js?v=2"></script>
-  <script src="../script/admin/main.js?v=12"></script>
+  <script src="../script/admin/main.js?v=13"></script>
 </body>
 </html>

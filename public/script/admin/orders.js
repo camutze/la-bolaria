@@ -13,6 +13,17 @@ function orderNumberLabel(order) {
   return order?.number || String(order?.id || '').slice(0, 8);
 }
 
+/** Total do pedido: subtotal − cupom + frete (quando já combinado). */
+function orderTotalCents(order) {
+  const fee = order.fulfillment === 'delivery' && order.deliveryFeeCents != null ? order.deliveryFeeCents : 0;
+  return order.subtotalCents - (order.discountCents || 0) + fee;
+}
+
+/** Linha do cupom para mensagens: "🎟️ Cupom BOLO10: −R$ 5,00". */
+function couponLine(order) {
+  return order.discountCents ? `🎟️ Cupom ${order.couponCode}: −${formatAdminCurrency(order.discountCents)}` : '';
+}
+
 function buildOrderApprovalMessage(order) {
   const isDelivery = order.fulfillment === 'delivery';
   const hasFee = isDelivery && order.deliveryFeeCents != null;
@@ -26,6 +37,7 @@ function buildOrderApprovalMessage(order) {
     ...order.items.map((item) => `• ${item.quantity}x ${item.name} — ${formatAdminCurrency(item.lineTotalCents)}`),
     '',
     `💰 Subtotal: ${formatAdminCurrency(order.subtotalCents)}`,
+    ...(order.discountCents ? [couponLine(order)] : []),
   ];
   if (isDelivery) {
     lines.push(!hasFee
@@ -33,9 +45,10 @@ function buildOrderApprovalMessage(order) {
       : order.deliveryFeeCents === 0
         ? '🚚 Frete: *grátis* 🎉'
         : `🚚 Frete combinado: ${formatAdminCurrency(order.deliveryFeeCents)}`);
-    if (hasFee) lines.push(`💵 *Total: ${formatAdminCurrency(order.subtotalCents + order.deliveryFeeCents)}*`);
+    if (hasFee) lines.push(`💵 *Total: ${formatAdminCurrency(orderTotalCents(order))}*`);
     lines.push('', `📍 Endereço de entrega: ${order.deliveryAddress}`);
   } else {
+    if (order.discountCents) lines.push(`💵 *Total: ${formatAdminCurrency(orderTotalCents(order))}*`);
     lines.push('', '🏪 Retirada na loja.');
   }
   const receiptLink = adminState.receiptLinks[order.id];
@@ -114,7 +127,7 @@ function googleCalendarUrl(order) {
   const slot = /^(\d{2})-(\d{2})$/.exec(order.scheduledSlot || '');
   if (!date || !slot) return '';
   const isDelivery = order.fulfillment === 'delivery';
-  const totalCents = order.subtotalCents + (isDelivery && order.deliveryFeeCents != null ? order.deliveryFeeCents : 0);
+  const totalCents = orderTotalCents(order);
   const receiptLink = adminState.receiptLinks[order.id];
   const details = [
     ...order.items.map((item) => `• ${item.quantity}x ${item.name} — ${formatAdminCurrency(item.lineTotalCents)}`),
@@ -213,8 +226,11 @@ function renderOrders() {
     const fee = order.fulfillment === 'delivery' && order.deliveryFeeCents != null
       ? `<p><span class="font-semibold">Frete:</span> ${order.deliveryFeeCents === 0 ? 'grátis' : formatAdminCurrency(order.deliveryFeeCents)}</p>`
       : '';
-    const total = order.fulfillment === 'delivery' && order.deliveryFeeCents != null
-      ? `<p><span class="font-semibold">Total:</span> ${formatAdminCurrency(order.subtotalCents + order.deliveryFeeCents)}</p>`
+    const discount = order.discountCents
+      ? `<p><span class="font-semibold">Cupom:</span> <span class="rounded-md bg-bolaria-creamWarm px-1.5 py-0.5 font-mono text-xs font-bold">${escapeAdminHtml(order.couponCode)}</span> −${formatAdminCurrency(order.discountCents)}</p>`
+      : '';
+    const total = (order.fulfillment === 'delivery' && order.deliveryFeeCents != null) || order.discountCents
+      ? `<p><span class="font-semibold">Total:</span> ${formatAdminCurrency(orderTotalCents(order))}${order.fulfillment === 'delivery' && order.deliveryFeeCents == null ? ' + frete' : ''}</p>`
       : '';
     return `${dayHeading}
       <article data-order-row="${escapeAdminHtml(order.id)}" class="rounded-2xl border border-bolaria-sage/25 p-4 md:p-5">
@@ -232,7 +248,7 @@ function renderOrders() {
           <div class="space-y-2">
             <ul class="space-y-1">${itemRows}</ul>
             <p><span class="font-semibold">Subtotal:</span> ${formatAdminCurrency(order.subtotalCents)}</p>
-            ${fee}${total}${delivery}
+            ${discount}${fee}${total}${delivery}
             <p><span class="font-semibold">WhatsApp:</span> ${order.customerPhone ? escapeAdminHtml(order.customerPhone) : 'não informado'}</p>
             ${order.notes ? `<p><span class="font-semibold">Observações:</span> ${escapeAdminHtml(order.notes)}</p>` : ''}
             <p class="text-xs text-bolaria-forest/60">Status atualizado em ${new Date(order.statusUpdatedAt).toLocaleString('pt-BR')}</p>
@@ -476,7 +492,7 @@ function scheduledLabel(order) {
 function ordersToCsv(orders, { cashier = '', closedAt = Date.now() } = {}) {
   const closed = brasiliaParts(closedAt);
   const approved = orders.filter((order) => order.status === 'approved');
-  const orderTotal = (order) => order.subtotalCents + (order.fulfillment === 'delivery' ? order.deliveryFeeCents || 0 : 0);
+  const orderTotal = orderTotalCents;
   const countStatus = (status) => orders.filter((order) => order.status === status).length;
   const stores = [...new Set(orders.map((order) => order.unitName).filter(Boolean))].join(', ');
   const summary = [
@@ -488,11 +504,12 @@ function ordersToCsv(orders, { cashier = '', closedAt = Date.now() } = {}) {
     ['Aprovados', String(approved.length)],
     ['Rejeitados', String(countStatus('rejected'))],
     ['Cancelados', String(countStatus('cancelled'))],
+    ['Descontos de cupom nos aprovados (R$)', csvMoney(approved.reduce((sum, order) => sum + (order.discountCents || 0), 0))],
     ['Total aprovado (R$)', csvMoney(approved.reduce((sum, order) => sum + orderTotal(order), 0))],
     [],
   ];
   const header = ['Pedido', 'Data', 'Hora', 'Agendado para', 'Loja', 'Cliente', 'WhatsApp', 'Situação', 'Modalidade', 'Endereço',
-    'Itens', 'Subtotal (R$)', 'Frete (R$)', 'Total (R$)', 'Observações'];
+    'Itens', 'Subtotal (R$)', 'Cupom', 'Desconto (R$)', 'Frete (R$)', 'Total (R$)', 'Observações'];
   const rows = orders.map((order) => {
     const when = brasiliaParts(order.createdAt);
     const fee = order.fulfillment === 'delivery' ? order.deliveryFeeCents ?? null : null;
@@ -509,8 +526,10 @@ function ordersToCsv(orders, { cashier = '', closedAt = Date.now() } = {}) {
       order.fulfillment === 'delivery' ? order.deliveryAddress : '',
       order.items.map((item) => `${item.quantity}x ${item.name}`).join(' | '),
       csvMoney(order.subtotalCents),
+      order.couponCode || '',
+      csvMoney(order.discountCents || 0),
       csvMoney(fee),
-      csvMoney(order.subtotalCents + (fee || 0)),
+      csvMoney(orderTotalCents(order)),
       order.notes || '',
     ];
   });
@@ -558,7 +577,7 @@ async function closeRegister(button) {
       'text/csv;charset=utf-8',
     );
     const approved = result.orders.filter((order) => order.status === 'approved');
-    const approvedTotal = approved.reduce((sum, order) => sum + order.subtotalCents + (order.deliveryFeeCents || 0), 0);
+    const approvedTotal = approved.reduce((sum, order) => sum + orderTotalCents(order), 0);
     const summary = `Caixa fechado por ${cashier}: ${result.orders.length} pedido(s) no CSV, ${approved.length} aprovado(s) somando ${formatAdminCurrency(approvedTotal)}.`;
     // Só depois de o CSV ser gerado: apaga do banco exatamente os pedidos deste fechamento.
     // Se falhar, eles continuam marcados e entram de novo no próximo fechamento.

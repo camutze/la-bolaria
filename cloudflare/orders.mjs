@@ -10,6 +10,13 @@ import {
   readLimitedBody,
   responseJson,
 } from './http.mjs';
+import {
+  checkCoupon,
+  COUPON_RESERVATION_SQL,
+  minimumMessage,
+  normalizeCouponCode,
+  publicCoupon,
+} from './coupons.mjs';
 import { createOrderReceiptPdf, formatOrderNumber } from './order-receipt.mjs';
 import {
   addDays,
@@ -25,6 +32,8 @@ import {
 const ORDER_REQUEST_WINDOW_SECONDS = 15 * 60;
 
 const ORDER_REQUEST_LIMIT = 30;
+// Conferir cupons tem limite próprio (mesma janela), para ninguém adivinhar códigos à força.
+const COUPON_CHECK_LIMIT = 20;
 
 const MAX_ORDER_BODY_BYTES = 16 * 1024;
 
@@ -69,13 +78,18 @@ async function verifyOrderReceiptToken(token, orderId, secret, now = Date.now())
   return claims.expiresAt <= now ? 'expired' : 'valid';
 }
 
-async function checkOrderRateLimit(request, env, url) {
+async function checkOrderRateLimit(request, env, url, {
+  scope = '',
+  limit = ORDER_REQUEST_LIMIT,
+  message = 'Muitas tentativas de pedido. Aguarde 15 minutos e tente novamente.',
+} = {}) {
   const secret = sessionSecret(env, url);
   if (!secret || (!isLocalDevelopment(url) && secret.length < 32)) {
     return { error: 'O cadastro de pedidos ainda não está configurado.', status: 503 };
   }
+  // O escopo separa as contagens (pedidos e cupons) na mesma tabela.
   const ipHash = base64UrlEncode(await signature(
-    request.headers.get('CF-Connecting-IP') || 'unknown',
+    `${scope}${request.headers.get('CF-Connecting-IP') || 'unknown'}`,
     secret,
   ));
   const now = Math.floor(Date.now() / 1000);
@@ -85,9 +99,7 @@ async function checkOrderRateLimit(request, env, url) {
   const recent = await env.DB.prepare(
     'SELECT COUNT(*) AS count FROM order_rate_limits WHERE ip_hash = ? AND attempted_at > ?',
   ).bind(ipHash, now - ORDER_REQUEST_WINDOW_SECONDS).first();
-  if (recent?.count >= ORDER_REQUEST_LIMIT) {
-    return { error: 'Muitas tentativas de pedido. Aguarde 15 minutos e tente novamente.', status: 429 };
-  }
+  if (recent?.count >= limit) return { error: message, status: 429 };
   await env.DB.prepare('INSERT INTO order_rate_limits (ip_hash, attempted_at) VALUES (?, ?)')
     .bind(ipHash, now)
     .run();
@@ -244,6 +256,39 @@ export async function handleUnitAgenda(env, url, origin, unitId) {
   return responseJson({ days }, 200, origin, NO_STORE);
 }
 
+/**
+ * "Aplicar cupom" na sacola: confere o código para a loja e os itens (subtotal recalculado aqui).
+ * Abaixo do pedido mínimo devolve 200 com `missingCents`, para o cardápio dizer quanto falta.
+ */
+export async function handleCouponValidate(request, env, origin, url) {
+  const throttle = await checkOrderRateLimit(request, env, url, {
+    scope: 'coupon:',
+    limit: COUPON_CHECK_LIMIT,
+    message: 'Muitas tentativas de cupom. Aguarde 15 minutos e tente novamente.',
+  });
+  if (throttle.error) return responseJson({ error: throttle.error }, throttle.status, origin, NO_STORE);
+  const parsed = await readOrderBody(request);
+  if (parsed.error) return responseJson({ error: parsed.error }, parsed.status, origin, NO_STORE);
+  const body = parsed.body;
+  if (!body || typeof body !== 'object' || typeof body.unitId !== 'string' || !body.unitId || body.unitId.length > 100
+    || typeof body.code !== 'string' || body.code.length > 40) {
+    return responseJson({ error: 'Informe o cupom e a loja.' }, 400, origin, NO_STORE);
+  }
+  const itemError = validateOrderItems(body.items);
+  if (itemError) return responseJson({ error: itemError }, 400, origin, NO_STORE);
+  const catalog = await getOrderProducts(env, body.items);
+  if (catalog.error) return responseJson({ error: catalog.error }, 409, origin, NO_STORE);
+  const check = await checkCoupon(env, { code: body.code, unitId: body.unitId, subtotalCents: catalog.subtotalCents });
+  if (check.error) return responseJson({ error: check.error }, check.status, origin, NO_STORE);
+  return responseJson({
+    coupon: publicCoupon(check.coupon),
+    subtotalCents: catalog.subtotalCents,
+    discountCents: check.discountCents,
+    missingCents: check.missingCents,
+    ...(check.missingCents ? { message: minimumMessage(check.missingCents, check.coupon) } : {}),
+  }, 200, origin, NO_STORE);
+}
+
 export async function handleCreateOrder(request, env, origin, url) {
   const throttle = await checkOrderRateLimit(request, env, url);
   if (throttle.error) return responseJson({ error: throttle.error }, throttle.status, origin);
@@ -261,7 +306,8 @@ export async function handleCreateOrder(request, env, origin, url) {
     || (typeof body.customerPhone === 'string' && body.customerPhone.length > 24)
     || (rawCustomerPhone.trim() && !customerPhone)
     || !['pickup', 'delivery'].includes(body.fulfillment)
-    || (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 1000))) {
+    || (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 1000))
+    || (body.couponCode !== undefined && body.couponCode !== '' && !normalizeCouponCode(body.couponCode))) {
     return responseJson({ error: 'Confira o nome, telefone opcional e modalidade do pedido.' }, 400, origin);
   }
   const itemError = validateOrderItems(body.items);
@@ -278,6 +324,16 @@ export async function handleCreateOrder(request, env, origin, url) {
   if (catalog.error) return responseJson({ error: catalog.error }, 409, origin);
   if (catalog.hasMadeToOrder && body.agendamento == null) {
     return responseJson({ error: 'Este pedido tem item sob encomenda: escolha uma data.' }, 400, origin);
+  }
+  // Cupom: conferido aqui; o uso é reservado no INSERT (ver COUPON_RESERVATION_SQL).
+  let coupon = null;
+  if (body.couponCode) {
+    const check = await checkCoupon(env, { code: body.couponCode, unitId: unit.id, subtotalCents: catalog.subtotalCents });
+    if (check.error) return responseJson({ error: check.error, coupon: 'invalid' }, check.status, origin);
+    if (check.missingCents) {
+      return responseJson({ error: minimumMessage(check.missingCents, check.coupon), coupon: 'invalid' }, 409, origin);
+    }
+    coupon = { code: check.coupon.code, discountCents: check.discountCents };
   }
   const scheduleConfig = normalizeScheduleConfig(unit.schedule_config);
   // Pedido agendado (encomenda): data e faixa validadas aqui; a vaga é garantida no INSERT.
@@ -339,6 +395,8 @@ export async function handleCreateOrder(request, env, origin, url) {
     deliveryAddress,
     routeUrl,
     subtotalCents: catalog.subtotalCents,
+    couponCode: coupon?.code ?? null,
+    discountCents: coupon?.discountCents ?? 0,
     status: 'pending',
     paymentStatus: 'pending',
     createdAt,
@@ -352,7 +410,7 @@ export async function handleCreateOrder(request, env, origin, url) {
   const columns = `INSERT INTO orders (
       id, unit_id, customer_name, customer_phone, items, notes, fulfillment,
       delivery_address, subtotal_cents, status, payment_status, created_at, status_updated_at,
-      scheduled_date, scheduled_slot
+      scheduled_date, scheduled_slot, coupon_code, discount_cents
     )`;
   const values = [
     order.id,
@@ -368,20 +426,40 @@ export async function handleCreateOrder(request, env, origin, url) {
     order.createdAt,
     order.scheduledDate,
     order.scheduledSlot,
+    order.couponCode,
+    order.discountCents,
   ];
-  if (!schedule) {
-    await env.DB.prepare(`${columns} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?)`)
-      .bind(...values).run();
+  const placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?";
+  // Contar e gravar na mesma instrução: dois pedidos simultâneos não estouram a faixa nem o cupom.
+  const conditions = [];
+  const conditionValues = [];
+  if (schedule) {
+    conditions.push(`(SELECT COUNT(*) FROM orders
+              WHERE unit_id = ? AND scheduled_date = ? AND scheduled_slot = ?
+                AND status IN ('pending', 'approved')) < ?`);
+    conditionValues.push(order.unitId, order.scheduledDate, order.scheduledSlot, schedule.slot.capacity);
+  }
+  if (coupon) {
+    conditions.push(COUPON_RESERVATION_SQL);
+    conditionValues.push(coupon.code, order.unitId, order.createdAt);
+  }
+  if (!conditions.length) {
+    await env.DB.prepare(`${columns} VALUES (${placeholders})`).bind(...values).run();
   } else {
-    // Contar e gravar na mesma instrução: dois pedidos simultâneos não estouram a faixa.
     const inserted = await env.DB.prepare(
       `${columns}
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?
-       WHERE (SELECT COUNT(*) FROM orders
-              WHERE unit_id = ? AND scheduled_date = ? AND scheduled_slot = ?
-                AND status IN ('pending', 'approved')) < ?`,
-    ).bind(...values, order.unitId, order.scheduledDate, order.scheduledSlot, schedule.slot.capacity).run();
+       SELECT ${placeholders}
+       WHERE ${conditions.join('\n         AND ')}`,
+    ).bind(...values, ...conditionValues).run();
     if (!inserted.meta?.changes) {
+      // Qual condição falhou? O cupom é conferido de novo; se ainda vale, foi a faixa.
+      if (coupon) {
+        const recheck = await checkCoupon(env, { code: coupon.code, unitId: order.unitId, subtotalCents: order.subtotalCents });
+        if (recheck.error || recheck.missingCents) {
+          return responseJson({ error: recheck.error || 'Este cupom acabou de esgotar.', coupon: 'invalid' }, 409, origin);
+        }
+        if (!schedule) return responseJson({ error: 'Este cupom acabou de esgotar.', coupon: 'invalid' }, 409, origin);
+      }
       return responseJson({ error: 'Essa faixa acabou de esgotar. Escolha outro horário.' }, 409, origin);
     }
   }
@@ -447,6 +525,8 @@ function orderForAdmin(order) {
     fulfillment: order.fulfillment,
     deliveryAddress: order.delivery_address,
     subtotalCents: order.subtotal_cents,
+    couponCode: order.coupon_code ?? null,
+    discountCents: order.discount_cents || 0,
     deliveryFeeCents: order.delivery_fee_cents ?? null,
     status: order.status,
     paymentStatus: order.payment_status,
@@ -578,10 +658,18 @@ export async function handleOrdersAdmin(request, env, url, origin, secret) {
       } else if (!body || body.deliveryFeeCents !== undefined) {
         return responseJson({ error: 'Pedidos para retirada não aceitam valor de frete.' }, 400, origin);
       }
-      result = await env.DB.prepare(
-        `UPDATE orders SET status = 'approved', delivery_fee_cents = ?, status_updated_at = ?
-         WHERE id = ? AND status = 'pending'`,
-      ).bind(deliveryFeeCents, updatedAt, orderId).run();
+      // Aprovar e contar o uso do cupom juntos (batch = transação). O cupom só conta se o pedido
+      // foi mesmo aprovado por esta ação (status e horário batem).
+      [result] = await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE orders SET status = 'approved', delivery_fee_cents = ?, status_updated_at = ?
+           WHERE id = ? AND status = 'pending'`,
+        ).bind(deliveryFeeCents, updatedAt, orderId),
+        env.DB.prepare(
+          `UPDATE coupons SET used_count = used_count + 1
+           WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)`,
+        ).bind(orderId, updatedAt),
+      ]);
     } else if (action === 'reject') {
       if (current.status !== 'pending') {
         return responseJson({ error: 'Somente pedidos pendentes podem ser rejeitados.' }, 409, origin);
@@ -594,10 +682,22 @@ export async function handleOrdersAdmin(request, env, url, origin, secret) {
       if (!['pending', 'approved'].includes(current.status)) {
         return responseJson({ error: 'Somente pedidos pendentes ou aprovados podem ser cancelados.' }, 409, origin);
       }
-      result = await env.DB.prepare(
+      // Cancelar um pedido aprovado devolve o uso do cupom; um pendente só libera a reserva.
+      const cancel = env.DB.prepare(
         `UPDATE orders SET status = 'cancelled', status_updated_at = ?
-         WHERE id = ? AND status IN ('pending', 'approved')`,
-      ).bind(updatedAt, orderId).run();
+         WHERE id = ? AND status = ?`,
+      ).bind(updatedAt, orderId, current.status);
+      if (current.status === 'approved') {
+        [result] = await env.DB.batch([
+          cancel,
+          env.DB.prepare(
+            `UPDATE coupons SET used_count = MAX(used_count - 1, 0)
+             WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'cancelled' AND status_updated_at = ?)`,
+          ).bind(orderId, updatedAt),
+        ]);
+      } else {
+        result = await cancel.run();
+      }
     }
     if (!result.meta?.changes) {
       return responseJson({ error: 'O pedido foi alterado por outra ação. Atualize a lista antes de continuar.' }, 409, origin);

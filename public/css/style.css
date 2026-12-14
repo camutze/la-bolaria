@@ -781,3 +781,146 @@ html:has(.product-detail[open]) { overflow: hidden; }
   .filters-bar[data-compact="true"] .filters-search, .filters-bar[data-returning="true"] .filters-search { animation: none; }
   .site-header, .header-bag, #bag-bar, .dock-bag { transition: none !important; }
 }
+
+/* ---------- Cupons (painel: script/admin/coupons.js; sacola: cardapio.js) ---------- */
+/* Painel: escolha % ou R$ (pílulas) e atalhos de validade. */
+.coupon-type span {
+  display: inline-block;
+  padding: 0.4rem 0.9rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.coupon-type input:checked + span { background: #3b4b26; color: #fff; }
+.coupon-type input:focus-visible + span { outline: 3px solid #e3b45a; outline-offset: 2px; }
+.coupon-chip {
+  border-radius: 9999px;
+  border: 1px solid rgba(150, 176, 138, 0.6);
+  background: #fff;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #3b4b26;
+}
+.coupon-chip:hover { background: #e6ede2; }
+
+/* Tíquete: canhoto com o valor, picote tracejado e dois recortes redondos. */
+.coupon-ticket {
+  --ticket-accent: #688048;
+  position: relative;
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 10px 30px -18px rgba(59, 75, 38, 0.6), 0 0 0 1px rgba(150, 176, 138, 0.35);
+  -webkit-mask: radial-gradient(circle 0.65rem at 6.5rem 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 0.65rem at 6.5rem 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 0.65rem at 6.5rem 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 0.65rem at 6.5rem 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+.coupon-ticket--paused { --ticket-accent: #8a8f86; }
+.coupon-ticket--expired, .coupon-ticket--exhausted { --ticket-accent: #b9a27a; }
+.coupon-ticket--paused .coupon-ticket__body, .coupon-ticket--expired .coupon-ticket__body,
+.coupon-ticket--exhausted .coupon-ticket__body { opacity: 0.78; }
+.coupon-ticket__stub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 1rem 0.5rem;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.25), transparent 55%),
+    var(--ticket-accent);
+  color: #fff;
+  border-right: 2px dashed rgba(255, 255, 255, 0.75);
+  text-align: center;
+}
+.coupon-ticket__value { font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; font-weight: 700; line-height: 1; }
+.coupon-ticket__off { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.25em; opacity: 0.9; }
+.coupon-ticket__body { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem 1rem 0.9rem 1.15rem; }
+.coupon-ticket__code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #3b4b26;
+  word-break: break-all;
+}
+.coupon-ticket__description { margin: 0; font-size: 0.875rem; color: rgba(61, 82, 55, 0.8); }
+.coupon-ticket__rules { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+.coupon-ticket__rules li {
+  border-radius: 9999px;
+  background: #f5eac8;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #6b4f1d;
+}
+.coupon-ticket__meta { margin: 0; font-size: 0.75rem; color: rgba(61, 82, 55, 0.7); }
+.coupon-ticket__actions { display: flex; flex-wrap: wrap; gap: 0.35rem; padding-top: 0.25rem; }
+.coupon-ticket__actions button {
+  border-radius: 9999px;
+  border: 1px solid rgba(150, 176, 138, 0.55);
+  padding: 0.3rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #3b4b26;
+  background: #fff;
+}
+.coupon-ticket__actions button:hover { background: #e6ede2; }
+.coupon-ticket__actions .coupon-ticket__danger { border-color: rgba(185, 74, 58, 0.4); color: #9a3b2e; }
+.coupon-ticket__actions .coupon-ticket__danger:hover { background: #fbeae6; }
+.coupon-status { border-radius: 9999px; padding: 0.15rem 0.6rem; font-size: 0.72rem; font-weight: 700; }
+.coupon-status--active { background: #e6ede2; color: #3b4b26; }
+.coupon-status--paused { background: #eceee9; color: #555b52; }
+.coupon-status--expired, .coupon-status--exhausted { background: #f5eac8; color: #6b4f1d; }
+/* Barra de usos: aprovados (cheio) + reservados por pedidos pendentes (listrado). */
+.coupon-usage { display: flex; height: 0.45rem; overflow: hidden; border-radius: 9999px; background: #eef1ea; }
+.coupon-usage__used { background: var(--ticket-accent); }
+.coupon-usage__pending {
+  background: repeating-linear-gradient(135deg, #e3b45a 0 4px, #f3d9a3 4px 8px);
+}
+
+/* Sacola: "Tem um cupom?" e o cupom aplicado. */
+.coupon-entry summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #3b4b26;
+  text-decoration: underline dashed rgba(227, 180, 90, 0.9);
+  text-underline-offset: 4px;
+}
+.coupon-entry summary::-webkit-details-marker { display: none; }
+.coupon-applied {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1.5px dashed #25a244;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #effaf1, #fff);
+  padding: 0.6rem 0.75rem;
+  animation: coupon-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.coupon-applied--waiting { border-color: #e3b45a; background: linear-gradient(135deg, #fdf5e2, #fff); }
+.coupon-applied__badge {
+  flex-shrink: 0;
+  border-radius: 0.6rem;
+  background: #25a244;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #fff;
+}
+.coupon-applied--waiting .coupon-applied__badge { background: #e3b45a; color: #3b4b26; }
+.coupon-applied__text { display: flex; min-width: 0; flex: 1; flex-direction: column; font-size: 0.8rem; color: #3b4b26; line-height: 1.3; }
+.coupon-applied__remove { flex-shrink: 0; font-size: 0.75rem; font-weight: 600; color: rgba(61, 82, 55, 0.7); text-decoration: underline; }
+.coupon-applied__remove:hover { color: #9a3b2e; }
+@keyframes coupon-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .coupon-applied, .coupon-type span { animation: none; transition: none; }
+}
