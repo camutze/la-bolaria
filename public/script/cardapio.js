@@ -88,10 +88,18 @@ function availableSizes(product) {
   return (product.tamanhos || []).filter((size) => size.disponivel !== false && isValidPrice(size.preco));
 }
 
-/** Tamanho selecionado no card: o escolhido pelo cliente ou o primeiro disponível. */
+/** "Médio", "Média", "Medio (12 fatias)"… : o tamanho que já vem marcado quando o produto tem vários. */
+function isMediumSize(size) {
+  return /^medi[oa]\b/.test(normalize(size?.nome));
+}
+
+/** Tamanho selecionado no card: o escolhido pelo cliente, senão o médio (se disponível), senão o primeiro disponível. */
 function selectedSize(product) {
   const sizes = availableSizes(product);
-  return sizes.find((size) => size.id === state.tamanhoEscolhido[product.id]) || sizes[0] || null;
+  return sizes.find((size) => size.id === state.tamanhoEscolhido[product.id])
+    || sizes.find(isMediumSize)
+    || sizes[0]
+    || null;
 }
 
 function isOrderable(product) {

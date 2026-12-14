@@ -424,7 +424,19 @@ test('cardapio keeps one card per product and stores each chosen size separately
   assert.equal(JSON.stringify(vm.runInContext('state.sacola', context)), JSON.stringify({ 'cake-1|v-baby': 1 }));
 
   const product = vm.runInContext('bolos[0]', context);
-  assert.equal(vm.runInContext('selectedSize(bolos[0]).id', context), 'v-baby');
+  assert.equal(vm.runInContext('selectedSize(bolos[0]).id', context), 'v-baby', 'médio indisponível: o primeiro disponível');
+  // Com o médio disponível, ele já vem marcado (Médio, Média, "Medio (12 fatias)"), sem perder a escolha do cliente.
+  for (const nome of ['Médio', 'Média', 'Medio (12 fatias)']) {
+    const sizes = JSON.stringify([
+      { id: 'b', nome: 'Baby', preco: 22, disponivel: true },
+      { id: 'm', nome, preco: 26, disponivel: true },
+      { id: 'g', nome: 'Grande', preco: 36, disponivel: true },
+    ]);
+    assert.equal(vm.runInContext(`selectedSize({ id: 'x', tamanhos: ${sizes} }).id`, context), 'm', nome);
+  }
+  assert.equal(vm.runInContext(`selectedSize({ id: 'x', tamanhos: [{ id: 'b', nome: 'Baby', preco: 1 }, { id: 'g', nome: 'Grande', preco: 2 }] }).id`, context), 'b', 'sem médio: o primeiro');
+  vm.runInContext("state.tamanhoEscolhido.y = 'g'", context);
+  assert.equal(vm.runInContext(`selectedSize({ id: 'y', tamanhos: [{ id: 'm', nome: 'Médio', preco: 1 }, { id: 'g', nome: 'Grande', preco: 2 }] }).id`, context), 'g', 'a escolha do cliente vale');
   const picker = context.sizePickerHtml(product);
   assert.equal((picker.match(/role="radio"/g) || []).length, 3);
   assert.match(picker, /data-size="v-medio"[\s\S]*?<\/button>/);

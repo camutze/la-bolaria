@@ -82,7 +82,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 **Catálogo** ([cloudflare/catalog.mjs](./cloudflare/catalog.mjs))
 - Vem 100% do cadastro, sem nada fixo no código. Produto sem foto mostra o ícone e a cor da categoria.
 - Fotos JPG, PNG ou WebP de até 5 MB são convertidas para WebP no painel; o R2 guarda só WebP.
-- Cada produto aceita até 10 tamanhos (`product_variants`), cada um com preço e disponibilidade. Com tamanhos, `products.price_cents` guarda o menor preço. A sacola usa a chave `produto|tamanho`.
+- Cada produto aceita até 10 tamanhos (`product_variants`), cada um com preço e disponibilidade. No cardápio, o tamanho "Médio" (ou "Média") já vem marcado quando está disponível; sem ele, o primeiro disponível (`selectedSize`). Com tamanhos, `products.price_cents` guarda o menor preço. A sacola usa a chave `produto|tamanho`.
 
 **Barra de busca flutuante (cardápio)**
 - A `section[aria-label="Buscar e filtrar"]` (`.filters-bar`) tem `data-compact`. Rolando para baixo com a barra presa, depois de 24 px, as categorias somem e a busca vira uma pílula de vidro (`backdrop-filter`). Rolando 24 px para cima, ou com a barra ainda no lugar dela, as categorias voltam (`nextCompactState`).
