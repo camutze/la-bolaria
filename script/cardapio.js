@@ -420,6 +420,77 @@ function isUnitOpenToday(unit, now = Date.now()) {
     && !blockedDates.includes(date);
 }
 
+/**
+ * Estado único de "loja fechada hoje", usado pelo banner, pelo selo do cabeçalho, pela sacola
+ * e pelo envio. O dia vem sempre de isUnitOpenToday (America/Sao_Paulo).
+ */
+function unitAvailabilityState(unit = unidadeAtiva(), now = Date.now()) {
+  const openToday = isUnitOpenToday(unit, now);
+  const enabled = Boolean(unit?.agenda?.enabled);
+  const nome = unit?.nome || 'loja';
+  if (openToday) return { openToday, scheduleEnabled: enabled, bannerMessage: '', bagMessage: '', action: null };
+  return enabled
+    ? {
+      openToday,
+      scheduleEnabled: enabled,
+      bannerMessage: `Hoje a ${nome} não abre. Por isso, pedidos para hoje não estão disponíveis. Você pode montar seu pedido e agendá-lo para um próximo dia de funcionamento.`,
+      bagMessage: 'Hoje não fazemos pedidos imediatos. Escolha uma data e um horário de funcionamento para o seu pedido.',
+      action: 'schedule',
+    }
+    : {
+      openToday,
+      scheduleEnabled: enabled,
+      bannerMessage: `Hoje a ${nome} não abre e o agendamento online não está disponível. Volte em um dia de funcionamento para fazer seu pedido.`,
+      bagMessage: 'Hoje não abrimos e o agendamento online não está disponível. Volte em um dia de funcionamento.',
+      action: unit?.whatsapp ? 'whatsapp' : null,
+    };
+}
+
+/** Mostra ou esconde o banner do topo e o selo do cabeçalho conforme o estado da loja hoje. */
+function renderClosedState(availability = unitAvailabilityState()) {
+  const banner = $('#unit-closed-banner');
+  if (!banner) return;
+  const closed = !availability.openToday;
+  banner.classList.toggle('hidden', !closed);
+  $('#unit-closed-badge')?.classList.toggle('hidden', !closed);
+  $('#unit-closed-message').textContent = availability.bannerMessage;
+  $('#unit-closed-action').classList.toggle('hidden', availability.action !== 'schedule');
+  const whatsapp = $('#unit-closed-whatsapp');
+  whatsapp.classList.toggle('hidden', availability.action !== 'whatsapp');
+  const unit = unidadeAtiva();
+  whatsapp.href = availability.action === 'whatsapp'
+    ? `https://api.whatsapp.com/send?phone=${unit.whatsapp}&text=${encodeURIComponent(`Olá! Vim pelo cardápio online da La Bolaria ${unit.nome} e gostaria de fazer um pedido.`)}`
+    : '#';
+}
+
+/** "Montar pedido agendado": com itens, abre a sacola no agendamento; sem itens, leva aos produtos. */
+function startScheduledOrder() {
+  if (bagCount()) {
+    openBag();
+    setTimeout(() => $('#bag-schedule')?.scrollIntoView?.({ block: 'nearest' }), 350);
+    return;
+  }
+  const grid = $('#grid');
+  if (!grid) return;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const filters = document.querySelector('section[aria-label="Buscar e filtrar"]');
+  const offset = filters?.getBoundingClientRect ? filters.getBoundingClientRect().bottom : 0;
+  window.scrollTo({ top: window.scrollY + grid.getBoundingClientRect().top - offset - 12, behavior: reduceMotion ? 'auto' : 'smooth' });
+  grid.setAttribute('tabindex', '-1');
+  grid.focus({ preventScroll: true });
+}
+
+// Uma aba aberta atravessa a meia-noite ou volta do segundo plano: reavalia o dia em Brasília.
+let lastClosedKey = '';
+function refreshClosedState() {
+  const availability = unitAvailabilityState();
+  const key = `${availability.openToday}|${availability.scheduleEnabled}`;
+  if (key === lastClosedKey) return;
+  lastClosedKey = key;
+  renderClosedState(availability);
+  updateWhenOptions();
+}
+
 function bagProductIds() {
   return [...new Set(Object.keys(state.sacola).map((key) => key.split('|')[0]))].sort();
 }
@@ -442,9 +513,9 @@ function leadTimeLabel(hours) {
 function updateWhenOptions() {
   const fieldset = $('#bag-when');
   if (!fieldset) return;
-  const unit = unidadeAtiva();
-  const enabled = scheduleEnabled();
-  const openToday = isUnitOpenToday(unit);
+  const availability = unitAvailabilityState();
+  const enabled = availability.scheduleEnabled;
+  const openToday = availability.openToday;
   const madeToOrder = bagMadeToOrder();
   if (madeToOrder.required) state.quando = 'scheduled';
   else if (!openToday) state.quando = enabled ? 'scheduled' : 'asap';
@@ -462,10 +533,7 @@ function updateWhenOptions() {
 
   const closedNotice = $('#bag-closed-notice');
   closedNotice.classList.toggle('hidden', openToday);
-  closedNotice.classList.toggle('flex', !openToday);
-  $('#bag-closed-message').textContent = enabled
-    ? 'Você pode agendar para um próximo dia de funcionamento.'
-    : 'Não há agendamentos disponíveis agora. Volte em um dia de funcionamento.';
+  $('#bag-closed-message').textContent = availability.bagMessage;
 
   const notice = $('#bag-made-to-order');
   const showNotice = madeToOrder.required;
@@ -926,13 +994,13 @@ function formatPhoneInput(value) {
 
 async function submitOrder() {
   if (orderSubmitting || !bagCount() || !unidadeAtiva().whatsapp) return;
-  const unit = unidadeAtiva();
+  const availability = unitAvailabilityState();
   const madeToOrder = bagMadeToOrder();
   if (madeToOrder.required && !scheduleEnabled()) {
     throw new Error('Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.');
   }
-  if (!isUnitOpenToday(unit) && state.quando !== 'scheduled') {
-    throw new Error(scheduleEnabled()
+  if (!availability.openToday && state.quando !== 'scheduled') {
+    throw new Error(availability.scheduleEnabled
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
       : 'A loja está fechada hoje e não está aceitando agendamentos no momento.');
   }
@@ -1042,6 +1110,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderUnitDetails();
   setupDeliveryOption();
   setupWhenOption();
+  refreshClosedState();
+  $('#unit-closed-action')?.addEventListener('click', startScheduledOrder);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshClosedState(); });
+  setInterval(refreshClosedState, 60 * 1000);
   if (!categorias.some((category) => category.id === state.categoria)) {
     state.categoria = 'todos';
     const url = new URL(window.location.href);

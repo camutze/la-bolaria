@@ -1,6 +1,6 @@
 # Tarefas · La Bolaria
 
-O que falta fazer, atualizado em 12/12/2026. As regras de trabalho e publicação estão no [AGENTS.md](./AGENTS.md).
+O que falta fazer, atualizado em 14/12/2026. As regras de trabalho e publicação estão no [AGENTS.md](./AGENTS.md).
 
 Ao terminar um item:
 1. Confira em produção (`https://cleia.camutze.com`).
@@ -21,7 +21,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias.
   - Piscininha Coração Red Velvet: a pasta tem só vídeos no começo.
 
 - [ ] Conferir no celular, no cardápio da HAUER:
-  - num domingo (dia fechado), o aviso "Hoje a loja não funciona" e só a opção de agendar;
+  - num domingo (dia fechado), o banner "Hoje não abrimos" no topo, o selo "Fechado hoje" e só a opção de agendar na sacola;
   - tocar numa categoria não faz a página pular para baixo.
 
 ## 2. Sincronização automática com o Google Agenda (opcional, M)
@@ -71,6 +71,8 @@ Ideia da loja: uma aba **Motoboys** para cadastrar nome e WhatsApp de cada motob
 
 Detalhes no `git log`.
 
+- **14/12/2026**
+  - **Aviso de loja fechada** ([plano](./PLANO_AVISO_LOJA_FECHADA.md)): banner no topo do cardápio, selo no cabeçalho e aviso da sacola com o mesmo estado; texto diferente com e sem agenda. Sem mudança no Worker.
 - **13/12/2026**
   - **Dias de funcionamento por loja** (sem migration): os dias da agenda valem para pedidos imediatos e agendados; o Worker recusa pedido imediato em dia fechado; o padrão passa a ser aberto todos os dias. Em produção, a HAUER (única loja) está com o domingo fechado.
   - **Cardápio:** escolher categoria não faz mais a página pular para baixo.

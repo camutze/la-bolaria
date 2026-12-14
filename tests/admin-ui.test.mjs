@@ -1512,6 +1512,11 @@ function loadScheduleScript({ agenda = { enabled: true }, products = [], fetch }
     'when-asap-option': { classList: fakeClassList() },
     'bag-closed-notice': { classList: fakeClassList() },
     'bag-closed-message': { textContent: '' },
+    'unit-closed-banner': { classList: fakeClassList() },
+    'unit-closed-badge': { classList: fakeClassList() },
+    'unit-closed-message': { textContent: '' },
+    'unit-closed-action': { classList: fakeClassList() },
+    'unit-closed-whatsapp': { classList: fakeClassList(), href: '#' },
     'bag-made-to-order': { classList: fakeClassList(), textContent: '' },
     'bag-schedule': { classList: fakeClassList(), innerHTML: '' },
     'customer-phone': { required: false, value: '', reportValidity() {} },
@@ -1586,7 +1591,7 @@ test('closed weekdays hide immediate orders and explain scheduling availability'
   assert.equal(closed.radios.asap.disabled, true);
   assert.equal(closed.radios.scheduled.checked, true);
   assert.equal(closed.elements['bag-closed-notice'].classList.contains('hidden'), false);
-  assert.match(closed.elements['bag-closed-message'].textContent, /agendar para um próximo dia de funcionamento/);
+  assert.match(closed.elements['bag-closed-message'].textContent, /Hoje não fazemos pedidos imediatos\. Escolha uma data/);
   await flush();
   assert.match(closed.elements['bag-schedule'].innerHTML, /data-schedule-day=/);
 
@@ -1596,10 +1601,84 @@ test('closed weekdays hide immediate orders and explain scheduling availability'
   });
   noAgenda.context.setupWhenOption();
   assert.equal(noAgenda.elements['bag-when'].classList.contains('hidden'), true);
-  assert.match(noAgenda.elements['bag-closed-message'].textContent, /Não há agendamentos disponíveis/);
+  assert.match(noAgenda.elements['bag-closed-message'].textContent, /agendamento online não está disponível/);
   vm.runInContext('state.sacola = { bolo: 1 }', noAgenda.context);
   await assert.rejects(noAgenda.context.submitOrder(), /fechada hoje/);
   assert.equal(noAgenda.requests.some((request) => request.url.endsWith('/api/orders')), false);
+});
+
+const todayInBrasilia = () => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date()).map((part) => [part.type, part.value]));
+  return {
+    weekday: { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[parts.weekday],
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+  };
+};
+
+test('closed-store banner and header badge show before any item, with honest copy for each agenda state', () => {
+  const { weekday, date } = todayInBrasilia();
+  const hidden = (page, id) => page.elements[id].classList.contains('hidden');
+
+  // Aberta: nada de aviso.
+  const open = loadScheduleScript({ agenda: { enabled: true, closedWeekdays: [], blockedDates: [] }, fetch: agendaFetch() });
+  open.context.renderClosedState();
+  assert.equal(hidden(open, 'unit-closed-banner'), true);
+  assert.equal(hidden(open, 'unit-closed-badge'), true);
+
+  // Fechada com agenda: banner e selo visíveis, sacola vazia, promete só agendamento.
+  const scheduled = loadScheduleScript({ agenda: { enabled: true, closedWeekdays: [weekday], blockedDates: [] }, fetch: agendaFetch() });
+  scheduled.context.renderClosedState();
+  assert.equal(hidden(scheduled, 'unit-closed-banner'), false);
+  assert.equal(hidden(scheduled, 'unit-closed-badge'), false);
+  assert.match(scheduled.elements['unit-closed-message'].textContent, /Hoje a Loja não abre\. Por isso, pedidos para hoje não estão disponíveis\. .*agendá-lo/);
+  assert.equal(hidden(scheduled, 'unit-closed-action'), false);
+  assert.equal(hidden(scheduled, 'unit-closed-whatsapp'), true);
+
+  // Fechada sem agenda: não promete agendamento; oferece falar com a loja pelo WhatsApp.
+  const noAgenda = loadScheduleScript({ agenda: { enabled: false, closedWeekdays: [weekday], blockedDates: [] }, fetch: agendaFetch() });
+  noAgenda.context.renderClosedState();
+  const message = noAgenda.elements['unit-closed-message'].textContent;
+  assert.match(message, /agendamento online não está disponível/);
+  assert.doesNotMatch(message, /agendá-lo/);
+  assert.equal(hidden(noAgenda, 'unit-closed-action'), true);
+  assert.equal(hidden(noAgenda, 'unit-closed-whatsapp'), false);
+  assert.match(noAgenda.elements['unit-closed-whatsapp'].href, /^https:\/\/api\.whatsapp\.com\/send\?phone=5541999991234&text=/);
+
+  // Data de hoje bloqueada: mesmo estado do dia da semana fechado.
+  const blocked = loadScheduleScript({ agenda: { enabled: true, closedWeekdays: [], blockedDates: [date] }, fetch: agendaFetch() });
+  assert.equal(blocked.context.unitAvailabilityState().openToday, false);
+  blocked.context.renderClosedState();
+  assert.equal(hidden(blocked, 'unit-closed-banner'), false);
+});
+
+test('"Montar pedido agendado" opens the bag when it has items and goes to the products otherwise', () => {
+  const { weekday } = todayInBrasilia();
+  const page = loadScheduleScript({ agenda: { enabled: true, closedWeekdays: [weekday], blockedDates: [] }, fetch: agendaFetch() });
+  const scrolls = [];
+  let focused = false;
+  page.elements.grid = {
+    getBoundingClientRect: () => ({ top: 700 }),
+    setAttribute() {},
+    focus() { focused = true; },
+  };
+  page.context.window.scrollY = 100;
+  page.context.window.scrollTo = (options) => scrolls.push(options);
+  let opened = 0;
+  page.context.openBag = () => { opened += 1; };
+  page.context.setTimeout = (callback) => callback();
+
+  page.context.startScheduledOrder();
+  assert.equal(opened, 0);
+  assert.equal(scrolls.length, 1);
+  assert.equal(scrolls[0].top, 100 + 700 - 0 - 12);
+  assert.equal(focused, true);
+
+  vm.runInContext("state.sacola = { bolo: 1 }", page.context);
+  page.context.startScheduledOrder();
+  assert.equal(opened, 1);
+  assert.equal(scrolls.length, 1);
 });
 
 test('T16: choosing a day and an available slot fills the schedule; sold-out slots are disabled', async () => {

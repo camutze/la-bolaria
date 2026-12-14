@@ -44,7 +44,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - A referência de 7 km é só orientação para a loja conferir; não há cálculo de distância nem recusa automática.
 - **Dias de funcionamento:**
   - Cada loja marca os dias da semana em que funciona (sem horário de abertura ou fechamento). A configuração é o `closedWeekdays` da agenda, mais as datas bloqueadas, e vale para pedidos imediatos e agendados, mesmo com a agenda desligada.
-  - Hoje fechado: o cardápio esconde "O quanto antes", mostra o aviso "Hoje a loja não funciona" e sugere agendar se a agenda estiver ligada. O Worker recusa com 409 o pedido imediato feito em dia fechado.
+  - Hoje fechado: o cardápio mostra, antes de qualquer produto, o banner "Hoje não abrimos" (`#unit-closed-banner`) e o selo "Fechado hoje" no cabeçalho; a sacola repete o aviso e esconde "O quanto antes". Com a agenda ligada, o banner explica que só dá para agendar e o botão "Montar pedido agendado" abre a sacola (ou leva aos produtos, se ela estiver vazia); com a agenda desligada, não promete agendamento e oferece "Falar com a loja". Os três leem o mesmo estado (`unitAvailabilityState` em `script/cardapio.js`), reavaliado ao voltar à aba e a cada minuto. O Worker recusa com 409 o pedido imediato feito em dia fechado.
   - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
   - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.

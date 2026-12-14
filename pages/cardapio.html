@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=11" />
+  <link rel="stylesheet" href="../css/style.css?v=12" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -65,6 +65,10 @@
       </a>
 
       <div class="flex items-center gap-2">
+        <span id="unit-closed-badge" class="closed-badge hidden">
+          <i data-lucide="calendar-x" class="h-4 w-4" aria-hidden="true"></i>
+          Fechado hoje
+        </span>
         <button type="button" data-open-bag
           class="relative flex items-center gap-2 rounded-full bg-bolaria-olive px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-bolaria-olive/30 transition hover:bg-bolaria-oliveDark focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-caramel focus-visible:ring-offset-2"
           aria-label="Abrir meu pedido">
@@ -104,6 +108,24 @@
   </section>
 
   <main class="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-4 md:px-8">
+    <!-- Loja fechada hoje: aparece antes de qualquer produto (preenchido por renderClosedState) -->
+    <section id="unit-closed-banner" class="closed-banner hidden" aria-labelledby="unit-closed-title">
+      <span class="closed-banner__icon" aria-hidden="true"><i data-lucide="calendar-clock" class="h-7 w-7"></i></span>
+      <div class="closed-banner__body">
+        <p class="closed-banner__eyebrow">Loja fechada hoje</p>
+        <h2 id="unit-closed-title" class="closed-banner__title">Hoje não abrimos</h2>
+        <p id="unit-closed-message" class="closed-banner__text" role="status" aria-live="polite"></p>
+      </div>
+      <button id="unit-closed-action" type="button" class="closed-banner__action hidden">
+        <i data-lucide="calendar-days" class="h-5 w-5" aria-hidden="true"></i>
+        <span>Montar pedido agendado</span>
+      </button>
+      <a id="unit-closed-whatsapp" href="#" target="_blank" rel="noopener" class="closed-banner__action hidden">
+        <i data-lucide="message-circle" class="h-5 w-5" aria-hidden="true"></i>
+        <span>Falar com a loja</span>
+      </a>
+    </section>
+
     <!-- Busca + filtros -->
     <section aria-label="Buscar e filtrar" class="sticky top-[61px] z-20 -mx-4 bg-bolaria-cream/90 px-4 pb-3 pt-3 backdrop-blur-md md:-mx-8 md:px-8 md:rounded-b-3xl">
       <div class="relative">
@@ -266,11 +288,11 @@
           </label>
         </div>
       </fieldset>
-      <div id="bag-closed-notice" class="hidden items-start gap-2 rounded-2xl border border-bolaria-gold/40 bg-bolaria-creamWarm p-3 text-sm text-bolaria-oliveDark" role="status">
-        <i data-lucide="calendar-clock" class="mt-0.5 h-5 w-5 shrink-0 text-bolaria-goldDark" aria-hidden="true"></i>
+      <div id="bag-closed-notice" class="closed-notice hidden" role="status">
+        <span class="closed-notice__icon" aria-hidden="true"><i data-lucide="calendar-clock" class="h-5 w-5"></i></span>
         <div>
-          <p class="font-semibold">Hoje a loja não funciona.</p>
-          <p id="bag-closed-message" class="mt-0.5"></p>
+          <p class="closed-notice__title">Loja fechada hoje</p>
+          <p id="bag-closed-message" class="closed-notice__text"></p>
         </div>
       </div>
       <p id="bag-made-to-order" class="hidden rounded-2xl bg-bolaria-creamWarm px-3 py-2 text-sm font-medium text-bolaria-oliveDark"></p>
@@ -311,6 +333,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/cardapio.js?v=20"></script>
+  <script src="../script/cardapio.js?v=21"></script>
 </body>
 </html>
