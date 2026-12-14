@@ -266,9 +266,7 @@ function cardHtml(bolo, index) {
         <div>
           <p class="text-[11px] font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
           <h3 class="mt-1 font-serif text-xl font-semibold leading-snug text-bolaria-oliveDark">${escapeHtml(bolo.nome)}</h3>
-          ${bolo.descricao ? `
-            <p class="mt-1.5 line-clamp-3 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>
-            <button type="button" data-expand="${escapeHtml(bolo.id)}" class="mt-1 text-xs font-bold text-bolaria-olive underline decoration-bolaria-gold decoration-2 underline-offset-4 hover:text-bolaria-oliveDark">Ler descrição completa</button>` : ''}
+          ${bolo.descricao ? `<p class="mt-1.5 line-clamp-3 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>` : ''}
         </div>
         <div class="mt-auto space-y-3 pt-1">
           <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>

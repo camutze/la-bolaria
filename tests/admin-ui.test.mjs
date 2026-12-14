@@ -2101,12 +2101,12 @@ test('"Expandir" opens the product in full view with the whole description, size
   vm.runInContext(`bolos = [${JSON.stringify({ id: 'pamonha', nome: 'Bolo de Pamonha', categoria: 'x', preco: 40, descricao, tags: ['Diet'], sobEncomenda: true, antecedenciaHoras: 24 })}]`, context);
   const bolo = vm.runInContext('bolos[0]', context);
 
-  // No card: descrição em 3 linhas, botão "Expandir" na foto e "Ler descrição completa".
+  // No card: descrição em 3 linhas e só o botão "Expandir" na foto.
   const card = context.cardHtml(bolo, 0);
   assert.match(card, /data-expand="pamonha"[^>]*aria-label="Expandir Bolo de Pamonha/);
   assert.match(card, /line-clamp-3[^"]*">Bolo de pamonha/);
-  assert.match(card, />Ler descrição completa</);
-  assert.doesNotMatch(context.cardHtml({ id: 'b', nome: 'B', categoria: 'x', preco: 1 }, 0), /Ler descrição completa/, 'sem descrição, sem o link');
+  assert.doesNotMatch(card, /Ler descrição completa/);
+  assert.match(context.cardHtml({ id: 'b', nome: 'B', categoria: 'x', preco: 1 }, 0), /data-expand="b"[^>]*aria-label="Expandir B/, 'sem descrição, o Expandir continua');
 
   // Janela: descrição inteira, sem corte, com antecedência, tamanhos, preço e botão.
   assert.equal(context.openProductDetail('pamonha'), true);
