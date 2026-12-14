@@ -20,31 +20,6 @@ As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo 
 
 ## Implementar
 
-### 1. Cardápio: barra de pesquisa flutuante com efeito de vidro (P)
-
-Tudo em `public/pages/cardapio.html`, `public/script/cardapio.js` e `public/css/style.css`. Não há mudança no Worker.
-
-- A barra fixa é a `<section aria-label="Buscar e filtrar">` (`sticky top-[61px]`), com a busca e o `#chips` das categorias.
-- **Ao rolar para baixo:**
-  - as categorias recolhem: envolva o `#chips` num wrapper com `grid-template-rows: 1fr → 0fr` e `opacity`, e transição de cerca de 200 ms;
-  - a busca vira uma pílula flutuante de vidro, com fundo branco translúcido (`rgba(255,255,255,.6)`), `backdrop-filter: blur(16px) saturate(160%)`, borda branca fina, sombra suave e cantos arredondados, nas cores da marca.
-- **Ao rolar para cima, ou perto do topo da lista,** as categorias voltam.
-- **Estado:** `data-compact="true|false"` na section, controlado por um listener de `scroll` `passive` com `requestAnimationFrame`.
-  - Para evitar o vaivém, só mude de estado depois de 24 px na mesma direção, e ignore o scroll durante a transição: recolher as categorias muda a altura e desloca a página.
-  - Sem o efeito em `prefers-reduced-motion`: só troca, sem animação.
-  - Sem `backdrop-filter`: fundo creme opaco.
-- **Funções que medem a barra:** `scrollToResultsIfPast` e `startScheduledOrder` medem a altura dela. Com `data-compact`, use a altura do estado em que a barra vai ficar.
-- **Escolher uma categoria** (`selectCategoria`) mantém as categorias visíveis, com `data-compact="false"`.
-
-**"Montar pedido agendado"** (já feito: `startScheduledOrder` desliza até o começo do cardápio e não abre a sacola).
-- Quando a barra flutuante existir, mantenha `data-compact="false"` durante essa rolagem programática, para as categorias continuarem visíveis. Use uma flag até o fim da rolagem (`scrollend`, ou um timeout de 600 ms).
-
-**Testes** (`tests/admin-ui.test.mjs`)
-- o estado compacto entra e sai pela direção da rolagem, com o limite de 24 px;
-- escolher uma categoria e "Montar pedido agendado" deixam as categorias visíveis;
-
-Incremente o `?v=` de `cardapio.js` e de `style.css`, em todos os HTML que carregam o `style.css`. Confira no celular.
-
 ### 2. Rotatividade dos itens (M)
 
 **Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.

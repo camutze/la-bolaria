@@ -559,6 +559,7 @@ function renderClosedState(availability = unitAvailabilityState()) {
  * A conta usa a altura da barra presa (cabeçalho + barra), não a posição atual dela, que ainda está mais abaixo.
  */
 function startScheduledOrder() {
+  holdFiltersOpen();
   const filters = document.querySelector('section[aria-label="Buscar e filtrar"]');
   const target = $('#result-info') || $('#grid');
   if (!filters?.getBoundingClientRect || !target?.getBoundingClientRect) return;
@@ -973,6 +974,7 @@ function scrollToResultsIfPast() {
 }
 
 function selectCategoria(id) {
+  holdFiltersOpen();
   state.categoria = id;
   document.querySelectorAll('#chips [data-categoria]').forEach((b) =>
     b.setAttribute('aria-pressed', String(b.dataset.categoria === id))
@@ -986,7 +988,73 @@ function selectCategoria(id) {
   scrollToResultsIfPast();
 }
 
+/* ---------- Barra de busca flutuante ---------- */
+// Rolando para baixo com a barra presa, as categorias somem e a busca vira uma pílula de vidro;
+// rolando para cima (ou com a barra ainda no lugar dela), as categorias voltam.
+// A altura da barra não muda (só opacidade), então a página não "pula" ao trocar de estado.
+const COMPACT_THRESHOLD_PX = 24;
+const filtersBarState = { compact: false, lastY: 0, anchor: 0, dir: 0, holdUntil: 0 };
+
+/** Próximo estado da barra: só troca depois de 24 px na mesma direção (evita o vaivém). */
+function nextCompactState(prev, y, { stuck, held, threshold = COMPACT_THRESHOLD_PX }) {
+  const dir = y > prev.lastY ? 1 : y < prev.lastY ? -1 : prev.dir;
+  let anchor = dir !== prev.dir ? prev.lastY : prev.anchor;
+  let compact = prev.compact;
+  if (!stuck || held) {
+    compact = false;
+    anchor = y;
+  } else if (dir === 1 && y - anchor >= threshold) {
+    compact = true;
+  } else if (dir === -1 && anchor - y >= threshold) {
+    compact = false;
+  }
+  return { ...prev, compact, lastY: y, anchor, dir };
+}
+
+function applyFiltersCompact(compact) {
+  const bar = document.querySelector('section[aria-label="Buscar e filtrar"]');
+  if (!bar?.dataset) return;
+  bar.dataset.compact = String(compact);
+  // Categorias invisíveis não recebem foco nem são lidas.
+  $('#chips')?.toggleAttribute?.('inert', compact);
+}
+
+/** Mantém as categorias visíveis durante uma rolagem feita pelo site (categoria, "Montar pedido agendado"). */
+function holdFiltersOpen(ms = 1200) {
+  filtersBarState.holdUntil = Date.now() + ms;
+  filtersBarState.compact = false;
+  applyFiltersCompact(false);
+}
+
+function updateFiltersBar() {
+  const bar = document.querySelector('section[aria-label="Buscar e filtrar"]');
+  if (!bar?.getBoundingClientRect) return;
+  const stickyTop = parseFloat(getComputedStyle(bar).top) || 0;
+  const stuck = bar.getBoundingClientRect().top <= stickyTop + 1;
+  const held = Date.now() < filtersBarState.holdUntil;
+  const next = nextCompactState(filtersBarState, window.scrollY, { stuck, held });
+  if (next.compact !== filtersBarState.compact) applyFiltersCompact(next.compact);
+  Object.assign(filtersBarState, next);
+}
+
+function setupFiltersBar() {
+  filtersBarState.lastY = filtersBarState.anchor = window.scrollY;
+  let frame = 0;
+  window.addEventListener('scroll', () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      updateFiltersBar();
+    });
+  }, { passive: true });
+  // Fim da rolagem feita pelo site: libera antes do prazo.
+  window.addEventListener('scrollend', () => {
+    if (filtersBarState.holdUntil > Date.now()) filtersBarState.holdUntil = Date.now() + 100;
+  });
+}
+
 function bindEvents() {
+  setupFiltersBar();
   $('#chips').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-categoria]');
     if (btn) selectCategoria(btn.dataset.categoria);

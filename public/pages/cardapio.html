@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=15" />
+  <link rel="stylesheet" href="../css/style.css?v=16" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -127,8 +127,9 @@
     </section>
 
     <!-- Busca + filtros -->
-    <section aria-label="Buscar e filtrar" class="sticky top-[61px] z-20 -mx-4 bg-bolaria-cream/90 px-4 pb-3 pt-3 backdrop-blur-md md:-mx-8 md:px-8 md:rounded-b-3xl">
-      <div class="relative">
+    <!-- Barra de busca: ao rolar para baixo vira uma pílula de vidro e as categorias somem (data-compact, cardapio.js). -->
+    <section aria-label="Buscar e filtrar" data-compact="false" class="filters-bar sticky top-[61px] z-20 -mx-4 px-4 pb-3 pt-3 md:-mx-8 md:px-8 md:rounded-b-3xl">
+      <div class="filters-search relative">
         <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-bolaria-sage" aria-hidden="true"></i>
         <label for="search" class="sr-only">Buscar sabor</label>
         <input id="search" type="search" autocomplete="off" placeholder="Buscar sabor… ex.: fubá, chocolate, maracujá"
@@ -137,7 +138,7 @@
           <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
         </button>
       </div>
-      <div id="chips" class="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="toolbar" aria-label="Categorias"></div>
+      <div id="chips" class="filters-chips no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="toolbar" aria-label="Categorias"></div>
     </section>
 
     <p id="result-info" class="mt-4 text-sm font-medium text-bolaria-forest/60" aria-live="polite"></p>
@@ -345,6 +346,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/cardapio.js?v=23"></script>
+  <script src="../script/cardapio.js?v=24"></script>
 </body>
 </html>

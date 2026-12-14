@@ -2140,3 +2140,53 @@ test('"Expandir" opens the product in full view with the whole description, size
   assert.match(html, /<dialog id="product-detail"[^>]*aria-labelledby="product-detail-title"/);
   assert.match(html, /id="product-detail-close"[^>]*aria-label="Fechar detalhes do produto"/);
 });
+
+test('floating search bar: compact after 24 px scrolling down while stuck, back on 24 px up, never when held or not stuck', () => {
+  const bar = { dataset: { compact: 'false' } };
+  const chips = { inert: false, toggleAttribute(name, force) { this.inert = force; } };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    window: { location: { search: '' } },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => (selector === 'section[aria-label="Buscar e filtrar"]' ? bar : selector === '#chips' ? chips : null),
+    },
+  });
+  const step = (state, y, opts = {}) => JSON.parse(JSON.stringify(context.nextCompactState(state, y, { stuck: true, held: false, ...opts })));
+  let s = { compact: false, lastY: 1000, anchor: 1000, dir: 0 };
+
+  s = step(s, 1010);
+  assert.equal(s.compact, false, '10 px não basta');
+  s = step(s, 1023);
+  assert.equal(s.compact, false, '23 px não basta');
+  s = step(s, 1024);
+  assert.equal(s.compact, true, '24 px para baixo recolhe');
+  s = step(s, 1300);
+  assert.equal(s.compact, true);
+
+  s = step(s, 1290);
+  assert.equal(s.compact, true, 'subir 10 px não volta');
+  s = step(s, 1276);
+  assert.equal(s.compact, false, '24 px para cima volta');
+
+  s = step(s, 2000, { stuck: false });
+  assert.equal(s.compact, false, 'com a barra ainda no lugar dela, nunca recolhe');
+  s = step(s, 2100, { held: true });
+  assert.equal(s.compact, false, 'durante a rolagem do site, as categorias ficam');
+  s = step(s, 2110);
+  assert.equal(s.compact, false, 'depois de segurar, conta de novo a partir dali');
+
+  // Escolher categoria e "Montar pedido agendado" seguram a barra aberta.
+  bar.dataset.compact = 'true';
+  chips.inert = true;
+  context.holdFiltersOpen();
+  assert.equal(bar.dataset.compact, 'false');
+  assert.equal(chips.inert, false);
+  context.applyFiltersCompact(true);
+  assert.equal(chips.inert, true, 'categorias escondidas não recebem foco');
+
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(html, /<section aria-label="Buscar e filtrar" data-compact="false" class="filters-bar sticky/);
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.filters-bar\[data-compact="true"\] #search \{[^}]*backdrop-filter: blur\(16px\) saturate\(160%\)/);
+});

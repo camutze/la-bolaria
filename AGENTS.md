@@ -84,6 +84,12 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - Fotos JPG, PNG ou WebP de até 5 MB são convertidas para WebP no painel; o R2 guarda só WebP.
 - Cada produto aceita até 10 tamanhos (`product_variants`), cada um com preço e disponibilidade. Com tamanhos, `products.price_cents` guarda o menor preço. A sacola usa a chave `produto|tamanho`.
 
+**Barra de busca flutuante (cardápio)**
+- A `section[aria-label="Buscar e filtrar"]` (`.filters-bar`) tem `data-compact`. Rolando para baixo com a barra presa, depois de 24 px, as categorias somem e a busca vira uma pílula de vidro (`backdrop-filter`). Rolando 24 px para cima, ou com a barra ainda no lugar dela, as categorias voltam (`nextCompactState`).
+- A altura da barra **não muda** (só opacidade e `visibility`): recolher de verdade faria a página pular. No modo compacto, a faixa ignora cliques fora da pílula e o `#chips` fica `inert`.
+- `holdFiltersOpen()` segura as categorias visíveis durante a rolagem feita pelo site (`selectCategoria`, `startScheduledOrder`).
+- Para desfazer só o vidro, apague as regras `#search` do bloco "barra de busca flutuante" no `style.css`.
+
 **Detalhes do produto (cardápio)**
 - O card mostra a descrição em até 3 linhas. O botão "Expandir" na foto, a própria foto e "Ler descrição completa" abrem o `<dialog id="product-detail">`: tela cheia no celular, foto e texto lado a lado no computador, com descrição inteira, tamanhos, preço e botão de adicionar.
 - A janela usa os mesmos `data-sizes`, `data-price` e `data-action` do card; `updateCardAction` atualiza todas as cópias. Abrir faz `history.pushState`, então o "voltar" do celular só fecha a janela.
