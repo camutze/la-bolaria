@@ -1,6 +1,1 @@
-Colocar sob agendamento nos bolos - usar pagina aprovados e pendentes, colocar vinculado ao gmail e lancar no google calendario
-depois de cadastradoo bolo/produto, ter botao para marcar como disponivel ou nao de forma rapida, ao lado do botao editar, somente na pagina de adm 
-tem muita logo tela e nao tem os botao
-logo pode ser mais dinamica
-esperar a cleia comprar o dominio 
-fazer as bolinhas atraz da logo serem mousefobicas e correrem do mouse
+esperar a cleia comprar o dominio

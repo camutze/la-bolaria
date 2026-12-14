@@ -1,134 +1,162 @@
-# Tarefas · La Bolaria
+# Tarefas e plano · La Bolaria
 
-O que falta fazer, atualizado em 14/12/2026. As regras de trabalho e publicação estão no [AGENTS.md](./AGENTS.md).
+Backlog e plano de implementação, atualizado em 14/12/2026. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](./AGENTS.md). O que já foi feito está no `git log`.
 
-Ao terminar um item:
-1. Confira em produção (`https://cleia.camutze.com`).
-2. Marque `[x]`.
-3. Mova o item para o histórico, numa linha.
+**Como usar:** implemente uma seção por vez, na ordem. Cada plano já indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui (sem histórico).
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias.
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0015).
 
-## 1. Pendências rápidas (P, com a loja)
+## 0. Pendências com a loja (P)
 
-- [ ] Primeiro "Fechar caixa" com a limpeza:
-  - o CSV vai incluir também os 8 pedidos fechados antes da mudança;
-  - conferir se o CSV abre certo no Excel;
-  - conferir se o banco ficou só com os pendentes.
-- [ ] Fotos que faltam (16 de 116 produtos). Em 12/12/2026 subiram 99 fotos do banco de imagens do Sults (Marketing → material 58), escolhidas uma por produto, reduzidas a 1200 px e sem os dados de GPS dos originais. Ficaram sem foto:
-  - as 12 "Coberturas no Bolo": o Sults só tem as coberturas no potinho, usadas nas "Coberturas no Pote";
-  - Bolo de Café (sem cobertura), Granulé e Nutella: sem pasta no Sults;
-  - Piscininha Coração Red Velvet: a pasta tem só vídeos no começo.
+- [ ] Primeiro "Fechar caixa" com a limpeza: conferir o CSV no Excel e se o banco ficou só com os pendentes (o CSV inclui os 8 pedidos fechados antes da mudança).
+- [ ] Fotos que faltam (16 de 116): as 12 "Coberturas no Bolo" (o Sults só tem no potinho), Bolo de Café sem cobertura, Granulé, Nutella e Piscininha Coração Red Velvet. Fonte: Sults → Marketing → material 58.
+- [ ] Conferir no celular, num domingo, o aviso de loja fechada da HAUER (banner, selo, só "Agendar") e que tocar numa categoria não faz a página pular.
+- [ ] Domínio próprio: aguardando a Cléia comprar. Depois, seguir o [IMPLANTACAO.md](./IMPLANTACAO.md).
 
-- [ ] Conferir no celular, no cardápio da HAUER:
-  - num domingo (dia fechado), o banner "Hoje não abrimos" no topo, o selo "Fechado hoje" e só a opção de agendar na sacola;
-  - tocar numa categoria não faz a página pular para baixo.
+## 1. Página inicial institucional e boas-vindas no painel (M)
 
-## 2. Sincronização automática com o Google Agenda (opcional, M)
+**Objetivo**
+- `/` deixa de ser a página da Cléia. Ela passa a:
+  - explicar que o site foi feito para as lojas franqueadas La Bolaria;
+  - levar ao site oficial (`https://labolaria.com.br/`);
+  - listar as lojas;
+  - ter um botão "Área do franqueado" para `/pages/admin`.
+- O "Seja bem-vinda, Cléia Kochem" e o login Google voltam para `/pages/admin`, com o nome de quem administra **editável no painel**.
 
-Os pedidos agendados estão prontos (ver o histórico). Hoje o painel tem o link gratuito "Adicionar ao Google Agenda", um clique por pedido. A sincronização automática só deve ser feita **se o usuário pedir**, porque exige configuração no Google Cloud.
+**Decisões**
+- Nome e saudação ficam numa tabela de configurações global, que não é por loja, porque o painel tem uma só conta.
+- O nome é público, porque aparece antes do login. Ele vai na resposta de `GET /api/auth/google/config`, que a tela de login já chama, e não precisa de rota nova.
+- O login volta a ficar dentro do painel. O desvio para `/?voltar=` do commit `a109f5f` deixa de existir.
 
-**Configuração**
-- No mesmo projeto do login atual:
-  - tela de consentimento publicada em "Produção" (em "Teste", o refresh token expira em 7 dias);
-  - escopo `https://www.googleapis.com/auth/calendar.events`;
-  - redirect `https://<domínio>/api/admin/google-calendar/callback`.
-- `GOOGLE_CLIENT_SECRET` com `wrangler secret put`, nunca no código.
+**Passos**
+1. **Migration `00NN_app_settings.sql`.** Aplique antes do deploy.
+   ```sql
+   CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   INSERT INTO app_settings (key, value) VALUES ('manager_name', 'Cléia Kochem'), ('manager_greeting', 'Seja bem-vinda,');
+   ```
+2. **Worker:**
+   - `cloudflare/worker.mjs`, rota `/api/auth/google/config`: inclua `managerName` e `managerGreeting`, lidos com `SELECT key, value FROM app_settings`. Se a tabela estiver vazia, devolva `''`.
+   - Novo `cloudflare/settings.mjs` com `PUT /api/admin/settings` (`{ managerName, managerGreeting }`, texto aparado, de 1 a 60 caracteres cada), gravado com `INSERT … ON CONFLICT(key) DO UPDATE`. Roteie em `handleAdmin`, que já exige sessão.
+3. **Backup** (`cloudflare/backup.mjs`):
+   - `BACKUP_VERSION = 4`, com `app_settings` na exportação e na importação;
+   - `SUPPORTED_BACKUP_VERSIONS` passa a aceitar de 1 a 4;
+   - backup sem a tabela mantém os valores atuais.
+4. **Painel volta a ter login próprio.** Desfaça só a parte do painel do commit `a109f5f` (`git show a109f5f -- script/admin/core.js script/admin/main.js pages/admin.html`):
+   - `core.js`: `setAuthenticated` volta a alternar `login-panel`/`admin-panel`. Remova `adminLoginUrl` e o `window.location.replace`.
+   - `main.js`: restaure `handleGoogleCredential` e `initializeGoogleSignIn`, e chame `initializeGoogleSignIn()` quando não houver token. O link de aprovação já funciona depois do login, via `handleApprovalLink()`.
+   - `admin.html`: troque `#auth-redirect` por `#login-panel`, no visual do cartão de boas-vindas de `pages/stores.html` (selo "Que alegria ter você aqui", `h1` com `<span id="manager-greeting">` e `<span id="manager-name">`, logo e botão `#google-signin-button`).
+   - `initializeGoogleSignIn` preenche os dois spans com `textContent`, a partir da resposta do config.
+5. **Edição no painel**, na aba "Lojas e backup" (`pages/admin.html` e `script/admin/units.js`): um formulário "Boas-vindas do painel" com os campos Saudação e Nome e o botão Salvar, que chama `PUT /api/admin/settings` e depois `showFeedback`.
+6. **Nova `/`** (`pages/stores.html` e `script/stores.js`):
+   - Remova o cartão "Seja bem-vinda" e o bloco `#acesso-administrativo`.
+   - Remova de `stores.js` as funções `completeStoreGoogleSignIn`, `initializeStoreGoogleSignIn`, `adminReturnPath` e `setupAdminAccess`, e as chamadas a elas no fim do arquivo.
+   - Novo topo:
+     - selo "Lojas franqueadas";
+     - `h1` "La Bolaria nas lojas franqueadas";
+     - o texto "Este site foi desenvolvido para as lojas franqueadas da La Bolaria: cardápio, pedidos e links de cada unidade. Para conhecer a marca, visite o site oficial.";
+     - um botão primário "Site oficial La Bolaria" e um secundário "Área do franqueado" (`/pages/admin`).
+   - A lista "Lojas cadastradas" e `loadStores` continuam iguais.
+7. **Links do rodapé:** troque `/#acesso-administrativo` por `/pages/admin` em `linktree.html`, `pages/cardapio.html` e `pages/stores.html`. Incremente o `?v=` dos JS alterados.
+8. **Testes:**
+   - `tests/admin-ui.test.mjs`:
+     - desfaça os testes de `a109f5f` ("admin page has no login of its own", "without a session the panel sends…", "the welcome page only returns…");
+     - ajuste o teste do rodapé para `/pages/admin`;
+     - teste o preenchimento de saudação e nome e o formulário de edição;
+     - a `/` não tem login e tem os links para o site oficial e para `/pages/admin`.
+   - `tests/cloudflare-worker.test.mjs`:
+     - o config devolve o nome;
+     - o PUT exige sessão e valida o tamanho;
+     - o backup v4 leva e traz `app_settings`.
+   - O `MockDatabase` precisa reconhecer as queries novas.
+9. **Documentação:** AGENTS ("Login e sessão", mapa de arquivos, backup v4), README ("Página inicial") e IMPLANTACAO (o nome vem da migration e se edita no painel).
 
-**Fluxo**
-1. [ ] "Conectar Google Agenda" no painel dispara o OAuth com código de autorização (`access_type=offline`, `prompt=consent`). O callback confere se o `sub` é o da conta vinculada.
-2. [ ] O refresh token vai para uma nova tabela `google_calendar` (migration 0015), **criptografado** com AES-GCM e chave derivada (HKDF) do `SESSION_SECRET`.
-3. [ ] O Worker cria a agenda "Encomendas La Bolaria" e guarda o id dela.
-4. [ ] O evento acompanha o pedido: aprovar um pedido agendado cria o evento (`orders.calendar_event_id`); cancelar remove. Uma falha do Google não desfaz a decisão: o erro vai para `orders.calendar_sync_error` e o painel mostra "Tentar de novo".
-5. [ ] Token revogado: o painel mostra "Reconectar Google Agenda".
+**Perguntas abertas** (sem resposta, siga o padrão)
+- Usar a foto `hauer cleia.jpeg`, que está na raiz e fora do git, no cartão de boas-vindas? Padrão: não, fica só o logo.
 
-## 3. Motoboys e rotas (futuro, G)
+## 2. Integração com o WhatsApp Business (G, tem custo)
 
-Ideia da loja: uma aba **Motoboys** para cadastrar nome e WhatsApp de cada motoboy. Ao aprovar um pedido de entrega, o painel pergunta para qual motoboy vai; depois, organizar as rotas do dia.
+**Hoje** (gratuito, sem API):
+- o pedido do cliente sai pelo `api.whatsapp.com/send` com o link "Vendedor, clique para aprovar";
+- a mensagem de aprovação ao cliente é copiada e enviada à mão.
+
+**Objetivo:** mensagens automáticas pela **WhatsApp Cloud API** (Meta):
+- avisar a loja de cada pedido novo;
+- avisar o cliente quando o pedido for aprovado ou rejeitado.
+
+> ⚠️ A Cloud API **cobra por mensagem de template** e exige uma forma de pagamento na Meta. Pelo AGENTS.md, agentes não configuram faturamento. **Só comece com o aval do usuário**, e quem cadastra o pagamento é ele. Confira preços e regras atuais na documentação da Meta antes de codar, porque elas mudam com frequência.
+
+**Pré-requisitos** (feitos pelo usuário)
+- Portfólio empresarial na Meta e um app em developers.facebook.com com o produto WhatsApp.
+- Número de telefone para a API. Antes, verifique na Meta se o número atual da loja pode ser usado ao mesmo tempo no app WhatsApp Business ("coexistência") ou se é preciso um número novo.
+- Templates aprovados (`pt_BR`, categoria utilidade): `pedido_novo_loja`, `pedido_aprovado_cliente` e `pedido_rejeitado_cliente`, com variáveis para número, itens ou total e, no aprovado, a data agendada e o frete.
+- Token permanente de um usuário do sistema.
+
+**Passos**
+1. **Configuração:**
+   - secrets com `wrangler secret put`: `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET` e `WHATSAPP_VERIFY_TOKEN`;
+   - `[vars]`: `WHATSAPP_PHONE_NUMBER_ID`;
+   - **sem essas variáveis, tudo segue como hoje** (feature flag implícita).
+2. **Migration:**
+   - `orders.whatsapp_opt_in INTEGER NOT NULL DEFAULT 0`;
+   - `orders.whatsapp_status TEXT`, com `sent`, `delivered`, `read` ou `failed`;
+   - `orders.whatsapp_error TEXT`.
+3. **Novo `cloudflare/whatsapp.mjs`:**
+   - `sendTemplate(env, to, name, params)` faz um POST em `https://graph.facebook.com/<versão>/<PHONE_NUMBER_ID>/messages`;
+   - devolve `{ ok, id, error }` e nunca lança erro.
+4. **Disparos sem bloquear o pedido:**
+   - o `fetch(request, env, ctx)` do Worker já recebe `ctx`: repasse-o a `handleCreateOrder` e `handleAdmin` e use `ctx.waitUntil(...)`;
+   - em `handleCreateOrder` (`cloudflare/orders.mjs`), após o 201, enviar `pedido_novo_loja` para o WhatsApp da loja;
+   - na aprovação e na rejeição (`handleOrdersAdmin`), enviar ao cliente **só se** `whatsapp_opt_in = 1` e houver telefone;
+   - uma falha grava `whatsapp_error`, e a decisão humana continua valendo.
+5. **Cardápio:** uma caixa "Quero receber atualizações do pedido pelo WhatsApp", desmarcada por padrão, que só aparece com o telefone preenchido. O opt-in é exigido pela Meta. O Worker grava o `whatsapp_opt_in`.
+6. **Painel:** no cartão do pedido, uma etiqueta "WhatsApp enviado/lido/falhou" e o botão "Reenviar" (`POST /api/admin/orders/<id>/whatsapp`). O envio manual de hoje continua como alternativa.
+7. **Webhook** (fase 2, opcional): `GET /api/whatsapp/webhook` confere o `hub.verify_token`; `POST` valida o `X-Hub-Signature-256` (HMAC-SHA256 do corpo com `WHATSAPP_APP_SECRET`) e atualiza `whatsapp_status` pelo id da mensagem. A rota é pública, sem CORS e sem sessão.
+8. **Testes:** `fetch` simulado para a Graph API, sem variáveis (nada é enviado), falha da API (o pedido é criado e grava o erro), opt-in, assinatura do webhook válida e inválida, e o backup (inclua as colunas novas).
+9. **Documentação:** AGENTS (fluxo e secrets), IMPLANTACAO (o passo da Meta) e README.
 
 **Perguntas antes de codar**
-- Motoboy é de uma loja ou atende todas?
-- Dá para trocar o motoboy depois de aprovar? E aprovar sem motoboy e definir depois?
-- Há taxa por entrega que deve aparecer no fechamento ou no CSV?
-- O motoboy recebe pelo WhatsApp (botão no painel) ou só pelo PDF impresso?
+- Qual número será usado na API, um por loja ou um central?
+- Quais mensagens valem o custo: só para a loja, só para o cliente ou as duas?
+- Aprovar respondendo no WhatsApp com um botão do template? Isso mexe na regra de "decisão humana explícita", que hoje é o link autenticado. Só faça se o usuário confirmar.
 
-**Esboço**
-1. [ ] Migration:
+## 3. Sincronização automática com o Google Agenda (opcional, M)
+
+Hoje existe o link gratuito "Adicionar ao Google Agenda". Só faça esta sincronização **se o usuário pedir**, porque ela exige configuração no Google Cloud.
+
+**Configuração** (no projeto do login)
+- tela de consentimento em "Produção" (em "Teste", o refresh token expira em 7 dias);
+- escopo `https://www.googleapis.com/auth/calendar.events`;
+- redirect `https://<domínio>/api/admin/google-calendar/callback`;
+- `GOOGLE_CLIENT_SECRET` como secret.
+
+**Passos**
+1. "Conectar Google Agenda" no painel abre o OAuth com `access_type=offline` e `prompt=consent`. O callback confere se o `sub` é o da conta vinculada.
+2. Migration com a tabela `google_calendar`: o refresh token fica **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`, junto com o id da agenda "Encomendas La Bolaria", criada pelo Worker.
+3. Aprovar um pedido agendado cria o evento (`orders.calendar_event_id`, coluna que já existe) e cancelar o remove. Uma falha vai para `orders.calendar_sync_error` (também já existe), e o painel mostra "Tentar de novo".
+4. Token revogado: o painel mostra "Reconectar Google Agenda".
+
+## 4. Motoboys e rotas (futuro, G)
+
+**Perguntas antes de codar**
+- O motoboy é de uma loja ou atende todas?
+- Dá para trocar depois de aprovar, ou definir depois?
+- Há taxa por entrega no fechamento ou no CSV?
+- Ele recebe pelo WhatsApp (botão) ou só pelo PDF?
+
+**Passos**
+1. Migration:
    - tabela `couriers` (`id`, `name`, `whatsapp`, `active`, `unit_id` opcional, `position`);
-   - coluna `orders.courier_id`, `REFERENCES couriers ON DELETE SET NULL`;
+   - `orders.courier_id`, `REFERENCES couriers ON DELETE SET NULL`;
    - o backup inclui as duas.
-2. [ ] Aba **Motoboys** no painel: cadastrar, editar, ativar ou desativar e apagar.
-3. [ ] Na aprovação de entrega, um seletor "Motoboy" (só os ativos, mais a opção "Definir depois"), também no link de aprovação. O Worker confere se o motoboy existe e está ativo.
-4. [ ] No pedido aprovado:
+2. Aba **Motoboys** no painel: cadastrar, editar, ativar ou desativar e apagar.
+3. Na aprovação de entrega, inclusive pelo link de aprovação, um seletor "Motoboy" (só os ativos, mais "Definir depois"). O Worker confere se ele existe e está ativo.
+4. No pedido aprovado:
    - o nome do motoboy aparece no cartão e no PDF;
-   - um botão "Enviar para o motoboy" abre `api.whatsapp.com/send` com cliente, telefone, endereço, rota e valor a cobrar.
-5. [ ] Rotas:
-   - "Entregas do dia por motoboy", com um link **gratuito** do Maps com várias paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`, até cerca de 9 paradas);
-   - a ordem é definida arrastando a lista;
-   - otimizar a ordem automaticamente exigiria a API paga do Google, que está fora das regras.
+   - "Enviar para o motoboy" abre `api.whatsapp.com/send` com cliente, telefone, endereço, rota e valor.
+5. "Entregas do dia por motoboy": um link gratuito do Maps com paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`, cerca de 9 paradas), na ordem definida arrastando a lista. Otimizar a ordem exigiria a API paga, que está fora das regras.
 
-## Histórico (concluído e publicado)
+## Descartados (não reabrir sem pedido do usuário)
 
-Detalhes no `git log`.
-
-- **14/12/2026**
-  - **Loja não encontrada:** página estilizada e leve (404) no lugar do texto puro.
-  - **Login único:** só na página "Seja bem-vinda, Cléia"; "Acesso administrativo" no rodapé de todas as páginas públicas; o painel sem sessão manda para lá e volta ao mesmo endereço (inclusive o link de aprovação).
-  - **Aviso de loja fechada:** banner no topo do cardápio, selo no cabeçalho e aviso da sacola com o mesmo estado; texto diferente com e sem agenda. Sem mudança no Worker.
-- **13/12/2026**
-  - **Dias de funcionamento por loja** (sem migration): os dias da agenda valem para pedidos imediatos e agendados; o Worker recusa pedido imediato em dia fechado; o padrão passa a ser aberto todos os dias. Em produção, a HAUER (única loja) está com o domingo fechado.
-  - **Cardápio:** escolher categoria não faz mais a página pular para baixo.
-- **12/12/2026**
-  - **Fotos do cardápio:** 99 produtos com foto do Sults (backup antes em `~/backups-la-bolaria/d1-antes-fotos-sults-2026-12-12.sql`).
-  - **Pedidos agendados (encomendas), migration 0014:**
-    - "Para quando?" no cardápio, com dias e faixas com vaga e "esgotado";
-    - produto sob encomenda e agenda de cada loja no painel;
-    - lista "Agendados", etiqueta 📅, data na mensagem, no PDF e no CSV;
-    - botão "Adicionar ao Google Agenda";
-    - fechar caixa preserva encomendas futuras; backup v3;
-    - testado em produção na HAUER (pedido de teste aprovado, conferido e cancelado); a agenda da HAUER ficou ligada.
-  - **Pedidos:**
-    - número DDMMHHMMSS;
-    - PDF automático ao aprovar;
-    - PDF restilizado, com QR code da rota;
-    - frete grátis;
-    - link de aprovação sem novo login.
-  - **Fechar caixa:**
-    - CSV com cabeçalho e nome da pessoa do caixa;
-    - apaga os pedidos do banco depois do CSV.
-  - **Painel:**
-    - três abas;
-    - avisos flutuantes;
-    - busca de produtos;
-    - apagar loja com os pedidos (segunda confirmação);
-    - "Ver cardápio público" por loja.
-  - **Cardápio e Linktree:**
-    - cardápio verde;
-    - ícones oficiais do Maps, do iFood e da 99;
-    - WhatsApp flutuante;
-    - mensagens com emojis via `api.whatsapp.com`;
-    - "La Bolaria <loja> agradece".
-  - **Manutenção:**
-    - painel dividido em `script/admin/`;
-    - migrations 0012 (limpeza do legado) e 0013 (fechamento);
-    - backup v2;
-    - cache da Cloudflare (estáticos fora do Worker, `/api/menu` 60 s na borda).
-  - **Validados pela loja:**
-    - pedido com dois tamanhos;
-    - link de aprovação;
-    - PDF e QR na térmica;
-    - emojis;
-    - painel logado.
-  - **Descartados:**
-    - extras do cardápio impresso;
-    - fotos órfãs no R2;
-    - logo dinâmica;
-    - domínio próprio.
-- **Antes:**
-  - tamanhos de produto (0011);
-  - decisões administrativas e frete combinado (0010);
-  - fluxo de pedidos sem API paga (0009);
-  - login Google;
-  - seletor de lojas;
-  - backup ZIP;
-  - disponibilidade rápida.
+- Extras do cardápio impresso.
+- Limpeza de fotos órfãs no R2.
+- Pagamento online e chaves pagas do Google Maps.

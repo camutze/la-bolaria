@@ -1,6 +1,6 @@
 # Guia para agentes
 
-Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Leia também o [TAREFAS.md](./TAREFAS.md), com o que falta fazer. Para publicar o projeto em outro domínio ou outra conta da Cloudflare, siga o [IMPLANTACAO.md](./IMPLANTACAO.md). Responda em português, salvo pedido em outro idioma.
+Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Leia também o [TAREFAS.md](./TAREFAS.md), com o que falta fazer e o plano de cada item. Para publicar o projeto em outro domínio ou outra conta da Cloudflare, siga o [IMPLANTACAO.md](./IMPLANTACAO.md). Responda em português, salvo pedido em outro idioma.
 
 ## Regras de trabalho
 
@@ -26,7 +26,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Produção:**
   - não crie lojas de teste em produção;
   - não reverta alterações que já estavam no worktree.
-- **Ao terminar um item:** atualize o [TAREFAS.md](./TAREFAS.md) e este arquivo, se o estado ou alguma decisão mudar.
+- **Ao terminar um item:** apague-o do [TAREFAS.md](./TAREFAS.md) (o histórico fica no `git log`) e atualize este arquivo, se o estado ou alguma decisão mudar.
 
 ## Decisões de produto
 
