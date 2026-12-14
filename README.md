@@ -4,7 +4,7 @@ Site da La Bolaria em `https://cleia.camutze.com`. Funciona num Worker da Cloudf
 
 ## O que o site faz
 
-- **Página inicial (`/`):** apresenta o site das lojas franqueadas La Bolaria de Curitiba, com o link do site oficial, o botão "Área do franqueado" e a lista das lojas cadastradas. Cada loja tem um Linktree próprio em `/<slug>`, com WhatsApp flutuante, localização, Instagram, 99, iFood e botões personalizados.
+- **Página inicial (`/`):** "La Bolaria Curitiba", o site das lojas franqueadas, com o link do site oficial, o botão "Área do franqueado" e a lista das lojas cadastradas. Cada loja tem um Linktree próprio em `/<slug>`, com WhatsApp flutuante, localização, Instagram, 99, iFood e botões personalizados.
 - **Cardápio:**
   - É o mesmo para todas as lojas e sai só do cadastro feito no painel.
   - Tem busca, categorias, fotos e tamanhos com preço próprio.

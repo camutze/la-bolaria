@@ -552,7 +552,8 @@ test('home page presents the Curitiba franchise stores, the official site and th
   const html = readFileSync(new URL('../public/pages/stores.html', import.meta.url), 'utf8');
   const script = readFileSync(new URL('../public/script/stores.js', import.meta.url), 'utf8');
 
-  assert.match(html, /Lojas franqueadas · Curitiba/);
+  assert.match(html, /La Bolaria\s*<span[^>]*>Curitiba<\/span>/);
+  assert.match(html, /<title>La Bolaria Curitiba/);
   assert.match(html, /lojas franqueadas da La Bolaria em Curitiba/);
   assert.match(html, /<a href="https:\/\/labolaria\.com\.br\/"[^>]*>\s*Site oficial La Bolaria/);
   assert.match(html, /<a href="\/pages\/admin"[^>]*>[\s\S]*?Área do franqueado/);
