@@ -1,6 +1,6 @@
 # Implantação em outro domínio ou outra conta da Cloudflare
 
-Passo a passo para publicar este projeto do zero numa conta da Cloudflare e num domínio.
+Passo a passo para publicar este projeto do zero numa conta da Cloudflare e num domínio. Para preparar um computador novo do zero, com cada ferramenta explicada, comece pelo [howInstall.md](./howInstall.md).
 
 **Situação em 14/12/2026:** o site saiu da conta Cloudflare pessoal (CAMUTZE). O Worker, o domínio `cleia.camutze.com`, o banco D1 e o bucket R2 foram apagados. O `wrangler.toml` está com `PREENCHER` no `account_id` e no `database_id`, para nenhum deploy cair na conta errada. Os dados foram guardados, fora do repositório, em `~/backups-la-bolaria/migracao-saida-camutze-20261214/`, no computador de quem programa:
 - `la-bolaria-backup-painel-2026-12-14.zip`: o ZIP do painel, com 1 loja, 11 categorias, 116 produtos, 165 tamanhos, 3 pedidos, 1 cupom, 2 descontos e 100 fotos. Importe no passo 8;
@@ -24,7 +24,7 @@ Tudo aqui usa os planos gratuitos. Não é preciso API paga do Google Maps.
 
 ## 1. Copiar o projeto
 
-Use uma cópia própria do repositório (um fork ou um clone com outro `origin`). Assim o `wrangler.toml` da nova implantação não briga com o da produção atual.
+Clone o repositório. Se for criar uma segunda implantação, para outro negócio, use uma cópia própria (um fork ou um clone com outro `origin`), para que os dois `wrangler.toml` não briguem.
 
 ```bash
 git clone <repositório> nova-loja
@@ -76,7 +76,7 @@ Se mudar os nomes, mude também:
 
 **Não mude** os campos `binding` (`DB` e `IMAGES`), porque o código usa esses nomes.
 
-Crie as tabelas no banco novo, com as migrations 0001 a 0014:
+Crie as tabelas no banco novo, com as migrations 0001 a 0017:
 
 ```bash
 npm run db:migrate:remote
@@ -177,7 +177,7 @@ No navegador, confira também:
 - o Linktree de cada loja, em `/<slug>`;
 - um pedido de teste até a mensagem do WhatsApp, rejeitando-o depois no painel;
 - a aprovação, com o PDF do pedido;
-- se a loja usa agendamento, a "📅 Agenda de encomendas" da loja e um pedido agendado.
+- se a loja usa agendamento, o "📅 Funcionamento e agenda de encomendas" da loja e um pedido agendado.
 
 ## 10. Depois da troca
 
@@ -193,7 +193,9 @@ No navegador, confira também:
 
 ## 11. Google Drive e Agenda (opcional)
 
-Liga o backup automático no Google Drive e os eventos das encomendas no Google Agenda. Tudo é gratuito, e sem esta parte o site funciona igual. Use o **mesmo projeto e o mesmo ID do cliente** do passo 4.
+Liga o backup automático no Google Drive e os eventos das encomendas no Google Agenda. Tudo é gratuito, e sem esta parte o site funciona igual.
+
+> **Antes de ligar:** o backup no Drive ainda monta o ZIP no Worker e estoura o limite de CPU do plano grátis. Ele precisa ser refeito (item 4 do [TAREFAS.md](./TAREFAS.md)). A Agenda não tem esse problema. Use o **mesmo projeto e o mesmo ID do cliente** do passo 4.
 
 1. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API** e a **Google Calendar API**.
 2. Em **Tela de consentimento OAuth → Acesso a dados** (ou "Escopos"), adicione:

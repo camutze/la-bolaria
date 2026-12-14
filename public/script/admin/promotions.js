@@ -7,7 +7,6 @@ const PROMOTION_STATUS = {
   ended: { label: 'Encerrado', icon: '⌛' },
   paused: { label: 'Pausado', icon: '⏸️' },
 };
-const PROMOTION_WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const PROMOTION_WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const DISCOUNT_VIEW_KEY = 'labolaria-discount-view';
 

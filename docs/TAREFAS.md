@@ -13,7 +13,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 
 ## Aguardando (sem desenvolvimento)
 
-- [ ] **Publicar na Cloudflare da La Bolaria** (o site está fora do ar desde 14/12/2026). Siga o [IMPLANTACAO.md](./IMPLANTACAO.md) inteiro, na conta da La Bolaria:
+- [ ] **Publicar na Cloudflare da La Bolaria** (o site está fora do ar desde 14/12/2026). No computador da Cléia, siga o [howInstall.md](./howInstall.md); os detalhes estão no [IMPLANTACAO.md](./IMPLANTACAO.md). Na conta da La Bolaria:
   - preencha no `wrangler.toml` o `account_id`, o `database_id` e o domínio no `ALLOWED_ORIGINS` (e em `routes`);
   - aplique as migrations 0001 a 0017 no banco novo (`npm run db:migrate:remote`) antes do primeiro deploy;
   - crie o `SESSION_SECRET` e, no Google Cloud, acrescente o domínio novo nas "Origens JavaScript autorizadas" do ID do cliente (o `GOOGLE_CLIENT_ID` e o `ADMIN_GOOGLE_EMAIL` ainda são os da conta pessoal: decida se ficam);
@@ -39,7 +39,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 **Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.
 
-**Problema:** o "Fechar caixa" **apaga** os pedidos (`POST /api/admin/orders/purge`, em `cloudflare/orders.mjs`). Sem uma tabela própria, não sobra dado para calcular. Quanto antes ela existir, mais histórico fica. O que já foi fechado só existe nos CSVs.
+**Problema:** o "Fechar caixa" **apaga** os pedidos (`POST /api/admin/orders/purge`, em `cloudflare/orders.mjs`). Sem uma tabela própria, não sobra dado para calcular. Quanto antes ela existir, mais histórico fica. O que já foi fechado só existe nas planilhas do fechamento.
 
 **Passos**
 1. **Migration:**
@@ -55,7 +55,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 2. **Gravação no fechamento:** em `POST /api/admin/orders/close`, depois do `UPDATE … closed_at`, some os itens (`orders.items`, JSON) dos pedidos **aprovados** desse `closed_at`. Grave com `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents`, num `env.DB.batch`.
    - Para nunca contar em dobro (um purge que falha devolve os pedidos ao próximo fechamento), crie `orders.sales_counted INTEGER NOT NULL DEFAULT 0`: some só os pedidos com 0 e marque 1 no mesmo `batch`.
 3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve, por produto e tamanho, a quantidade, a receita e a média por dia, mais a lista de produtos disponíveis sem venda no período.
-4. **Painel:** uma seção "Rotatividade" na aba Pedidos (ou uma aba nova, "Relatórios"), com período (7, 30 ou 90 dias, ou personalizado), loja, a tabela ordenável e "Baixar CSV", que reaproveita o gerador de CSV do fechamento em `public/script/admin/orders.js`.
+4. **Painel:** uma seção "Rotatividade" na aba Pedidos (ou uma aba nova, "Relatórios"), com período (7, 30 ou 90 dias, ou personalizado), loja, a tabela ordenável e "Baixar planilha" (.xlsx), que reaproveita o `buildXlsx` de `public/script/admin/sheets.js`.
 5. **Backup v6:** inclua `product_sales` (hoje o backup está na v5).
 6. **Testes:**
    - o fechamento soma corretamente, só os aprovados, com tamanhos separados, sem contar em dobro com `sales_counted`;

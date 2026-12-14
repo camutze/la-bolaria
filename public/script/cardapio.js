@@ -262,10 +262,6 @@ function sizePickerHtml(bolo) {
     </div>`;
 }
 
-function priceLabel(bolo) {
-  return formatCurrency(priceInfo(bolo, selectedSize(bolo)).cents / 100);
-}
-
 /** Preço do card: com desconto no ar, "de R$ X" riscado e "por R$ Y" em destaque. */
 function priceHtml(bolo) {
   const info = priceInfo(bolo, selectedSize(bolo));

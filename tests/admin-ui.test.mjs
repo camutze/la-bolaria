@@ -445,7 +445,7 @@ test('cardapio keeps one card per product and stores each chosen size separately
   assert.match(picker, /disabled\s+data-size-product="cake-1" data-size="v-medio"/);
 
   vm.runInContext("state.tamanhoEscolhido['cake-1'] = 'v-grande'", context);
-  assert.equal(context.priceLabel(product).replace(/\s/g, ' '), 'R$ 36,00');
+  assert.equal(context.priceHtml(product).replace(/\s/g, ' '), 'R$ 36,00');
   assert.match(context.actionHtml(product), /data-add="cake-1\|v-grande"/);
   vm.runInContext("state.sacola['cake-1|v-grande'] = 2", context);
   assert.equal(context.bagSubtotalCents(), 2200 + 2 * 3600);
@@ -2588,6 +2588,8 @@ test('menu sheet: export, edit in Excel and import back with a reviewed plan; un
     [['v-m', 123450, undefined, true], ['broa', undefined, false, false]]);
 
   assert.equal(context.parseSheetPrice('22.5'), 2250);
+  assert.equal(context.parseSheetPrice('1.234'), 123400);
+  assert.equal(context.parseSheetPrice('1.234,5'), 123450);
   assert.equal(context.parseSheetPrice(''), null);
   assert.ok(Number.isNaN(context.parseSheetPrice('-3')));
   assert.equal(context.parseSheetAvailable('Disponível'), true);

@@ -16,7 +16,6 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const CALENDAR_EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const STATE_TTL_SECONDS = 10 * 60;
-export const DEFAULT_DRIVE_WEEKDAYS = Object.freeze([1, 4]);
 const TIME_ZONE = 'America/Sao_Paulo';
 
 export class GoogleApiError extends Error {

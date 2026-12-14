@@ -80,6 +80,7 @@ function parseSheetPrice(value) {
   let text = String(value).replace(/R\$|\s/gi, '');
   if (!text) return null;
   if (text.includes(',')) text = text.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(text)) text = text.replace(/\./g, ''); // "1.234" = mil e pouco, não 1,23
   if (!/^\d+(\.\d+)?$/.test(text)) return NaN;
   const cents = Math.round(Number(text) * 100);
   return cents <= 10_000_000 ? cents : NaN;

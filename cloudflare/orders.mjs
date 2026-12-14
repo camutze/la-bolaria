@@ -588,9 +588,9 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     }, 200, origin);
   }
 
-  // Fechar caixa em duas etapas, para nada ser apagado sem ter ido para um CSV:
+  // Fechar caixa em duas etapas, para nada ser apagado sem ter ido para a planilha:
   // 1) `close` marca todos os pedidos decididos (inclusive de fechamentos cuja limpeza falhou)
-  //    com o mesmo `closed_at` e os devolve para o painel gerar o CSV;
+  //    com o mesmo `closed_at` e os devolve para o painel gerar a planilha (.xlsx);
   // 2) `purge` apaga do banco exatamente os pedidos daquele `closed_at`. Pendentes nunca entram.
   // Encomendas aprovadas para depois de hoje (Brasília) também não entram: continuam em
   // "Agendados" até o dia, e só fecham num fechamento desse dia em diante.

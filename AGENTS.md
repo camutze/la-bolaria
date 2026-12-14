@@ -1,6 +1,6 @@
 # Guia para agentes
 
-Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Leia também o [TAREFAS.md](./docs/TAREFAS.md), com o que falta fazer e o plano de cada item. Para publicar o projeto em outro domínio ou outra conta da Cloudflare, siga o [IMPLANTACAO.md](./docs/IMPLANTACAO.md). Responda em português, salvo pedido em outro idioma.
+Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Leia também o [TAREFAS.md](./docs/TAREFAS.md), com o que falta fazer e o plano de cada item. Para publicar o projeto em outro domínio ou outra conta da Cloudflare, siga o [IMPLANTACAO.md](./docs/IMPLANTACAO.md); para preparar um computador novo (o da Cléia), o [howInstall.md](./docs/howInstall.md). Responda em português, salvo pedido em outro idioma.
 
 ## Regras de trabalho
 
@@ -8,7 +8,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Fase atual (desde 12/12/2026): o projeto ainda não está em uso real.** O usuário dispensou a confirmação para publicar e para aplicar migrations remotas. Continua obrigatório:
   - commit e push antes do deploy;
   - backup do D1 antes de migration: `npx wrangler d1 export la-bolaria-cardapio --remote --output ~/backups-la-bolaria/<nome>.sql`;
-  - conferir a produção depois.
+  - conferir a produção depois (hoje não há produção: ver "Infraestrutura").
 
   Quando a loja passar a usar o site de verdade, volte a pedir confirmação.
 - **Ordem do deploy:**
@@ -23,7 +23,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `public/`: o site (HTML, `css/`, `script/`, `src/` com o logo, `pages/`, ícones);
   - `cloudflare/`: o Worker e as migrations;
   - `tests/`: os testes;
-  - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [ideias](./docs/ideias.md) e `imagens/`;
+  - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [howInstall](./docs/howInstall.md) (instalação num computador novo), [ideias](./docs/ideias.md) e `imagens/`;
+  - backups (`.zip` e `.sql`) nunca ficam no repositório, que é **público**: o `.gitignore` recusa `*.zip`. Em 14/12/2026 um ZIP do painel foi commitado por engano em `docs/backup cardapio/` (commit `7927a27`) e depois retirado;
   - na raiz ficam só o `README.md`, este `AGENTS.md` (os agentes o leem automaticamente da raiz) e a configuração.
 - **Secrets e cobrança:**
   - nunca grave secrets no código nem na documentação;
@@ -83,12 +84,12 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
 
-## Arquitetura e estado (verificado em produção em 14/12/2026)
+## Arquitetura e estado (como funcionava em produção até 14/12/2026)
 
 **Infraestrutura**
 - **Sem implantação desde 14/12/2026.** Tudo saiu da conta Cloudflare CAMUTZE: o Worker `link-tree-cleia`, o domínio `cleia.camutze.com`, o D1 e o R2 `la-bolaria-cardapio` foram apagados, depois de um backup completo em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` (detalhes no começo do [IMPLANTACAO.md](./docs/IMPLANTACAO.md)). A próxima implantação é na conta da La Bolaria (item "Publicar na Cloudflare da La Bolaria" do [TAREFAS.md](./docs/TAREFAS.md)). Até lá, o `wrangler.toml` tem `PREENCHER` no `account_id` e no `database_id`, e o deploy falha de propósito. O que esta seção diz sobre a produção descreve como o site funcionava e vai funcionar de novo.
 - Worker `link-tree-cleia`; D1 e R2 `la-bolaria-cardapio` (bindings em [wrangler.toml](./wrangler.toml)).
-- Migrations **0001 a 0017** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`).
+- Migrations **0001 a 0017** (eram as aplicadas no banco apagado; o banco novo recebe todas com `npm run db:migrate:remote`; a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`).
 - Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup`.
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).
 - `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque a zona tem um Browser Cache TTL de 4 h que sobrescreveria um `max-age=0`.

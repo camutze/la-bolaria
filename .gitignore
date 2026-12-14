@@ -3,3 +3,8 @@ node_modules/
 .dev.vars
 .env
 .env.*
+
+# Backups têm dados pessoais de clientes: nunca vão para o Git.
+*.zip
+backup*/
+docs/backup*/

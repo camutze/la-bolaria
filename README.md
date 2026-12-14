@@ -2,7 +2,7 @@
 
 Site da La Bolaria. Funciona num Worker da Cloudflare, com banco D1 e fotos no R2.
 
-> **Fora do ar desde 14/12/2026:** o projeto saiu da conta Cloudflare pessoal (o antigo `cleia.camutze.com` foi apagado) e vai ser publicado na conta da própria La Bolaria. Veja o [IMPLANTACAO.md](./docs/IMPLANTACAO.md).
+> **Fora do ar desde 14/12/2026:** o projeto saiu da conta Cloudflare pessoal (o antigo `cleia.camutze.com` foi apagado) e vai ser publicado na conta da própria La Bolaria. Veja o [howInstall.md](./docs/howInstall.md) e o [IMPLANTACAO.md](./docs/IMPLANTACAO.md).
 
 ## Sobre o projeto
 
@@ -49,11 +49,17 @@ Pagamento online e chaves pagas do Google Maps estão fora do escopo.
 ```bash
 npm install
 npm test               # node --test
-npx wrangler dev       # servidor local
+npx wrangler d1 migrations apply la-bolaria-cardapio --local  # banco de teste, uma vez
+npx wrangler dev       # servidor local em http://localhost:8787
 npm run deploy:worker  # publica; recusa se houver alteração sem commit
 ```
+
+O deploy só funciona depois de preencher a conta e o banco no `wrangler.toml` (hoje estão com `PREENCHER`).
 
 Antes de mexer no projeto, leia o [AGENTS.md](./AGENTS.md). Ele traz as regras de publicação, as decisões de produto, a arquitetura e o mapa de arquivos.
 
 - O que falta fazer e o plano de cada item: [TAREFAS.md](./docs/TAREFAS.md).
+- Instalar num computador novo (ferramentas, projeto e publicação, passo a passo): [howInstall.md](./docs/howInstall.md).
 - Publicar em outro domínio ou outra conta da Cloudflare: [IMPLANTACAO.md](./docs/IMPLANTACAO.md).
+
+O site tem também a página do desenvolvedor (`/pages/desenvolvedor`), aberta pela assinatura "desenvolvido por" no rodapé do Linktree e do cardápio.
