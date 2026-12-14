@@ -1,96 +1,6 @@
+// Página inicial: apresenta as lojas franqueadas de Curitiba e lista as lojas cadastradas.
+// O login do painel fica em /pages/admin (botão "Área do franqueado").
 const storesContainer = document.getElementById('store-list');
-
-/**
- * Para onde voltar depois do login. O painel manda para cá com ?voltar=<endereço do painel>
- * (inclusive ?aprovar=<id>). Só aceita caminhos do próprio painel: nada de outro site.
- */
-function adminReturnPath(search = window.location?.search || '') {
-  const value = new URLSearchParams(search).get('voltar') || '';
-  const isPanelPath = /^\/pages\/admin(?:\.html)?(?:[?#].*)?$/.test(value);
-  return isPanelPath && !value.includes('//') && !value.includes('\\') ? value : '/pages/admin';
-}
-
-/** Com sessão salva, mostra o atalho para o painel; vindo do painel, explica por que entrar. */
-function setupAdminAccess() {
-  const returning = new URLSearchParams(window.location?.search || '').has('voltar');
-  const hint = document.getElementById('admin-return-hint');
-  if (hint && returning) hint.classList.remove('hidden');
-  const openPanel = document.getElementById('open-admin-link');
-  if (openPanel && localStorage.getItem('labolaria-admin-token')) {
-    openPanel.href = adminReturnPath();
-    openPanel.classList.remove('hidden');
-    openPanel.classList.add('inline-flex');
-  }
-}
-
-function showGoogleSignInFeedback(message) {
-  const feedback = document.getElementById('google-signin-feedback');
-  if (!feedback) return;
-  feedback.textContent = message;
-  feedback.classList.remove('hidden');
-}
-
-async function completeStoreGoogleSignIn(credential) {
-  if (typeof credential !== 'string' || !credential) {
-    throw new Error('O Google não retornou uma credencial válida.');
-  }
-  const apiUrl = (window.LABOLARIA_API_URL?.trim() || window.location.origin).replace(/\/+$/, '');
-  const response = await fetch(`${apiUrl}/api/auth/google`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ credential }),
-  });
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    throw new Error(`Resposta inválida do servidor (${response.status}).`);
-  }
-  if (!response.ok) throw new Error(result.error || `A autenticação falhou (${response.status}).`);
-  if (typeof result.token !== 'string' || !result.token) {
-    throw new Error('O servidor não retornou uma sessão administrativa válida.');
-  }
-  localStorage.setItem('labolaria-admin-token', result.token);
-  window.location.assign(adminReturnPath());
-}
-
-async function initializeStoreGoogleSignIn() {
-  const button = document.getElementById('google-signin-button');
-  if (!button) return;
-  try {
-    const apiUrl = (window.LABOLARIA_API_URL?.trim() || window.location.origin).replace(/\/+$/, '');
-    const configResponse = await fetch(`${apiUrl}/api/auth/google/config`);
-    const config = await configResponse.json();
-    if (!configResponse.ok) throw new Error(config.error || `O login Google não está disponível (${configResponse.status}).`);
-
-    await new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.onload = resolve;
-      script.onerror = () => reject(new Error('Não foi possível carregar o login do Google.'));
-      document.head.appendChild(script);
-    });
-    if (!window.google?.accounts?.id) throw new Error('O login do Google não ficou disponível.');
-    window.google.accounts.id.initialize({
-      client_id: config.clientId,
-      callback: ({ credential }) => {
-        completeStoreGoogleSignIn(credential).catch((error) => showGoogleSignInFeedback(error.message));
-      },
-      auto_select: false,
-    });
-    window.google.accounts.id.renderButton(button, {
-      theme: 'outline',
-      size: 'large',
-      shape: 'pill',
-      text: 'signin_with',
-      width: Math.min(320, Math.max(200, button.clientWidth || 320)),
-    });
-  } catch (error) {
-    console.error('Não foi possível inicializar o login do Google.', error);
-    showGoogleSignInFeedback(error.message);
-  }
-}
 
 function renderStores(units) {
   storesContainer.replaceChildren();
@@ -153,6 +63,4 @@ async function loadStores() {
 }
 
 document.getElementById('year').textContent = new Date().getFullYear();
-setupAdminAccess();
 loadStores();
-initializeStoreGoogleSignIn();

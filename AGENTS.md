@@ -72,7 +72,9 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Login e sessão**
 - Login só pelo Google Identity Services. `ADMIN_GOOGLE_EMAIL` autoriza o primeiro vínculo, e o `sub` da conta fica salvo em `admin_google_account`.
-- O único lugar de login é a página inicial "Seja bem-vinda, Cléia" (`/`, âncora `#acesso-administrativo`). O rodapé do Linktree, do cardápio e da própria página inicial tem o link "Acesso administrativo" para lá. O painel não tem login próprio: sem sessão (ou com 401), vai para `/?voltar=<endereço do painel>`, e o login devolve a pessoa a esse endereço (`adminReturnPath` aceita só caminhos `/pages/admin…`). Com sessão salva, a página inicial mostra "Abrir o painel".
+- O único lugar de login é o painel (`/pages/admin`): sem sessão, ele mostra o cartão "Seja bem-vinda, Cléia Kochem" (`#login-panel`) com o botão do Google. O link de aprovação (`?aprovar=<id>`) funciona depois do login, ali mesmo.
+- A saudação e o nome do cartão são editáveis na aba "Lojas e backup" ("Boas-vindas do painel"). Ficam nas chaves `manager_greeting` e `manager_name` da tabela `admin_settings`, que o backup já inclui; sem elas, o padrão é "Seja bem-vinda, Cléia Kochem". São públicos: `GET /api/auth/google/config` os devolve junto com o `clientId`, e `PUT /api/admin/settings` os grava (até 60 caracteres cada).
+- A página inicial (`/`) é institucional, sem login: apresenta as lojas franqueadas La Bolaria de Curitiba, com os botões "Site oficial La Bolaria" e "Área do franqueado" (`/pages/admin`) e a lista de lojas. O rodapé do Linktree, do cardápio e da página inicial tem "Acesso administrativo" para `/pages/admin`.
 - Sessão de 12 horas, assinada com `SESSION_SECRET` (secret, mínimo de 32 caracteres). O token fica no `localStorage` e vale em todas as abas; "Sair" o apaga.
 - `GOOGLE_CLIENT_ID` e `ADMIN_GOOGLE_EMAIL` ficam no `[vars]` do `wrangler.toml`. Não há senha local.
 
@@ -139,13 +141,13 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 ## Arquivos principais
 
 - [cloudflare/worker.mjs](./cloudflare/worker.mjs): entrada; roteia páginas, API pública e rotas administrativas (que exigem sessão).
-- [cloudflare/http.mjs](./cloudflare/http.mjs): JSON, CORS e leitura de corpo. [cloudflare/auth.mjs](./cloudflare/auth.mjs): login Google e sessão.
+- [cloudflare/http.mjs](./cloudflare/http.mjs): JSON, CORS e leitura de corpo. [cloudflare/auth.mjs](./cloudflare/auth.mjs): login Google e sessão. [cloudflare/settings.mjs](./cloudflare/settings.mjs): saudação e nome do cartão de login do painel.
 - [cloudflare/catalog.mjs](./cloudflare/catalog.mjs): cardápio, categorias, produtos, tamanhos e fotos. [cloudflare/units.mjs](./cloudflare/units.mjs): lojas.
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code.
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
-- [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial e único login do painel.
+- [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.
 - [linktree.html](./public/linktree.html) e [public/script/links.js](./public/script/links.js): Linktree.
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.

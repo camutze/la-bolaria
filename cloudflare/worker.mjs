@@ -11,6 +11,7 @@ import { handleBackupAdmin } from './backup.mjs';
 import { handleCatalogAdmin, imageResponse, menuResponse } from './catalog.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import { handleCreateOrder, handleOrderReceipt, handleOrdersAdmin, handleUnitAgenda } from './orders.mjs';
+import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
 /** Rotas administrativas: exigem sessão válida da conta Google vinculada. */
@@ -27,7 +28,7 @@ async function handleAdmin(request, env, url, origin) {
     return responseJson({ username: 'admin', email: linkedAccount.email }, 200, origin);
   }
 
-  for (const handle of [handleOrdersAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin]) {
+  for (const handle of [handleOrdersAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin]) {
     const response = await handle(request, env, url, origin, secret);
     if (response) return response;
   }
@@ -84,7 +85,8 @@ export default {
         if (!env.GOOGLE_CLIENT_ID || !isValidEmail(env.ADMIN_GOOGLE_EMAIL)) {
           return responseJson({ error: 'O login Google ainda não foi configurado.' }, 503, origin);
         }
-        return responseJson({ clientId: env.GOOGLE_CLIENT_ID }, 200, origin);
+        // Saudação e nome de quem administra aparecem no cartão de login do painel.
+        return responseJson({ clientId: env.GOOGLE_CLIENT_ID, ...(await readWelcome(env)) }, 200, origin);
       }
 
       if (url.pathname === '/api/auth/google' && request.method === 'POST') {

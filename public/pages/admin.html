@@ -19,7 +19,7 @@
             bolaria: {
               sage: '#96B08A', forest: '#3D5237', sageLight: '#E6EDE2',
               cream: '#FAFBF8', olive: '#688048', oliveDark: '#3B4B26',
-              creamWarm: '#F5EAC8', gold: '#E3B45A',
+              creamWarm: '#F5EAC8', gold: '#E3B45A', goldDark: '#916E2A',
             },
           },
           fontFamily: {
@@ -43,10 +43,32 @@
   <main class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">
     <div id="feedback" class="hidden" role="status" aria-live="polite" title="Toque para fechar"></div>
 
-    <!-- O login fica só na página inicial ("Seja bem-vinda, Cléia"); sem sessão, o painel manda para lá. -->
-    <p id="auth-redirect" class="py-16 text-center text-sm text-bolaria-forest/70">
-      Abrindo o acesso administrativo… <a href="/#acesso-administrativo" class="font-semibold underline">Continuar</a>
-    </p>
+    <!-- Único login do site. Saudação e nome vêm de /api/auth/google/config e se editam na aba Lojas. -->
+    <section id="login-panel" class="relative mx-auto max-w-4xl overflow-hidden rounded-[2rem] bg-white shadow-xl shadow-bolaria-forest/15 ring-1 ring-black/5" aria-labelledby="login-title">
+      <div class="pointer-events-none absolute -right-14 -top-20 h-56 w-56 rounded-full bg-bolaria-creamWarm/70 blur-2xl" aria-hidden="true"></div>
+      <div class="relative grid items-center gap-8 px-6 py-8 sm:px-10 sm:py-10 md:grid-cols-[minmax(0,1fr)_auto] md:px-12 md:py-12">
+        <div>
+          <p class="inline-flex items-center gap-2 rounded-full bg-bolaria-sageLight px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-bolaria-forest sm:text-[11px] sm:tracking-[0.18em]">
+            <span class="h-2 w-2 rounded-full bg-bolaria-gold"></span>
+            Que alegria ter você aqui
+          </p>
+          <h1 id="login-title" class="mt-4 max-w-2xl font-serif text-3xl font-semibold leading-tight text-bolaria-oliveDark sm:text-4xl md:text-5xl">
+            <span id="manager-greeting">Seja bem-vinda,</span>
+            <span id="manager-name" class="block text-bolaria-olive">Cléia Kochem</span>
+          </h1>
+          <p class="mt-3 max-w-xl text-sm leading-relaxed text-bolaria-forest/75 sm:text-base">
+            Entre com a sua Conta Google para cuidar dos pedidos, do cardápio e das lojas.
+          </p>
+          <div id="google-signin-button" class="mt-6 min-h-12 w-full" aria-label="Entrar com Google"></div>
+          <p class="mt-2 pl-4 text-xs text-bolaria-forest/60">Acesso administrativo protegido pela sua Conta Google</p>
+        </div>
+        <div class="relative mx-auto hidden w-fit md:block">
+          <span class="absolute -left-4 top-4 h-10 w-10 rounded-full bg-bolaria-gold/50 blur-sm" aria-hidden="true"></span>
+          <span class="absolute -bottom-2 -right-4 h-14 w-14 rounded-full bg-bolaria-sage/45 blur-sm" aria-hidden="true"></span>
+          <img src="../src/logo.png" alt="Logo La Bolaria" width="176" height="176" class="relative h-40 w-40 rounded-full bg-white p-2 shadow-xl shadow-bolaria-forest/20 ring-1 ring-bolaria-sage/25 md:h-44 md:w-44" />
+        </div>
+      </div>
+    </section>
 
     <section id="admin-panel" class="hidden">
       <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -93,6 +115,20 @@
       </div>
 
       <div data-admin-tab="lojas" class="hidden">
+      <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="welcome-heading">
+        <h2 id="welcome-heading" class="font-serif text-2xl font-semibold">Boas-vindas do painel</h2>
+        <p class="mt-1 text-sm text-bolaria-forest/70">Aparece na tela de entrada do painel, antes do login.</p>
+        <form id="welcome-form" class="mt-4 grid gap-3 rounded-2xl bg-bolaria-cream p-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
+          <label class="block text-sm font-semibold">Saudação
+            <input name="managerGreeting" maxlength="60" required placeholder="Seja bem-vinda," class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal" />
+          </label>
+          <label class="block text-sm font-semibold">Nome de quem administra
+            <input name="managerName" maxlength="60" required placeholder="Cléia Kochem" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal" />
+          </label>
+          <button type="submit" class="rounded-full bg-bolaria-olive px-5 py-3 text-sm font-bold text-white hover:bg-bolaria-oliveDark">Salvar</button>
+        </form>
+      </section>
+
       <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
         <h2 class="font-serif text-2xl font-semibold">Lojas</h2>
         <p class="mt-1 text-sm text-bolaria-forest/70">Crie uma loja e escolha o endereço público. Os produtos continuam compartilhados; os links são próprios de cada loja.</p>
@@ -248,11 +284,11 @@
   </main>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/admin/core.js?v=9"></script>
+  <script src="../script/admin/core.js?v=10"></script>
   <script src="../script/admin/catalog.js?v=4"></script>
-  <script src="../script/admin/units.js?v=7"></script>
+  <script src="../script/admin/units.js?v=8"></script>
   <script src="../script/admin/orders.js?v=10"></script>
   <script src="../script/admin/backup.js?v=2"></script>
-  <script src="../script/admin/main.js?v=9"></script>
+  <script src="../script/admin/main.js?v=10"></script>
 </body>
 </html>

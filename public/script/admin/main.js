@@ -1,10 +1,64 @@
-// Painel · inicialização: sessão, sair e os listeners da página. Carregue por último.
-// O login Google fica só na página inicial (pages/stores.html + script/stores.js).
+// Painel · inicialização: login Google, sair e os listeners da página. Carregue por último.
+// O login fica só aqui, no cartão "Seja bem-vinda, <nome>" (#login-panel).
+async function handleGoogleCredential(credential) {
+  if (typeof credential !== 'string' || !credential) {
+    throw new Error('O Google não retornou uma credencial válida.');
+  }
+  const result = await adminRequest('/api/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ credential }),
+  });
+  adminState.token = result.token;
+  localStorage.setItem('labolaria-admin-token', result.token);
+  setAuthenticated(true);
+  showFeedback(`Acesso autorizado para ${result.email}.`);
+  await refreshMenu();
+  loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
+  await refreshOrders();
+  await handleApprovalLink();
+}
+
+/** Saudação e nome de quem administra no cartão de login (vêm do config público do login). */
+function applyWelcome({ managerGreeting, managerName } = {}) {
+  if (managerGreeting) admin$('#manager-greeting').textContent = managerGreeting;
+  if (managerName) admin$('#manager-name').textContent = managerName;
+}
+
+async function initializeGoogleSignIn() {
+  const config = await adminRequest('/api/auth/google/config');
+  applyWelcome(config);
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Não foi possível carregar o login do Google.'));
+    document.head.appendChild(script);
+  });
+  if (!window.google?.accounts?.id) throw new Error('O login do Google não ficou disponível.');
+  window.google.accounts.id.initialize({
+    client_id: config.clientId,
+    callback: ({ credential }) => {
+      handleGoogleCredential(credential).catch((error) => showFeedback(error.message, true));
+    },
+    auto_select: false,
+  });
+  const button = admin$('#google-signin-button');
+  window.google.accounts.id.renderButton(button, {
+    theme: 'outline',
+    size: 'large',
+    shape: 'pill',
+    text: 'signin_with',
+    width: Math.min(320, Math.max(200, button.clientWidth || 320)),
+  });
+}
+
 function logoutAdmin() {
   localStorage.removeItem('labolaria-admin-token');
   adminState.token = '';
   window.google?.accounts?.id?.disableAutoSelect();
-  setAuthPanel('auth-redirect');
+  setAuthenticated(false);
+  showFeedback('Você saiu do painel.');
   window.location.assign('/');
 }
 
@@ -18,6 +72,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   admin$('#category-form').addEventListener('submit', (event) => {
     addCategory(event).catch((error) => showFeedback(error.message, true));
+  });
+  admin$('#welcome-form').addEventListener('submit', (event) => {
+    saveWelcomeSettings(event).catch((error) => showFeedback(error.message, true));
   });
   admin$('#create-unit-form').addEventListener('submit', (event) => {
     createUnit(event).catch((error) => showFeedback(error.message, true));
@@ -277,17 +334,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       await adminRequest('/api/admin/session');
       setAuthenticated(true);
       await refreshMenu();
+      loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
       try {
         await refreshOrders();
         await handleApprovalLink();
       } catch (error) {
         showFeedback(error.message, true);
       }
-    } catch {
-      // Sessão expirada ou inválida: entra de novo pela página inicial.
+    } catch (error) {
       localStorage.removeItem('labolaria-admin-token');
       adminState.token = '';
+      setAuthenticated(false);
+      showFeedback(error.message, true);
     }
   }
-  if (!adminState.token) setAuthenticated(false);
+  if (!adminState.token) {
+    setAuthenticated(false);
+    try {
+      await initializeGoogleSignIn();
+    } catch (error) {
+      showFeedback(error.message, true);
+    }
+  }
 });

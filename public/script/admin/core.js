@@ -155,23 +155,14 @@ function goToAdminTab(tab) {
   return tab;
 }
 
-/**
- * O login fica só na página "Seja bem-vinda, Cléia" (/). Sem sessão, o painel manda para lá com
- * `voltar` = este endereço (inclusive ?aprovar=<id>), e a página devolve a pessoa depois do login.
- */
-function adminLoginUrl(location = window.location) {
-  const back = `${location?.pathname || '/pages/admin'}${location?.search || ''}${location?.hash || ''}`;
-  return `/?voltar=${encodeURIComponent(back)}#acesso-administrativo`;
-}
-
+// Sem sessão, o painel mostra o cartão de boas-vindas com o login Google (#login-panel).
 function setAuthenticated(authenticated) {
-  setAuthPanel(authenticated ? 'admin-panel' : 'auth-redirect');
+  setAuthPanel(authenticated ? 'admin-panel' : 'login-panel');
   admin$('#logout').classList.toggle('hidden', !authenticated);
-  if (!authenticated) window.location.replace(adminLoginUrl());
 }
 
 function setAuthPanel(panelId) {
-  for (const id of ['auth-redirect', 'admin-panel']) {
+  for (const id of ['login-panel', 'admin-panel']) {
     admin$(`#${id}`).classList.toggle('hidden', id !== panelId);
   }
 }

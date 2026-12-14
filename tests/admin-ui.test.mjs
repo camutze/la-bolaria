@@ -95,14 +95,15 @@ test('saving a store uses the submitted form from the delegated submit event', a
   });
 });
 
-test('admin page has no login of its own: sign-in lives only on the welcome page', () => {
+test('admin page signs in only with Google, on the welcome card', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();
 
-  assert.doesNotMatch(html, /id="google-signin-button"|id="login-panel"/);
-  assert.doesNotMatch(html, /type="password"|id="login-form"|password-recovery-form|account-setup-form/);
-  assert.doesNotMatch(script, /accounts\.google\.com\/gsi\/client/);
-  assert.match(html, /id="auth-redirect"[\s\S]*href="\/#acesso-administrativo"/);
+  assert.match(html, /id="login-panel"[\s\S]*id="manager-greeting"[\s\S]*id="manager-name"[\s\S]*id="google-signin-button"/);
+  assert.match(html, /id="welcome-form"/);
+  assert.doesNotMatch(html, /type="password"|id="login-form"|password-recovery-form|account-setup-form|auth-redirect/);
+  assert.match(script, /accounts\.google\.com\/gsi\/client/);
+  assert.match(script, /\/api\/auth\/google/);
   assert.doesNotMatch(html, /maps\.js|GOOGLE_MAPS/);
   assert.match(script, /deliveryOriginAddress/);
 });
@@ -547,115 +548,73 @@ test('choosing a category scrolls only the chip bar sideways and never pushes th
   assert.deepEqual(plain(windowScrolls), [{ top: 900 - 500 - 180 - 8, behavior: 'auto' }]);
 });
 
-test('store landing starts Google sign-in directly and labels the store list', () => {
+test('home page presents the Curitiba franchise stores, the official site and the admin area, without login', () => {
   const html = readFileSync(new URL('../public/pages/stores.html', import.meta.url), 'utf8');
   const script = readFileSync(new URL('../public/script/stores.js', import.meta.url), 'utf8');
 
-  assert.match(html, /Seja bem-vinda,/);
-  assert.match(html, /Cléia Kochem/);
-  assert.match(html, /id="google-signin-button"/);
-  assert.match(html, /id="google-signin-feedback"/);
+  assert.match(html, /Lojas franqueadas · Curitiba/);
+  assert.match(html, /lojas franqueadas da La Bolaria em Curitiba/);
+  assert.match(html, /<a href="https:\/\/labolaria\.com\.br\/"[^>]*>\s*Site oficial La Bolaria/);
+  assert.match(html, /<a href="\/pages\/admin"[^>]*>[\s\S]*?Área do franqueado/);
   assert.match(html, /id="stores-heading"[^>]*>Lojas cadastradas/);
   assert.match(html, /script\/stores\.js\?v=\d+/);
-  assert.match(script, /accounts\.google\.com\/gsi\/client/);
-  assert.match(script, /\/api\/auth\/google/);
-  assert.match(script, /localStorage\.setItem\('labolaria-admin-token', result\.token\)/);
-  assert.match(script, /window\.location\.assign\(adminReturnPath\(\)\)/);
-  assert.match(html, /id="acesso-administrativo"/);
+  assert.doesNotMatch(html, /Cléia|google-signin-button|acesso-administrativo/);
+  assert.doesNotMatch(script, /accounts\.google\.com|\/api\/auth\/google|labolaria-admin-token/);
 });
 
-test('every public page links "Acesso administrativo" to the welcome page sign-in', () => {
+test('every public page links "Acesso administrativo" to the admin page', () => {
   for (const file of ['../public/linktree.html', '../public/pages/cardapio.html', '../public/pages/stores.html']) {
     const html = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.match(html, /<a href="\/#acesso-administrativo"[^>]*>Acesso administrativo<\/a>/, file);
-    assert.doesNotMatch(html, /href="pages\/admin\.html"/, file);
+    assert.match(html, /<a href="\/pages\/admin"[^>]*>Acesso administrativo<\/a>/, file);
+    assert.doesNotMatch(html, /#acesso-administrativo/, file);
   }
 });
 
-test('without a session the panel sends to the welcome page and comes back to the same address', () => {
-  const replaced = [];
+test('without a session the panel shows the welcome card with the editable greeting and name', () => {
+  const nodes = {};
+  const node = (id) => (nodes[id] ||= { id, textContent: '', classList: fakeClassList() });
   const context = loadAdminScripts({
-    URLSearchParams,
-    window: {
-      LABOLARIA_API_URL: 'https://api.example.test',
-      location: {
-        pathname: '/pages/admin', search: '?aprovar=12345678-abcd-4abc-8abc-123456789abc', hash: '#pedidos',
-        replace(url) { replaced.push(url); },
-      },
-    },
-    document: { addEventListener() {}, querySelector: () => ({ classList: { toggle() {} } }) },
+    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { replace() { assert.fail('não redireciona'); } } },
+    document: { addEventListener() {}, querySelector: (selector) => node(selector.slice(1)) },
   });
   context.setAuthenticated(false);
-  assert.deepEqual(replaced, ['/?voltar=%2Fpages%2Fadmin%3Faprovar%3D12345678-abcd-4abc-8abc-123456789abc%23pedidos#acesso-administrativo']);
+  assert.equal(nodes['login-panel'].classList.contains('hidden'), false);
+  assert.equal(nodes['admin-panel'].classList.contains('hidden'), true);
+
+  context.applyWelcome({ managerGreeting: 'Seja bem-vindo,', managerName: 'João Silva' });
+  assert.equal(nodes['manager-greeting'].textContent, 'Seja bem-vindo,');
+  assert.equal(nodes['manager-name'].textContent, 'João Silva');
+  context.applyWelcome({});
+  assert.equal(nodes['manager-name'].textContent, 'João Silva', 'sem valores, mantém o texto atual');
 });
 
-test('the welcome page only returns to panel addresses after sign-in', () => {
-  const context = loadScript('../public/script/stores.js', {
-    URLSearchParams,
-    document: {
-      getElementById: (id) => ({ 'store-list': { replaceChildren() {}, appendChild() {} }, year: { textContent: '' } })[id] || null,
-      createElement: () => ({ classList: { remove() {} }, append() {} }),
-    },
-    fetch: async () => ({ ok: true, json: async () => ({ units: [] }) }),
-    AbortController: class { signal = {}; abort() {} },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    console: { error() {} },
-    window: { location: { search: '', origin: 'https://bolaria.example' } },
+test('the welcome form loads and saves the greeting and the name', async () => {
+  const fields = { managerGreeting: { value: '' }, managerName: { value: '' } };
+  const form = { elements: { namedItem: (name) => fields[name] } };
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test' },
+    document: { addEventListener() {}, querySelector: (selector) => (selector === '#welcome-form' ? form : null) },
   });
-  const back = (value) => context.adminReturnPath(`?voltar=${encodeURIComponent(value)}`);
-  assert.equal(back('/pages/admin?aprovar=12345678-abcd-4abc-8abc-123456789abc#pedidos'), '/pages/admin?aprovar=12345678-abcd-4abc-8abc-123456789abc#pedidos');
-  assert.equal(back('/pages/admin.html#lojas'), '/pages/admin.html#lojas');
-  assert.equal(back('https://evil.example/pages/admin'), '/pages/admin');
-  assert.equal(back('//evil.example/pages/admin'), '/pages/admin');
-  assert.equal(back('/pages/admin?x=//evil.example'), '/pages/admin');
-  assert.equal(back('/pages/administrador'), '/pages/admin');
-  assert.equal(context.adminReturnPath(''), '/pages/admin');
-});
-
-test('direct Google sign-in stores the verified session and opens the admin panel after success', async () => {
   const calls = [];
-  const stored = {};
-  const context = loadScript('../public/script/stores.js', {
-    URLSearchParams,
-    document: {
-      getElementById: (id) => ({
-        'store-list': { replaceChildren() {}, appendChild() {} },
-        year: { textContent: '' },
-        'google-signin-button': null,
-        'google-signin-feedback': { textContent: '', classList: { remove() {} } },
-      })[id] || null,
-      createElement: () => ({
-        classList: { remove() {} },
-        append() {},
-        set textContent(value) { this.text = value; },
-        get textContent() { return this.text || ''; },
-      }),
-    },
-    fetch: async (url, options) => {
-      if (url.endsWith('/api/menu')) return { ok: true, json: async () => ({ units: [] }) };
-      calls.push([url, options]);
-      return { ok: true, json: async () => ({ token: 'verified-session' }) };
-    },
-    AbortController: class { signal = {}; abort() {} },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    localStorage: { setItem(key, value) { stored[key] = value; } },
-    window: {
-      location: {
-        origin: 'https://bolaria.example',
-        assign(path) { this.path = path; },
-      },
-    },
-  });
+  const feedback = [];
+  context.showFeedback = (message) => feedback.push(message);
+  context.adminRequest = async (path, options = {}) => {
+    calls.push([path, options.method || 'GET', options.body]);
+    if (options.method === 'PUT') return { settings: JSON.parse(options.body) };
+    return { settings: { managerGreeting: 'Seja bem-vinda,', managerName: 'Cléia Kochem' } };
+  };
 
-  await context.completeStoreGoogleSignIn('google-id-token');
+  await context.loadWelcomeSettings();
+  assert.equal(fields.managerName.value, 'Cléia Kochem');
 
-  assert.equal(calls[0][0], 'https://bolaria.example/api/auth/google');
-  assert.equal(calls[0][1].method, 'POST');
-  assert.deepEqual(JSON.parse(calls[0][1].body), { credential: 'google-id-token' });
-  assert.equal(stored['labolaria-admin-token'], 'verified-session');
-  assert.equal(context.window.location.path, '/pages/admin');
+  fields.managerGreeting.value = ' Olá, ';
+  fields.managerName.value = 'Ana ';
+  let prevented = false;
+  await context.saveWelcomeSettings({ currentTarget: form, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.deepEqual(calls.at(-1).slice(0, 2), ['/api/admin/settings', 'PUT']);
+  assert.deepEqual(JSON.parse(calls.at(-1)[2]), { managerGreeting: 'Olá,', managerName: 'Ana' });
+  assert.match(feedback.at(-1), /Boas-vindas salvas/);
 });
 
 test('product availability toggle updates optimistically and reverts when the request fails', async () => {
@@ -1124,7 +1083,7 @@ test('logout clears the admin session and redirects to root', () => {
       location: { assign(url) { assigned.push(url); } },
     },
   });
-  context.setAuthPanel = () => {};
+  context.setAuthenticated = () => {};
   context.showFeedback = () => {};
 
   context.logoutAdmin();
