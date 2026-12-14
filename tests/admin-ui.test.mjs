@@ -563,10 +563,11 @@ test('home page presents the Curitiba franchise stores, the official site and th
   assert.doesNotMatch(script, /accounts\.google\.com|\/api\/auth\/google|labolaria-admin-token/);
 });
 
-test('every public page links "Acesso administrativo" to the admin page', () => {
-  for (const file of ['../public/linktree.html', '../public/pages/cardapio.html', '../public/pages/stores.html']) {
+test('every public page has the "Área do franqueado" button to the admin page in the footer', () => {
+  for (const file of ['../public/linktree.html', '../public/pages/cardapio.html', '../public/pages/stores.html', '../public/pages/loja-nao-encontrada.html']) {
     const html = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.match(html, /<a href="\/pages\/admin"[^>]*>Acesso administrativo<\/a>/, file);
+    assert.match(html, /<a href="\/pages\/admin" class="admin-access"><svg[^>]*aria-hidden="true">.*?<\/svg>Área do franqueado<\/a>/, file);
+    assert.doesNotMatch(html, />Acesso administrativo<\/a>/, file);
     assert.doesNotMatch(html, /#acesso-administrativo/, file);
   }
 });
@@ -587,6 +588,74 @@ test('without a session the panel shows the welcome card with the editable greet
   assert.equal(nodes['manager-name'].textContent, 'João Silva');
   context.applyWelcome({});
   assert.equal(nodes['manager-name'].textContent, 'João Silva', 'sem valores, mantém o texto atual');
+});
+
+test('the panel standby screen shows after 20 idle minutes, only with a session, and wakes on movement', () => {
+  const nodes = {};
+  const node = (id) => (nodes[id] ||= { id, textContent: '', classList: fakeClassList() });
+  const store = {};
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test' },
+    document: { addEventListener() {}, querySelector: (selector) => node(selector.slice(1)) },
+    localStorage: { getItem: (key) => store[key] ?? null, setItem: (key, value) => { store[key] = value; }, removeItem() {} },
+  });
+  const visible = () => !node('standby').classList.contains('hidden');
+  const t0 = 1_000_000;
+
+  // Sem sessão, nunca aparece.
+  vm.runInContext("adminState.token = ''", context);
+  context.markActivity(t0);
+  assert.equal(context.checkStandbyIdle(t0 + 21 * 60_000), false);
+  assert.equal(visible(), false);
+
+  vm.runInContext("adminState.token = 'token'", context);
+  context.markActivity(t0);
+  assert.equal(context.checkStandbyIdle(t0 + 19 * 60_000), false, 'antes dos 20 min');
+  context.handleStandbyActivity({ type: 'mousemove' }, t0 + 19 * 60_000);
+  assert.equal(context.checkStandbyIdle(t0 + 21 * 60_000), false, 'o uso reinicia a contagem');
+  assert.equal(context.checkStandbyIdle(t0 + 39 * 60_000), true, '20 min depois do último uso');
+  assert.equal(visible(), true);
+
+  // O mousemove logo depois de aparecer não fecha; o seguinte fecha.
+  const shown = t0 + 39 * 60_000;
+  context.handleStandbyActivity({ type: 'mousemove' }, shown + 200);
+  assert.equal(visible(), true);
+  context.handleStandbyActivity({ type: 'mousemove' }, shown + 1500);
+  assert.equal(visible(), false);
+
+  // O clique que vem logo depois de fechar não chega ao que estava embaixo.
+  let stopped = false;
+  const click = { preventDefault() {}, stopPropagation() { stopped = true; } };
+  assert.equal(context.guardStandbyClick(click, shown + 1600), true);
+  assert.equal(stopped, true);
+  assert.equal(context.guardStandbyClick(click, shown + 3000), false);
+
+  // Tecla fecha sem acionar o botão em foco.
+  context.showStandby(shown + 5000);
+  let prevented = false;
+  context.handleStandbyActivity({ type: 'keydown', preventDefault() { prevented = true; } }, shown + 5100);
+  assert.equal(prevented, true);
+  assert.equal(visible(), false);
+
+  // Sair esconde a tela de espera.
+  context.showStandby(shown + 9000);
+  context.setAuthenticated(false);
+  assert.equal(visible(), false);
+
+  // A saudação vale para o cartão de login e para a espera, e fica guardada para a próxima abertura.
+  context.applyWelcome({ managerGreeting: 'Olá,', managerName: 'Ana' });
+  assert.equal(nodes['standby-greeting'].textContent, 'Olá,');
+  assert.equal(nodes['standby-name'].textContent, 'Ana');
+  assert.deepEqual(JSON.parse(JSON.stringify(context.readCachedWelcome())), { managerGreeting: 'Olá,', managerName: 'Ana' });
+});
+
+test('admin page starts with the login card hidden (no flash) and has the standby screen', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<section id="login-panel" class="hidden /);
+  assert.match(html, /<div id="standby" class="standby hidden" role="dialog"[^>]*>/);
+  assert.match(html, /id="standby-name"/);
+  const main = readFileSync(new URL('../public/script/admin/main.js', import.meta.url), 'utf8');
+  assert.match(main, /if \(adminState\.token && !adminState\.approvalLinkOrderId\) showStandby\(\);/);
 });
 
 test('the welcome form loads and saves the greeting and the name', async () => {
@@ -1665,32 +1734,33 @@ test('closed-store banner and header badge show before any item, with honest cop
   assert.equal(hidden(blocked, 'unit-closed-banner'), false);
 });
 
-test('"Montar pedido agendado" opens the bag when it has items and goes to the products otherwise', () => {
+test('"Montar pedido agendado" always slides the menu up under the stuck search bar, with or without items', () => {
   const { weekday } = todayInBrasilia();
   const page = loadScheduleScript({ agenda: { enabled: true, closedWeekdays: [weekday], blockedDates: [] }, fetch: agendaFetch() });
   const scrolls = [];
   let focused = false;
-  page.elements.grid = {
-    getBoundingClientRect: () => ({ top: 700 }),
-    setAttribute() {},
-    focus() { focused = true; },
+  const extra = {
+    header: { getBoundingClientRect: () => ({ height: 61 }) },
+    // Antes de rolar, a barra ainda está mais abaixo (bottom 900); presa, ela ocupa 61 + 120 px.
+    'section[aria-label="Buscar e filtrar"]': { getBoundingClientRect: () => ({ height: 120, bottom: 900 }) },
+    '#result-info': { getBoundingClientRect: () => ({ top: 930 }) },
+    '#grid': { setAttribute() {}, focus() { focused = true; } },
   };
+  const original = page.context.document.querySelector;
+  page.context.document.querySelector = (selector) => extra[selector] ?? original(selector);
   page.context.window.scrollY = 100;
   page.context.window.scrollTo = (options) => scrolls.push(options);
   let opened = 0;
   page.context.openBag = () => { opened += 1; };
-  page.context.setTimeout = (callback) => callback();
 
   page.context.startScheduledOrder();
-  assert.equal(opened, 0);
-  assert.equal(scrolls.length, 1);
-  assert.equal(scrolls[0].top, 100 + 700 - 0 - 12);
+  assert.equal(scrolls[0].top, 100 + 930 - (61 + 120) - 8, 'usa a altura da barra presa, não a posição atual');
   assert.equal(focused, true);
 
-  vm.runInContext("state.sacola = { bolo: 1 }", page.context);
+  vm.runInContext('state.sacola = { bolo: 1 }', page.context);
   page.context.startScheduledOrder();
-  assert.equal(opened, 1);
-  assert.equal(scrolls.length, 1);
+  assert.equal(opened, 0, 'não abre a sacola: sobe o cardápio');
+  assert.equal(scrolls.length, 2);
 });
 
 test('T16: choosing a day and an available slot fills the schedule; sold-out slots are disabled', async () => {

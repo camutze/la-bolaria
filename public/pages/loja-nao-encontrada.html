@@ -123,7 +123,12 @@
     .button--ghost { color: var(--olive); }
     .button--ghost:hover { background: var(--sage-light); color: var(--olive-dark); }
     .button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-    footer { font-size: 0.75rem; color: rgba(61, 82, 55, 0.55); text-align: center; }
+    footer { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; font-size: 0.75rem; color: rgba(61, 82, 55, 0.6); text-align: center; }
+    footer p { margin: 0; }
+    .admin-access { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0.4rem 0.9rem; border: 1px solid rgba(61, 82, 55, 0.3); border-radius: 9999px; color: inherit; font-weight: 600; text-decoration: none; }
+    .admin-access:hover { background: var(--sage-light); color: var(--olive-dark); }
+    .admin-access:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .admin-access svg { width: 0.9rem; height: 0.9rem; }
     .tagline { margin: 1.5rem 0 0; font-family: 'Playfair Display', Georgia, serif; font-style: italic; color: rgba(61, 82, 55, 0.7); }
     @media (min-width: 30rem) {
       .card { padding: 3rem 2.75rem 2.5rem; }
@@ -165,7 +170,10 @@
     <p class="tagline">Bolo com sabor de Casa de Vó.</p>
   </main>
 
-  <footer>© <span id="year">2026</span> La Bolaria · Curitiba/PR</footer>
+  <footer>
+    <p>© <span id="year">2026</span> La Bolaria · Curitiba/PR</p>
+    <a href="/pages/admin" class="admin-access"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Área do franqueado</a>
+  </footer>
 
   <script>
     // Mostra o endereço digitado (como texto, nunca como HTML).

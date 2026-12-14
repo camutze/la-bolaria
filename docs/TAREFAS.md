@@ -20,11 +20,10 @@ As 16 fotos que faltam no cardápio são responsabilidade da loja e entram pelo 
 
 ## Implementar
 
-### 1. Cardápio: barra de pesquisa flutuante e "Montar pedido agendado" (P)
+### 1. Cardápio: barra de pesquisa flutuante com efeito de vidro (P)
 
 Tudo em `public/pages/cardapio.html`, `public/script/cardapio.js` e `public/css/style.css`. Não há mudança no Worker.
 
-**2a. Barra flutuante com efeito de vidro**
 - A barra fixa é a `<section aria-label="Buscar e filtrar">` (`sticky top-[61px]`), com a busca e o `#chips` das categorias.
 - **Ao rolar para baixo:**
   - as categorias recolhem: envolva o `#chips` num wrapper com `grid-template-rows: 1fr → 0fr` e `opacity`, e transição de cerca de 200 ms;
@@ -37,16 +36,12 @@ Tudo em `public/pages/cardapio.html`, `public/script/cardapio.js` e `public/css/
 - **Funções que medem a barra:** `scrollToResultsIfPast` e `startScheduledOrder` medem a altura dela. Com `data-compact`, use a altura do estado em que a barra vai ficar.
 - **Escolher uma categoria** (`selectCategoria`) mantém as categorias visíveis, com `data-compact="false"`.
 
-**2b. "Montar pedido agendado" (banner de loja fechada)**
-- **Hoje** (`startScheduledOrder`): com itens na sacola, abre a sacola; sem itens, rola até a grade.
-- **Novo:** o botão sempre desliza suavemente até o começo do cardápio, deixando na tela só a barra de busca com as categorias (o banner e o topo saem de vista). A sacola não abre; a barra flutuante "itens no pedido" já leva a ela.
-- Durante essa rolagem programática, mantenha `data-compact="false"`, para as categorias continuarem visíveis. Use uma flag até o fim da rolagem (`scrollend`, ou um timeout de 600 ms).
+**"Montar pedido agendado"** (já feito: `startScheduledOrder` desliza até o começo do cardápio e não abre a sacola).
+- Quando a barra flutuante existir, mantenha `data-compact="false"` durante essa rolagem programática, para as categorias continuarem visíveis. Use uma flag até o fim da rolagem (`scrollend`, ou um timeout de 600 ms).
 
 **Testes** (`tests/admin-ui.test.mjs`)
 - o estado compacto entra e sai pela direção da rolagem, com o limite de 24 px;
 - escolher uma categoria e "Montar pedido agendado" deixam as categorias visíveis;
-- `startScheduledOrder` rola até o cardápio mesmo com itens na sacola.
-- Ajuste o teste "Montar pedido agendado", que hoje espera a sacola abrir.
 
 Incremente o `?v=` de `cardapio.js` e de `style.css`, em todos os HTML que carregam o `style.css`. Confira no celular.
 

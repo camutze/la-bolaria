@@ -50,7 +50,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - A referência de 7 km é só orientação para a loja conferir; não há cálculo de distância nem recusa automática.
 - **Dias de funcionamento:**
   - Cada loja marca os dias da semana em que funciona (sem horário de abertura ou fechamento). A configuração é o `closedWeekdays` da agenda, mais as datas bloqueadas, e vale para pedidos imediatos e agendados, mesmo com a agenda desligada.
-  - Hoje fechado: o cardápio mostra, antes de qualquer produto, o banner "Hoje não abrimos" (`#unit-closed-banner`) e o selo "Fechado hoje" no cabeçalho; a sacola repete o aviso e esconde "O quanto antes". Com a agenda ligada, o banner explica que só dá para agendar e o botão "Montar pedido agendado" abre a sacola (ou leva aos produtos, se ela estiver vazia); com a agenda desligada, não promete agendamento e oferece "Falar com a loja". Os três leem o mesmo estado (`unitAvailabilityState` em `public/script/cardapio.js`), reavaliado ao voltar à aba e a cada minuto. O Worker recusa com 409 o pedido imediato feito em dia fechado.
+  - Hoje fechado: o cardápio mostra, antes de qualquer produto, o banner "Hoje não abrimos" (`#unit-closed-banner`) e o selo "Fechado hoje" no cabeçalho; a sacola repete o aviso e esconde "O quanto antes". Com a agenda ligada, o banner explica que só dá para agendar e o botão "Montar pedido agendado" desliza até o começo do cardápio (sem abrir a sacola); com a agenda desligada, não promete agendamento e oferece "Falar com a loja". Os três leem o mesmo estado (`unitAvailabilityState` em `public/script/cardapio.js`), reavaliado ao voltar à aba e a cada minuto. O Worker recusa com 409 o pedido imediato feito em dia fechado.
   - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
   - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.
@@ -72,9 +72,10 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Login e sessão**
 - Login só pelo Google Identity Services. `ADMIN_GOOGLE_EMAIL` autoriza o primeiro vínculo, e o `sub` da conta fica salvo em `admin_google_account`.
-- O único lugar de login é o painel (`/pages/admin`): sem sessão, ele mostra o cartão "Seja bem-vinda, Cléia Kochem" (`#login-panel`) com o botão do Google. O link de aprovação (`?aprovar=<id>`) funciona depois do login, ali mesmo.
+- O único lugar de login é o painel (`/pages/admin`): sem sessão, ele mostra o cartão "Seja bem-vinda, Cléia Kochem" (`#login-panel`) com o botão do Google. O cartão começa escondido e só aparece depois de confirmar que não há sessão (assim não pisca).
+- Com sessão, o painel tem uma tela de espera (`#standby`, em `core.js`) com a mesma saudação: aparece ao abrir o painel (menos pelo link `?aprovar=`) e depois de 20 minutos sem uso (`STANDBY_IDLE_MS`), e some com mouse, toque, roda ou tecla. O clique que a dispensa não aciona nada embaixo. A saudação fica guardada no `localStorage` (`labolaria-welcome`). O link de aprovação (`?aprovar=<id>`) funciona depois do login, ali mesmo.
 - A saudação e o nome do cartão são editáveis na aba "Lojas e backup" ("Boas-vindas do painel"). Ficam nas chaves `manager_greeting` e `manager_name` da tabela `admin_settings`, que o backup já inclui; sem elas, o padrão é "Seja bem-vinda, Cléia Kochem". São públicos: `GET /api/auth/google/config` os devolve junto com o `clientId`, e `PUT /api/admin/settings` os grava (até 60 caracteres cada).
-- A página inicial (`/`) é institucional, sem login: título "La Bolaria Curitiba", apresenta as lojas franqueadas, com os botões "Site oficial La Bolaria" e "Área do franqueado" (`/pages/admin`) e a lista de lojas. O rodapé do Linktree, do cardápio e da página inicial tem "Acesso administrativo" para `/pages/admin`.
+- A página inicial (`/`) é institucional, sem login: título "La Bolaria Curitiba", apresenta as lojas franqueadas, com os botões "Site oficial La Bolaria" e "Área do franqueado" (`/pages/admin`) e a lista de lojas. O rodapé de todas as páginas públicas (Linktree, cardápio, página inicial e "Loja não encontrada") tem o botão "Área do franqueado" (classe `.admin-access`, com cadeado) para `/pages/admin`.
 - Sessão de 12 horas, assinada com `SESSION_SECRET` (secret, mínimo de 32 caracteres). O token fica no `localStorage` e vale em todas as abas; "Sair" o apaga.
 - `GOOGLE_CLIENT_ID` e `ADMIN_GOOGLE_EMAIL` ficam no `[vars]` do `wrangler.toml`. Não há senha local.
 
@@ -152,7 +153,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos), `catalog`, `units`, `orders`, `backup`, `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos, tela de espera), `catalog`, `units`, `orders`, `backup`, `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

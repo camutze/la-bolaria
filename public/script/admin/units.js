@@ -284,6 +284,7 @@ async function loadWelcomeSettings() {
   const form = admin$('#welcome-form');
   form.elements.namedItem('managerGreeting').value = settings.managerGreeting;
   form.elements.namedItem('managerName').value = settings.managerName;
+  applyWelcome(settings);
 }
 
 async function saveWelcomeSettings(event) {
@@ -298,6 +299,7 @@ async function saveWelcomeSettings(event) {
   });
   form.elements.namedItem('managerGreeting').value = settings.managerGreeting;
   form.elements.namedItem('managerName').value = settings.managerName;
+  applyWelcome(settings);
   showFeedback(`Boas-vindas salvas: "${settings.managerGreeting} ${settings.managerName}".`);
 }
 

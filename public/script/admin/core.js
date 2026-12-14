@@ -159,6 +159,108 @@ function goToAdminTab(tab) {
 function setAuthenticated(authenticated) {
   setAuthPanel(authenticated ? 'admin-panel' : 'login-panel');
   admin$('#logout').classList.toggle('hidden', !authenticated);
+  if (!authenticated) hideStandby();
+  else markActivity();
+}
+
+// Tela de espera (#standby): só com sessão. Aparece ao abrir o painel e depois de 20 min sem uso;
+// some com qualquer movimento. O clique que a dispensa não chega ao que estava embaixo.
+const STANDBY_IDLE_MS = 20 * 60 * 1000;
+const STANDBY_CHECK_MS = 30 * 1000;
+// Sem isso, o mousemove que o navegador dispara quando a tela aparece sob o cursor a fecharia na hora.
+const STANDBY_MOVE_GRACE_MS = 1000;
+const STANDBY_CLICK_GUARD_MS = 700;
+const STANDBY_WAKE_EVENTS = ['mousemove', 'pointerdown', 'keydown', 'touchstart', 'wheel'];
+const standbyState = { lastActivity: Date.now(), shownAt: 0, hiddenAt: 0 };
+
+function isStandbyVisible() {
+  const overlay = admin$('#standby');
+  return Boolean(overlay) && !overlay.classList.contains('hidden');
+}
+
+function showStandby(now = Date.now()) {
+  const overlay = admin$('#standby');
+  if (!overlay || !adminState.token || isStandbyVisible()) return false;
+  overlay.classList.remove('hidden');
+  standbyState.shownAt = now;
+  return true;
+}
+
+function hideStandby(now = Date.now()) {
+  if (!isStandbyVisible()) return false;
+  admin$('#standby').classList.add('hidden');
+  standbyState.hiddenAt = now;
+  standbyState.lastActivity = now;
+  return true;
+}
+
+function markActivity(now = Date.now()) {
+  standbyState.lastActivity = now;
+}
+
+/** Atividade do usuário: fecha a tela de espera ou só reinicia a contagem dos 20 min. */
+function handleStandbyActivity(event, now = Date.now()) {
+  if (!isStandbyVisible()) {
+    markActivity(now);
+    return;
+  }
+  if ((event.type === 'mousemove' || event.type === 'wheel') && now - standbyState.shownAt < STANDBY_MOVE_GRACE_MS) return;
+  // Tecla que fecha a espera não aciona o botão que estiver em foco embaixo.
+  if (event.type === 'keydown') event.preventDefault?.();
+  hideStandby(now);
+}
+
+/** Bloqueia o clique que vem logo depois de fechar a tela de espera (toque ou clique). */
+function guardStandbyClick(event, now = Date.now()) {
+  if (now - standbyState.hiddenAt >= STANDBY_CLICK_GUARD_MS) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
+function checkStandbyIdle(now = Date.now()) {
+  if (adminState.token && now - standbyState.lastActivity >= STANDBY_IDLE_MS) return showStandby(now);
+  return false;
+}
+
+function startStandbyWatch() {
+  for (const type of STANDBY_WAKE_EVENTS) {
+    window.addEventListener(type, (event) => handleStandbyActivity(event), { capture: true, passive: type !== 'keydown' });
+  }
+  window.addEventListener('click', (event) => guardStandbyClick(event), true);
+  // Aba em segundo plano atrasa o intervalo; ao voltar, confere na hora.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkStandbyIdle();
+  });
+  setInterval(() => checkStandbyIdle(), STANDBY_CHECK_MS);
+}
+
+/** Saudação e nome de quem administra: cartão de login e tela de espera. Guarda uma cópia local
+ *  para a tela de espera já abrir com o nome certo, sem trocar o texto na frente da pessoa. */
+function applyWelcome({ managerGreeting, managerName } = {}) {
+  for (const [selector, value] of [
+    ['#manager-greeting', managerGreeting], ['#standby-greeting', managerGreeting],
+    ['#manager-name', managerName], ['#standby-name', managerName],
+  ]) {
+    const node = admin$(selector);
+    if (node && value) node.textContent = value;
+  }
+  if (managerGreeting && managerName) {
+    try {
+      localStorage.setItem('labolaria-welcome', JSON.stringify({ managerGreeting, managerName }));
+    } catch {
+      // Só um atalho visual; sem armazenamento, o texto vem do servidor.
+    }
+  }
+}
+
+function readCachedWelcome() {
+  try {
+    const cached = JSON.parse(localStorage.getItem('labolaria-welcome') || 'null');
+    return cached && typeof cached === 'object' ? cached : {};
+  } catch {
+    return {};
+  }
 }
 
 function setAuthPanel(panelId) {

@@ -18,12 +18,6 @@ async function handleGoogleCredential(credential) {
   await handleApprovalLink();
 }
 
-/** Saudação e nome de quem administra no cartão de login (vêm do config público do login). */
-function applyWelcome({ managerGreeting, managerName } = {}) {
-  if (managerGreeting) admin$('#manager-greeting').textContent = managerGreeting;
-  if (managerName) admin$('#manager-name').textContent = managerName;
-}
-
 async function initializeGoogleSignIn() {
   const config = await adminRequest('/api/auth/google/config');
   applyWelcome(config);
@@ -67,6 +61,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     showFeedback('O painel precisa do endereço do Worker em script/config.js antes do primeiro acesso.', true);
     return;
   }
+  applyWelcome(readCachedWelcome());
+  startStandbyWatch();
+  // Com sessão, o painel abre na tela de espera (menos quando chega pelo link de aprovação).
+  if (adminState.token && !adminState.approvalLinkOrderId) showStandby();
   admin$('#product-form').addEventListener('submit', (event) => {
     saveProduct(event).catch((error) => showFeedback(error.message, true));
   });

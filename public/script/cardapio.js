@@ -463,21 +463,23 @@ function renderClosedState(availability = unitAvailabilityState()) {
     : '#';
 }
 
-/** "Montar pedido agendado": com itens, abre a sacola no agendamento; sem itens, leva aos produtos. */
+/**
+ * "Montar pedido agendado" (loja fechada): sobe o cardápio. A barra de busca e categorias fica presa
+ * logo abaixo do cabeçalho, com a lista de produtos começando embaixo dela; o banner e o topo saem da tela.
+ * A conta usa a altura da barra presa (cabeçalho + barra), não a posição atual dela, que ainda está mais abaixo.
+ */
 function startScheduledOrder() {
-  if (bagCount()) {
-    openBag();
-    setTimeout(() => $('#bag-schedule')?.scrollIntoView?.({ block: 'nearest' }), 350);
-    return;
-  }
-  const grid = $('#grid');
-  if (!grid) return;
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const filters = document.querySelector('section[aria-label="Buscar e filtrar"]');
-  const offset = filters?.getBoundingClientRect ? filters.getBoundingClientRect().bottom : 0;
-  window.scrollTo({ top: window.scrollY + grid.getBoundingClientRect().top - offset - 12, behavior: reduceMotion ? 'auto' : 'smooth' });
-  grid.setAttribute('tabindex', '-1');
-  grid.focus({ preventScroll: true });
+  const target = $('#result-info') || $('#grid');
+  if (!filters?.getBoundingClientRect || !target?.getBoundingClientRect) return;
+  const headerHeight = document.querySelector('header')?.getBoundingClientRect?.().height || 0;
+  const stuckBottom = headerHeight + filters.getBoundingClientRect().height;
+  const top = window.scrollY + target.getBoundingClientRect().top - stuckBottom - 8;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
+  const grid = $('#grid');
+  grid?.setAttribute('tabindex', '-1');
+  grid?.focus({ preventScroll: true });
 }
 
 // Uma aba aberta atravessa a meia-noite ou volta do segundo plano: reavalia o dia em Brasília.

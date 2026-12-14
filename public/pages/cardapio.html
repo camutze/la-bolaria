@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=12" />
+  <link rel="stylesheet" href="../css/style.css?v=14" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -214,9 +214,9 @@
       <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-6 py-6 md:flex-row md:justify-between md:px-8">
         <p class="text-center text-xs text-white/55">
           © <span id="year"></span> La Bolaria · Curitiba/PR
-          <span aria-hidden="true">·</span>
-          <a href="/pages/admin" class="text-white/45 hover:text-white/80">Acesso administrativo</a>
         </p>
+        <!-- Botão do painel: presente no rodapé de todas as páginas públicas. -->
+        <a href="/pages/admin" class="admin-access"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Área do franqueado</a>
       <a href="https://instagram.com/camutze" target="_blank" rel="noopener noreferrer" class="dev-signature" aria-label="Desenvolvido por Camutze Solutions (Instagram)">
         <span class="dev-signature__label">desenvolvido por</span>
         <span class="dev-signature__name">CAMUTZE</span>
@@ -335,6 +335,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/cardapio.js?v=21"></script>
+  <script src="../script/cardapio.js?v=22"></script>
 </body>
 </html>
