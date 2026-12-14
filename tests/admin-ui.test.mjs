@@ -2190,3 +2190,24 @@ test('floating search bar: compact after 24 px scrolling down while stuck, back 
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.filters-bar\[data-compact="true"\] #search \{[^}]*backdrop-filter: blur\(16px\) saturate\(160%\)/);
 });
+
+test('mobile: the search docks near the thumb when compact, keeping its place so the page does not jump; typing keeps it on top', () => {
+  const bar = { dataset: { compact: 'false' } };
+  const slot = { offsetHeight: 50, style: {} };
+  const search = {};
+  const doc = {
+    activeElement: null,
+    addEventListener() {},
+    querySelector: (selector) => ({ 'section[aria-label="Buscar e filtrar"]': bar, '.filters-search-slot': slot, '#search': search })[selector] || null,
+  };
+  const context = loadScript('../public/script/cardapio.js', { URLSearchParams, window: { location: { search: '' } }, document: doc });
+  context.applyFiltersCompact(true);
+  assert.equal(slot.style.minHeight, '50px', 'o slot guarda a altura da busca que saiu do fluxo');
+  assert.equal(bar.dataset.compact, 'true');
+
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(max-width: 767px\) \{\s*\.filters-bar\[data-compact="true"\] \.filters-search \{\s*position: fixed;[^}]*bottom: calc\(1rem/);
+  assert.match(css, /body:has\(#bag-bar\[data-visible="true"\]\) \.filters-bar\[data-compact="true"\] \.filters-search \{\s*bottom: calc\(5\.5rem/);
+  const script = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.match(script, /document\.activeElement === \$\('#search'\)/, 'digitando, a busca fica lá em cima');
+});

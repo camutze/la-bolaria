@@ -828,6 +828,7 @@ function renderBag() {
   });
   const bar = $('#bag-bar');
   bar.classList.toggle('translate-y-[150%]', count === 0);
+  bar.dataset.visible = String(count > 0); // a busca flutuante do celular sobe acima desta barra
   bar.setAttribute('aria-hidden', String(count === 0));
   bar.querySelector('button').tabIndex = count === 0 ? -1 : 0;
   $('#bag-bar-label').textContent = `${count} ${count === 1 ? 'item' : 'itens'} no pedido`;
@@ -1012,6 +1013,9 @@ function nextCompactState(prev, y, { stuck, held, threshold = COMPACT_THRESHOLD_
 function applyFiltersCompact(compact) {
   const bar = document.querySelector('section[aria-label="Buscar e filtrar"]');
   if (!bar?.dataset) return;
+  // No celular a busca sai do fluxo e desce para perto do polegar: o slot guarda a altura, sem pular.
+  const slot = $('.filters-search-slot');
+  if (compact && slot?.style && slot.offsetHeight) slot.style.minHeight = `${slot.offsetHeight}px`;
   bar.dataset.compact = String(compact);
   // Categorias invisíveis não recebem foco nem são lidas.
   $('#chips')?.toggleAttribute?.('inert', compact);
@@ -1029,7 +1033,8 @@ function updateFiltersBar() {
   if (!bar?.getBoundingClientRect) return;
   const stickyTop = parseFloat(getComputedStyle(bar).top) || 0;
   const stuck = bar.getBoundingClientRect().top <= stickyTop + 1;
-  const held = Date.now() < filtersBarState.holdUntil;
+  // Digitando, a busca fica no lugar normal, lá em cima (o teclado não a cobre).
+  const held = Date.now() < filtersBarState.holdUntil || document.activeElement === $('#search');
   const next = nextCompactState(filtersBarState, window.scrollY, { stuck, held });
   if (next.compact !== filtersBarState.compact) applyFiltersCompact(next.compact);
   Object.assign(filtersBarState, next);
@@ -1045,6 +1050,10 @@ function setupFiltersBar() {
       updateFiltersBar();
     });
   }, { passive: true });
+  // Tocar na busca lá embaixo (celular) a leva de volta para cima, com as categorias.
+  $('#search')?.addEventListener('focus', () => {
+    if (filtersBarState.compact) holdFiltersOpen();
+  });
   // Fim da rolagem feita pelo site: libera antes do prazo.
   window.addEventListener('scrollend', () => {
     if (filtersBarState.holdUntil > Date.now()) filtersBarState.holdUntil = Date.now() + 100;

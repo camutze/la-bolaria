@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=16" />
+  <link rel="stylesheet" href="../css/style.css?v=17" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -129,14 +129,17 @@
     <!-- Busca + filtros -->
     <!-- Barra de busca: ao rolar para baixo vira uma pílula de vidro e as categorias somem (data-compact, cardapio.js). -->
     <section aria-label="Buscar e filtrar" data-compact="false" class="filters-bar sticky top-[61px] z-20 -mx-4 px-4 pb-3 pt-3 md:-mx-8 md:px-8 md:rounded-b-3xl">
-      <div class="filters-search relative">
-        <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-bolaria-sage" aria-hidden="true"></i>
-        <label for="search" class="sr-only">Buscar sabor</label>
-        <input id="search" type="search" autocomplete="off" placeholder="Buscar sabor… ex.: fubá, chocolate, maracujá"
-          class="w-full rounded-full border border-bolaria-sage/40 bg-white py-3.5 pl-12 pr-12 text-sm text-bolaria-forest shadow-sm placeholder:text-bolaria-forest/40 focus:border-bolaria-sage focus:outline-none focus:ring-4 focus:ring-bolaria-sage/25 md:text-base [&::-webkit-search-cancel-button]:hidden" />
-        <button id="search-clear" type="button" class="hidden absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-bolaria-forest/60 hover:bg-bolaria-sageLight hover:text-bolaria-forest" aria-label="Limpar busca">
-          <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
-        </button>
+      <!-- O "slot" guarda o lugar da busca quando ela desce para perto do polegar (celular). -->
+      <div class="filters-search-slot">
+        <div class="filters-search relative">
+          <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-bolaria-sage" aria-hidden="true"></i>
+          <label for="search" class="sr-only">Buscar sabor</label>
+          <input id="search" type="search" autocomplete="off" placeholder="Buscar sabor… ex.: fubá, chocolate, maracujá"
+            class="w-full rounded-full border border-bolaria-sage/40 bg-white py-3.5 pl-12 pr-12 text-sm text-bolaria-forest shadow-sm placeholder:text-bolaria-forest/40 focus:border-bolaria-sage focus:outline-none focus:ring-4 focus:ring-bolaria-sage/25 md:text-base [&::-webkit-search-cancel-button]:hidden" />
+          <button id="search-clear" type="button" class="hidden absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-bolaria-forest/60 hover:bg-bolaria-sageLight hover:text-bolaria-forest" aria-label="Limpar busca">
+            <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
       <div id="chips" class="filters-chips no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" role="toolbar" aria-label="Categorias"></div>
     </section>
@@ -346,6 +349,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=2"></script>
-  <script src="../script/cardapio.js?v=25"></script>
+  <script src="../script/cardapio.js?v=26"></script>
 </body>
 </html>

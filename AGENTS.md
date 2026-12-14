@@ -88,6 +88,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - A `section[aria-label="Buscar e filtrar"]` (`.filters-bar`) tem `data-compact`. Rolando para baixo com a barra presa, depois de 24 px, as categorias somem e a busca vira uma pílula de vidro (`backdrop-filter`). Rolando 24 px para cima, ou com a barra ainda no lugar dela, as categorias voltam (`nextCompactState`).
 - A altura da barra **não muda** (só opacidade e `visibility`): recolher de verdade faria a página pular. No modo compacto, a faixa ignora cliques fora da pílula e o `#chips` fica `inert`.
 - `holdFiltersOpen()` segura as categorias visíveis durante a rolagem feita pelo site (`selectCategoria`, `startScheduledOrder`).
+- No celular (até 767 px), no modo compacto a busca vira `position: fixed` embaixo, perto do polegar, acima da barra "itens no pedido" (`#bag-bar[data-visible]`). O `.filters-search-slot` guarda a altura para a página não pular. Com o foco na busca, ela volta para cima.
 - Para desfazer só o vidro, apague as regras `#search` do bloco "barra de busca flutuante" no `style.css`.
 
 **Detalhes do produto (cardápio)**
