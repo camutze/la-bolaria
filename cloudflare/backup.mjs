@@ -26,8 +26,10 @@ const BACKUP_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 // Em backups v1 e v2 esses campos faltam e a restauração usa os padrões do schema.
 // Versão 4 (desde a migration 0015) traz a tabela `coupons` e o cupom e o desconto dos pedidos.
 // Em backups v1 a v3 não há cupons: a restauração deixa a tabela vazia e os pedidos sem desconto.
-const BACKUP_VERSION = 4;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4]);
+// Versão 5 (desde a migration 0016) traz a tabela `promotions` (descontos automáticos). Antes dela,
+// a restauração deixa a tabela vazia.
+const BACKUP_VERSION = 5;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -51,9 +53,11 @@ function validBackupRows(backup) {
     orders = [],
     product_variants: variants = [],
     coupons = [],
+    promotions = [],
   } = backup.tables;
   if (!Array.isArray(variants)) return 'Os tamanhos dos produtos do backup são inválidos.';
   if (!Array.isArray(coupons)) return 'Os cupons do backup são inválidos.';
+  if (!Array.isArray(promotions)) return 'Os descontos do backup são inválidos.';
   if (!Array.isArray(units) || !Array.isArray(categories) || !Array.isArray(products) || !Array.isArray(settings)) {
     return 'O backup contém tabelas inválidas.';
   }
@@ -242,6 +246,35 @@ function validBackupRows(backup) {
     couponCodes.add(coupon.code);
   }
 
+  const promotionIds = new Set();
+  const jsonArray = (text, check) => {
+    if (typeof text !== 'string' || text.length > 40_000) return false;
+    try {
+      const value = JSON.parse(text);
+      return Array.isArray(value) && value.every(check);
+    } catch {
+      return false;
+    }
+  };
+  for (const promotion of promotions) {
+    // Produtos apagados podem continuar na lista (o desconto só deixa de valer para eles).
+    if (!promotion || typeof promotion.id !== 'string' || !promotion.id || promotion.id.length > 100
+      || promotionIds.has(promotion.id)
+      || typeof promotion.name !== 'string' || !promotion.name.trim() || promotion.name.length > 40
+      || !['percent', 'fixed'].includes(promotion.discount_type)
+      || !Number.isSafeInteger(promotion.discount_value) || promotion.discount_value < 1
+      || (promotion.discount_type === 'percent' && promotion.discount_value > 100)
+      || !jsonArray(promotion.product_ids, (id) => typeof id === 'string' && id.length <= 100)
+      || !jsonArray(promotion.weekdays, (day) => Number.isInteger(day) && day >= 0 && day <= 6)
+      || (promotion.unit_id !== undefined && promotion.unit_id !== null && !unitIds.has(promotion.unit_id))
+      || !optionalCount(promotion.starts_at) || !optionalCount(promotion.ends_at)
+      || ![0, 1].includes(promotion.active)
+      || !Number.isSafeInteger(promotion.created_at) || promotion.created_at < 0) {
+      return 'Um ou mais descontos do backup são inválidos.';
+    }
+    promotionIds.add(promotion.id);
+  }
+
   const settingKeys = new Set();
   for (const setting of settings) {
     if (!setting || typeof setting.key !== 'string' || !setting.key || setting.key.length > 100
@@ -276,6 +309,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     orders = [],
     product_variants: variants = [],
     coupons = [],
+    promotions = [],
   } = backup.tables;
   const imageKeyMap = new Map(stagedImages);
   const restoredProducts = products.map((product) => ({
@@ -285,6 +319,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
   const statements = [
     env.DB.prepare('DELETE FROM orders'),
     env.DB.prepare('DELETE FROM coupons'),
+    env.DB.prepare('DELETE FROM promotions'),
     env.DB.prepare('DELETE FROM product_variants'),
     env.DB.prepare('DELETE FROM products'),
     env.DB.prepare('DELETE FROM categories'),
@@ -312,6 +347,9 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare(
       'INSERT INTO coupons (id, code, description, discount_type, discount_value, min_subtotal_cents, max_uses, expires_at, unit_id, active, used_count, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.code\'), COALESCE(json_extract(value, \'$.description\'), \'\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0), json_extract(value, \'$.max_uses\'), json_extract(value, \'$.expires_at\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.active\'), COALESCE(json_extract(value, \'$.used_count\'), 0), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
     ).bind(JSON.stringify(coupons)),
+    env.DB.prepare(
+      'INSERT INTO promotions (id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays, active, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), json_extract(value, \'$.product_ids\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.starts_at\'), json_extract(value, \'$.ends_at\'), json_extract(value, \'$.weekdays\'), json_extract(value, \'$.active\'), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
+    ).bind(JSON.stringify(promotions)),
   ];
   await env.DB.batch(statements);
   return {
@@ -321,6 +359,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     variants: variants.length,
     orders: orders.length,
     coupons: coupons.length,
+    promotions: promotions.length,
     images: stagedImages.size,
   };
 }
@@ -465,7 +504,7 @@ export async function handleBackupAdmin(request, env, url, origin) {
   }
 
   if (url.pathname === '/api/admin/backup/export' && request.method === 'GET') {
-    const [units, categories, products, settings, orders, variants, coupons] = await Promise.all([
+    const [units, categories, products, settings, orders, variants, coupons, promotions] = await Promise.all([
       env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
       env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
       env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
@@ -473,6 +512,7 @@ export async function handleBackupAdmin(request, env, url, origin) {
       env.DB.prepare('SELECT * FROM orders ORDER BY created_at').all(),
       env.DB.prepare('SELECT * FROM product_variants ORDER BY product_id, position').all(),
       env.DB.prepare('SELECT * FROM coupons ORDER BY created_at').all(),
+      env.DB.prepare('SELECT * FROM promotions ORDER BY created_at').all(),
     ]);
     const backup = {
       format: 'la-bolaria-d1-backup',
@@ -486,6 +526,7 @@ export async function handleBackupAdmin(request, env, url, origin) {
         orders: orders.results || [],
         product_variants: variants.results || [],
         coupons: coupons.results || [],
+        promotions: promotions.results || [],
       },
     };
     const backupJson = JSON.stringify(backup);

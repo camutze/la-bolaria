@@ -9,6 +9,7 @@ const CATEGORIA_TODOS = { id: 'todos', nome: 'Todos', icone: 'layout-grid', cor:
 const COR_PADRAO = '#688048';
 
 let categorias = [CATEGORIA_TODOS];
+let menuCategorias = []; // categorias cadastradas; `categorias` = Todos + Promoções (se houver) + estas
 let bolos = [];
 
 function requestedUnitId() {
@@ -45,6 +46,7 @@ const state = {
   diaAgenda: null, // dia aberto na escolha de horário
   agendamento: null, // { data, faixa, label } escolhidos
   cupom: null, // { code, discountType, discountValue, minSubtotalCents, … } conferido pelo Worker
+  cupomLink: '', // código vindo de um link (?cupom=), à espera de produtos na sacola
 };
 // Agenda carregada para os itens da sacola (key = ids dos produtos); days null = carregando.
 let agendaState = { key: null, days: null, error: '' };
@@ -77,11 +79,17 @@ function bagEntry(key) {
   if (!sizes.length) {
     return sizeId || !isValidPrice(product.preco)
       ? null
-      : { key, product, size: null, nome: product.nome, preco: product.preco };
+      : withPromotion({ key, product, size: null, nome: product.nome });
   }
   const size = sizes.find((candidate) => candidate.id === sizeId);
   if (!size || size.disponivel === false || !isValidPrice(size.preco)) return null;
-  return { key, product, size, nome: `${product.nome} · ${size.nome}`, preco: size.preco };
+  return withPromotion({ key, product, size, nome: `${product.nome} · ${size.nome}` });
+}
+
+/** Completa a entrada da sacola com o preço (já com o desconto no ar) e o preço de tabela. */
+function withPromotion(entry) {
+  const info = priceInfo(entry.product, entry.size);
+  return { ...entry, preco: info.cents / 100, precoTabela: info.listCents / 100, promo: info.promo };
 }
 
 function availableSizes(product) {
@@ -145,6 +153,7 @@ function setQty(key, qtd) {
   saveBag();
   updateCardAction(key.split('|')[0]);
   renderBag();
+  applyPendingCoupon();
 }
 
 /* ---------- Visual do produto ---------- */
@@ -175,7 +184,9 @@ function productBackground(bolo) {
 function renderChips() {
   $('#chips').innerHTML = categorias
     .map((c) => {
-      const total = c.id === 'todos' ? bolos.length : bolos.filter((b) => b.categoria === c.id).length;
+      const total = c.id === 'todos'
+        ? bolos.length
+        : bolos.filter((b) => (c.id === CATEGORIA_PROMO.id ? productHasPromotion(b) : b.categoria === c.id)).length;
       return `
         <button type="button" class="chip flex shrink-0 items-center gap-2 rounded-full border bg-white px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-gold"
           style="--chip:${c.cor}" data-categoria="${escapeHtml(c.id)}" aria-pressed="${state.categoria === c.id}">
@@ -190,7 +201,9 @@ function renderChips() {
 function filteredBolos() {
   const termo = normalize(state.busca);
   return bolos.filter((b) => {
-    if (state.categoria !== 'todos' && b.categoria !== state.categoria) return false;
+    if (state.categoria === CATEGORIA_PROMO.id) {
+      if (!productHasPromotion(b)) return false;
+    } else if (state.categoria !== 'todos' && b.categoria !== state.categoria) return false;
     if (!termo) return true;
     const cat = categorias.find((c) => c.id === b.categoria);
     const alvo = normalize([b.nome, b.descricao, cat?.nome, ...(b.tags || [])].join(' '));
@@ -243,15 +256,29 @@ function sizePickerHtml(bolo) {
             data-size-product="${escapeHtml(bolo.id)}" data-size="${escapeHtml(size.id)}"
             class="size-option rounded-xl border px-3 py-1.5 text-left text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-gold">
             <span class="block">${escapeHtml(size.nome)}${inBag ? ` · ${inBag}×` : ''}</span>
-            <span class="block font-normal ${available ? '' : 'line-through'}">${isValidPrice(size.preco) ? formatCurrency(size.preco) : ''}</span>
+            <span class="block font-normal ${available ? '' : 'line-through'}">${isValidPrice(size.preco) ? sizePriceHtml(bolo, size) : ''}</span>
           </button>`;
       }).join('')}
     </div>`;
 }
 
 function priceLabel(bolo) {
-  const size = selectedSize(bolo);
-  return formatCurrency(size ? size.preco : bolo.preco);
+  return formatCurrency(priceInfo(bolo, selectedSize(bolo)).cents / 100);
+}
+
+/** Preço do card: com desconto no ar, "de R$ X" riscado e "por R$ Y" em destaque. */
+function priceHtml(bolo) {
+  const info = priceInfo(bolo, selectedSize(bolo));
+  if (!info.promo) return escapeHtml(formatCurrency(info.cents / 100));
+  return `<s class="promo-old" aria-label="de ${escapeHtml(formatCurrency(info.listCents / 100))}">${escapeHtml(formatCurrency(info.listCents / 100))}</s>
+    <span class="promo-new" aria-label="por ${escapeHtml(formatCurrency(info.cents / 100))}">${escapeHtml(formatCurrency(info.cents / 100))}</span>`;
+}
+
+function sizePriceHtml(bolo, size) {
+  const info = priceInfo(bolo, size);
+  return info.promo
+    ? `<s class="opacity-60">${escapeHtml(formatCurrency(info.listCents / 100))}</s> <strong class="promo-new">${escapeHtml(formatCurrency(info.cents / 100))}</strong>`
+    : escapeHtml(formatCurrency(info.cents / 100));
 }
 
 function cardHtml(bolo, index) {
@@ -259,27 +286,30 @@ function cardHtml(bolo, index) {
   const tags = (bolo.tags || [])
     .map((t) => `<span class="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-bolaria-oliveDark shadow-sm">${escapeHtml(t)}</span>`)
     .join('');
+  const promo = productPromotion(bolo);
 
   return `
-    <article class="menu-card fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
+    <article class="menu-card ${promo ? 'menu-card--promo' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
       <div class="relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand-photo block h-full w-full focus:outline-none" tabindex="-1" aria-hidden="true">${productVisual(bolo)}</button>
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
           <i data-lucide="maximize-2" class="h-3.5 w-3.5" aria-hidden="true"></i><span>Expandir</span>
         </button>
         <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${tags}</div>
+        ${promo ? promoTagHtml(promo) : ''}
       </div>
       <div class="card-accent h-1 w-full"></div>
       <div class="flex flex-1 flex-col gap-3 p-5">
         <div>
           <p class="text-[11px] font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
           <h3 class="mt-1 font-serif text-xl font-semibold leading-snug text-bolaria-oliveDark">${escapeHtml(bolo.nome)}</h3>
+          ${promo ? promoLineHtml(promo) : ''}
           ${bolo.descricao ? `<p class="mt-1.5 line-clamp-3 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>` : ''}
         </div>
         <div class="mt-auto space-y-3 pt-1">
           <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <span data-price="${escapeHtml(bolo.id)}" class="text-sm font-semibold text-bolaria-oliveDark">${priceLabel(bolo)}</span>
+            <span data-price="${escapeHtml(bolo.id)}" class="text-sm font-semibold text-bolaria-oliveDark">${priceHtml(bolo)}</span>
             <div data-action="${escapeHtml(bolo.id)}">${actionHtml(bolo)}</div>
           </div>
         </div>
@@ -304,7 +334,7 @@ function renderGrid() {
   if (state.categoria === 'todos') {
     // Agrupa por categoria, com um título colorido em cada grupo
     let i = 0;
-    categorias.slice(1).forEach((cat) => {
+    menuCategorias.forEach((cat) => {
       const doGrupo = lista.filter((b) => b.categoria === cat.id);
       if (!doGrupo.length) return;
       html += sectionHeaderHtml(cat, i === 0) + doGrupo.map((b) => cardHtml(b, i++)).join('');
@@ -340,6 +370,7 @@ function productDetailHtml(bolo) {
     <div class="product-detail__body" style="--accent:${categoria?.cor || COR_PADRAO}">
       <p class="text-xs font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
       <h2 id="product-detail-title" class="mt-1 font-serif text-2xl font-semibold leading-snug text-bolaria-oliveDark md:text-3xl">${escapeHtml(bolo.nome)}</h2>
+      ${productPromotion(bolo) ? promoLineHtml(productPromotion(bolo)) : ''}
       ${badges ? `<div class="mt-3 flex flex-wrap gap-1.5">${badges}</div>` : ''}
       ${bolo.descricao
         ? `<p class="mt-4 whitespace-pre-line text-base leading-relaxed text-bolaria-forest/80">${escapeHtml(bolo.descricao)}</p>`
@@ -347,7 +378,7 @@ function productDetailHtml(bolo) {
       <div class="mt-6 space-y-3 border-t border-bolaria-sage/20 pt-5">
         <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <span data-price="${escapeHtml(bolo.id)}" class="text-lg font-semibold text-bolaria-oliveDark">${priceLabel(bolo)}</span>
+          <span data-price="${escapeHtml(bolo.id)}" class="text-lg font-semibold text-bolaria-oliveDark">${priceHtml(bolo)}</span>
           <div data-action="${escapeHtml(bolo.id)}">${actionHtml(bolo)}</div>
         </div>
       </div>
@@ -802,8 +833,10 @@ async function loadRemoteMenu() {
     }
     if (Array.isArray(menu.units)) unidades = menu.units;
     if (!resolveUnit()) return;
-    categorias = [CATEGORIA_TODOS, ...menu.categories];
+    menuCategorias = menu.categories;
+    promocoes = Array.isArray(menu.promotions) ? menu.promotions.filter(isValidPromotion) : [];
     bolos = menu.products.filter((product) => isValidPrice(product.preco));
+    rebuildCategorias();
     state.sacola = loadBag();
     loadCoupon();
     saveBag();
@@ -824,8 +857,267 @@ function updateCardAction(productId) {
   const all = (name) => document.querySelectorAll(`[data-${name}="${CSS.escape(productId)}"]`);
   all('action').forEach((el) => { el.innerHTML = actionHtml(bolo); });
   all('sizes').forEach((el) => { el.innerHTML = sizePickerHtml(bolo); });
-  all('price').forEach((el) => { el.textContent = priceLabel(bolo); });
+  all('price').forEach((el) => { el.innerHTML = priceHtml(bolo); });
   refreshIcons();
+}
+
+/* ---------- Descontos automáticos (promoções) ---------- */
+// Vêm do /api/menu (ativos e não encerrados). Aqui se decide quais estão no ar agora, pelo relógio
+// de Brasília (começo, fim, dias da semana e loja); o Worker refaz a mesma conta ao registrar o
+// pedido (cloudflare/promotions.mjs), então o preço mostrado nunca é a palavra final.
+const CATEGORIA_PROMO = {
+  id: 'promocoes', nome: 'Promoções', icone: 'badge-percent', cor: '#C8452C',
+  descricao: 'Descontos no ar agora, já aplicados no preço.',
+};
+const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+let promocoes = [];
+
+function isValidPromotion(promo) {
+  return promo && typeof promo.id === 'string' && typeof promo.name === 'string'
+    && ['percent', 'fixed'].includes(promo.discountType) && Number.isFinite(promo.discountValue)
+    && Array.isArray(promo.productIds) && Array.isArray(promo.weekdays);
+}
+
+const weekdayCache = { minute: -1, weekday: -1 };
+function brasiliaWeekday(now = Date.now()) {
+  const minute = Math.floor(now / 60000);
+  if (weekdayCache.minute !== minute) {
+    const short = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date(now));
+    weekdayCache.minute = minute;
+    weekdayCache.weekday = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[short];
+  }
+  return weekdayCache.weekday;
+}
+
+/** No ar agora para esta loja? (A mesma regra de promotionStatus === 'live' no Worker.) */
+function promotionLive(promo, now = Date.now(), unitId = state.unidadeId) {
+  if (promo.unitId && promo.unitId !== unitId) return false;
+  if (promo.endsAt != null && promo.endsAt <= now) return false;
+  if (promo.startsAt != null && promo.startsAt > now) return false;
+  return !promo.weekdays.length || promo.weekdays.includes(brasiliaWeekday(now));
+}
+
+function promotionUnitPrice(promo, priceCents) {
+  const discount = promo.discountType === 'percent'
+    ? Math.round((priceCents * promo.discountValue) / 100)
+    : promo.discountValue;
+  return Math.max(0, priceCents - Math.min(priceCents, discount));
+}
+
+function livePromotions(now = Date.now()) {
+  return promocoes.filter((promo) => promotionLive(promo, now));
+}
+
+/** Preço de um produto (ou tamanho) com o melhor desconto no ar: { cents, listCents, promo }. */
+function priceInfo(product, size = null, now = Date.now()) {
+  const listCents = Math.round((size ? size.preco : product.preco) * 100);
+  let best = { cents: listCents, listCents, promo: null };
+  for (const promo of livePromotions(now)) {
+    if (promo.productIds.length && !promo.productIds.includes(product.id)) continue;
+    const cents = promotionUnitPrice(promo, listCents);
+    if (cents < best.cents) best = { cents, listCents, promo };
+  }
+  return best;
+}
+
+function productHasPromotion(product, now = Date.now()) {
+  return isOrderable(product) && livePromotions(now).some((promo) => !promo.productIds.length || promo.productIds.includes(product.id));
+}
+
+/** O desconto que o card destaca: o do tamanho selecionado (ou o do preço único). */
+function productPromotion(product) {
+  if (!isOrderable(product)) return null;
+  return priceInfo(product, selectedSize(product)).promo;
+}
+
+function shortCurrency(cents) {
+  return formatCurrency(cents / 100).replace(/,00$/, '');
+}
+
+/** "-15%" ou "-R$ 5": o número grande da etiqueta. */
+function promoValueLabel(promo) {
+  return promo.discountType === 'percent' ? `-${promo.discountValue}%` : `-${shortCurrency(promo.discountValue)}`;
+}
+
+/** "termina em 3 h", "toda terça", "às sextas e sábados", "até 24/12"… (vazio se não há o que dizer). */
+function promoTimeLabel(promo, now = Date.now()) {
+  if (promo.endsAt != null) {
+    const minutes = Math.max(1, Math.round((promo.endsAt - now) / 60000));
+    if (minutes < 60) return { text: `últimos ${minutes} min`, urgent: true };
+    if (minutes < 24 * 60) return { text: `termina em ${Math.floor(minutes / 60)} h`, urgent: minutes < 6 * 60 };
+    if (minutes < 48 * 60) return { text: 'termina amanhã', urgent: false };
+  }
+  if (promo.weekdays.length === 1) {
+    const day = promo.weekdays[0];
+    return { text: `${day === 0 || day === 6 ? 'todo' : 'toda'} ${WEEKDAY_NAMES[day]}`, urgent: false };
+  }
+  if (promo.weekdays.length >= 5) {
+    const missing = WEEKDAY_NAMES.filter((_name, day) => !promo.weekdays.includes(day));
+    return { text: `todos os dias, exceto ${missing.join(' e ')}`, urgent: false };
+  }
+  if (promo.weekdays.length > 1) {
+    const names = promo.weekdays.map((day) => `${WEEKDAY_NAMES[day]}s`);
+    return { text: `às ${names.slice(0, -1).join(', ')} e ${names.at(-1)}`, urgent: false };
+  }
+  if (promo.endsAt != null) {
+    const date = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(promo.endsAt));
+    return { text: `até ${date}`, urgent: false };
+  }
+  return { text: '', urgent: false };
+}
+
+/** Etiqueta de preço pendurada no canto da foto. */
+function promoTagHtml(promo) {
+  const value = promoValueLabel(promo);
+  return `
+    <span class="promo-tag" aria-hidden="true">
+      <span class="promo-tag__body">${escapeHtml(value)}<small>OFF</small></span>
+    </span>`;
+}
+
+function promoLineHtml(promo) {
+  const time = promoTimeLabel(promo);
+  return `
+    <p class="promo-line">
+      <i data-lucide="tag" class="h-3.5 w-3.5" aria-hidden="true"></i>
+      <span class="sr-only">Promoção:</span> ${escapeHtml(promo.name)}${time.text ? `<span class="promo-line__time"> · ${escapeHtml(time.text)}</span>` : ''}
+    </p>`;
+}
+
+/** Produtos da promoção que estão no cardápio e podem ser pedidos. */
+function promotionProducts(promo) {
+  return promo.productIds.length
+    ? promo.productIds.map((id) => bolos.find((bolo) => bolo.id === id)).filter((bolo) => bolo && isOrderable(bolo))
+    : bolos.filter(isOrderable);
+}
+
+function promoScopeLabel(promo) {
+  if (!promo.productIds.length) return 'em toda a loja';
+  const products = promotionProducts(promo);
+  return products.length === 1 ? `em ${products[0].nome}` : `em ${products.length} produtos`;
+}
+
+/** Faixa "Ofertas de hoje" no topo do cardápio. */
+function renderPromoStrip(now = Date.now()) {
+  const strip = $('#promo-strip');
+  if (!strip) return;
+  const promos = livePromotions(now).filter((promo) => promotionProducts(promo).length);
+  strip.classList.toggle('hidden', !promos.length);
+  $('#promo-strip-list').innerHTML = promos.map((promo) => {
+    const time = promoTimeLabel(promo, now);
+    const value = promo.discountType === 'percent' ? `${promo.discountValue}%` : shortCurrency(promo.discountValue);
+    return `
+      <button type="button" class="promo-card" data-promo="${escapeHtml(promo.id)}">
+        <span class="promo-card__value"><span>${escapeHtml(value)}</span><small>OFF</small></span>
+        <span class="promo-card__body">
+          <span class="promo-card__name">${escapeHtml(promo.name)}</span>
+          <span class="promo-card__scope">${escapeHtml(promoScopeLabel(promo))}</span>
+          ${time.text ? `<span class="promo-card__time ${time.urgent ? 'promo-card__time--urgent' : ''}"><i data-lucide="clock" class="h-3 w-3" aria-hidden="true"></i> ${escapeHtml(time.text)}</span>` : ''}
+        </span>
+        <i data-lucide="chevron-right" class="promo-card__arrow h-5 w-5" aria-hidden="true"></i>
+      </button>`;
+  }).join('');
+  refreshIcons();
+}
+
+/** Clique numa oferta: um produto abre os detalhes; várias ou a loja toda mostram o filtro Promoções. */
+function openPromotion(promoId) {
+  const promo = promocoes.find((item) => item.id === promoId);
+  if (!promo) return;
+  const products = promotionProducts(promo);
+  if (promo.productIds.length && products.length === 1) {
+    openProductDetail(products[0].id);
+    return;
+  }
+  selectCategoria(CATEGORIA_PROMO.id);
+  startScheduledOrder(); // sobe até o começo da lista (o mesmo do "Montar pedido agendado")
+}
+
+/** Todos + Promoções (só com desconto no ar) + as categorias cadastradas. */
+function rebuildCategorias() {
+  const hasPromo = bolos.some((bolo) => productHasPromotion(bolo));
+  categorias = [CATEGORIA_TODOS, ...(hasPromo ? [CATEGORIA_PROMO] : []), ...menuCategorias];
+}
+
+function bagPromotionSavingsCents() {
+  return Object.entries(state.sacola).reduce((sum, [key, quantity]) => {
+    const entry = bagEntry(key);
+    return sum + (entry?.promo ? Math.round((entry.precoTabela - entry.preco) * 100) * quantity : 0);
+  }, 0);
+}
+
+// A cada minuto (e ao voltar à aba): uma promoção pode começar, acabar ou virar o dia.
+let lastPromoKey = '';
+function livePromoKey() {
+  return livePromotions().map((promo) => promo.id).join(',');
+}
+
+function refreshPromotions() {
+  renderPromoStrip();
+  const key = livePromoKey();
+  if (key === lastPromoKey) return;
+  lastPromoKey = key;
+  rebuildCategorias();
+  if (!categorias.some((category) => category.id === state.categoria)) state.categoria = 'todos';
+  renderChips();
+  renderGrid();
+  renderBag();
+}
+
+/* ---------- Link com cupom (?cupom=CODIGO) ---------- */
+// O link guarda o código; ele entra sozinho na sacola quando houver produtos (o Worker precisa
+// dos itens para conferir o mínimo). Fica guardado por loja até ser aplicado ou descartado.
+function couponLinkKey() {
+  return `${storageKey()}:cupom-link`;
+}
+
+function pendingCouponCode() {
+  try {
+    return localStorage.getItem(couponLinkKey()) || '';
+  } catch {
+    return state.cupomLink || '';
+  }
+}
+
+function setPendingCoupon(code) {
+  state.cupomLink = code || '';
+  try {
+    if (code) localStorage.setItem(couponLinkKey(), code);
+    else localStorage.removeItem(couponLinkKey());
+  } catch {
+    // Sem armazenamento: vale até recarregar a página.
+  }
+  renderCouponLinkBanner();
+}
+
+function renderCouponLinkBanner() {
+  const banner = $('#coupon-link-banner');
+  if (!banner) return;
+  const code = pendingCouponCode();
+  banner.classList.toggle('hidden', !code);
+  if (code) $('#coupon-link-code').textContent = code;
+}
+
+/** Lê ?cupom= do endereço (e tira do endereço, para não reaplicar ao recarregar). */
+function captureCouponLink() {
+  const url = new URL(window.location.href);
+  const raw = url.searchParams.get('cupom');
+  if (raw !== null) {
+    url.searchParams.delete('cupom');
+    history.replaceState(null, '', url);
+    const code = raw.trim().toUpperCase().replace(/\s+/g, '');
+    if (/^[A-Z0-9][A-Z0-9_-]{2,23}$/.test(code) && state.cupom?.code !== code) {
+      setPendingCoupon(code);
+      if (!bagCount()) showToast(`🎟️ Cupom ${code} guardado! Ele entra no pedido quando você escolher os produtos.`);
+    }
+  }
+  renderCouponLinkBanner();
+  applyPendingCoupon();
+}
+
+function applyPendingCoupon() {
+  const code = pendingCouponCode();
+  if (code && bagCount() && !couponChecking) applyCoupon(code, { fromLink: true });
 }
 
 /* ---------- Cupom de desconto ---------- */
@@ -919,9 +1211,10 @@ function showCouponError(message) {
   error.classList.toggle('hidden', !message);
 }
 
-async function applyCoupon() {
+/** Aplica o código digitado ou, com `fromLink`, o que veio do link (erros viram aviso flutuante). */
+async function applyCoupon(codeArg, { fromLink = false } = {}) {
   const input = $('#coupon-code');
-  const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
+  const code = String(codeArg ?? input.value).trim().toUpperCase().replace(/\s+/g, '');
   if (couponChecking) return;
   if (!/^[A-Z0-9][A-Z0-9_-]{2,23}$/.test(code)) {
     showCouponError('Digite o código do cupom (letras e números).');
@@ -944,16 +1237,24 @@ async function applyCoupon() {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      showCouponError(data.error || 'Não foi possível conferir o cupom agora.');
+      const message = data.error || 'Não foi possível conferir o cupom agora.';
+      if (fromLink) {
+        setPendingCoupon('');
+        showToast(`Cupom ${code}: ${message}`);
+      } else {
+        showCouponError(message);
+      }
       return;
     }
+    if (fromLink) setPendingCoupon('');
     state.cupom = data.coupon;
     saveCoupon();
-    input.value = '';
+    if (!fromLink) input.value = '';
     renderCoupon();
     showToast(data.missingCents ? `Cupom ${data.coupon.code} guardado: ${data.message}` : `Cupom ${data.coupon.code} aplicado! 🎉`);
   } catch {
-    showCouponError('Sem conexão para conferir o cupom. Tente de novo.');
+    // Do link: continua guardado e tenta de novo na próxima mudança da sacola.
+    if (!fromLink) showCouponError('Sem conexão para conferir o cupom. Tente de novo.');
   } finally {
     couponChecking = false;
     $('#coupon-apply').disabled = false;
@@ -1006,7 +1307,10 @@ function renderBag() {
             <div class="min-w-0 flex-1">
               <p class="line-clamp-2 font-serif font-semibold leading-tight text-bolaria-oliveDark">${escapeHtml(b.nome)}</p>
               <p class="mt-0.5 text-xs font-semibold" style="color:${cat?.cor}">${escapeHtml(entry.size ? `Tamanho ${entry.size.nome}` : cat?.nome || '')}</p>
-              <p class="mt-0.5 text-xs text-bolaria-forest/60">${formatCurrency(entry.preco)} cada</p>
+              <p class="mt-0.5 text-xs text-bolaria-forest/60">${entry.promo
+                ? `<s>${formatCurrency(entry.precoTabela)}</s> <strong class="promo-new">${formatCurrency(entry.preco)}</strong>`
+                : formatCurrency(entry.preco)} cada</p>
+              ${entry.promo ? `<p class="promo-mini"><i data-lucide="tag" class="h-3 w-3" aria-hidden="true"></i> ${escapeHtml(entry.promo.name)}</p>` : ''}
             </div>
             <div class="flex items-center gap-1 rounded-full bg-bolaria-creamWarm p-1">
               <button type="button" data-dec="${escapeHtml(id)}" class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-bolaria-oliveDark hover:bg-bolaria-oliveDark hover:text-white" aria-label="Diminuir ${escapeHtml(entry.nome)}">
@@ -1022,6 +1326,12 @@ function renderBag() {
       .join('');
   }
   $('#bag-subtotal').textContent = formatCurrency(bagSubtotalCents() / 100);
+  const savings = bagPromotionSavingsCents();
+  const savingsLine = $('#bag-promo-savings');
+  if (savingsLine) {
+    savingsLine.classList.toggle('hidden', !savings);
+    savingsLine.textContent = savings ? `🏷️ Você já economiza ${formatCurrency(savings / 100)} com as promoções` : '';
+  }
   renderCoupon();
   $('#bag-footer').classList.toggle('hidden', !ids.length);
   if (ids.length) updateWhenOptions();
@@ -1046,10 +1356,15 @@ function buildWhatsAppUrl(order) {
     ...(order.customerPhone ? [`📱 *WhatsApp:* ${formatPhone(order.customerPhone)}`] : []),
     '',
     '🛒 *Itens*',
-    ...order.items.map((item) =>
-      `• ${item.quantity}x ${item.name} — ${formatCurrency(item.unitPriceCents / 100)} cada`),
+    ...order.items.map((item) => (item.listPriceCents
+      // ~texto~ é riscado no WhatsApp: "de R$ 25,00 por R$ 20,00".
+      ? `• ${item.quantity}x ${item.name} — ~${formatCurrency(item.listPriceCents / 100)}~ ${formatCurrency(item.unitPriceCents / 100)} cada 🏷️ ${item.promotion}`
+      : `• ${item.quantity}x ${item.name} — ${formatCurrency(item.unitPriceCents / 100)} cada`)),
     '',
     `💰 *Subtotal:* ${formatCurrency(order.subtotalCents / 100)}`,
+    ...(order.promotionSavingsCents
+      ? [`🏷️ *Economia nas promoções:* ${formatCurrency(order.promotionSavingsCents / 100)}`]
+      : []),
     ...(order.discountCents
       ? [
         `🎟️ *Cupom ${order.couponCode}:* −${formatCurrency(order.discountCents / 100)}`,
@@ -1319,6 +1634,11 @@ function bindEvents() {
   $('#coupon-applied')?.addEventListener('click', (event) => {
     if (event.target.closest('[data-coupon-remove]')) removeCoupon();
   });
+  $('#coupon-link-dismiss')?.addEventListener('click', () => setPendingCoupon(''));
+  $('#promo-strip-list')?.addEventListener('click', (event) => {
+    const card = event.target.closest('[data-promo]');
+    if (card) openPromotion(card.dataset.promo);
+  });
 
   $('#bag-clear').addEventListener('click', () => {
     const ids = Object.keys(state.sacola);
@@ -1441,6 +1761,8 @@ async function submitOrder() {
     }
     if (!response.ok) throw new Error(order.error || 'Não foi possível registrar o pedido.');
     orderSaved = true;
+    // Uma promoção pode ter começado ou acabado neste minuto: vale o valor do Worker, que vai na mensagem.
+    const priceChanged = order.subtotalCents !== bagSubtotalCents();
     state.sacola = {};
     state.cupom = null;
     saveCoupon();
@@ -1455,7 +1777,9 @@ async function submitOrder() {
     }
     popup.opener = null;
     popup.location.href = buildWhatsAppUrl(order);
-    showToast('Pedido registrado. Revise e envie a mensagem no WhatsApp.');
+    showToast(priceChanged
+      ? 'Pedido registrado. Uma promoção mudou agora há pouco: confira o valor na mensagem do WhatsApp.'
+      : 'Pedido registrado. Revise e envie a mensagem no WhatsApp.');
   } catch (error) {
     if (!orderSaved) popup.close();
     throw error;
@@ -1479,8 +1803,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWhenOption();
   refreshClosedState();
   $('#unit-closed-action')?.addEventListener('click', startScheduledOrder);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshClosedState(); });
-  setInterval(refreshClosedState, 60 * 1000);
+  lastPromoKey = livePromoKey();
+  renderPromoStrip();
+  const everyMinute = () => {
+    refreshClosedState();
+    refreshPromotions();
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) everyMinute(); });
+  setInterval(everyMinute, 60 * 1000);
   if (!categorias.some((category) => category.id === state.categoria)) {
     state.categoria = 'todos';
     const url = new URL(window.location.href);
@@ -1491,6 +1821,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderGrid();
   renderBag();
   bindEvents();
+  captureCouponLink();
 
   if (state.categoria !== 'todos') {
     centerChip(state.categoria, false);

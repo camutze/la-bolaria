@@ -12,7 +12,8 @@ Site da La Bolaria em `https://cleia.camutze.com`. Funciona num Worker da Cloudf
   - No celular, ao descer a lista, a busca e o carrinho vão para perto do polegar e o cabeçalho some; ao subir, voltam.
   - Em dia fechado, avisa no topo e só aceita pedido agendado (se a agenda estiver ligada).
   - A sacola permite retirar na loja ou receber em casa.
-  - Aceita cupom de desconto na sacola, com o total recalculado na hora.
+  - Aceita cupom de desconto na sacola, com o total recalculado na hora. Um link com `&cupom=CODIGO` já deixa o cupom guardado e ele entra sozinho no pedido.
+  - Mostra os descontos automáticos: faixa "Ofertas de hoje", filtro "Promoções", etiqueta na foto e preço riscado.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
   - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
 - **Painel (`/pages/admin`):** abre com o cartão "Seja bem-vinda, Cléia Kochem" (saudação e nome editáveis), entra só com a conta Google autorizada, mostra uma tela de espera depois de 20 minutos sem uso e tem quatro abas:
@@ -25,7 +26,8 @@ Site da La Bolaria em `https://cleia.camutze.com`. Funciona num Worker da Cloudf
     - pedidos agendados (encomendas) numa lista própria, com botão "Adicionar ao Google Agenda";
     - fechar caixa: baixa um CSV e depois apaga do banco os pedidos fechados.
   - **Cardápio:** produtos, tamanhos, fotos, disponibilidade rápida e categorias.
-  - **Cupons:** cria cupons em % ou valor fixo, com pedido mínimo, loja e expiração por data, por número de usos ou pelas duas. O uso fica reservado enquanto o pedido está pendente, conta quando é aprovado e volta se for rejeitado.
+  - **Cupons:** cria cupons em % ou valor fixo, com pedido mínimo, loja e expiração por data, por número de usos ou pelas duas. O uso fica reservado enquanto o pedido está pendente, conta quando é aprovado e volta se for rejeitado. Cada cupom tem um link que já o aplica no cardápio.
+    No seletor **Descontos**, cria descontos automáticos (sem código) para produtos escolhidos ou a loja toda, com período e dias da semana.
   - **Lojas e backup:** boas-vindas do painel, links e agenda de encomendas de cada loja, apagar loja e backup ZIP do banco com as fotos.
 
 Pagamento online e chaves pagas do Google Maps estão fora do escopo.

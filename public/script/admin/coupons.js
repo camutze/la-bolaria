@@ -51,6 +51,29 @@ function couponRules(coupon, units = adminState.units, now = Date.now()) {
   return rules;
 }
 
+/** Link do cardápio que já aplica o cupom (cardapio.js: captureCouponLink). */
+function couponMenuUrl(code, unitId, origin = window.location?.origin || '') {
+  return `${origin}/pages/cardapio?unidade=${encodeURIComponent(unitId)}&cupom=${encodeURIComponent(code)}`;
+}
+
+/** Botão "🔗 Link": copia direto com uma loja só; com várias, abre a lista das lojas. */
+function couponLinkActionHtml(coupon, units = adminState.units) {
+  const stores = coupon.unitId ? units.filter((unit) => unit.id === coupon.unitId) : units;
+  const code = escapeAdminHtml(coupon.code);
+  if (!stores.length) return '';
+  if (stores.length === 1) {
+    return `<button type="button" data-coupon-link="${code}" data-unit="${escapeAdminHtml(stores[0].id)}" title="Copiar o link do cardápio com o cupom">🔗 Link</button>`;
+  }
+  return `
+        <details class="coupon-link-menu">
+          <summary>🔗 Link</summary>
+          <div class="coupon-link-menu__list">
+            <p>Link do cardápio de qual loja?</p>
+            ${stores.map((unit) => `<button type="button" data-coupon-link="${code}" data-unit="${escapeAdminHtml(unit.id)}">${escapeAdminHtml(unit.nome)}</button>`).join('')}
+          </div>
+        </details>`;
+}
+
 function couponTicketHtml(coupon, { preview = false, now = Date.now() } = {}) {
   const status = preview ? 'active' : coupon.status || 'active';
   const usage = couponUsage(coupon);
@@ -65,6 +88,7 @@ function couponTicketHtml(coupon, { preview = false, now = Date.now() } = {}) {
   const actions = preview ? '' : `
       <div class="coupon-ticket__actions">
         <button type="button" data-coupon-copy="${code}">📋 Copiar</button>
+        ${coupon.status === 'active' ? couponLinkActionHtml(coupon) : ''}
         <button type="button" data-coupon-edit="${id}">✏️ Editar</button>
         <button type="button" data-coupon-toggle="${id}">${coupon.active ? '⏸️ Pausar' : '▶️ Reativar'}</button>
         <button type="button" data-coupon-delete="${id}" class="coupon-ticket__danger">🗑️ Excluir</button>
@@ -311,11 +335,19 @@ async function deleteCoupon(couponId) {
 }
 
 async function handleCouponListClick(event) {
+  const link = event.target.closest('[data-coupon-link]');
   const copy = event.target.closest('[data-coupon-copy]');
   const edit = event.target.closest('[data-coupon-edit]');
   const toggle = event.target.closest('[data-coupon-toggle]');
   const remove = event.target.closest('[data-coupon-delete]');
-  if (copy) {
+  if (link) {
+    if (!navigator.clipboard?.writeText) throw new Error('A cópia não está disponível neste navegador.');
+    const url = couponMenuUrl(link.dataset.couponLink, link.dataset.unit);
+    await navigator.clipboard.writeText(url);
+    link.closest('details')?.removeAttribute('open');
+    const unit = adminState.units.find((item) => item.id === link.dataset.unit);
+    showFeedback(`Link copiado${unit ? ` (${unit.nome})` : ''}: quem abrir já entra no cardápio com o cupom ${link.dataset.couponLink}.`);
+  } else if (copy) {
     if (!navigator.clipboard?.writeText) throw new Error('A cópia não está disponível neste navegador.');
     await navigator.clipboard.writeText(copy.dataset.couponCopy);
     showFeedback(`Código ${copy.dataset.couponCopy} copiado.`);

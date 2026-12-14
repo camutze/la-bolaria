@@ -15,6 +15,7 @@ async function handleGoogleCredential(credential) {
   await refreshMenu();
   loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
   loadCoupons().catch((error) => showFeedback(error.message, true));
+  loadPromotions().catch((error) => showFeedback(error.message, true));
   await refreshOrders();
   await handleApprovalLink();
 }
@@ -110,12 +111,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }, true);
   setupCouponForm();
+  setupPromotionForm();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));
     window.scrollTo({ top: 0 });
     // Usos e reservas mudam com os pedidos: a aba Cupons sempre abre atualizada.
-    if (tab === 'cupons' && adminState.token) loadCoupons().catch((error) => showFeedback(error.message, true));
+    if (tab === 'cupons' && adminState.token) {
+      loadCoupons().catch((error) => showFeedback(error.message, true));
+      loadPromotions().catch((error) => showFeedback(error.message, true));
+    }
   });
   admin$('#feedback').addEventListener('click', (event) => event.currentTarget.classList.add('hidden'));
   admin$('#unit-list').addEventListener('click', (event) => {
@@ -342,6 +347,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await refreshMenu();
       loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
       loadCoupons().catch((error) => showFeedback(error.message, true));
+      loadPromotions().catch((error) => showFeedback(error.message, true));
       try {
         await refreshOrders();
         await handleApprovalLink();

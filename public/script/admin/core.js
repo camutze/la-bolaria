@@ -28,6 +28,10 @@ const adminState = {
   orderStatusFilter: 'all',
   coupons: [],
   editingCouponId: '',
+  promotions: [],
+  editingPromotionId: '',
+  promotionProductIds: new Set(), // produtos marcados no formulário de desconto
+  promotionProductQuery: '',
   approvalLinkOrderId: readApprovalLinkOrderId(window.location?.search),
   receiptLinks: {},
   // Pedidos com a "Mensagem de aprovação" aberta: renderOrders mantém abertos ao redesenhar.

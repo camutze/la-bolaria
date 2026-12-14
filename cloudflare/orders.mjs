@@ -18,6 +18,7 @@ import {
   publicCoupon,
 } from './coupons.mjs';
 import { createOrderReceiptPdf, formatOrderNumber } from './order-receipt.mjs';
+import { bestPromotion, loadCurrentPromotions } from './promotions.mjs';
 import {
   addDays,
   availableDays,
@@ -142,16 +143,21 @@ function normalizeCustomerPhone(value) {
   return /^[1-9]\d{9,14}$/.test(normalized) ? normalized : '';
 }
 
-async function getOrderProducts(env, items) {
+/**
+ * Recalcula os itens a partir do catálogo, com os descontos automáticos no ar para a loja agora
+ * (o melhor por item). O cupom, se houver, incide depois, sobre este subtotal.
+ */
+async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   const ids = [...new Set(items.map((item) => item.productId))];
   const placeholders = ids.map(() => '?').join(', ');
-  const [result, variantResult] = await Promise.all([
+  const [result, variantResult, promotions] = await Promise.all([
     env.DB.prepare(
       `SELECT id, name, price_cents, available, made_to_order, lead_time_hours FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
     env.DB.prepare(
       `SELECT id, product_id, name, price_cents, available FROM product_variants WHERE product_id IN (${placeholders})`,
     ).bind(...ids).all(),
+    loadCurrentPromotions(env, now),
   ]);
   const products = new Map((result.results || []).map((product) => [product.id, product]));
   if (products.size !== ids.length) {
@@ -160,6 +166,7 @@ async function getOrderProducts(env, items) {
   const variantsByProduct = groupVariants(variantResult.results);
   const snapshots = [];
   let subtotalCents = 0;
+  let promotionSavingsCents = 0;
   for (const item of items) {
     const product = products.get(item.productId);
     if (product.available !== 1) {
@@ -176,15 +183,18 @@ async function getOrderProducts(env, items) {
     } else if (item.variantId !== undefined) {
       return { error: `O produto "${product.name}" não tem opções de tamanho.` };
     }
-    const unitPriceCents = variant ? variant.price_cents : product.price_cents;
-    if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents < 0) {
+    const listPriceCents = variant ? variant.price_cents : product.price_cents;
+    if (!Number.isSafeInteger(listPriceCents) || listPriceCents < 0) {
       return { error: `O produto "${product.name}" está indisponível para pedidos.` };
     }
+    const promo = bestPromotion(promotions, { productId: product.id, unitId, priceCents: listPriceCents, now });
+    const unitPriceCents = promo ? promo.priceCents : listPriceCents;
     const lineTotalCents = unitPriceCents * item.quantity;
     if (!Number.isSafeInteger(lineTotalCents) || !Number.isSafeInteger(subtotalCents + lineTotalCents)) {
       return { error: 'O valor total do pedido excede o limite permitido.' };
     }
     subtotalCents += lineTotalCents;
+    if (promo) promotionSavingsCents += (listPriceCents - unitPriceCents) * item.quantity;
     snapshots.push({
       productId: product.id,
       ...(variant ? { variantId: variant.id, variantName: variant.name } : {}),
@@ -192,6 +202,8 @@ async function getOrderProducts(env, items) {
       quantity: item.quantity,
       unitPriceCents,
       lineTotalCents,
+      // Preço de tabela e nome do desconto: o pedido mostra "de R$ X por R$ Y".
+      ...(promo ? { listPriceCents, promotion: promo.promotion.name } : {}),
     });
   }
   // Itens sob encomenda obrigam o agendamento; a antecedência deles soma-se à da loja.
@@ -199,6 +211,7 @@ async function getOrderProducts(env, items) {
   return {
     snapshots,
     subtotalCents,
+    promotionSavingsCents,
     hasMadeToOrder: madeToOrder.length > 0,
     leadTimes: madeToOrder.map((product) => product.lead_time_hours ?? null),
   };
@@ -276,13 +289,14 @@ export async function handleCouponValidate(request, env, origin, url) {
   }
   const itemError = validateOrderItems(body.items);
   if (itemError) return responseJson({ error: itemError }, 400, origin, NO_STORE);
-  const catalog = await getOrderProducts(env, body.items);
+  const catalog = await getOrderProducts(env, body.items, { unitId: body.unitId });
   if (catalog.error) return responseJson({ error: catalog.error }, 409, origin, NO_STORE);
   const check = await checkCoupon(env, { code: body.code, unitId: body.unitId, subtotalCents: catalog.subtotalCents });
   if (check.error) return responseJson({ error: check.error }, check.status, origin, NO_STORE);
   return responseJson({
     coupon: publicCoupon(check.coupon),
     subtotalCents: catalog.subtotalCents,
+    promotionSavingsCents: catalog.promotionSavingsCents,
     discountCents: check.discountCents,
     missingCents: check.missingCents,
     ...(check.missingCents ? { message: minimumMessage(check.missingCents, check.coupon) } : {}),
@@ -320,7 +334,7 @@ export async function handleCreateOrder(request, env, origin, url) {
     return responseJson({ error: 'Esta loja ainda não cadastrou um WhatsApp para receber pedidos.' }, 409, origin);
   }
 
-  const catalog = await getOrderProducts(env, body.items);
+  const catalog = await getOrderProducts(env, body.items, { unitId: unit.id });
   if (catalog.error) return responseJson({ error: catalog.error }, 409, origin);
   if (catalog.hasMadeToOrder && body.agendamento == null) {
     return responseJson({ error: 'Este pedido tem item sob encomenda: escolha uma data.' }, 400, origin);
@@ -395,6 +409,7 @@ export async function handleCreateOrder(request, env, origin, url) {
     deliveryAddress,
     routeUrl,
     subtotalCents: catalog.subtotalCents,
+    promotionSavingsCents: catalog.promotionSavingsCents,
     couponCode: coupon?.code ?? null,
     discountCents: coupon?.discountCents ?? 0,
     status: 'pending',

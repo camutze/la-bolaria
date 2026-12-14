@@ -180,7 +180,9 @@ function renderOrders() {
       : '';
     const itemRows = order.items.map((item) => `
       <li class="flex justify-between gap-3 text-sm">
-        <span>${item.quantity} × ${escapeAdminHtml(item.name)}</span>
+        <span>${item.quantity} × ${escapeAdminHtml(item.name)}${item.promotion
+          ? `<span class="promo-mini">🏷️ ${escapeAdminHtml(item.promotion)}: de ${formatAdminCurrency(item.listPriceCents)} por ${formatAdminCurrency(item.unitPriceCents)}</span>`
+          : ''}</span>
         <span class="shrink-0">${formatAdminCurrency(item.lineTotalCents)}</span>
       </li>
     `).join('');

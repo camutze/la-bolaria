@@ -63,6 +63,13 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - **Contagem:** pedido pendente **reserva** o uso (conta para o limite, mas não para `used_count`); aprovar soma 1 em `used_count`; rejeitar libera a reserva sem contar; cancelar um pedido aprovado devolve o uso. A reserva entra no mesmo `INSERT … SELECT … WHERE` da vaga da agenda, então dois pedidos no último uso dão um 201 e um 409.
   - Pedido com cupom recusado pelo Worker volta com 409 e `coupon: 'invalid'`; o cardápio tira o cupom e pede para conferir o total.
   - O desconto aparece na mensagem do WhatsApp, no cartão do pedido, na mensagem de aprovação, no PDF, no Google Agenda e no CSV (colunas "Cupom" e "Desconto (R$)", mais o total de descontos no cabeçalho).
+  - **Link que já aplica o cupom:** `/pages/cardapio?unidade=<id>&cupom=CODIGO` (botão "🔗 Link" no cupom; com várias lojas, escolhe-se a loja). O Linktree repassa `/<slug>?cupom=CODIGO` ao botão do cardápio. O cardápio tira o código do endereço, guarda por loja (`labolaria-<loja>:sacola:cupom-link`), mostra o aviso "Cupom … guardado!" e aplica sozinho quando a sacola tiver produtos (o Worker precisa dos itens para conferir o mínimo).
+- **Descontos automáticos (promoções)** (desde 14/12/2026):
+  - Ficam na aba "Cupons", no seletor "🏷️ Descontos". Sem código: valem sozinhos para **produtos escolhidos ou a loja toda**, numa loja ou em todas, com começo e fim opcionais e dias da semana (todos marcados = todos os dias).
+  - Desconto em % ou em R$ por unidade, em cada tamanho. Se dois valem para o mesmo item, fica **o maior** (não somam). O cupom incide depois, sobre o subtotal já com a promoção. O frete nunca tem desconto.
+  - No cardápio: faixa "Ofertas de hoje" (`#promo-strip`), filtro "Promoções" (categoria virtual `promocoes`, só quando há desconto no ar), etiqueta pendurada na foto (`.promo-tag`), preço riscado no cartão, nos tamanhos e na sacola, e a linha "Você já economiza …". A mensagem do WhatsApp risca o preço de tabela (`~R$ 25,00~`).
+  - O Worker refaz a conta ao registrar o pedido; o item guarda `unitPriceCents` com desconto, `listPriceCents` e o nome da promoção (`promotion`). O subtotal do pedido já vem com o desconto.
+- **Apagar loja** também apaga os cupons e os descontos só daquela loja.
 - **Fechar caixa:** o painel baixa o CSV e **depois apaga do banco** os pedidos fechados; o CSV passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
 - **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
@@ -71,7 +78,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 **Infraestrutura**
 - Worker `link-tree-cleia` em `https://cleia.camutze.com`; D1 e R2 `la-bolaria-cardapio` (IDs e bindings em [wrangler.toml](./wrangler.toml)).
-- Migrations **0001 a 0015** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`).
+- Migrations **0001 a 0016** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`).
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).
 - `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque a zona tem um Browser Cache TTL de 4 h que sobrescreveria um `max-age=0`.
 - Toda alteração administrativa no catálogo, nas lojas ou no backup invalida o cache do POP atual. Nos outros POPs a mudança pode levar até 60 s para aparecer.
@@ -147,18 +154,23 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `GET|POST /api/admin/coupons`, `PUT|DELETE /api/admin/coupons/<id>`; a lista traz `pendingCount` e `status` (`active`, `paused`, `expired`, `exhausted`);
   - a reserva é a condição `COUPON_RESERVATION_SQL` (usos aprovados + pendentes < limite) dentro do `INSERT` do pedido; aprovar e cancelar usam `env.DB.batch` com o `UPDATE coupons` condicionado ao `status_updated_at` do pedido, para nunca contar duas vezes;
   - excluir um cupom não mexe nos pedidos: eles guardam `coupon_code` e `discount_cents`.
+- **Descontos automáticos** ([cloudflare/promotions.mjs](./cloudflare/promotions.mjs), migration 0016):
+  - `/api/menu` traz `promotions` (ativas e não encerradas, sem o campo `active`); o cardápio decide quais estão no ar (`promotionLive`, dia da semana em `America/Sao_Paulo`) e reavalia a cada minuto (`refreshPromotions`). Por causa do cache de 60 s, o preço do cardápio pode atrasar até 1 minuto; vale o do Worker (`getOrderProducts` chama `bestPromotion`), e o cardápio avisa se o valor mudou;
+  - a conta existe em dois lugares, `promotionUnitPrice` no Worker e no `cardapio.js`: mantenha iguais;
+  - `GET|POST /api/admin/promotions`, `PUT|DELETE /api/admin/promotions/<id>`; toda alteração invalida o cache do cardápio. A lista traz `status`: `live`, `scheduled`, `off-day`, `paused` ou `ended`;
+  - produtos apagados podem ficar na lista do desconto (só deixam de valer); o painel os tira ao pausar ou reativar.
 - **WhatsApp:** links com mensagem usam `https://api.whatsapp.com/send?phone=…&text=…`. Não use `wa.me`: o redirecionamento dele troca emojis por "�".
 
 **Backup** ([cloudflare/backup.mjs](./cloudflare/backup.mjs))
 - ZIP autenticado com `backup.json` e as imagens, até 150 MB (JSON até 20 MB), enviado em partes de 25 MB.
-- Formato atual: versão 4 (com cupons e o desconto dos pedidos); também importa as versões 1 a 3.
+- Formato atual: versão 5 (com cupons, o desconto dos pedidos e os descontos automáticos); também importa as versões 1 a 4.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
 **Painel**
 - Uma página com quatro abas, cada uma com endereço próprio:
   - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
   - `#cardapio`: produtos, busca, novo produto e categorias;
-  - `#cupons`: formulário com prévia do tíquete ao vivo e a lista de cupons (tíquetes com status, barra de usos aprovados e reservados, copiar, editar, pausar e excluir);
+  - `#cupons`: seletor "🎟️ Cupons | 🏷️ Descontos" (lembrado em `labolaria-discount-view`). Cupons: formulário com prévia do tíquete e a lista (status, barra de usos aprovados e reservados, copiar, link, editar, pausar e excluir). Descontos: formulário com busca de produtos, dias da semana e prévia "Assim aparece no cardápio", e a lista com status;
   - `#lojas`: lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento) e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).
 
@@ -169,7 +181,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/catalog.mjs](./cloudflare/catalog.mjs): cardápio, categorias, produtos, tamanhos e fotos. [cloudflare/units.mjs](./cloudflare/units.mjs): lojas.
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code.
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
-- [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel).
+- [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel).
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.
@@ -178,7 +190,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos, tela de espera), `catalog`, `units`, `orders`, `coupons`, `backup`, `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `core` (estado, API, abas, avisos, tela de espera), `catalog`, `units`, `orders`, `coupons`, `promotions`, `backup`, `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

@@ -158,6 +158,9 @@ export async function handleUnitsAdmin(request, env, url, origin) {
     try {
       await env.DB.batch([
         ...(totalOrders > 0 ? [env.DB.prepare('DELETE FROM orders WHERE unit_id = ?').bind(unitId)] : []),
+        // Cupons e descontos só desta loja não valem mais em lugar nenhum (e quebrariam o backup).
+        env.DB.prepare('DELETE FROM coupons WHERE unit_id = ?').bind(unitId),
+        env.DB.prepare('DELETE FROM promotions WHERE unit_id = ?').bind(unitId),
         env.DB.prepare('DELETE FROM units WHERE id = ?').bind(unitId),
       ]);
     } catch (error) {

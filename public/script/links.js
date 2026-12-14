@@ -34,13 +34,28 @@ function renderWhatsAppFloat(unit) {
   }
 }
 
+/** Cupom vindo do link do Linktree (/<slug>?cupom=CODIGO): segue para o cardápio, que o aplica. */
+function linkCouponCode() {
+  const match = /[?&]cupom=([^&#]*)/i.exec(globalThis.location?.search || '');
+  let code = '';
+  try {
+    code = match ? decodeURIComponent(match[1].replace(/\+/g, ' ')).trim().toUpperCase() : '';
+  } catch {
+    return '';
+  }
+  return /^[A-Z0-9][A-Z0-9_-]{2,23}$/.test(code) ? code : '';
+}
+
 function linksForUnit(unit) {
+  const coupon = linkCouponCode();
   const instagramName = unit.instagramUrl ? new URL(unit.instagramUrl).pathname.split('/').filter(Boolean)[0] : '';
   return [
     {
       title: 'Cardápio La Bolaria',
-      subtitle: 'Nossos bolos mineiros · monte seu pedido',
-      url: unit.id ? `./pages/cardapio.html?unidade=${encodeURIComponent(unit.id)}` : '',
+      subtitle: coupon ? `🎟️ Cupom ${coupon} · monte seu pedido` : 'Nossos bolos mineiros · monte seu pedido',
+      url: unit.id
+        ? `./pages/cardapio.html?unidade=${encodeURIComponent(unit.id)}${coupon ? `&cupom=${encodeURIComponent(coupon)}` : ''}`
+        : '',
       icon: 'cake-slice',
       cor: '#C9852C',
       highlight: true,

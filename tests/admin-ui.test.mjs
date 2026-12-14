@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'catalog', 'units', 'orders', 'coupons', 'backup', 'main'];
+const ADMIN_SCRIPTS = ['core', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -2138,7 +2138,7 @@ test('"Expandir" opens the product in full view with the whole description, size
   // Adicionar na janela atualiza o card e a janela juntos.
   context.updateCardAction('pamonha');
   assert.ok([...copies.action].every((el) => /data-add="pamonha"/.test(el.innerHTML)));
-  assert.ok([...copies.price].every((el) => el.textContent.includes('40')));
+  assert.ok([...copies.price].every((el) => el.innerHTML.includes('40')));
 
   // Fechar pelo X desfaz a entrada do histórico; pelo "voltar", não.
   context.closeProductDetail();
@@ -2340,4 +2340,186 @@ test('menu coupon math matches the Worker: minimum, cap and percent rounding', (
   assert.deepEqual(JSON.parse(JSON.stringify(context.bagItemsPayload())), [
     { productId: 'cake-1', quantity: 2 }, { productId: 'cake-2', variantId: 'v-m', quantity: 1 },
   ]);
+});
+
+/* ---------- Descontos automáticos e link do cupom ---------- */
+function loadMenuWithPromotions({ search = '?unidade=store-1', storage = {} } = {}) {
+  const replaced = [];
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    URL,
+    Intl,
+    window: { location: { search, href: `https://cleia.example/pages/cardapio${search}` } },
+    history: { replaceState: (_state, _title, url) => replaced.push(String(url)) },
+    document: {
+      addEventListener() {},
+      querySelector: () => ({ value: '', disabled: false, textContent: '', innerHTML: '', focus() {}, classList: { toggle() {}, add() {}, remove() {} } }),
+      querySelectorAll: () => [],
+      createElement: () => ({
+        set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+      }),
+    },
+    localStorage: {
+      getItem: (key) => storage[key] ?? null,
+      setItem: (key, value) => { storage[key] = value; },
+      removeItem: (key) => { delete storage[key]; },
+    },
+  });
+  vm.runInContext(`
+    state.unidadeId = 'store-1';
+    bolos = [
+      { id: 'cake-1', nome: 'Cenoura', categoria: 'bolos', preco: 30, tamanhos: [] },
+      { id: 'cake-2', nome: 'Fubá', categoria: 'bolos', preco: 20, tamanhos: [] },
+      { id: 'cake-3', nome: 'Torta', categoria: 'bolos', preco: 40, tamanhos: [
+        { id: 'p', nome: 'Pequena', preco: 40 }, { id: 'm', nome: 'Média', preco: 60 },
+      ] },
+    ];
+    menuCategorias = [{ id: 'bolos', nome: 'Bolos', icone: 'cake', cor: '#688048' }];
+  `, context);
+  return { context, replaced, storage };
+}
+
+test('menu promotions: best price per item, store, period and weekday, and the Promoções filter', () => {
+  const { context } = loadMenuWithPromotions();
+  // Terça, 15/12/2026, 12:00 em Brasília.
+  const now = Date.UTC(2026, 11, 15, 15);
+  vm.runInContext(`promocoes = [
+    { id: 'all', name: 'Loja toda', discountType: 'percent', discountValue: 10, productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [] },
+    { id: 'carrot', name: 'Semana do Cenoura', discountType: 'fixed', discountValue: 800, productIds: ['cake-1'], unitId: null, startsAt: null, endsAt: ${now + 3 * 3600000}, weekdays: [] },
+    { id: 'wed', name: 'Quarta', discountType: 'percent', discountValue: 90, productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [3] },
+    { id: 'other', name: 'Outra loja', discountType: 'percent', discountValue: 90, productIds: [], unitId: 'store-2', startsAt: null, endsAt: null, weekdays: [] },
+    { id: 'soon', name: 'Amanhã', discountType: 'percent', discountValue: 90, productIds: [], unitId: null, startsAt: ${now + 1000}, endsAt: null, weekdays: [] },
+  ]`, context);
+  const product = (id) => vm.runInContext(`bolos.find((b) => b.id === '${id}')`, context);
+  const cenoura = context.priceInfo(product('cake-1'), null, now);
+  assert.equal(cenoura.cents, 2200, 'R$ 8 de desconto vence os 10%');
+  assert.equal(cenoura.promo.id, 'carrot');
+  assert.equal(context.priceInfo(product('cake-2'), null, now).cents, 1800);
+  const torta = product('cake-3');
+  assert.equal(context.priceInfo(torta, torta.tamanhos[1], now).cents, 5400, 'o desconto vale em cada tamanho');
+  assert.deepEqual([...context.livePromotions(now)].map((promo) => promo.id), ['all', 'carrot']);
+  assert.deepEqual({ ...context.promoTimeLabel(cenoura.promo, now) }, { text: 'termina em 3 h', urgent: true });
+  assert.equal(context.promoTimeLabel({ weekdays: [2], endsAt: null }, now).text, 'toda terça');
+  assert.equal(context.promoTimeLabel({ weekdays: [5, 6], endsAt: null }, now).text, 'às sextas e sábados');
+  assert.equal(context.promoTimeLabel({ weekdays: [1, 2, 3, 4, 5], endsAt: null }, now).text, 'todos os dias, exceto domingo e sábado');
+  assert.match(context.promoValueLabel(cenoura.promo), /^-R\$\s8$/);
+  assert.equal(context.promoValueLabel({ discountType: 'percent', discountValue: 15 }), '-15%');
+
+  vm.runInContext("promocoes = promocoes.filter((p) => p.id === 'carrot'); rebuildCategorias()", context);
+  assert.deepEqual([...vm.runInContext('categorias', context)].map((c) => c.id), ['todos', 'promocoes', 'bolos']);
+  vm.runInContext("state.categoria = 'promocoes'", context);
+  assert.deepEqual([...context.filteredBolos()].map((b) => b.id), ['cake-1']);
+  vm.runInContext('promocoes = []; rebuildCategorias()', context);
+  assert.deepEqual([...vm.runInContext('categorias', context)].map((c) => c.id), ['todos', 'bolos'], 'sem promoção, sem filtro');
+});
+
+test('the bag uses the promoted price and counts the savings', () => {
+  const { context } = loadMenuWithPromotions();
+  vm.runInContext(`
+    promocoes = [{ id: 'all', name: 'Loja toda', discountType: 'percent', discountValue: 10, productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [] }];
+    state.sacola = { 'cake-1': 2, 'cake-3|m': 1 };
+  `, context);
+  assert.equal(context.bagSubtotalCents(), 2 * 2700 + 5400);
+  assert.equal(context.bagPromotionSavingsCents(), 2 * 300 + 600);
+  const entry = context.bagEntry('cake-3|m');
+  assert.equal(entry.precoTabela, 60);
+  assert.equal(entry.preco, 54);
+  assert.match(context.priceHtml(vm.runInContext("bolos[0]", context)), /<s class="promo-old"[^>]*>R\$\s30,00<\/s>[\s\S]*R\$\s27,00/);
+});
+
+test('the WhatsApp message strikes the list price of promoted items', () => {
+  const { context } = loadMenuWithPromotions();
+  vm.runInContext("unidades = [{ id: 'store-1', nome: 'Hauer', whatsapp: '5541999991234' }]", context);
+  context.window.location.origin = 'https://cleia.example';
+  const url = context.buildWhatsAppUrl({
+    id: '00000000-0000-4000-8000-000000000001', number: '1512120000', fulfillment: 'pickup', customerName: 'Ana',
+    items: [{ name: 'Cenoura', quantity: 2, unitPriceCents: 2200, listPriceCents: 3000, promotion: 'Semana do Cenoura' }],
+    subtotalCents: 4400, promotionSavingsCents: 1600, discountCents: 0,
+  });
+  const text = decodeURIComponent(url.split('&text=')[1]);
+  assert.match(text, /2x Cenoura — ~R\$\s30,00~ R\$\s22,00 cada 🏷️ Semana do Cenoura/);
+  assert.match(text, /Economia nas promoções:\* R\$\s16,00/);
+});
+
+test('a coupon link (?cupom=) is kept until the bag has items, then applied once', async () => {
+  const { context, replaced, storage } = loadMenuWithPromotions({ search: '?unidade=store-1&cupom=natal10' });
+  const calls = [];
+  const toasts = [];
+  vm.runInContext('renderCouponLinkBanner = () => {}; renderCoupon = () => {}', context);
+  context.showToast = (message) => toasts.push(message);
+  context.window.LABOLARIA_API_URL = 'https://cleia.example';
+  context.fetch = async (url, options) => {
+    calls.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ coupon: { code: 'NATAL10', discountType: 'percent', discountValue: 10, minSubtotalCents: 0 } }) };
+  };
+
+  context.captureCouponLink();
+  assert.equal(replaced.at(-1), 'https://cleia.example/pages/cardapio?unidade=store-1', 'o código sai do endereço');
+  assert.equal(storage['labolaria-store-1:sacola:cupom-link'], 'NATAL10');
+  assert.equal(calls.length, 0, 'sacola vazia: só guarda');
+  assert.match(toasts[0], /NATAL10 guardado/);
+
+  vm.runInContext("state.sacola = { 'cake-1': 1 }", context);
+  context.applyPendingCoupon();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].code, 'NATAL10');
+  assert.equal(vm.runInContext('state.cupom.code', context), 'NATAL10');
+  assert.equal(storage['labolaria-store-1:sacola:cupom-link'], undefined, 'aplicado: sai da espera');
+});
+
+test('the Linktree forwards ?cupom= to the menu button', () => {
+  const context = loadScript('../public/script/links.js', { location: { search: '?cupom=natal10' } });
+  const [menu] = context.linksForUnit({ id: 'store-1', nome: 'Hauer', customLinks: [] });
+  assert.equal(menu.url, './pages/cardapio.html?unidade=store-1&cupom=NATAL10');
+  assert.match(menu.subtitle, /Cupom NATAL10/);
+});
+
+test('admin promotion form: products or whole store, weekdays and a live preview', () => {
+  const escapingDocument = {
+    addEventListener() {},
+    createElement: () => ({
+      set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+    }),
+    querySelectorAll: () => [],
+  };
+  const context = loadAdminScripts({ document: escapingDocument });
+  vm.runInContext(`adminState.products = [
+    { id: 'cake-1', nome: 'Cenoura', preco: 30, categoria: 'bolos' },
+    { id: 'cake-2', nome: 'Fubá', preco: 20, categoria: 'bolos' },
+  ]`, context);
+  const values = {
+    name: '  Terça  do bolo ', discountType: 'percent', discountValue: '15', scope: 'products', unitId: '',
+    startsAt: '', endsByDate: false, endsAt: '',
+  };
+  const days = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ value: String(day), checked: day === 2 }));
+  const form = {
+    elements: { namedItem: (name) => (typeof values[name] === 'boolean' ? { checked: values[name] } : { value: values[name], placeholder: '15' }) },
+    querySelectorAll: () => days,
+  };
+  assert.throws(() => context.readPromotionForm(form), /pelo menos um produto/);
+  vm.runInContext("adminState.promotionProductIds = new Set(['cake-1'])", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.readPromotionForm(form))), {
+    name: 'Terça do bolo', discountType: 'percent', discountValue: 15, productIds: ['cake-1'], unitId: null,
+    startsAt: null, endsAt: null, weekdays: [2], active: true,
+  });
+  days.forEach((day) => { day.checked = true; });
+  values.scope = 'all';
+  values.discountType = 'fixed';
+  values.discountValue = '5';
+  const everyDay = context.readPromotionForm(form);
+  assert.deepEqual([...everyDay.weekdays], [], 'os 7 dias = todos os dias');
+  assert.deepEqual([...everyDay.productIds], []);
+  assert.equal(everyDay.discountValue, 500);
+  days.forEach((day) => { day.checked = false; });
+  assert.throws(() => context.readPromotionForm(form), /pelo menos um dia/);
+
+  const preview = context.promotionPreviewHtml({ name: 'Terça do bolo', discountType: 'percent', discountValue: 15, productIds: ['cake-1'], weekdays: [2], endsAt: null });
+  assert.match(preview, /Cenoura/);
+  assert.match(preview, /-15%/);
+  assert.match(preview, /R\$\s30,00<\/s>[\s\S]*R\$\s25,50/);
+  assert.match(preview, /toda terça/);
+  assert.equal(context.promotionWeekdaysText([0]), 'todo domingo');
+  assert.equal(context.promotionWeekdaysText([1, 2, 3, 4, 5, 6]), 'todos os dias, exceto domingo');
+  assert.match(context.couponMenuUrl('NATAL10', 'store-1', 'https://cleia.example'), /^https:\/\/cleia\.example\/pages\/cardapio\?unidade=store-1&cupom=NATAL10$/);
 });

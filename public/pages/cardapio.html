@@ -52,7 +52,7 @@
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=21" />
+  <link rel="stylesheet" href="../css/style.css?v=22" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -124,6 +124,27 @@
         <i data-lucide="message-circle" class="h-5 w-5" aria-hidden="true"></i>
         <span>Falar com a loja</span>
       </a>
+    </section>
+
+    <!-- Cupom vindo de um link (?cupom=CODIGO): fica guardado até entrar na sacola (cardapio.js: captureCouponLink). -->
+    <div id="coupon-link-banner" class="coupon-link-banner hidden" role="status">
+      <span class="coupon-link-banner__icon" aria-hidden="true">🎟️</span>
+      <p class="min-w-0 flex-1 text-sm leading-snug">
+        Cupom <strong id="coupon-link-code" class="font-mono tracking-wider"></strong> guardado!
+        <span class="block text-bolaria-forest/70">Ele entra sozinho no pedido quando você escolher os produtos.</span>
+      </p>
+      <button id="coupon-link-dismiss" type="button" class="coupon-link-banner__close" aria-label="Descartar o cupom do link">
+        <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <!-- Ofertas de hoje: descontos automáticos no ar (cardapio.js: renderPromoStrip). -->
+    <section id="promo-strip" class="promo-strip hidden" aria-labelledby="promo-strip-title">
+      <h2 id="promo-strip-title" class="promo-strip__title">
+        <span class="promo-strip__spark" aria-hidden="true"><i data-lucide="badge-percent" class="h-4 w-4"></i></span>
+        Ofertas de hoje
+      </h2>
+      <div id="promo-strip-list" class="promo-strip__list no-scrollbar"></div>
     </section>
 
     <!-- Busca + filtros -->
@@ -352,6 +373,7 @@
           <dt>Subtotal dos produtos</dt>
           <dd id="bag-subtotal" aria-live="polite">R$ 0,00</dd>
         </div>
+        <div id="bag-promo-savings" class="hidden text-xs font-semibold text-[#9e3420]" aria-live="polite"></div>
         <div id="bag-discount-row" class="hidden flex items-center justify-between text-sm font-semibold text-[#1E8A39]">
           <dt id="bag-discount-label">Cupom</dt>
           <dd id="bag-discount">−R$ 0,00</dd>
@@ -379,6 +401,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/cardapio.js?v=31"></script>
+  <script src="../script/cardapio.js?v=32"></script>
 </body>
 </html>

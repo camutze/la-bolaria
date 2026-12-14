@@ -14,6 +14,7 @@ import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import {
   handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin, handleUnitAgenda,
 } from './orders.mjs';
+import { handlePromotionsAdmin } from './promotions.mjs';
 import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
@@ -32,7 +33,7 @@ async function handleAdmin(request, env, url, origin) {
   }
 
   for (const handle of [
-    handleOrdersAdmin, handleCouponsAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin,
+    handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin,
   ]) {
     const response = await handle(request, env, url, origin, secret);
     if (response) return response;
