@@ -215,6 +215,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.
 - [linktree.html](./public/linktree.html) e [public/script/links.js](./public/script/links.js): Linktree.
 - [public/script/config.js](./public/script/config.js): endereço da API (a própria origem). [public/script/logo-fx.js](./public/script/logo-fx.js): efeito do logo e das bolhas do topo do Linktree.
+- [public/pages/desenvolvedor.html](./public/pages/desenvolvedor.html): página do desenvolvedor (Camutze Solutions: LinkedIn, Instagram e e-mail), aberta pela assinatura "desenvolvido por" do rodapé do Linktree e do cardápio. CSS próprio, sem Tailwind.
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.

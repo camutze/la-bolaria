@@ -2666,3 +2666,15 @@ test('google card: setup hint, connect button and the connected Drive and Agenda
   assert.equal(context.googleWeekdaysLabel([1, 4]), 'Backup automático às seg, qui, às 3h (2× por semana).');
   assert.equal(context.googleWeekdaysLabel([]), 'Backup automático desligado.');
 });
+
+test('the developer signature opens the developer page with LinkedIn, Instagram and e-mail', () => {
+  const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
+  for (const page of ['linktree.html', 'pages/cardapio.html']) {
+    assert.match(read(page), /<a href="\/pages\/desenvolvedor" class="dev-signature[^"]*"/, page);
+  }
+  const developer = read('pages/desenvolvedor.html');
+  assert.match(developer, /href="https:\/\/www\.linkedin\.com\/in\/camutze" target="_blank" rel="noopener noreferrer"/);
+  assert.match(developer, /href="https:\/\/instagram\.com\/camutze" target="_blank" rel="noopener noreferrer"/);
+  assert.match(developer, /href="mailto:camutze@gmail\.com\?subject=/);
+  assert.match(developer, /<a href="\/">← Voltar para a La Bolaria<\/a>/);
+});
