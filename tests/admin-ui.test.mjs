@@ -2072,3 +2072,71 @@ test('T22: approval message carries the schedule and the Google Calendar link ha
   assert.equal((list.innerHTML.match(/Adicionar ao Google Agenda/g) || []).length, 1);
   assert.match(list.innerHTML, /href="https:\/\/calendar\.google\.com\/calendar\/render\?[^"]+" target="_blank" rel="noopener noreferrer"[^>]*>📅 Adicionar ao Google Agenda/);
 });
+
+test('"Expandir" opens the product in full view with the whole description, sizes and add button; back closes it', () => {
+  const nodes = {};
+  const node = (id, extra = {}) => (nodes[id] ||= { id, innerHTML: '', textContent: '', focus() { node.focused = id; }, ...extra });
+  let historyCalls = [];
+  const dialog = node('product-detail', {
+    open: false,
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    addEventListener() {},
+  });
+  const copies = { action: [node('a1'), node('a2')], sizes: [node('s1'), node('s2')], price: [node('p1'), node('p2')] };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    CSS: { escape: (value) => value },
+    window: { location: { search: '' }, addEventListener() {} },
+    history: { pushState: (...args) => historyCalls.push(['push', ...args]), back: () => historyCalls.push(['back']), replaceState() {} },
+    document: {
+      addEventListener() {},
+      activeElement: null,
+      querySelector: (selector) => (selector.startsWith('#') ? node(selector.slice(1)) : null),
+      querySelectorAll: (selector) => copies[selector.match(/^\[data-(\w+)=/)?.[1]] || [],
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+  });
+  const descricao = 'Bolo de pamonha feito com milho in natura, assado na palha. '.repeat(6).trim();
+  vm.runInContext(`bolos = [${JSON.stringify({ id: 'pamonha', nome: 'Bolo de Pamonha', categoria: 'x', preco: 40, descricao, tags: ['Diet'], sobEncomenda: true, antecedenciaHoras: 24 })}]`, context);
+  const bolo = vm.runInContext('bolos[0]', context);
+
+  // No card: descrição em 3 linhas, botão "Expandir" na foto e "Ler descrição completa".
+  const card = context.cardHtml(bolo, 0);
+  assert.match(card, /data-expand="pamonha"[^>]*aria-label="Expandir Bolo de Pamonha/);
+  assert.match(card, /line-clamp-3[^"]*">Bolo de pamonha/);
+  assert.match(card, />Ler descrição completa</);
+  assert.doesNotMatch(context.cardHtml({ id: 'b', nome: 'B', categoria: 'x', preco: 1 }, 0), /Ler descrição completa/, 'sem descrição, sem o link');
+
+  // Janela: descrição inteira, sem corte, com antecedência, tamanhos, preço e botão.
+  assert.equal(context.openProductDetail('pamonha'), true);
+  assert.equal(dialog.open, true);
+  const detail = nodes['product-detail-content'].innerHTML;
+  assert.ok(detail.includes(descricao));
+  assert.doesNotMatch(detail, /line-clamp/);
+  assert.match(detail, /Sob encomenda · 24 h de antecedência/);
+  assert.match(detail, /data-sizes="pamonha"/);
+  assert.match(detail, /data-price="pamonha"/);
+  assert.match(detail, /data-action="pamonha"[^>]*>.*data-add="pamonha"/s);
+  assert.equal(historyCalls[0][0], 'push', 'o voltar do celular fecha a janela');
+  assert.equal(context.openProductDetail('nao-existe'), false);
+
+  // Adicionar na janela atualiza o card e a janela juntos.
+  context.updateCardAction('pamonha');
+  assert.ok([...copies.action].every((el) => /data-add="pamonha"/.test(el.innerHTML)));
+  assert.ok([...copies.price].every((el) => el.textContent.includes('40')));
+
+  // Fechar pelo X desfaz a entrada do histórico; pelo "voltar", não.
+  context.closeProductDetail();
+  assert.equal(dialog.open, false);
+  assert.deepEqual(historyCalls.at(-1), ['back']);
+  context.openProductDetail('pamonha');
+  historyCalls = [];
+  context.closeProductDetail({ fromHistory: true });
+  assert.equal(dialog.open, false);
+  assert.deepEqual(historyCalls, []);
+
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(html, /<dialog id="product-detail"[^>]*aria-labelledby="product-detail-title"/);
+  assert.match(html, /id="product-detail-close"[^>]*aria-label="Fechar detalhes do produto"/);
+});

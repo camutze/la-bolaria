@@ -255,15 +255,20 @@ function cardHtml(bolo, index) {
   return `
     <article class="menu-card fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
       <div class="relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
-        ${productVisual(bolo)}
-        <div class="absolute left-3 top-3 flex flex-wrap gap-1.5">${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${tags}</div>
+        <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand-photo block h-full w-full focus:outline-none" tabindex="-1" aria-hidden="true">${productVisual(bolo)}</button>
+        <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
+          <i data-lucide="maximize-2" class="h-3.5 w-3.5" aria-hidden="true"></i><span>Expandir</span>
+        </button>
+        <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${tags}</div>
       </div>
       <div class="card-accent h-1 w-full"></div>
       <div class="flex flex-1 flex-col gap-3 p-5">
         <div>
           <p class="text-[11px] font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
           <h3 class="mt-1 font-serif text-xl font-semibold leading-snug text-bolaria-oliveDark">${escapeHtml(bolo.nome)}</h3>
-          ${bolo.descricao ? `<p class="mt-1.5 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>` : ''}
+          ${bolo.descricao ? `
+            <p class="mt-1.5 line-clamp-3 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>
+            <button type="button" data-expand="${escapeHtml(bolo.id)}" class="mt-1 text-xs font-bold text-bolaria-olive underline decoration-bolaria-gold decoration-2 underline-offset-4 hover:text-bolaria-oliveDark">Ler descrição completa</button>` : ''}
         </div>
         <div class="mt-auto space-y-3 pt-1">
           <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
@@ -274,6 +279,91 @@ function cardHtml(bolo, index) {
         </div>
       </div>
     </article>`;
+}
+
+/* ---------- Detalhes do produto (botão "Expandir" do card) ---------- */
+// Janela em tela cheia no celular e centralizada no computador, com foto grande, descrição inteira,
+// tamanhos e o botão de adicionar (os mesmos data-* do card, atualizados juntos por updateCardAction).
+function productDetailHtml(bolo) {
+  const categoria = categoriaDe(bolo);
+  const lead = Number(bolo.antecedenciaHoras) || 0;
+  const badges = [
+    bolo.sobEncomenda ? `<span class="rounded-full bg-bolaria-oliveDark px-3 py-1 text-xs font-bold text-white">Sob encomenda${lead ? ` · ${lead} h de antecedência` : ''}</span>` : '',
+    ...(bolo.tags || []).map((t) => `<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-bold text-bolaria-oliveDark">${escapeHtml(t)}</span>`),
+  ].join('');
+  return `
+    <div class="product-detail__media" style="background:${productBackground(bolo)}">
+      ${productVisual(bolo, { iconSize: 'h-16 w-16', frameSize: 'h-32 w-32' }).replace(' loading="lazy"', '')}
+    </div>
+    <div class="product-detail__body" style="--accent:${categoria?.cor || COR_PADRAO}">
+      <p class="text-xs font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
+      <h2 id="product-detail-title" class="mt-1 font-serif text-2xl font-semibold leading-snug text-bolaria-oliveDark md:text-3xl">${escapeHtml(bolo.nome)}</h2>
+      ${badges ? `<div class="mt-3 flex flex-wrap gap-1.5">${badges}</div>` : ''}
+      ${bolo.descricao
+        ? `<p class="mt-4 whitespace-pre-line text-base leading-relaxed text-bolaria-forest/80">${escapeHtml(bolo.descricao)}</p>`
+        : '<p class="mt-4 text-sm italic text-bolaria-forest/55">Sem descrição cadastrada. Dúvidas? Fale com a loja.</p>'}
+      <div class="mt-6 space-y-3 border-t border-bolaria-sage/20 pt-5">
+        <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span data-price="${escapeHtml(bolo.id)}" class="text-lg font-semibold text-bolaria-oliveDark">${priceLabel(bolo)}</span>
+          <div data-action="${escapeHtml(bolo.id)}">${actionHtml(bolo)}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+const productDetailState = { productId: '', pushedHistory: false, opener: null };
+
+function openProductDetail(productId) {
+  const dialog = $('#product-detail');
+  const bolo = bolos.find((b) => b.id === productId);
+  if (!dialog?.showModal || !bolo) return false;
+  productDetailState.productId = productId;
+  productDetailState.opener = document.activeElement;
+  $('#product-detail-content').innerHTML = productDetailHtml(bolo);
+  refreshIcons();
+  if (!dialog.open) {
+    dialog.showModal();
+    // No celular, o "voltar" fecha a janela em vez de sair do cardápio.
+    try {
+      history.pushState({ productDetail: productId }, '');
+      productDetailState.pushedHistory = true;
+    } catch {
+      productDetailState.pushedHistory = false;
+    }
+  }
+  $('#product-detail-close')?.focus();
+  return true;
+}
+
+function closeProductDetail({ fromHistory = false } = {}) {
+  const dialog = $('#product-detail');
+  if (!dialog?.open) return;
+  dialog.close();
+  productDetailState.productId = '';
+  if (productDetailState.pushedHistory && !fromHistory) history.back();
+  productDetailState.pushedHistory = false;
+  const opener = productDetailState.opener;
+  productDetailState.opener = null;
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
+}
+
+function setupProductDetail() {
+  const dialog = $('#product-detail');
+  if (!dialog) return;
+  $('#product-detail-close')?.addEventListener('click', () => closeProductDetail());
+  // Esc do navegador: fecha pelo mesmo caminho, para acertar o histórico.
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeProductDetail();
+  });
+  // Clique fora do cartão (no fundo escurecido) fecha.
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) closeProductDetail();
+  });
+  window.addEventListener('popstate', () => {
+    if (dialog.open) closeProductDetail({ fromHistory: true });
+  });
 }
 
 function sectionHeaderHtml(cat, primeira) {
@@ -720,13 +810,11 @@ async function loadRemoteMenu() {
 function updateCardAction(productId) {
   const bolo = bolos.find((b) => b.id === productId);
   if (!bolo) return;
-  const selector = (name) => document.querySelector(`[data-${name}="${CSS.escape(productId)}"]`);
-  const action = selector('action');
-  if (action) action.innerHTML = actionHtml(bolo);
-  const sizes = selector('sizes');
-  if (sizes) sizes.innerHTML = sizePickerHtml(bolo);
-  const price = selector('price');
-  if (price) price.textContent = priceLabel(bolo);
+  // O produto pode estar no card e na janela de detalhes ao mesmo tempo.
+  const all = (name) => document.querySelectorAll(`[data-${name}="${CSS.escape(productId)}"]`);
+  all('action').forEach((el) => { el.innerHTML = actionHtml(bolo); });
+  all('sizes').forEach((el) => { el.innerHTML = sizePickerHtml(bolo); });
+  all('price').forEach((el) => { el.textContent = priceLabel(bolo); });
   refreshIcons();
 }
 
@@ -936,6 +1024,13 @@ function bindEvents() {
   });
 
   document.addEventListener('click', (e) => {
+    const expand = e.target.closest('[data-expand]');
+    if (expand) {
+      openProductDetail(expand.dataset.expand);
+      return;
+    }
+    // Foco volta ao mesmo lugar do clique: o card ou a janela de detalhes.
+    const scope = e.target.closest('#product-detail') || document;
     const sizeButton = e.target.closest('[data-size]');
     const add = e.target.closest('[data-add]');
     const inc = e.target.closest('[data-inc]');
@@ -944,12 +1039,12 @@ function bindEvents() {
       const productId = sizeButton.dataset.sizeProduct;
       state.tamanhoEscolhido[productId] = sizeButton.dataset.size;
       updateCardAction(productId);
-      document.querySelector(`[data-sizes="${CSS.escape(productId)}"] [data-size="${CSS.escape(sizeButton.dataset.size)}"]`)?.focus();
+      scope.querySelector(`[data-sizes="${CSS.escape(productId)}"] [data-size="${CSS.escape(sizeButton.dataset.size)}"]`)?.focus();
     } else if (add) {
       const key = add.dataset.add;
       setQty(key, 1);
       showToast(`${bagEntry(key)?.nome || 'Produto'} adicionado ao pedido 🍰`);
-      document.querySelector(`[data-action="${CSS.escape(key.split('|')[0])}"] [data-inc]`)?.focus();
+      scope.querySelector(`[data-action="${CSS.escape(key.split('|')[0])}"] [data-inc]`)?.focus();
     } else if (inc) {
       setQty(inc.dataset.inc, (state.sacola[inc.dataset.inc] || 0) + 1);
     } else if (dec) {
@@ -957,7 +1052,11 @@ function bindEvents() {
     }
   });
 
-  document.querySelectorAll('[data-open-bag]').forEach((b) => b.addEventListener('click', openBag));
+  document.querySelectorAll('[data-open-bag]').forEach((b) => b.addEventListener('click', (event) => {
+    if ($('#product-detail')?.open) closeProductDetail();
+    openBag(event);
+  }));
+  setupProductDetail();
   $('#bag-close').addEventListener('click', closeBag);
   $('#backdrop').addEventListener('click', closeBag);
   document.addEventListener('keydown', (e) => {
