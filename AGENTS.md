@@ -86,7 +86,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 ## Arquitetura e estado (verificado em produção em 14/12/2026)
 
 **Infraestrutura**
-- Worker `link-tree-cleia` em `https://cleia.camutze.com`; D1 e R2 `la-bolaria-cardapio` (IDs e bindings em [wrangler.toml](./wrangler.toml)).
+- **Sem implantação desde 14/12/2026.** Tudo saiu da conta Cloudflare CAMUTZE: o Worker `link-tree-cleia`, o domínio `cleia.camutze.com`, o D1 e o R2 `la-bolaria-cardapio` foram apagados, depois de um backup completo em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` (detalhes no começo do [IMPLANTACAO.md](./docs/IMPLANTACAO.md)). A próxima implantação é na conta da La Bolaria (item "Publicar na Cloudflare da La Bolaria" do [TAREFAS.md](./docs/TAREFAS.md)). Até lá, o `wrangler.toml` tem `PREENCHER` no `account_id` e no `database_id`, e o deploy falha de propósito. O que esta seção diz sobre a produção descreve como o site funcionava e vai funcionar de novo.
+- Worker `link-tree-cleia`; D1 e R2 `la-bolaria-cardapio` (bindings em [wrangler.toml](./wrangler.toml)).
 - Migrations **0001 a 0017** aplicadas (a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`).
 - Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup`.
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).

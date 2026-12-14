@@ -1,10 +1,12 @@
 # La Bolaria · Linktree, cardápio e pedidos
 
-Site da La Bolaria, no ar em **[cleia.camutze.com](https://cleia.camutze.com)**. Funciona num Worker da Cloudflare, com banco D1 e fotos no R2.
+Site da La Bolaria. Funciona num Worker da Cloudflare, com banco D1 e fotos no R2.
+
+> **Fora do ar desde 14/12/2026:** o projeto saiu da conta Cloudflare pessoal (o antigo `cleia.camutze.com` foi apagado) e vai ser publicado na conta da própria La Bolaria. Veja o [IMPLANTACAO.md](./docs/IMPLANTACAO.md).
 
 ## Sobre o projeto
 
-Estou programando este site para a minha irmã, a Cléia, franqueada da La Bolaria em Curitiba. O nome do endereço vem dela: **cleia**.camutze.com. A ideia é que ela e as lojas tenham, num lugar só:
+Estou programando este site para a minha irmã, a Cléia, franqueada da La Bolaria em Curitiba. O primeiro endereço do site levava o nome dela (**cleia**.camutze.com). A ideia é que ela e as lojas tenham, num lugar só:
 - um Linktree próprio;
 - um cardápio on-line que recebe pedidos pelo WhatsApp;
 - um painel para aprovar pedidos, cuidar do cardápio e fechar o caixa.

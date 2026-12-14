@@ -13,8 +13,14 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 
 ## Aguardando (sem desenvolvimento)
 
+- [ ] **Publicar na Cloudflare da La Bolaria** (o site está fora do ar desde 14/12/2026). Siga o [IMPLANTACAO.md](./IMPLANTACAO.md) inteiro, na conta da La Bolaria:
+  - preencha no `wrangler.toml` o `account_id`, o `database_id` e o domínio no `ALLOWED_ORIGINS` (e em `routes`);
+  - aplique as migrations 0001 a 0017 no banco novo (`npm run db:migrate:remote`) antes do primeiro deploy;
+  - crie o `SESSION_SECRET` e, no Google Cloud, acrescente o domínio novo nas "Origens JavaScript autorizadas" do ID do cliente (o `GOOGLE_CLIENT_ID` e o `ADMIN_GOOGLE_EMAIL` ainda são os da conta pessoal: decida se ficam);
+  - importe `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup";
+  - confira o passo 9 do IMPLANTACAO e atualize o domínio no AGENTS e no README.
 - [ ] Primeiro "Fechar caixa" com a limpeza: conferir a planilha (.xlsx) no Excel e se o banco ficou só com os pendentes (ela inclui os 8 pedidos fechados antes da mudança).
-- [ ] Domínio próprio: aguardando a Cléia comprar. Depois, seguir o [IMPLANTACAO.md](./IMPLANTACAO.md).
+- [ ] Domínio próprio: aguardando a Cléia comprar. Ele entra na publicação acima.
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
   - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo;
@@ -142,7 +148,7 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 **Passos** (passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), feitos na conta da La Bolaria)
 1. Decidir entre A e B (pergunte ao usuário).
 2. Google Cloud: o ideal é o projeto ficar na conta da La Bolaria. Hoje o ID do cliente (`GOOGLE_CLIENT_ID`) é de um projeto da conta pessoal; criar um projeto novo muda o ID e afeta também o login do painel (passo 4 do IMPLANTACAO). Alternativa: adicionar a conta da La Bolaria como proprietária do projeto atual (IAM).
-3. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://cleia.camutze.com/api/google/callback` nos URIs de redirecionamento.
+3. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://<domínio>/api/google/callback` nos URIs de redirecionamento.
 4. Quem tiver o terminal grava a chave: `npx wrangler secret put GOOGLE_CLIENT_SECRET` (nunca no código, na documentação ou no chat).
 5. No painel, "Conectar Google" com a conta da La Bolaria, marcando todas as caixas.
 6. Conferir: "Fazer backup agora", a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).

@@ -1,6 +1,13 @@
 # Implantação em outro domínio ou outra conta da Cloudflare
 
-Passo a passo para publicar este projeto do zero numa conta da Cloudflare e num domínio diferentes dos atuais (`cleia.camutze.com`). Também serve para mudar a La Bolaria de conta, levando os dados.
+Passo a passo para publicar este projeto do zero numa conta da Cloudflare e num domínio.
+
+**Situação em 14/12/2026:** o site saiu da conta Cloudflare pessoal (CAMUTZE). O Worker, o domínio `cleia.camutze.com`, o banco D1 e o bucket R2 foram apagados. O `wrangler.toml` está com `PREENCHER` no `account_id` e no `database_id`, para nenhum deploy cair na conta errada. Os dados foram guardados, fora do repositório, em `~/backups-la-bolaria/migracao-saida-camutze-20261214/`, no computador de quem programa:
+- `la-bolaria-backup-painel-2026-12-14.zip`: o ZIP do painel, com 1 loja, 11 categorias, 116 produtos, 165 tamanhos, 3 pedidos, 1 cupom, 2 descontos e 100 fotos. Importe no passo 8;
+- `d1-completo.sql`: o banco inteiro em SQL, para o caso de algo faltar no ZIP;
+- `r2/`: as 204 fotos que estavam no R2, inclusive as que nenhum produto usava.
+
+O ZIP e o SQL têm dados pessoais de clientes: não os coloque no Git.
 
 O projeto não tem nada preso ao domínio no código: o domínio aparece só no `wrangler.toml` e na documentação. O que muda é a configuração.
 
@@ -34,7 +41,7 @@ npx wrangler login      # abre o navegador; entre na conta NOVA
 npx wrangler whoami     # confira o e-mail e o Account ID
 ```
 
-Se o seu usuário tiver acesso a mais de uma conta, fixe a conta certa no `wrangler.toml`, logo abaixo de `name`. O Account ID não é segredo.
+Troque o `account_id` do `wrangler.toml` (hoje `PREENCHER-…`) pelo da conta nova. O Account ID não é segredo, e deixá-lo fixo impede publicar na conta errada.
 
 ```toml
 account_id = "<Account ID mostrado no whoami>"
@@ -145,7 +152,7 @@ Se você não usou `routes` no passo 5, ligue o domínio pelo painel: **Workers 
 
 ## 8. Levar os dados da implantação antiga (opcional)
 
-1. No painel **antigo**, abra **Lojas e backup → Exportar banco**. Sai um ZIP com lojas, cardápio, pedidos, agendas e fotos.
+1. No painel **antigo**, abra **Lojas e backup → Exportar banco**. Sai um ZIP com lojas, cardápio, pedidos, agendas e fotos. (Na saída da conta CAMUTZE, esse ZIP já foi gerado: veja "Situação" no começo.)
 2. No painel **novo**, abra **Lojas e backup**, escolha o ZIP e clique em **Importar e substituir dados**.
 
 Tome cuidado com o arquivo e com a importação:
