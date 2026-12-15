@@ -106,6 +106,31 @@ Depende do item 2 (WhatsApp Cloud API, que tem custo). Com ele pronto, "Saiu par
 
 **Decidido em 15/12/2026:** o endereço também fica no aparelho; "Saiu para entrega" fecha no caixa como concluído; links curtos; botões "Entregue" e "Retirado" no painel, com baixa automática depois de 4 horas.
 
+### 8. Página do desenvolvedor com a identidade da La Bolaria (P)
+
+**Pedido do usuário (15/12/2026):** a página `/pages/desenvolvedor` ([desenvolvedor.html](../public/pages/desenvolvedor.html)) foge da identidade do site: fundo quase preto (`#0f1712`), grade "tecnológica", fonte Orbitron e brilhos neon. Ficou feia ao lado do Linktree e do cardápio. Refazer com a cara da loja, mantendo o conteúdo.
+
+**Modelo:** a [loja-nao-encontrada.html](../public/pages/loja-nao-encontrada.html), que já tem a identidade num CSS pequeno, sem Tailwind. Copie dela as variáveis e os componentes, sem inventar cores novas.
+- Cores: as variáveis do `:root` dela (`--sage #96b08a`, `--sage-light`, `--forest #3d5237`, `--olive #688048`, `--olive-dark #3b4b26`, `--cream #fafbf8`, `--cream-warm #f5eac8`, `--gold #e3b45a`, `--gold-text`). `theme-color` `#96B08A`.
+- Fundo: creme com as duas manchas suaves (sálvia no alto à esquerda, dourado embaixo à direita), igual ao `body` dela.
+- Fontes: Playfair Display (títulos, itálico na frase final) e Plus Jakarta Sans (texto). **Tire o Orbitron** do `<link>` das fontes.
+- Cartão branco (`.card`: `border-radius: 2rem`, sombra verde suave, contorno sálvia) com o logo redondo da La Bolaria no topo (`/src/logo.png`, link para `/`).
+
+**Conteúdo (o mesmo de hoje, reorganizado)**
+1. Logo da La Bolaria; selo `.eyebrow` (creme quente, dourado) "Desenvolvido com carinho para a La Bolaria".
+2. Título em Playfair: "Camutze Solutions"; abaixo, o texto atual ("Sites e sistemas feitos sob medida… com o apoio dos meus veteranos"), na cor do `.lead`.
+3. Três botões em lista, no formato de pílula dos botões do Linktree (LinkedIn, Instagram e E-mail), todos com o mesmo estilo: fundo `--sage-light`, ícone num círculo `--olive-dark` com o desenho em branco, texto `--olive-dark`, seta à direita; no hover, `--olive-dark` com texto branco. Sem as cores das marcas (azul do LinkedIn, gradiente do Instagram), para não quebrar a paleta. Mantenha `target="_blank" rel="noopener noreferrer"`, o `mailto` com assunto e o "Copiar e-mail" (com o script atual).
+4. Rodapé como o da "Loja não encontrada": "← Voltar para a La Bolaria" e a frase em itálico "O sabor do carinho em cada fatia.". Sem o botão "Área do franqueado" (a página é do desenvolvedor).
+5. Animação: só a subida suave de entrada do cartão; tire o pulso do selo. Respeite `prefers-reduced-motion`.
+
+**Fora do escopo:** a assinatura "desenvolvido por CAMUTZE SOLUTIONS" no rodapé do Linktree e do cardápio (`.dev-signature`, em Orbitron, no `style.css`) continua como está, a não ser que o usuário peça.
+
+**Passos**
+1. Reescreva o `<style>` e o `<main>` de `desenvolvedor.html`. O CSS é inline: não há `?v=` para trocar.
+2. Mantenha o que o teste "the developer signature opens the developer page…" (`tests/admin-ui.test.mjs`, linha ~2749) confere: os três `href` e `<a href="/">← Voltar para a La Bolaria</a>`. Acrescente ao teste: sem `Orbitron` na página e com `/src/logo.png`.
+3. Confira no celular (375 px) e no computador, em modo claro, e o contraste dos textos sobre `--sage-light` e `--cream` (mínimo 4.5:1).
+4. `npm test`, commit, push, `npm run deploy:worker` e conferir `https://la.bolaria.workers.dev/pages/desenvolvedor`.
+
 ## Futuros
 
 ### Cupons e descontos: próximos passos (P a M)
