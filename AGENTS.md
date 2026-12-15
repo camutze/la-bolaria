@@ -8,7 +8,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Fase atual (desde 12/12/2026): o projeto ainda não está em uso real.** O usuário dispensou a confirmação para publicar e para aplicar migrations remotas. Continua obrigatório:
   - commit e push antes do deploy;
   - backup do D1 antes de migration: `npx wrangler d1 export la-bolaria-cardapio --remote --output ~/backups-la-bolaria/<nome>.sql`;
-  - conferir a produção depois (`https://link-tree-cleia.labolariahauer.workers.dev`).
+  - conferir a produção depois (`https://la.bolaria.workers.dev`).
 
   Quando a loja passar a usar o site de verdade, volte a pedir confirmação.
 - **Ordem do deploy:**
@@ -87,8 +87,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 ## Arquitetura e estado
 
 **Infraestrutura**
-- **Conta Cloudflare da La Bolaria desde 15/12/2026** (`account_id` `1482d512…`, conta "Labolariahauer@gmail.com's Account"), no endereço gratuito `https://link-tree-cleia.labolariahauer.workers.dev`, sem domínio próprio por enquanto. Banco D1 novo, com as migrations 0001 a 0017 e **vazio**: o backup da conta antiga (CAMUTZE, apagada em 14/12/2026) está em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` e ainda precisa ser importado pelo painel.
-- Worker `link-tree-cleia`; D1 e R2 `la-bolaria-cardapio` (bindings em [wrangler.toml](./wrangler.toml)).
+- **Conta Cloudflare da La Bolaria desde 15/12/2026** (`account_id` `1482d512…`, conta "Labolariahauer@gmail.com's Account"), no endereço gratuito `https://la.bolaria.workers.dev`, sem domínio próprio por enquanto. Banco D1 novo, com as migrations 0001 a 0017 e **vazio**: o backup da conta antiga (CAMUTZE, apagada em 14/12/2026) está em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` e ainda precisa ser importado pelo painel.
+- Worker `la` (o nome vira a primeira parte do endereço `la.bolaria.workers.dev`; até 15/12/2026 era `link-tree-cleia`); D1 e R2 `la-bolaria-cardapio` (bindings em [wrangler.toml](./wrangler.toml)).
 - Migrations **0001 a 0017** (eram as aplicadas no banco apagado; o banco novo recebe todas com `npm run db:migrate:remote`; a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`).
 - Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup`.
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).

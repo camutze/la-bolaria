@@ -132,7 +132,7 @@ npm run db:migrate:remote
 
 ### 4.3 Domínio (passo 5)
 
-O domínio precisa estar **ativo** na conta Cloudflare da La Bolaria. Enquanto a Cléia não compra um domínio próprio, dá para usar o endereço grátis `link-tree-cleia.<subdomínio-da-conta>.workers.dev`, que o deploy mostra no fim.
+O domínio precisa estar **ativo** na conta Cloudflare da La Bolaria. Enquanto a Cléia não compra um domínio próprio, dá para usar o endereço grátis `<nome do Worker>.<subdomínio da conta>.workers.dev` (hoje `la.bolaria.workers.dev`), que o deploy mostra no fim.
 
 No `[vars]` do `wrangler.toml`, acrescente o endereço do site no começo do `ALLOWED_ORIGINS`, separado por vírgula. Sem isso, o cardápio responde "Origem não autorizada" ao enviar pedidos:
 

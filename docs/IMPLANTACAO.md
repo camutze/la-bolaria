@@ -141,7 +141,7 @@ openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
 
 Ele precisa ter pelo menos 32 caracteres. Não grave esse valor em arquivo nenhum. Se ele for trocado depois, todos saem do painel e os links de PDF já enviados param de abrir.
 
-Se você não usou `routes` no passo 5, ligue o domínio pelo painel: **Workers e Pages → link-tree-cleia → Configurações → Domínios e rotas → Adicionar → Domínio personalizado**.
+Se você não usou `routes` no passo 5, ligue o domínio pelo painel: **Workers e Pages → la → Configurações → Domínios e rotas → Adicionar → Domínio personalizado**.
 
 ## 7. Primeiro acesso
 

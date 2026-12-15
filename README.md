@@ -2,7 +2,7 @@
 
 Site da La Bolaria. Funciona num Worker da Cloudflare, com banco D1 e fotos no R2.
 
-> **No ar desde 15/12/2026** na conta Cloudflare da própria La Bolaria, em <https://link-tree-cleia.labolariahauer.workers.dev>, enquanto não há domínio próprio. O antigo `cleia.camutze.com` foi apagado em 14/12/2026.
+> **No ar desde 15/12/2026** na conta Cloudflare da própria La Bolaria, em <https://la.bolaria.workers.dev>, enquanto não há domínio próprio. O antigo `cleia.camutze.com` foi apagado em 14/12/2026.
 
 ## Sobre o projeto
 
