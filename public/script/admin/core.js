@@ -34,6 +34,8 @@ const adminState = {
   promotionProductQuery: '',
   approvalLinkOrderId: readApprovalLinkOrderId(window.location?.search),
   receiptLinks: {},
+  // Prazo da baixa automática (o Worker manda junto com a lista de pedidos).
+  autoCompleteMs: 4 * 60 * 60 * 1000,
   // Pedidos com a "Mensagem de aprovação" aberta: renderOrders mantém abertos ao redesenhar.
   openOrderMessages: new Set(),
   editingProductId: '',

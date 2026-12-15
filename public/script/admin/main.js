@@ -226,6 +226,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    const progressButton = event.target.closest('[data-order-progress]');
+    if (progressButton) {
+      performOrderProgress(progressButton).catch((error) => showFeedback(error.message, true));
+      return;
+    }
+
     const calendarRetryButton = event.target.closest('[data-calendar-retry]');
     if (calendarRetryButton) {
       retryOrderCalendar(calendarRetryButton).catch((error) => showFeedback(error.message, true));

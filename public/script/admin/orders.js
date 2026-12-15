@@ -8,6 +8,125 @@ function orderStatusLabel(status) {
   }[status] || 'Status desconhecido';
 }
 
+/* ---------- Etapas do pedido aprovado (acompanhamento) ---------- */
+// Mesma ordem do Worker (cloudflare/order-tracking.mjs: PROGRESS_STEPS). `delivered` vale para
+// entrega e retirada; o rótulo muda com a modalidade.
+const ORDER_PROGRESS_STEPS = {
+  delivery: ['preparing', 'out_for_delivery', 'delivered'],
+  pickup: ['preparing', 'ready_for_pickup', 'delivered'],
+};
+const DEFAULT_AUTO_COMPLETE_MS = 4 * 60 * 60 * 1000;
+
+/** Selo do pedido aprovado: "Em preparo", "Saiu para entrega", "Entregue (baixa automática)"… */
+function orderProgressLabel(order) {
+  if (order.status !== 'approved') return orderStatusLabel(order.status);
+  if (order.progress === 'delivered') {
+    const done = order.fulfillment === 'delivery' ? 'Entregue' : 'Retirado';
+    return order.progressAuto ? `${done} (baixa automática)` : done;
+  }
+  return {
+    preparing: 'Em preparo',
+    out_for_delivery: 'Saiu para entrega',
+    ready_for_pickup: 'Pronto para retirar',
+  }[order.progress] || 'Aprovado';
+}
+
+/** Rótulo do botão que leva à etapa. */
+function progressButtonLabel(step, fulfillment) {
+  return {
+    preparing: '👩‍🍳 Iniciar preparo',
+    out_for_delivery: '🛵 Saiu para entrega',
+    ready_for_pickup: '🛍️ Pronto para retirar',
+    delivered: fulfillment === 'delivery' ? '✅ Entregue' : '✅ Retirado',
+  }[step];
+}
+
+/** Etapas que ainda podem vir (pode pular, nunca voltar). */
+function remainingProgressSteps(order) {
+  const steps = ORDER_PROGRESS_STEPS[order.fulfillment] || ORDER_PROGRESS_STEPS.pickup;
+  return steps.slice(order.progress ? steps.indexOf(order.progress) + 1 : 0);
+}
+
+function awaitingCustomer(order) {
+  return order.status === 'approved' && ['out_for_delivery', 'ready_for_pickup'].includes(order.progress);
+}
+
+/** "1h20" ou "35 min". */
+function shortDuration(ms) {
+  const minutes = Math.max(0, Math.round(ms / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}h${String(rest).padStart(2, '0')}` : `${hours}h`;
+}
+
+/** "Saiu há 1h20 · baixa automática em 2h40". */
+function progressTimerText(order, now = Date.now()) {
+  if (!awaitingCustomer(order) || !Number.isFinite(order.progressUpdatedAt)) return '';
+  const elapsed = now - order.progressUpdatedAt;
+  const remaining = (adminState.autoCompleteMs || DEFAULT_AUTO_COMPLETE_MS) - elapsed;
+  const since = `${order.progress === 'out_for_delivery' ? 'Saiu' : 'Pronto'} há ${shortDuration(elapsed)}`;
+  return remaining > 0
+    ? `${since} · baixa automática em ${shortDuration(remaining)}`
+    : `${since} · a baixa automática acontece na próxima atualização`;
+}
+
+/** Atualiza os tempos na tela sem redesenhar os cartões. */
+function updateProgressTimers(now = Date.now()) {
+  for (const element of document.querySelectorAll?.('[data-progress-timer]') || []) {
+    const order = adminState.orders.find((item) => item.id === element.dataset.progressTimer);
+    if (order) element.textContent = progressTimerText(order, now);
+  }
+}
+
+let progressTimerInterval = null;
+function ensureProgressTimer() {
+  if (progressTimerInterval || typeof setInterval !== 'function') return;
+  progressTimerInterval = setInterval(() => {
+    if (document.visibilityState !== 'hidden') updateProgressTimers();
+  }, 60 * 1000);
+}
+
+/** Link curto de acompanhamento do cliente (/p/<código>); vazio para pedidos de antes dos links curtos. */
+function orderTrackingUrl(order) {
+  const base = adminApiUrl || window.location?.origin;
+  if (!order.publicCode || !base) return '';
+  try {
+    return new URL(`/p/${order.publicCode}`, base).href;
+  } catch {
+    return '';
+  }
+}
+
+/** Mensagem da etapa para o cliente (rascunho no WhatsApp; nada é enviado sozinho). */
+function buildProgressMessage(order) {
+  const number = orderNumberLabel(order);
+  const text = {
+    preparing: `👩‍🍳 Seu pedido *${number}* já está sendo preparado com carinho!`,
+    out_for_delivery: `🛵 Seu pedido *${number}* saiu para entrega! Logo chega aí.`,
+    ready_for_pickup: `🛍️ Seu pedido *${number}* está pronto! Pode vir buscar na loja.`,
+    delivered: order.fulfillment === 'delivery'
+      ? `✅ Seu pedido *${number}* foi entregue. Bom apetite!`
+      : `✅ Seu pedido *${number}* foi retirado. Bom apetite!`,
+  }[order.progress];
+  if (!text) return '';
+  const tracking = orderTrackingUrl(order);
+  return [
+    `Olá, ${order.customerName}! 🧁`,
+    '',
+    text,
+    ...(tracking && order.progress !== 'delivered' ? ['', `📦 Acompanhe aqui: ${tracking}`] : []),
+    '',
+    `La Bolaria ${order.unitName} 💚`,
+  ].join('\n');
+}
+
+function customerWhatsAppUrl(order, message) {
+  return order.customerPhone
+    ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(order.customerPhone)}&text=${encodeURIComponent(message)}`
+    : '';
+}
+
 /** Número exibido do pedido (DDMMHHMMSS, calculado pelo Worker); cai para o início do id se faltar. */
 function orderNumberLabel(order) {
   return order?.number || String(order?.id || '').slice(0, 8);
@@ -51,6 +170,8 @@ function buildOrderApprovalMessage(order) {
     if (order.discountCents) lines.push(`💵 *Total: ${formatAdminCurrency(orderTotalCents(order))}*`);
     lines.push('', '🏪 Retirada na loja.');
   }
+  const tracking = orderTrackingUrl(order);
+  if (tracking) lines.push('', `📦 Acompanhe o seu pedido: ${tracking}`);
   const receiptLink = adminState.receiptLinks[order.id];
   if (receiptLink) {
     lines.push('', `📄 PDF do pedido (link válido até ${new Date(receiptLink.expiresAt).toLocaleString('pt-BR')}):`, receiptLink.url);
@@ -157,6 +278,7 @@ function renderOrders() {
   if (!visibleOrders.length) {
     const empty = {
       pending: 'Não há pedidos pendentes.',
+      active: 'Nenhum pedido em andamento. Os aprovados de hoje aparecem aqui até serem entregues ou retirados.',
       scheduled: 'Não há pedidos agendados de hoje em diante.',
     }[adminState.orderView] || HISTORY_STATUS_FILTERS[adminState.orderStatusFilter]?.empty || HISTORY_STATUS_FILTERS.all.empty;
     list.innerHTML = `<p class="rounded-2xl bg-bolaria-cream p-5 text-center text-sm text-bolaria-forest/70">${empty}</p>`;
@@ -175,9 +297,7 @@ function renderOrders() {
     const time = new Date(order.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const message = order.status === 'approved' ? buildOrderApprovalMessage(order) : '';
     const receiptLink = adminState.receiptLinks[order.id];
-    const whatsappUrl = order.customerPhone
-      ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(order.customerPhone)}&text=${encodeURIComponent(message)}`
-      : '';
+    const whatsappUrl = customerWhatsAppUrl(order, message);
     const itemRows = order.items.map((item) => `
       <li class="flex justify-between gap-3 text-sm">
         <span>${item.quantity} × ${escapeAdminHtml(item.name)}${item.promotion
@@ -218,6 +338,21 @@ function renderOrders() {
            <p class="mt-2 text-xs text-bolaria-forest/70">A mensagem abre como rascunho. Revise e envie manualmente; nada é enviado automaticamente.</p>
          </details>`
       : '';
+    // Etapas: os botões ficam em "Em andamento"; as outras listas mostram só o selo.
+    const nextSteps = order.status === 'approved' && adminState.orderView === 'active' ? remainingProgressSteps(order) : [];
+    const progressMessage = order.status === 'approved' ? buildProgressMessage(order) : '';
+    const progressWhatsapp = progressMessage ? customerWhatsAppUrl(order, progressMessage) : '';
+    const progressPanel = nextSteps.length || progressWhatsapp
+      ? `<div data-progress-panel class="mt-4 rounded-xl border border-bolaria-sage/30 bg-bolaria-cream p-3">
+           ${nextSteps.length ? `<div class="flex flex-wrap items-center gap-2">
+             ${nextSteps.map((step, index) => `<button type="button" data-order-progress="${escapeAdminHtml(step)}" data-order-id="${escapeAdminHtml(order.id)}" class="${index === 0
+               ? 'rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark'
+               : 'rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-white'}">${escapeAdminHtml(progressButtonLabel(step, order.fulfillment))}</button>`).join('')}
+           </div>` : ''}
+           ${awaitingCustomer(order) ? `<p data-progress-timer="${escapeAdminHtml(order.id)}" class="mt-2 text-xs font-semibold text-bolaria-forest/75">${escapeAdminHtml(progressTimerText(order))}</p>` : ''}
+           ${progressWhatsapp ? `<a href="${escapeAdminHtml(progressWhatsapp)}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex rounded-full border border-bolaria-olive px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">📲 Avisar cliente: ${escapeAdminHtml(orderProgressLabel(order).toLowerCase())}</a>` : ''}
+         </div>`
+      : '';
     const calendarUrl = order.status === 'approved' ? googleCalendarUrl(order) : '';
     // Com a Agenda conectada, o evento é criado sozinho; o link manual fica para quando não há evento.
     const calendarLink = calendarUrl && order.calendarEventId && !order.calendarSyncError
@@ -246,7 +381,7 @@ function renderOrders() {
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             ${order.scheduledLabel ? `<span class="rounded-full bg-bolaria-creamWarm px-3 py-1 text-xs font-semibold text-bolaria-oliveDark">📅 ${escapeAdminHtml(order.scheduledLabel)}</span>` : ''}
-            <span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold">${orderStatusLabel(order.status)}</span>
+            <span class="rounded-full ${awaitingCustomer(order) ? 'bg-bolaria-gold text-bolaria-oliveDark' : 'bg-bolaria-sageLight'} px-3 py-1 text-xs font-semibold">${escapeAdminHtml(orderProgressLabel(order))}</span>
           </div>
         </div>
         <div class="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,.7fr)]">
@@ -262,6 +397,7 @@ function renderOrders() {
             ? `<div class="space-y-3">${deliveryFeeField}${decisionButtons}</div>`
             : decisionButtons || calendarLink ? `<div class="flex flex-wrap content-start items-start gap-2">${calendarLink}${decisionButtons}</div>` : ''}
         </div>
+        ${progressPanel}
         ${approvalMessage ? `<div class="mt-4">${approvalMessage}</div>` : ''}
       </article>
     `;
@@ -325,7 +461,7 @@ async function handleApprovalLink() {
   const receiptError = await showApprovedOrder(orderId);
   showFeedback(receiptError
     ? `Pedido ${number} de ${order.customerName} aprovado pelo link, mas o PDF não foi gerado (${receiptError.message}). Use “Gerar PDF” no pedido.`
-    : `Pedido ${number} de ${order.customerName} aprovado pelo link e PDF gerado. Revise a mensagem de confirmação no histórico.`, Boolean(receiptError));
+    : `Pedido ${number} de ${order.customerName} aprovado pelo link e PDF gerado. Revise a mensagem de confirmação no pedido.`, Boolean(receiptError));
 }
 
 async function refreshOrders(view = adminState.orderView) {
@@ -333,6 +469,8 @@ async function refreshOrders(view = adminState.orderView) {
   if (!Array.isArray(result.orders)) throw new Error('O servidor retornou uma lista de pedidos inválida.');
   adminState.orderView = view;
   adminState.orders = result.orders;
+  if (Number.isSafeInteger(result.autoCompleteMs) && result.autoCompleteMs > 0) adminState.autoCompleteMs = result.autoCompleteMs;
+  ensureProgressTimer();
   for (const button of admin$('#order-filters').querySelectorAll('[data-order-view]')) {
     const selected = button.dataset.orderView === view;
     button.setAttribute('aria-pressed', String(selected));
@@ -385,7 +523,7 @@ async function performOrderAction(button) {
         const receiptError = await showApprovedOrder(orderId);
         showFeedback(receiptError
           ? `Pedido aprovado, mas o PDF não foi gerado (${receiptError.message}). Use “Gerar PDF” no pedido.`
-          : 'Pedido aprovado e PDF gerado. A mensagem está no histórico para revisão e envio manual.', Boolean(receiptError));
+          : 'Pedido aprovado e PDF gerado. A mensagem de aprovação está no pedido, para revisão e envio manual.', Boolean(receiptError));
       } catch (error) {
         showFeedback(`Pedido aprovado, mas não foi possível atualizar o histórico: ${error.message}`, true);
       }
@@ -402,6 +540,38 @@ async function performOrderAction(button) {
   }
 }
 
+/** Leva o pedido aprovado para a etapa do botão. Entregue/retirado sai de "Em andamento". */
+async function performOrderProgress(button) {
+  const orderId = button.dataset.orderId;
+  const progress = button.dataset.orderProgress;
+  const order = adminState.orders.find((item) => item.id === orderId);
+  if (!order || order.status !== 'approved') throw new Error('Atualize a lista antes de alterar este pedido.');
+  button.disabled = true;
+  try {
+    const result = await adminRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/progress`, {
+      method: 'POST',
+      body: JSON.stringify({ progress }),
+    });
+    Object.assign(order, {
+      progress: result.progress,
+      progressUpdatedAt: result.progressUpdatedAt,
+      progressAuto: Boolean(result.progressAuto),
+    });
+    const label = orderProgressLabel(order);
+    const notice = order.customerPhone ? ' Use “Avisar cliente” para mandar a mensagem no WhatsApp.' : '';
+    if (progress === 'delivered' && adminState.orderView === 'active') {
+      // Saiu da lista "Em andamento": continua no Histórico até o fechamento de caixa.
+      adminState.orders = adminState.orders.filter((item) => item.id !== orderId);
+      showFeedback(`Pedido ${orderNumberLabel(order)}: ${label.toLowerCase()}. Ele continua no Histórico até o fechamento de caixa.`);
+    } else {
+      showFeedback(`Pedido ${orderNumberLabel(order)}: ${label.toLowerCase()}.${notice}`);
+    }
+    renderOrders();
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /** Pede ao Worker o link assinado do PDF, valida e guarda em adminState.receiptLinks. */
 async function requestReceiptLink(orderId) {
   const result = await adminRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/receipt-link`, {
@@ -410,12 +580,19 @@ async function requestReceiptLink(orderId) {
   });
   const receiptUrl = new URL(result.url);
   const expectedOrigin = new URL(adminUrl('/')).origin;
+  const order = adminState.orders.find((item) => item.id === orderId);
+  const day = 24 * 60 * 60 * 1000;
+  // Link curto (/r/<código>.<assinatura>): vale até 7 dias depois da aprovação ou da data agendada
+  // (até 30 dias à frente). Pedido de antes dos links curtos: token longo de 7 dias.
+  const shortLink = Boolean(order?.publicCode)
+    && new RegExp(`^/r/${order.publicCode}\\.[A-Za-z0-9_-]{16}$`).test(receiptUrl.pathname) && !receiptUrl.search;
+  const longLink = receiptUrl.pathname === `/api/order-receipts/${orderId}.pdf` && receiptUrl.searchParams.has('token');
+  const maxValidity = shortLink ? 38 * day : 7 * day;
   if (receiptUrl.origin !== expectedOrigin
-    || receiptUrl.pathname !== `/api/order-receipts/${orderId}.pdf`
-    || !receiptUrl.searchParams.has('token')
+    || (!shortLink && !longLink)
     || !Number.isSafeInteger(result.expiresAt)
     || result.expiresAt <= Date.now()
-    || result.expiresAt > Date.now() + 7 * 24 * 60 * 60 * 1000 + 5000) {
+    || result.expiresAt > Date.now() + maxValidity + 5000) {
     throw new Error('O servidor retornou um link de PDF inválido ou com validade incorreta.');
   }
   adminState.receiptLinks[orderId] = { url: receiptUrl.toString(), expiresAt: result.expiresAt };
@@ -434,7 +611,11 @@ async function showApprovedOrder(orderId) {
     receiptError = error;
   }
   adminState.openOrderMessages.add(orderId);
-  await refreshOrders('history');
+  // Aprovado para hoje (ou sem data): vai para "Em andamento", onde ficam as etapas.
+  // Encomenda para outro dia: fica em "Agendados".
+  await refreshOrders('active');
+  if (!adminState.orders.some((item) => item.id === orderId)) await refreshOrders('scheduled');
+  if (!adminState.orders.some((item) => item.id === orderId)) await refreshOrders('history');
   highlightOrder(orderId);
   return receiptError;
 }
@@ -451,7 +632,7 @@ async function generateOrderReceiptLink(button) {
     adminState.openOrderMessages.add(orderId);
     renderOrders();
     document.querySelector?.(`[data-order-receipt][data-order-id="${orderId}"]`)?.focus({ preventScroll: true });
-    showFeedback('Link do PDF gerado. Ele expira em 7 dias e foi incluído na mensagem de aprovação.');
+    showFeedback(`Link do PDF gerado. Ele vale até ${new Date(adminState.receiptLinks[orderId].expiresAt).toLocaleString('pt-BR')} e foi incluído na mensagem de aprovação.`);
   } finally {
     button.disabled = false;
   }
@@ -492,6 +673,17 @@ function formatPhoneForSheet(phone) {
   if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
   if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
   return phone || '';
+}
+
+/**
+ * Etapa na planilha do fechamento. "Saiu para entrega" e "Pronto para retirar" fecham como
+ * concluídos (decisão do usuário em 15/12/2026), mesmo antes da baixa automática.
+ */
+function closingProgressLabel(order) {
+  if (order.status !== 'approved') return '';
+  if (order.progress === 'out_for_delivery') return 'Concluído (saiu para entrega)';
+  if (order.progress === 'ready_for_pickup') return 'Concluído (pronto para retirar)';
+  return orderProgressLabel(order);
 }
 
 /**
@@ -559,6 +751,7 @@ function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.now() } =
       order.customerName,
       formatPhoneForSheet(order.customerPhone),
       orderStatusLabel(order.status),
+      closingProgressLabel(order),
       order.status === 'approved' ? 'Sim' : 'Não',
       order.fulfillment === 'delivery' ? 'Entrega' : 'Retirada',
       order.fulfillment === 'delivery' ? order.deliveryAddress : '',
@@ -576,7 +769,8 @@ function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.now() } =
     columns: [
       { header: 'Pedido', width: 13, type: 'code' }, { header: 'Data', width: 11, type: 'date' }, { header: 'Hora', width: 7 },
       { header: 'Agendado para', width: 18 }, { header: 'Loja', width: 12 }, { header: 'Cliente', width: 24 },
-      { header: 'WhatsApp', width: 16, type: 'code' }, { header: 'Situação', width: 11 }, { header: 'Entra no caixa', width: 13 },
+      { header: 'WhatsApp', width: 16, type: 'code' }, { header: 'Situação', width: 11 }, { header: 'Etapa', width: 26 },
+      { header: 'Entra no caixa', width: 13 },
       { header: 'Modalidade', width: 11 }, { header: 'Endereço', width: 30, type: 'wrap' }, { header: 'Itens', width: 42, type: 'wrap' },
       { header: 'Subtotal', width: 12, type: 'money' }, { header: 'Cupom', width: 12 }, { header: 'Desconto do cupom', width: 12, type: 'money' },
       { header: 'Frete', width: 10, type: 'money' }, { header: 'Total', width: 12, type: 'money' }, { header: 'Observações', width: 30, type: 'wrap' },

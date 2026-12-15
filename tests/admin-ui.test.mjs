@@ -175,13 +175,13 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.match(context.confirmation, /frete combinado será R\$\s*8,75/);
   assert.equal(requests[0][0], `/api/admin/orders/${order.id}/approve`);
   assert.deepEqual(JSON.parse(requests[0][1].body), { deliveryFeeCents: 875 });
-  // Aprovar já gera o PDF e deixa a mensagem do pedido aberta no histórico.
+  // Aprovar já gera o PDF e abre o pedido em "Em andamento", com a mensagem aberta.
   assert.equal(requests[1][0], `/api/admin/orders/${order.id}/receipt-link`);
-  assert.equal(context.refreshedView, 'history');
+  assert.equal(context.refreshedView, 'active');
   assert.equal(context.highlighted, order.id);
   assert.equal(vm.runInContext(`adminState.openOrderMessages.has('${order.id}')`, context), true);
   assert.match(context.buildOrderApprovalMessage(order), /PDF do pedido .*:\n.*order-receipts/);
-  assert.match(context.feedback, /PDF gerado.*mensagem está no histórico/);
+  assert.match(context.feedback, /PDF gerado.*mensagem de aprovação está no pedido/);
   assert.equal(button.disabled, false);
 
   vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending' })}]`, context);
@@ -247,7 +247,7 @@ test('PDF receipt links are validated and added to the approval message', async 
   context.adminRequest = async (path) => { context.requestedPath = path; return { url: goodUrl, expiresAt }; };
   await context.generateOrderReceiptLink(button);
   assert.equal(context.requestedPath, `/api/admin/orders/${order.id}/receipt-link`);
-  assert.match(context.feedback, /expira em 7 dias/);
+  assert.match(context.feedback, /Link do PDF gerado\. Ele vale até .* e foi incluído na mensagem de aprovação\./);
   assert.match(context.buildOrderApprovalMessage(order), /PDF do pedido \(link válido até .*\):\n.*order-receipts/);
 
   vm.runInContext(`adminState.orders[0].status = 'pending'`, context);
@@ -1382,12 +1382,12 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   assert.equal(summaryValue('Frete'), 8.75);
   assert.equal(summaryValue('Total aprovado'), 98.75);
   assert.equal(summaryValue('Ticket médio'), 98.75);
-  assert.deepEqual(ordersSheet[0].slice(0, 9), ['Pedido', 'Data', 'Hora', 'Agendado para', 'Loja', 'Cliente', 'WhatsApp', 'Situação', 'Entra no caixa']);
+  assert.deepEqual(ordersSheet[0].slice(0, 10), ['Pedido', 'Data', 'Hora', 'Agendado para', 'Loja', 'Cliente', 'WhatsApp', 'Situação', 'Etapa', 'Entra no caixa']);
   // Data como data do Excel (número de série), WhatsApp formatado como texto, valores em reais.
   // A fórmula vira texto puro numa célula de string: a planilha não a executa.
-  assert.deepEqual(ordersSheet[1], ['1212153045', 46368, '15:30', '', 'Hauer', '=HYPERLINK("x")', '(41) 99999-1234', 'Aprovado', 'Sim',
+  assert.deepEqual(ordersSheet[1], ['1212153045', 46368, '15:30', '', 'Hauer', '=HYPERLINK("x")', '(41) 99999-1234', 'Aprovado', 'Aprovado', 'Sim',
     'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'sem açúcar']);
-  assert.deepEqual(ordersSheet[2].slice(3, 13), ['20/12/2026 9h–12h', 'Hauer', 'Bia', '', 'Rejeitado', 'Não', 'Retirada', '', '1x Broa', 12]);
+  assert.deepEqual(ordersSheet[2].slice(3, 14), ['20/12/2026 9h–12h', 'Hauer', 'Bia', '', 'Rejeitado', '', 'Não', 'Retirada', '', '1x Broa', 12]);
   assert.deepEqual([...itemsSheet.map((row) => row[4])], ['Produto', 'Bolo · Médio', 'Broa']);
   // Produtos: só os aprovados.
   assert.deepEqual([...productsSheet.slice(1).map((row) => [row[0], row[2]])], [['Bolo · Médio', 2]]);
@@ -2861,4 +2861,154 @@ test('the developer signature opens the developer page with LinkedIn, Instagram 
   assert.match(developer, /<meta name="theme-color" content="#96B08A" \/>/);
   assert.doesNotMatch(developer, /Orbitron|#0f1712/);
   assert.doesNotMatch(developer, /<(script|link)[^>]+tailwind/i);
+});
+
+// ---------- Acompanhamento do pedido: painel (TAREFAS, item 4, fase 2) ----------
+
+function progressContext() {
+  const list = { innerHTML: '' };
+  const context = loadAdminScripts({
+    URLSearchParams,
+    URL,
+    window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev' },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => (selector === '#orders-list' ? list : null),
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+  });
+  return { context, list, adminState: vm.runInContext('adminState', context) };
+}
+
+test('order steps: labels, remaining buttons and the auto-completion countdown', () => {
+  const { context } = progressContext();
+  const order = scheduledOrder({ fulfillment: 'delivery', progress: null });
+  assert.equal(context.orderProgressLabel(order), 'Aprovado');
+  assert.deepEqual([...context.remainingProgressSteps(order)], ['preparing', 'out_for_delivery', 'delivered']);
+  assert.deepEqual([...context.remainingProgressSteps({ ...order, progress: 'preparing' })], ['out_for_delivery', 'delivered']);
+  assert.deepEqual([...context.remainingProgressSteps({ ...order, progress: 'delivered' })], []);
+  assert.deepEqual([...context.remainingProgressSteps({ ...order, fulfillment: 'pickup', progress: 'preparing' })], ['ready_for_pickup', 'delivered']);
+
+  assert.equal(context.orderProgressLabel({ ...order, progress: 'out_for_delivery' }), 'Saiu para entrega');
+  assert.equal(context.orderProgressLabel({ ...order, fulfillment: 'pickup', progress: 'ready_for_pickup' }), 'Pronto para retirar');
+  assert.equal(context.orderProgressLabel({ ...order, progress: 'delivered' }), 'Entregue');
+  assert.equal(context.orderProgressLabel({ ...order, fulfillment: 'pickup', progress: 'delivered', progressAuto: true }), 'Retirado (baixa automática)');
+  assert.equal(context.orderProgressLabel({ ...order, status: 'cancelled', progress: 'preparing' }), 'Cancelado');
+  assert.equal(context.progressButtonLabel('delivered', 'pickup'), '✅ Retirado');
+
+  const now = Date.UTC(2026, 11, 15, 18);
+  const out = { ...order, progress: 'out_for_delivery', progressUpdatedAt: now - 80 * 60 * 1000 };
+  assert.equal(context.progressTimerText(out, now), 'Saiu há 1h20 · baixa automática em 2h40');
+  assert.equal(context.progressTimerText({ ...out, fulfillment: 'pickup', progress: 'ready_for_pickup', progressUpdatedAt: now - 35 * 60 * 1000 }, now),
+    'Pronto há 35 min · baixa automática em 3h25');
+  assert.match(context.progressTimerText({ ...out, progressUpdatedAt: now - 5 * 60 * 60 * 1000 }, now), /na próxima atualização/);
+  assert.equal(context.progressTimerText({ ...out, progress: 'preparing' }, now), '');
+
+  // Na planilha do caixa, quem saiu ou está pronto fecha como concluído.
+  assert.equal(context.closingProgressLabel(out), 'Concluído (saiu para entrega)');
+  assert.equal(context.closingProgressLabel({ ...out, fulfillment: 'pickup', progress: 'ready_for_pickup' }), 'Concluído (pronto para retirar)');
+  assert.equal(context.closingProgressLabel({ ...out, progress: 'delivered', progressAuto: true }), 'Entregue (baixa automática)');
+  assert.equal(context.closingProgressLabel({ ...out, status: 'rejected' }), '');
+});
+
+test('the approval and step messages carry the short tracking link', () => {
+  const { context } = progressContext();
+  const order = scheduledOrder({ publicCode: 'aB3dE5gH9k', scheduledLabel: '', scheduledDate: null, scheduledSlot: null });
+  assert.equal(context.orderTrackingUrl(order), 'https://la.bolaria.workers.dev/p/aB3dE5gH9k');
+  assert.match(context.buildOrderApprovalMessage(order), /📦 Acompanhe o seu pedido: https:\/\/la\.bolaria\.workers\.dev\/p\/aB3dE5gH9k\n/);
+  assert.doesNotMatch(context.buildOrderApprovalMessage({ ...order, publicCode: null }), /Acompanhe/);
+
+  const out = context.buildProgressMessage({ ...order, fulfillment: 'delivery', progress: 'out_for_delivery' });
+  assert.match(out, /^Olá, Ana! 🧁\n\n🛵 Seu pedido \*1912090000\* saiu para entrega!/);
+  assert.match(out, /📦 Acompanhe aqui: https:\/\/la\.bolaria\.workers\.dev\/p\/aB3dE5gH9k/);
+  assert.match(out, /La Bolaria Hauer 💚$/);
+  assert.match(context.buildProgressMessage({ ...order, progress: 'ready_for_pickup' }), /está pronto! Pode vir buscar na loja/);
+  const done = context.buildProgressMessage({ ...order, progress: 'delivered' });
+  assert.match(done, /foi retirado/);
+  assert.doesNotMatch(done, /Acompanhe/, 'depois de entregue, não precisa do link');
+  assert.equal(context.buildProgressMessage({ ...order, progress: null }), '');
+});
+
+test('"Em andamento" shows the step buttons and the countdown; the other lists only show the badge', () => {
+  const { context, list, adminState } = progressContext();
+  const now = Date.now();
+  adminState.orderView = 'active';
+  adminState.orders = [
+    scheduledOrder({ id: 'o1', fulfillment: 'delivery', deliveryAddress: 'Rua A', progress: null, publicCode: 'aB3dE5gH9k', scheduledDate: null, scheduledSlot: null, scheduledLabel: '' }),
+    scheduledOrder({ id: 'o2', progress: 'ready_for_pickup', progressUpdatedAt: now - 60 * 60 * 1000, scheduledDate: null, scheduledSlot: null, scheduledLabel: '' }),
+  ];
+  context.renderOrders();
+  const html = list.innerHTML;
+  assert.match(html, /data-order-progress="preparing" data-order-id="o1"[^>]*bg-bolaria-olive[^>]*>👩‍🍳 Iniciar preparo</);
+  assert.match(html, /data-order-progress="out_for_delivery" data-order-id="o1"[^>]*>🛵 Saiu para entrega</);
+  assert.match(html, /data-order-progress="delivered" data-order-id="o2"[^>]*>✅ Retirado</);
+  assert.match(html, /data-progress-timer="o2"[^>]*>Pronto há 1h · baixa automática em 3h</);
+  assert.match(html, /bg-bolaria-gold[^"]*"[^>]*>Pronto para retirar</);
+  assert.match(html, /📲 Avisar cliente: pronto para retirar/);
+  assert.equal((html.match(/📲 Avisar cliente/g) || []).length, 1, 'sem etapa, não há o que avisar');
+
+  adminState.orderView = 'history';
+  context.renderOrders();
+  assert.doesNotMatch(list.innerHTML, /data-order-progress=/);
+  assert.match(list.innerHTML, /Pronto para retirar/);
+
+  adminState.orderView = 'active';
+  adminState.orders = [];
+  context.renderOrders();
+  assert.match(list.innerHTML, /Nenhum pedido em andamento/);
+  assert.match(readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8'),
+    /data-order-view="pending"[^>]*>Pendentes<\/button>\s*<!--[^>]*-->\s*<button type="button" data-order-view="active"[^>]*>Em andamento</);
+});
+
+test('a step button saves the step, and "Entregue" takes the order out of "Em andamento"', async () => {
+  const { context, adminState } = progressContext();
+  const requests = [];
+  const feedback = [];
+  context.adminRequest = async (path, options) => {
+    requests.push([path, JSON.parse(options.body)]);
+    return { ok: true, progress: JSON.parse(options.body).progress, progressUpdatedAt: 1234, progressAuto: false };
+  };
+  context.showFeedback = (message) => feedback.push(message);
+  context.renderOrders = () => {};
+  adminState.orderView = 'active';
+  adminState.orders = [scheduledOrder({ id: 'o1', fulfillment: 'delivery', progress: null })];
+
+  const button = (progress) => ({ dataset: { orderId: 'o1', orderProgress: progress }, disabled: false });
+  await context.performOrderProgress(button('out_for_delivery'));
+  assert.deepEqual(requests[0], ['/api/admin/orders/o1/progress', { progress: 'out_for_delivery' }]);
+  assert.equal(adminState.orders[0].progress, 'out_for_delivery');
+  assert.equal(adminState.orders[0].progressUpdatedAt, 1234);
+  assert.match(feedback.at(-1), /saiu para entrega\. Use “Avisar cliente”/);
+
+  await context.performOrderProgress(button('delivered'));
+  assert.equal(adminState.orders.length, 0);
+  assert.match(feedback.at(-1), /entregue\. Ele continua no Histórico/);
+
+  adminState.orders = [scheduledOrder({ id: 'o1', status: 'cancelled' })];
+  await assert.rejects(context.performOrderProgress(button('preparing')), /Atualize a lista/);
+  assert.equal(requests.length, 2);
+  const main = readFileSync(new URL('../public/script/admin/main.js', import.meta.url), 'utf8');
+  assert.match(main, /closest\('\[data-order-progress\]'\)[\s\S]{0,80}performOrderProgress\(progressButton\)/);
+});
+
+test('the short PDF link is accepted, even for an order scheduled weeks ahead', async () => {
+  const { context, adminState } = progressContext();
+  context.renderOrders = () => {};
+  context.showFeedback = () => {};
+  const order = scheduledOrder({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', publicCode: 'aB3dE5gH9k' });
+  adminState.orders = [order];
+  const day = 24 * 60 * 60 * 1000;
+  const shortUrl = 'https://la.bolaria.workers.dev/r/aB3dE5gH9k.0123456789abcdef';
+  context.adminRequest = async () => ({ url: shortUrl, expiresAt: Date.now() + 27 * day });
+  const link = await context.requestReceiptLink(order.id);
+  assert.equal(link.url, shortUrl);
+  for (const bad of [
+    { url: 'https://la.bolaria.workers.dev/r/OUTRO12345.0123456789abcdef', expiresAt: Date.now() + day },
+    { url: `${shortUrl}?x=1`, expiresAt: Date.now() + day },
+    { url: shortUrl, expiresAt: Date.now() + 40 * day },
+    { url: 'https://evil.example/r/aB3dE5gH9k.0123456789abcdef', expiresAt: Date.now() + day },
+  ]) {
+    context.adminRequest = async () => bad;
+    await assert.rejects(context.requestReceiptLink(order.id), /link de PDF inválido/, bad.url);
+  }
 });
