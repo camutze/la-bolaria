@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 15/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0018).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0019).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -66,58 +66,6 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 **Pergunta aberta:** contar no dia do pedido ou no dia da entrega? Padrão: na data agendada e, sem ela, no dia do pedido.
 
-### 4. Acompanhamento do pedido pelo cliente (M a G)
-
-**Ideia (15/12/2026):** o telefone passa a ser obrigatório. O cliente recebe um link para acompanhar o pedido, e a loja marca na aba Pedidos "Em preparo", "Saiu para entrega" etc. O telefone (e o endereço) é digitado só na primeira vez e fica guardado no aparelho. Os links devem ser curtos. No futuro, "Saiu para entrega" dispara a mensagem sozinho pelo WhatsApp da loja (item 2).
-
-**Decisões de desenho**
-- **O link é secreto por pedido, não pelo telefone.** Uma página pública que buscasse pedidos só pelo telefone deixaria qualquer pessoa ver nome, itens e endereço de outra digitando o número dela. O link usa um código curto e aleatório do pedido (ver "Links curtos"). O telefone fica guardado no aparelho do cliente (`localStorage`), junto com a lista dos pedidos feitos ali.
-- **O andamento é uma coluna nova, `orders.progress`**, e o `status` continua igual. O `status` tem uma `CHECK` usada por cupons, vagas da agenda e fechamento; mudar a `CHECK` no SQLite exige recriar a tabela. O andamento só existe com `status = 'approved'`.
-- **Etapas:** entrega: Recebido (pendente) → Aprovado → Em preparo → Saiu para entrega → Entregue. Retirada: Recebido → Aprovado → Em preparo → Pronto para retirar → Retirado. Rejeitado e cancelado aparecem como estado final. A loja pode pular etapas, mas não voltar.
-- **Baixa da entrega e da retirada, com prazo (decisões do usuário em 15/12/2026):** depois de "Saiu para entrega", o painel mostra o botão **"Entregue"**; depois de "Pronto para retirar", o botão **"Retirado"**. Junto, o tempo ("Saiu há 1h20 · baixa automática em 2h40" ou "Pronto há 1h20 · baixa automática em 2h40"). Enquanto ninguém aperta, o pedido fica em aberto. Passadas **4 horas** de `progress_updated_at`, o sistema dá baixa sozinho (`progress = 'delivered'`, `progress_auto = 1`), e o painel, a página do cliente e a planilha mostram "Entregue (baixa automática)" ou "Retirado (baixa automática)". O valor gravado é o mesmo (`delivered`) nos dois casos; o rótulo sai do `fulfillment`.
-  - Sem Cron novo: a baixa é um `UPDATE orders SET progress = 'delivered', progress_auto = 1, progress_updated_at = progress_updated_at + 4h WHERE progress IN ('out_for_delivery', 'ready_for_pickup') AND progress_updated_at <= agora − 4h`, rodado antes de listar os pedidos do painel, antes do `GET /api/orders/by-code/…`, no "Fechar caixa" e no Cron das 3h que já existe. A hora gravada é a do prazo (saída + 4h), não a hora em que a query rodou.
-  - O prazo fica numa constante, `DELIVERY_AUTO_COMPLETE_MS = 4 * 60 * 60 * 1000`, em `cloudflare/orders.mjs`; o painel recebe o valor pela API para calcular o tempo restante.
-- **Grátis:** a mudança de etapa abre o `api.whatsapp.com/send` com a mensagem pronta para o cliente (envio manual, como a aprovação hoje). O disparo automático fica para o item 2.
-- **Links curtos (pedido do usuário em 15/12/2026).** Cada pedido ganha `orders.public_code`: 10 caracteres aleatórios de `[0-9A-Za-z]` (cerca de 59 bits, gerados com `crypto.getRandomValues` e rejeição para não enviesar), com índice `UNIQUE`; em conflito, gere outro. Com o limite de requisições, adivinhar um código é inviável. Os endereços ficam:
-  - acompanhamento: `/p/<código>` (hoje seria `/pages/pedido?id=<uuid>`, com 85 caracteres; passa a ter uns 43);
-  - "Para a loja aprovar": `/a/<código>`, que redireciona para `/pages/admin?aprovar=<id>` (exige login, como hoje);
-  - PDF: `/r/<código>.<assinatura>`, com a assinatura HMAC do `SESSION_SECRET` sobre `order-receipt:<id>` cortada em 16 caracteres base64url, válido até 7 dias depois da criação do pedido e invalidado no cancelamento, como hoje. **Nunca** use só o código para o PDF: ele tem o endereço do cliente, e o código do acompanhamento é entregue ao cliente;
-  - reserve `p`, `a` e `r` em `RESERVED_UNIT_SLUGS` (`cloudflare/units.mjs`) e roteie os três no `worker.mjs` antes do `/<slug>`;
-  - pedidos antigos, sem código, continuam com os links longos atuais.
-- **Fechar caixa:** "Saiu para entrega" e "Pronto para retirar" fecham como **concluídos**, iguais a "Entregue" e "Retirado", mesmo antes das 4 horas (decisão do usuário em 15/12/2026; é o comportamento de hoje para todo pedido aprovado). A planilha ganha a coluna "Etapa", com "Entregue (baixa automática)" ou "Retirado (baixa automática)" quando for o caso.
-- **Pedido apagado pelo "Fechar caixa":** a página mostra "Este pedido já foi concluído" e o botão "Falar com a loja" (a loja fica guardada no `localStorage` junto com o link).
-
-**Fase 1 · Telefone obrigatório e lembrado:** feita em 15/12/2026 (ver AGENTS, "Pedidos").
-
-**Fase 2 · Andamento e página de acompanhamento (M)**
-
-Ajustes de 15/12/2026, depois de ler o código (valem sobre o resto deste item):
-- **Lista "Em andamento" no painel** (`view=active`): aprovados ainda não entregues nem retirados, de hoje ou sem data (`scheduled_date IS NULL OR scheduled_date <= hoje`), sem `closed_at`. É onde ficam os botões de etapa; aprovar leva para ela (hoje leva ao Histórico). O Histórico e os Agendados mostram só o selo da etapa.
-- **Limite na API pública só para códigos errados:** a consulta lê a contagem e só grava em `order_rate_limits` (escopo `track:`) quando o código não existe; 30 erros em 15 min dão 429. Consulta certa não grava nada. A página atualiza a cada **60 s**.
-- **Validade do PDF curto:** até 7 dias depois da aprovação (`status_updated_at`) ou, se agendado, até 7 dias depois da data marcada, o que vier depois. Cancelado ou apagado: recusado. Assinatura: HMAC-SHA256 do `SESSION_SECRET` sobre `order-receipt:<id>`, 16 caracteres base64url, conferida em tempo constante.
-- **"Seus pedidos" no cardápio:** sem consultar a API; a faixa "📦 Acompanhe seu pedido nº …" mostra o último pedido do aparelho feito nas últimas 12 h e pode ser fechada.
-- **Pedidos sem código** (feitos antes da migration) seguem com os links longos de hoje.
-- **Colisão do código:** com 62^10 combinações, não há nova tentativa; um `UNIQUE` violado vira o 500 de sempre.
-
-**Ordem de execução** (testes, `git diff --check` e commit a cada passo; um só deploy no fim)
-1. **Banco e Worker:** migration 0018; `public_code` no `INSERT` e na resposta do pedido; `orderForAdmin` com `progress`, `progressUpdatedAt`, `progressAuto` e `publicCode`; `POST /api/admin/orders/<id>/progress`; `view=active`; baixa automática (`completeStaleProgress(env, now)`: antes das listas do painel, da API pública, do `close` e no `scheduled()`); `GET /api/orders/by-code/<código>`; rotas `/p/`, `/a/` e `/r/` no `worker.mjs` e os slugs reservados; PDF curto no `receipt-link`; backup v6 (exporta com `SELECT *`; importa as quatro colunas novas, com validação; aceita v1 a v6); suporte no `MockDatabase`; testes.
-2. **Painel:** botão "Em andamento"; selo da etapa; botão da próxima etapa e "Entregue"/"Retirado" com o tempo até a baixa (`setInterval` de 1 min só com a aba Pedidos aberta); "Avisar cliente no WhatsApp" com a mensagem da etapa e o link `/p/`; link de acompanhamento na mensagem de aprovação; coluna "Etapa" na planilha do fechamento; testes.
-3. **Cliente:** `public/pages/pedido.html` e `public/script/pedido.js` (CSS próprio, identidade da "Loja não encontrada"); cardápio com o `/a/` e o `/p/` na mensagem do WhatsApp, `labolaria-pedidos` e a faixa "Acompanhe seu pedido"; política de privacidade (o que a página mostra e o `labolaria-pedidos`); `?v=` do cardápio; testes.
-4. **Publicação:** commit e push; backup do D1 (`npx wrangler d1 export la-bolaria-cardapio --remote --output ~/backups-la-bolaria/antes-0018-<data>.sql`); `npm run db:migrate:remote` (só a 0018); `npm run deploy:worker`; conferir em produção sem criar pedido real (rotas com código inválido, página `/p/` de exemplo, painel); atualizar AGENTS e tirar a Fase 2 daqui.
-
-Detalhe de cada parte:
-1. **Migration 0018:** `orders.progress TEXT` (`NULL`, `preparing`, `out_for_delivery`, `ready_for_pickup`, `delivered`), `orders.progress_updated_at INTEGER`, `orders.progress_auto INTEGER NOT NULL DEFAULT 0` e `orders.public_code TEXT` com `CREATE UNIQUE INDEX` (vários `NULL` são permitidos). Sem `CHECK`: o Worker valida. O código nasce no `INSERT` do pedido. Backup v6 com as quatro colunas (importa v1 a v5); a importação confere que os códigos não se repetem.
-2. **Painel:** `POST /api/admin/orders/<id>/progress {progress}`. Só aceita pedido aprovado, a próxima etapa ou uma adiante (nunca voltar) e etapas do tipo certo (entrega ou retirada). Grava com `UPDATE … WHERE status = 'approved' AND status_updated_at = ?` para não brigar com um cancelamento. No cartão do pedido aprovado (`public/script/admin/orders.js`), o selo da etapa atual e um botão para a próxima ("Iniciar preparo", "Saiu para entrega", "Pronto para retirar", "Entregue"). Em "Saiu para entrega" e em "Pronto para retirar", o botão "Entregue" ou "Retirado" fica em destaque, com o tempo até a baixa automática, atualizado a cada minuto. Depois de clicar, aparece "Avisar cliente no WhatsApp" com a mensagem pronta e o link. Na lista Agendados e no Histórico, o selo também.
-3. **API pública:** `GET /api/orders/by-code/<código>`, `no-store`, com limite de requisições. Devolve só número, status, etapa e horários, tipo (entrega ou retirada), data agendada, itens, subtotal, frete, desconto, total e nome e WhatsApp da loja. **Nunca** endereço, telefone nem nome completo do cliente (no máximo o primeiro nome). Pedido inexistente: 404.
-4. **Página `/p/<código>`** (o Worker serve `public/pages/pedido.html`; `public/pages/pedido.html` e `public/script/pedido.js`, CSS leve como o da "Loja não encontrada"): linha do tempo das etapas, itens e total, "Falar com a loja". Atualiza a cada 30 s com a aba visível e ao voltar para a aba.
-5. **Link para o cliente:** depois de enviar, a sacola mostra "Acompanhe seu pedido" e guarda `{code, unitId, number, createdAt}` em `labolaria-pedidos` (os últimos 10). A mensagem do WhatsApp (`buildWhatsAppUrl`) traz o link curto de aprovação (`/a/`, no lugar do `orderApprovalUrl` atual) e o de acompanhamento; a mensagem de aprovação do painel traz o de acompanhamento; o botão do PDF passa a gerar o `/r/`. O cardápio mostra "Seus pedidos" (os do aparelho que ainda estão em andamento) no topo.
-6. **Testes:** o código tem 10 caracteres do alfabeto e é único; `/p/`, `/a/` e `/r/` com código inválido dão 404; `/r/` com assinatura errada, vencida ou de pedido cancelado é recusado; os slugs `p`, `a` e `r` são recusados; a etapa só avança em pedido aprovado e do tipo certo; não volta; cancelar depois de "Em preparo" funciona; a API pública não vaza endereço nem telefone; a baixa automática acontece depois de 4 h (e não antes), grava a hora do prazo e `progress_auto = 1`, vale para entrega e retirada, não mexe em pedido cancelado nem em "Em preparo", e os botões "Entregue" e "Retirado" antes das 4 h gravam `progress_auto = 0`; 404 depois do purge; backup v6; o mock reconhece as queries novas.
-
-**Fase 3 · Mensagem automática (Futuros)**
-Depende do item 2 (WhatsApp Cloud API, que tem custo). Com ele pronto, "Saiu para entrega" (e, se valer o custo, as outras etapas) dispara um template, por exemplo `pedido_saiu_entrega`, com o link de acompanhamento. Telefone obrigatório e etapas da fase 2 já deixam tudo pronto para isso.
-
-**Decidido em 15/12/2026:** o endereço também fica no aparelho; "Saiu para entrega" fecha no caixa como concluído; links curtos; botões "Entregue" e "Retirado" no painel, com baixa automática depois de 4 horas.
-
 ## Futuros
 
 ### Cupons e descontos: próximos passos (P a M)
@@ -166,6 +114,10 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 - Qual número usar: um por loja ou um central?
 - Quais mensagens valem o custo?
 - Aprovar por um botão no WhatsApp? Isso mexe na regra de "decisão humana explícita"; só com o aval do usuário.
+
+### 4. Mensagem automática do andamento do pedido (P, depende do item 2)
+
+O acompanhamento do pedido (página `/p/<código>`, etapas no painel, baixa automática em 4 h) está pronto desde 15/12/2026; ver AGENTS, "Acompanhamento do pedido". Falta o disparo automático: com o item 2 (WhatsApp Cloud API, que tem custo) pronto, "Saiu para entrega" (e, se valer o custo, as outras etapas) dispara um template, por exemplo `pedido_saiu_entrega`, com o link de acompanhamento. Hoje o painel abre o `api.whatsapp.com/send` com a mensagem pronta ("📲 Avisar cliente"), e o envio é manual.
 
 ### 3. Motoboys: cadastro e entregas (G)
 

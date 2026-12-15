@@ -24,7 +24,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `cloudflare/`: o Worker e as migrations;
   - `tests/`: os testes;
   - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [howInstall](./docs/howInstall.md) (instalação num computador novo), [ideias](./docs/ideias.md), `imagens/` e [cardapio.json](./docs/cardapio.json);
-  - `docs/cardapio.json` (desde 15/12/2026): só o cardápio (categorias, produtos com as descrições no estilo da marca, e tamanhos), no formato do backup versão 5, sem lojas, pedidos, cupons nem descontos. Importá-lo **substitui tudo**, inclusive as lojas;
+  - `docs/cardapio.json` (desde 15/12/2026): só o cardápio (categorias, produtos com as descrições no estilo da marca, e tamanhos), no formato do backup versão 5 (a importação aceita), sem lojas, pedidos, cupons nem descontos. Importá-lo **substitui tudo**, inclusive as lojas;
   - `docs/cardapio-com-fotos.zip` (desde 15/12/2026): o mesmo cardápio, mais as 100 fotos, num ZIP que o painel importa ("Importar banco"). É a única exceção ao `*.zip` do `.gitignore`. Também substitui tudo: as lojas são cadastradas depois, no painel. Se mudar o cardápio, gere os dois de novo a partir de um backup e confira que não entram lojas, pedidos, cupons nem descontos;
   - backups (`.zip` e `.sql`) nunca ficam no repositório, que é **público**: o `.gitignore` recusa `*.zip`. Em 14/12/2026 um ZIP do painel foi commitado por engano em `docs/backup cardapio/` (commit `7927a27`) e depois retirado;
   - na raiz ficam só o `README.md`, este `AGENTS.md` (os agentes o leem automaticamente da raiz) e a configuração.
@@ -51,7 +51,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - O WhatsApp do cliente é obrigatório em todo pedido (desde 15/12/2026; antes só no agendado). O Worker recusa com 400 "Informe o seu WhatsApp com DDD para registrar o pedido.".
   - Depois de um pedido registrado, o cardápio guarda nome, WhatsApp e endereço de entrega no aparelho (`localStorage`, chave `labolaria-cliente`, valendo para todas as lojas) e preenche os campos vazios ao abrir a sacola (`fillSavedCustomer`). Pedido de retirada mantém o endereço guardado antes. "Não é você? Limpar" (`#customer-forget`) apaga tudo. A [política de privacidade](./public/pages/privacidade.html) descreve isso.
   - Aprovar ou rejeitar é sempre decisão humana explícita.
-  - Abrir o link "Para a loja aprovar" (`/pages/admin?aprovar=<id>`) com a conta Google vinculada conta como decisão humana. Retirada é aprovada na hora. Entrega abre o pedido pedindo o frete, que pode ser um valor ou "frete grátis".
+  - Abrir o link "Para a loja aprovar" (`/a/<código>`, que redireciona para `/pages/admin?aprovar=<id>`) com a conta Google vinculada conta como decisão humana. Retirada é aprovada na hora. Entrega abre o pedido pedindo o frete, que pode ser um valor ou "frete grátis".
   - A referência de 7 km é só orientação para a loja conferir; não há cálculo de distância nem recusa automática.
 - **Dias de funcionamento:**
   - Cada loja marca os dias da semana em que funciona (sem horário de abertura ou fechamento). A configuração é o `closedWeekdays` da agenda, mais as datas bloqueadas, e vale para pedidos imediatos e agendados, mesmo com a agenda desligada.
@@ -95,10 +95,10 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 ## Arquitetura e estado
 
 **Infraestrutura**
-- **Conta Cloudflare da La Bolaria desde 15/12/2026** (`account_id` `1482d512…`, conta "Labolariahauer@gmail.com's Account"), no endereço gratuito `https://la.bolaria.workers.dev`, sem domínio próprio por enquanto. Banco D1 novo, com as migrations 0001 a 0017 e **vazio**: o backup da conta antiga (CAMUTZE, apagada em 14/12/2026) está em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` e ainda precisa ser importado pelo painel.
+- **Conta Cloudflare da La Bolaria desde 15/12/2026** (`account_id` `1482d512…`, conta "Labolariahauer@gmail.com's Account"), no endereço gratuito `https://la.bolaria.workers.dev`, sem domínio próprio por enquanto. Banco D1 novo, com as migrations 0001 a 0018 e **vazio**: o backup da conta antiga (CAMUTZE, apagada em 14/12/2026) está em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` e ainda precisa ser importado pelo painel.
 - Worker `la` (o nome vira a primeira parte do endereço `la.bolaria.workers.dev`; até 15/12/2026 era `link-tree-cleia`); D1 e R2 `la-bolaria-cardapio` (bindings em [wrangler.toml](./wrangler.toml)).
-- Migrations **0001 a 0017** (eram as aplicadas no banco apagado; o banco novo recebe todas com `npm run db:migrate:remote`; a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`).
-- Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup`.
+- Migrations **0001 a 0018** (o banco novo recebe todas com `npm run db:migrate:remote`; a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`; a 0018, aplicada em 15/12/2026, cria `orders.progress`, `progress_updated_at`, `progress_auto` e `public_code`).
+- Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup` e `completeStaleProgress`.
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).
 - `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque a zona tem um Browser Cache TTL de 4 h que sobrescreveria um `max-age=0`.
 - Toda alteração administrativa no catálogo, nas lojas ou no backup invalida o cache do POP atual. Nos outros POPs a mudança pode levar até 60 s para aparecer.
@@ -142,14 +142,26 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - o pedido nasce `pending`;
   - o link de rota do Google Maps é gratuito e não precisa de chave.
 - **Número exibido:** DDMMHHMMSS do `created_at` no horário de Brasília (`formatOrderNumber`). O UUID continua sendo a chave.
-- **Painel (`GET /api/admin/orders?view=pending|scheduled|history`):**
+- **Painel (`GET /api/admin/orders?view=pending|active|scheduled|history`):**
+  - `active` ("Em andamento") lista aprovados sem `closed_at`, ainda não entregues nem retirados, de hoje ou sem data; aprovar leva o pedido para ela;
   - `scheduled` lista pendentes e aprovados com data de hoje em diante, na ordem da agenda (data, faixa, chegada);
   - `POST …/<id>/approve|reject|cancel`;
   - a aprovação de entrega exige `deliveryFeeCents`, que pode ser 0.
 - **PDF térmico de 80 mm** ([cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs)):
   - PDF 1.4 feito à mão, com logo ASCII, número com `#`, faixas pretas e valores à direita;
   - na entrega, um QR code com a rota só com destino (`deliveryRouteUrl`, via `qrcode-generator`);
-  - link assinado por HMAC (`SESSION_SECRET`), válido por 7 dias e sem tabela no D1. Cancelar o pedido invalida o link.
+  - link curto `/r/<código>.<assinatura>` (HMAC-SHA256 do `SESSION_SECRET` sobre `order-receipt:<id>`, 16 caracteres base64url, conferida em tempo constante), válido até 7 dias depois da aprovação ou, se agendado, da data marcada (`shortReceiptExpiresAt`). Nunca sirva o PDF só pelo código: ele tem o endereço, e o código vai para o cliente;
+  - pedidos sem `public_code` (anteriores à 0018) usam o link longo antigo (`?token=`, 7 dias). Cancelar o pedido invalida os dois.
+- **Acompanhamento do pedido** ([cloudflare/order-tracking.mjs](./cloudflare/order-tracking.mjs), migration 0018, desde 15/12/2026):
+  - cada pedido nasce com `public_code`: 10 caracteres de `[0-9A-Za-z]`, aleatórios (rejeição para não enviesar), com índice `UNIQUE`;
+  - links curtos, roteados no `worker.mjs` antes do `/<slug>` (`p`, `a` e `r` estão em `RESERVED_UNIT_SLUGS`): `/p/<código>` serve `public/pages/pedido.html`; `/a/<código>` redireciona para o link de aprovação; `/r/…` é o PDF;
+  - etapas em `orders.progress` (o `status` e a `CHECK` dele não mudam; só existe com `status = 'approved'`): entrega `preparing → out_for_delivery → delivered`; retirada `preparing → ready_for_pickup → delivered`. Pode pular, nunca voltar. `POST /api/admin/orders/<id>/progress {progress}` grava com `WHERE status = 'approved' AND status_updated_at = ?` para não brigar com um cancelamento;
+  - **baixa automática:** 4 horas (`DELIVERY_AUTO_COMPLETE_MS`) depois de "Saiu para entrega" ou "Pronto para retirar", `completeStaleProgress` grava `delivered` com `progress_auto = 1` e a hora do prazo (não a da query). Roda antes das listas do painel, da API pública, do `progress`, do "Fechar caixa" e no Cron. Sem Cron novo;
+  - `GET /api/orders/by-code/<código>` (público, `no-store`) devolve só o necessário (`publicOrderView`): primeiro nome, itens, valores, etapas, horários e nome e WhatsApp da loja. **Nunca** endereço, telefone, observações nem nome completo. O limite (`order_rate_limits`, escopo `track:`, 30 em 15 min) conta só os códigos que não existem. Pedido apagado pelo fechamento dá 404;
+  - página do cliente ([public/pages/pedido.html](./public/pages/pedido.html) e [public/script/pedido.js](./public/script/pedido.js)): linha do tempo, itens, total e "Falar com a loja"; atualiza a cada 60 s com a aba visível e para quando o pedido termina;
+  - no cardápio, depois de registrar o pedido, a mensagem do WhatsApp leva o `/a/` e o `/p/`, e o aparelho guarda os últimos 10 pedidos em `labolaria-pedidos` (código, número, loja). A faixa "📦 Acompanhe seu pedido" (`#order-tracking-banner`) mostra o último pedido daquela loja nas últimas 12 h, sem consultar a API, e pode ser fechada;
+  - no painel, a lista "Em andamento" tem os botões da próxima etapa, "Entregue" ou "Retirado" com o tempo até a baixa automática (atualizado a cada minuto) e "📲 Avisar cliente" com a mensagem pronta e o link `/p/` (envio manual). A mensagem de aprovação também leva o link. Agendados e Histórico mostram só o selo da etapa;
+  - "Fechar caixa": "Saiu para entrega" e "Pronto para retirar" fecham como concluídos, mesmo antes das 4 h (decisão do usuário). A planilha tem a coluna "Etapa".
 - **Google** ([cloudflare/google.mjs](./cloudflare/google.mjs) e [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs), migration 0017):
   - `POST /api/admin/google/connect` devolve o endereço do OAuth (`access_type=offline`, `prompt=consent`) com um `state` assinado (HMAC do `SESSION_SECRET`, 10 minutos, com o `sub` da conta vinculada). `GET /api/google/callback` (público) troca o código, recusa outra conta (`sub` do `id_token`) e volta para `/pages/admin?google=<status>#lojas`;
   - o refresh token fica em `google_connection` (uma linha, `id = 1`) **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`; nunca vai ao navegador nem ao backup. Trocar o `SESSION_SECRET` exige conectar de novo. `invalid_grant` grava `token_error`, e o painel pede "Conectar de novo";
@@ -200,12 +212,12 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Exportar: `GET /api/admin/backup/data` devolve `{backup, imageKeys}`, e o navegador baixa cada foto pelo `/media` (com cache), 6 por vez.
   - Importar: o navegador abre o ZIP e confere se cada foto dos produtos está nele. Depois envia cada foto (`PUT /api/admin/backup/import/image?ext=webp`, até 5 MB, com conferência da assinatura do arquivo e chave nova no R2) e, por fim, `POST /api/admin/backup/import/apply {backup, images: {chave antiga: chave nova}}`. Se algo falhar, `POST /api/admin/backup/import/discard {keys}` apaga as fotos enviadas que nenhum produto usa. JSON antigo (sem fotos) vai direto ao `apply`.
   - `GET /api/admin/backup/export` e `POST /api/admin/backup/import` (ZIP inteiro no Worker) continuam para os testes e scripts, mas **não funcionam em produção** no plano grátis. Não volte o painel para elas.
-- Formato atual: versão 5 (com cupons, o desconto dos pedidos e os descontos automáticos); também importa as versões 1 a 4.
+- Formato atual: versão 6 (com cupons, o desconto dos pedidos, os descontos automáticos e, desde a 0018, a etapa e o código público dos pedidos, conferidos na importação); também importa as versões 1 a 5.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
 **Painel**
 - Uma página com quatro abas, cada uma com endereço próprio:
-  - `#pedidos`, a principal, com as listas Pendentes, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
+  - `#pedidos`, a principal, com as listas Pendentes, Em andamento, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
   - `#cardapio`: "📊 Preços pela planilha", produtos, busca, novo produto e categorias;
   - `#cupons`: seletor "🎟️ Cupons | 🏷️ Descontos" (lembrado em `labolaria-discount-view`). Cupons: formulário com prévia do tíquete e a lista (status, barra de usos aprovados e reservados, copiar, link, editar, pausar e excluir). Descontos: formulário com busca de produtos, dias da semana e prévia "Assim aparece no cardápio", e a lista com status;
   - `#lojas`: boas-vindas, lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento), "Google Drive e Agenda" e backup.
@@ -216,7 +228,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/worker.mjs](./cloudflare/worker.mjs): entrada; roteia páginas, API pública e rotas administrativas (que exigem sessão).
 - [cloudflare/http.mjs](./cloudflare/http.mjs): JSON, CORS e leitura de corpo. [cloudflare/auth.mjs](./cloudflare/auth.mjs): login Google e sessão. [cloudflare/settings.mjs](./cloudflare/settings.mjs): saudação e nome do cartão de login do painel.
 - [cloudflare/catalog.mjs](./cloudflare/catalog.mjs): cardápio, categorias, produtos, tamanhos e fotos. [cloudflare/units.mjs](./cloudflare/units.mjs): lojas.
-- [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code.
+- [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code. [cloudflare/order-tracking.mjs](./cloudflare/order-tracking.mjs): regras do acompanhamento (código público, etapas, baixa automática, assinatura do PDF curto, o que a API pública mostra).
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel).
 - [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (sessão de envio para o navegador, dados e fotos no Cron, rotação dos 2 mais recentes).
@@ -227,6 +239,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/script/config.js](./public/script/config.js): endereço da API (a própria origem). [public/script/logo-fx.js](./public/script/logo-fx.js): efeito do logo e das bolhas do topo do Linktree.
 - [public/pages/privacidade.html](./public/pages/privacidade.html): política de privacidade, servida pelo Worker em `/privacidade` (slug reservado) e ligada no rodapé da página inicial. É o link da tela de consentimento do Google Cloud. Ao mudar o que o site guarda (dados do pedido, `localStorage`, escopos do Google), atualize o texto e a data. CSS próprio, sem Tailwind.
 - [public/pages/desenvolvedor.html](./public/pages/desenvolvedor.html): página do desenvolvedor (Camutze Solutions: LinkedIn, Instagram e e-mail), aberta pela assinatura "desenvolvido por" do rodapé do Linktree e do cardápio. CSS próprio, sem Tailwind, com a identidade da loja (desde 15/12/2026: as mesmas variáveis, o logo e as fontes da "Loja não encontrada"; nada do visual escuro com Orbitron de antes).
+- [public/pages/pedido.html](./public/pages/pedido.html) e [public/script/pedido.js](./public/script/pedido.js): página de acompanhamento do pedido, servida em `/p/<código>`. CSS próprio, sem Tailwind, com a identidade da "Loja não encontrada"; o texto entra só por `textContent`.
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
