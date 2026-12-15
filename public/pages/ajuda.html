@@ -241,6 +241,75 @@
     .admin-access:hover { background: var(--sage-light); color: var(--olive-dark); }
     .admin-access svg { width: 0.9rem; height: 0.9rem; }
     @media (min-width: 640px) { .search-bar { margin: 0 -0.75rem; padding: 0.6rem 0.75rem; border-radius: 0 0 1.5rem 1.5rem; } }
+    /* Passo a passo ilustrado: texto do passo + captura (ou balão de mensagem). As capturas são
+       geradas por `npm run ajuda:capture` (scripts/ajuda/); a posição dos marcadores também. */
+    .guide, .body .guide, .body .legend { padding: 0; list-style: none; }
+    .guide { margin: 0.25rem 0 0; counter-reset: passo; }
+    .guide > li { display: grid; gap: 1rem; margin: 0; padding: 1.25rem 0; border-top: 1px dashed rgba(150, 176, 138, 0.5); }
+    .guide > li:first-child { padding-top: 0.35rem; border-top: 0; }
+    .guide > li:last-child { padding-bottom: 0.25rem; }
+    .step-title { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.45rem; color: var(--olive-dark); font-size: 1.02rem; font-weight: 700; line-height: 1.3; }
+    .step-num { counter-increment: passo; display: grid; flex: none; place-items: center; width: 1.85rem; height: 1.85rem; border-radius: 9999px; background: var(--olive-dark); color: #fff; font-size: 0.9rem; }
+    .step-num::before { content: counter(passo); }
+    .legend { margin: 0.6rem 0 0; }
+    .legend li { display: flex; align-items: flex-start; gap: 0.55rem; margin: 0 0 0.45rem; }
+    .n, .pin {
+      display: inline-grid;
+      flex: none;
+      place-items: center;
+      width: 1.6rem;
+      height: 1.6rem;
+      border-radius: 9999px;
+      background: var(--gold);
+      color: #3a2a08;
+      font-size: 0.8rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .legend .n { margin-top: 0.05rem; }
+    .shot { margin: 0; }
+    .frame { position: relative; margin: 0 auto; overflow: hidden; background: #fff; }
+    .screen { position: relative; }
+    .screen img { display: block; width: 100%; height: auto; }
+    .pin {
+      position: absolute;
+      z-index: 1;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 0 3px #fff, 0 6px 14px -4px rgba(58, 42, 8, 0.55);
+      pointer-events: none;
+    }
+    /* Tela inteira do celular */
+    .shot--phone .frame { max-width: 15.5rem; border: 7px solid #26331f; border-radius: 1.75rem; box-shadow: 0 22px 44px -26px rgba(38, 51, 31, 0.8); }
+    /* Pedaço da tela (um cartão, um botão) */
+    .shot--crop .frame { max-width: 24rem; border-radius: 1rem; outline: 1px solid rgba(150, 176, 138, 0.45); box-shadow: 0 18px 40px -28px rgba(61, 82, 55, 0.7); }
+    /* Tela do computador, com a barra do navegador */
+    .shot--browser .frame { border-radius: 0.9rem; outline: 1px solid rgba(61, 82, 55, 0.18); box-shadow: 0 22px 48px -30px rgba(61, 82, 55, 0.75); }
+    .shot--browser .frame::before {
+      content: '';
+      display: block;
+      height: 1.35rem;
+      background:
+        radial-gradient(circle at 0.8rem 50%, #e8a598 0.22rem, transparent 0.25rem),
+        radial-gradient(circle at 1.5rem 50%, #e9cf8f 0.22rem, transparent 0.25rem),
+        radial-gradient(circle at 2.2rem 50%, #b3c9a6 0.22rem, transparent 0.25rem),
+        #eef1ea;
+      border-bottom: 1px solid rgba(61, 82, 55, 0.12);
+    }
+    figcaption { margin: 0.55rem 0 0; color: var(--muted); font-size: 0.78rem; text-align: center; }
+    /* Balões de conversa (o texto é o que o sistema gera; não é captura do WhatsApp) */
+    .chat { max-width: 24rem; margin: 0 auto; padding: 0.85rem; border-radius: 1.25rem; background: #efe9dc; }
+    .chat-who { margin: 0 0 0.45rem; color: var(--gold-text); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .bubble { max-width: 92%; padding: 0.6rem 0.75rem 0.45rem; border-radius: 0.2rem 1rem 1rem 1rem; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+    .bubble--out { margin-left: auto; border-radius: 1rem 0.2rem 1rem 1rem; background: #dbeccf; }
+    .bubble-text { max-height: 20rem; overflow: auto; font-size: 0.8rem; line-height: 1.45; overflow-wrap: anywhere; }
+    .bubble-text u { color: #2f6b8a; }
+    .bubble-time { display: block; margin-top: 0.2rem; color: rgba(61, 82, 55, 0.5); font-size: 0.66rem; text-align: right; }
+    .chat + .note, .legend + .chat, .legend + .note, .chat + figcaption { margin-top: 0.75rem; }
+    .step-text > .chat { margin-top: 0.85rem; }
+    @media (min-width: 720px) {
+      .guide > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; }
+      .guide > li.wide { grid-template-columns: 1fr; }
+    }
     @media print {
       .search-bar, footer .admin-access { display: none; }
       body { background: #fff; }
@@ -526,17 +595,142 @@
     <section id="tutoriais" aria-labelledby="tutoriais-title">
       <h2 id="tutoriais-title">Passo a passo</h2>
 
-      <details class="item" id="tutorial-pedido" data-topic="pedidos andamento" data-keywords="pedido dia a dia rotina fluxo aprovar preparo entrega">
+      <details class="item" id="tutorial-primeiros" data-topic="pedidos" data-keywords="primeiros passos comecar inicio entrar login abas painel tela de espera ajuda sair">
+        <summary><span class="icon" aria-hidden="true">🚀</span><span class="q">Primeiros passos no painel</span><span class="tag">Painel</span></summary>
+        <div class="body">
+          <ol class="guide">
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Entre com a conta Google</h3>
+                <p>Abra o painel pelo botão <span class="btn">Área do franqueado</span>, no rodapé do site, ou pelo endereço <b>la.bolaria.workers.dev/pages/admin</b>. Não há senha: quem entra é a conta Google da loja.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>Toque em <b>Fazer login com o Google</b> e escolha a conta da loja. A sessão vale por 12 horas.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/login.webp?v=1" width="390" height="470" alt="Tela de entrada do painel, com a saudação e o botão do Google" loading="lazy" decoding="async" /><span class="pin" data-shot="login" data-pin="1" style="left: 9.7%; top: 76.4%" aria-hidden="true">1</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>A tela de boas-vindas</h3>
+                <p>Ao abrir o painel, e depois de 20 minutos sem mexer, aparece esta tela para descansar. <b>Mexa o mouse ou toque na tela</b> e tudo volta como estava: nada se perde.</p>
+                <p class="note">💡 A saudação e o nome podem ser trocados em <b>Lojas e backup</b> &gt; <b>Boas-vindas do painel</b>.</p>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/tela-de-espera.webp?v=1" width="390" height="844" alt="Tela de boas-vindas do painel, com o logo e a saudação" loading="lazy" decoding="async" /></div></div>
+              </figure>
+            </li>
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Conheça o painel</h3>
+                <p>O painel tem quatro abas, e cada uma cuida de uma parte da loja.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><b>Abas:</b> Pedidos, Cardápio, Cupons e Lojas e backup.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Listas de pedidos:</b> Pendentes, Em andamento, Agendados e Histórico.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Atualizar pedidos</span> busca os pedidos novos.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><span class="btn">❓ Ajuda</span> abre esta página.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--browser">
+                <div class="frame"><div class="screen"><img src="/ajuda/painel-abas.webp?v=1" width="1280" height="520" alt="Painel no computador, com as abas, as listas de pedidos e os botões do topo" loading="lazy" decoding="async" /><span class="pin" data-shot="painel-abas" data-pin="1" style="left: 7.3%; top: 35.2%" aria-hidden="true">1</span><span class="pin" data-shot="painel-abas" data-pin="2" style="left: 9.2%; top: 75.0%" aria-hidden="true">2</span><span class="pin" data-shot="painel-abas" data-pin="3" style="left: 70.7%; top: 54.8%" aria-hidden="true">3</span><span class="pin" data-shot="painel-abas" data-pin="4" style="left: 79.8%; top: 6.7%" aria-hidden="true">4</span></div></div>
+              </figure>
+            </li>
+          </ol>
+        </div>
+      </details>
+      <details class="item" id="tutorial-pedido" data-topic="pedidos andamento" data-keywords="pedido dia a dia rotina fluxo aprovar preparo entrega mensagem whatsapp etapa avisar cliente">
         <summary><span class="icon" aria-hidden="true">🧾</span><span class="q">Do pedido à entrega</span><span class="tag">Pedidos</span></summary>
         <div class="body">
-          <ol>
-            <li>O cliente monta a sacola no cardápio e envia. O pedido chega em <b>Pendentes</b> e a mensagem dele vem pelo WhatsApp da loja.</li>
-            <li>Abra o link "Para a loja aprovar" da mensagem (ou a lista Pendentes).</li>
-            <li>Na entrega, informe o frete. Clique em <span class="btn">Aprovar</span>.</li>
-            <li>Clique em <span class="btn">Revisar no WhatsApp</span> e envie a mensagem de aprovação ao cliente.</li>
-            <li>Se quiser imprimir, use <span class="btn">Gerar PDF e link</span> e <span class="btn">Abrir PDF</span>.</li>
-            <li>Na lista <b>Em andamento</b>, avance as etapas: <span class="btn">👩‍🍳 Iniciar preparo</span>, depois <span class="btn">🛵 Saiu para entrega</span> ou <span class="btn">🛍️ Pronto para retirar</span>. Use <span class="btn">📲 Avisar cliente</span> a cada etapa, se quiser.</li>
-            <li>Quando entregar, clique em <span class="btn">✅ Entregue</span> (ou <span class="btn">✅ Retirado</span>). Se esquecer, a baixa é automática em 4 horas.</li>
+          <ol class="guide">
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O pedido chega pelo WhatsApp</h3>
+                <p>O cliente monta a sacola no cardápio e envia. O pedido fica em <b>Pendentes</b> no painel, e a mensagem dele chega no WhatsApp da loja.</p>
+                <p>No fim da mensagem está o link <b>"Vendedor, clique para aprovar"</b>: ele abre o pedido direto no painel (com a conta Google da loja).</p>
+              </div>
+                <div class="chat">
+                  <p class="chat-who">Mensagem do cliente para a loja</p>
+                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1512120654</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/lxTCGgBE1T</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/lxTCGgBE1T</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
+                </div>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Confira e aprove</h3>
+                <p>Confira os itens, o endereço e a rota. Na <b>entrega</b>, informe o frete antes de aprovar. Na <b>retirada</b>, é só aprovar.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>Valor do frete (em reais).</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><span class="btn">Aprovar</span> com o frete informado.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">🚚 Aprovar com frete grátis</span>.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><span class="btn">Rejeitar</span>, se a loja não puder atender. Não tem volta.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/pedido-pendente.webp?v=1" width="338" height="660" alt="Cartão de um pedido pendente de entrega, com o campo do frete e os botões" loading="lazy" decoding="async" /><span class="pin" data-shot="pedido-pendente" data-pin="1" style="left: 7.4%; top: 77.6%" aria-hidden="true">1</span><span class="pin" data-shot="pedido-pendente" data-pin="2" style="left: 7.4%; top: 93.1%" aria-hidden="true">2</span><span class="pin" data-shot="pedido-pendente" data-pin="3" style="left: 7.4%; top: 85.4%" aria-hidden="true">3</span><span class="pin" data-shot="pedido-pendente" data-pin="4" style="left: 35.1%; top: 93.1%" aria-hidden="true">4</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Mande a mensagem de aprovação</h3>
+                <p>Assim que você aprova, o painel monta a mensagem para o cliente, com o total e o link para ele acompanhar o pedido.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Revisar no WhatsApp</span> abre a conversa com a mensagem pronta. Confira e envie.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><span class="btn">Copiar mensagem</span>, para mandar por outro caminho.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Abrir PDF</span>: a comanda para imprimir (bobina de 80 mm), com o QR code da rota. O painel gera o PDF sozinho ao aprovar.</span></li>
+                </ol>
+                <div class="chat">
+                  <p class="chat-who">Mensagem da loja para o cliente</p>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1512120654</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/lxTCGgBE1T</u><br><br>📄 PDF do pedido (link válido até 22/12/2026, 12:11:14):<br><u>https://la.bolaria.workers.dev/r/lxTCGgBE1T.fEfyZkAbJc-NZP4X</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
+                </div>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/mensagem-aprovacao.webp?v=1" width="300" height="608" alt="Mensagem de aprovação no painel, com os botões de WhatsApp, copiar e PDF" loading="lazy" decoding="async" /><span class="pin" data-shot="mensagem-aprovacao" data-pin="1" style="left: 6.0%; top: 84.6%" aria-hidden="true">1</span><span class="pin" data-shot="mensagem-aprovacao" data-pin="2" style="left: 6.0%; top: 77.2%" aria-hidden="true">2</span><span class="pin" data-shot="mensagem-aprovacao" data-pin="3" style="left: 10.3%; top: 58.3%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Avance as etapas</h3>
+                <p>O pedido aprovado vai para a lista <b>Em andamento</b>. Clique na etapa conforme o pedido anda. Dá para pular uma etapa, mas não dá para voltar.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">👩‍🍳 Iniciar preparo</span>.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><span class="btn">🛵 Saiu para entrega</span> (na retirada, <span class="btn">🛍️ Pronto para retirar</span>).</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/em-andamento.webp?v=1" width="304" height="174" alt="Botões das etapas de um pedido em andamento" loading="lazy" decoding="async" /><span class="pin" data-shot="em-andamento" data-pin="1" style="left: 6.9%; top: 23.8%" aria-hidden="true">1</span><span class="pin" data-shot="em-andamento" data-pin="2" style="left: 6.9%; top: 49.6%" aria-hidden="true">2</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Saiu? Avise o cliente</h3>
+                <p>Depois de "Saiu para entrega" ou "Pronto para retirar", o pedido mostra o botão de concluir e quanto falta para a baixa automática.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">✅ Entregue</span> (ou <span class="btn">✅ Retirado</span>): clique quando o pedido chegar.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>Se ninguém clicar, o sistema dá baixa sozinho <b>4 horas</b> depois.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">📲 Avisar cliente</span> abre o WhatsApp com a mensagem da etapa e o link.</span></li>
+                </ol>
+                <div class="chat">
+                  <p class="chat-who">Aviso da loja para o cliente</p>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1512103554</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/a4hrC5cjaf</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
+                </div>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/saiu-para-entrega.webp?v=1" width="304" height="172" alt="Pedido que saiu para entrega, com o botão Entregue, o tempo até a baixa automática e o botão Avisar cliente" loading="lazy" decoding="async" /><span class="pin" data-shot="saiu-para-entrega" data-pin="1" style="left: 6.9%; top: 23.7%" aria-hidden="true">1</span><span class="pin" data-shot="saiu-para-entrega" data-pin="2" style="left: 6.9%; top: 43.5%" aria-hidden="true">2</span><span class="pin" data-shot="saiu-para-entrega" data-pin="3" style="left: 6.9%; top: 69.6%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O cliente acompanha pelo link</h3>
+                <p>O link da mensagem abre esta página no celular do cliente. Ela mostra as etapas, os itens e o total, e se atualiza sozinha a cada minuto.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>A etapa atual fica em destaque.</span></li>
+                </ol>
+                <p class="note">🔒 A página nunca mostra o endereço, o telefone nem o sobrenome do cliente. Depois do fechamento de caixa, ela avisa que o pedido foi concluído.</p>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-acompanha.webp?v=1" width="390" height="844" alt="Página de acompanhamento do pedido no celular do cliente, com a linha do tempo das etapas" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-acompanha" data-pin="1" style="left: 8.7%; top: 56.5%" aria-hidden="true">1</span></div></div>
+              </figure>
+            </li>
           </ol>
         </div>
       </details>

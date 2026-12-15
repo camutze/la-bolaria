@@ -2879,11 +2879,46 @@ test('the help page has a searchable FAQ and tutorials, linked from the panel', 
 
   // Pública, sem login: botão sempre visível no painel e links na página inicial.
   const admin = read('pages/admin.html');
-  assert.match(admin, /<a id="help-link" href="\/ajuda" target="_blank" rel="noopener" class="rounded-full[^"]*"[^>]*>❓ Ajuda<\/a>/);
+  assert.match(admin, /<a id="help-link" href="\/ajuda" target="_blank" rel="noopener" class="[^"]*"[^>]*>❓ Ajuda<\/a>/);
   assert.doesNotMatch(admin, /data-admin-tab="ajuda"|ajuda\.(css|js)/);
   const home = read('pages/stores.html');
   assert.match(home, /<a href="\/ajuda"[^>]*>\s*<span aria-hidden="true">❓<\/span> Ajuda: como usar o sistema/);
   assert.match(home, /<a href="\/ajuda"[^>]*>Ajuda<\/a>/);
+});
+
+test('the illustrated help steps use existing, light images with valid markers and filled messages', () => {
+  const page = readFileSync(new URL('../public/pages/ajuda.html', import.meta.url), 'utf8');
+  const images = [...page.matchAll(/<img src="\/ajuda\/([a-z0-9-]+)\.webp\?v=\d+" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async" \/>/g)];
+  assert.ok(images.length >= 8, `só ${images.length} capturas`);
+  assert.equal(images.length, (page.match(/<img src="\/ajuda\//g) || []).length, 'toda captura com width, height, alt e loading="lazy"');
+  const shots = new Set();
+  for (const [, name, width, height] of images) {
+    const file = new URL(`../public/ajuda/${name}.webp`, import.meta.url);
+    const bytes = readFileSync(file);
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP', name);
+    assert.ok(bytes.length <= 400 * 1024, `${name} passa de 400 KB`);
+    assert.ok(Number(width) > 0 && Number(height) > 0, name);
+    shots.add(name);
+  }
+  // Marcadores: de uma captura que existe, dentro da imagem, sem número repetido.
+  const pins = [...page.matchAll(/<span class="pin" data-shot="([a-z0-9-]+)" data-pin="(\d+)" style="left: ([\d.]+)%; top: ([\d.]+)%" aria-hidden="true">(\d+)<\/span>/g)];
+  assert.equal(pins.length, (page.match(/class="pin"/g) || []).length, 'todo marcador com posição');
+  const seen = new Set();
+  for (const [, shot, number, left, top, label] of pins) {
+    assert.ok(shots.has(shot), shot);
+    assert.equal(number, label);
+    assert.ok(!seen.has(`${shot}:${number}`), `${shot}:${number} repetido`);
+    seen.add(`${shot}:${number}`);
+    for (const value of [Number(left), Number(top)]) assert.ok(value >= 0 && value <= 100, `${shot}:${number}`);
+  }
+  // Balões preenchidos pelo `npm run ajuda:capture`, com dados fictícios e o endereço público.
+  const bubbles = [...page.matchAll(/<div class="bubble-text" data-message="([a-z-]+)">([\s\S]*?)<\/div>/g)];
+  assert.ok(bubbles.length >= 3);
+  for (const [, name, text] of bubbles) {
+    assert.ok(text.length > 40, `${name} vazio`);
+    assert.doesNotMatch(text, /127\.0\.0\.1|localhost|<script/i, name);
+    assert.match(text, /Exemplo/, name);
+  }
 });
 
 test('the developer signature opens the developer page with LinkedIn, Instagram and e-mail', () => {

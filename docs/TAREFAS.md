@@ -52,7 +52,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 1. **Ambiente local, nunca a produção:** `wrangler dev` com D1 e R2 locais (`.wrangler/`, já no `.gitignore`) e um `.dev.vars` local (já ignorado) com um `SESSION_SECRET` só de teste.
 2. **Dados fictícios:** `scripts/ajuda/seed.mjs` aplica as migrations no banco local, importa o `docs/cardapio-com-fotos.zip` pelas mesmas rotas do painel (`backup/import/image` e `apply`) e cria uma loja "La Bolaria Exemplo", cupons, uma promoção e pedidos em todos os estados (pendente, em preparo, saiu para entrega, encomenda, cancelado) com clientes inventados ("Ana Exemplo", WhatsApp `(41) 90000-0000`). **Nenhum dado real**: o repositório é público.
 3. **Sessão sem Google:** o script gera o token de sessão com o mesmo formato do `cloudflare/auth.mjs`, assinado com o `SESSION_SECRET` local, e o grava no `localStorage` antes de abrir o painel.
-4. **Captura:** `scripts/ajuda/capture.mjs` abre o Chromium pelo DevTools Protocol (WebSocket nativo do Node 24, sem dependências novas), com uma lista de cenas: endereço, tamanho da tela (390×844 ou 1280×800), ações (clicar, digitar, abrir um `<details>`, rolar) e o recorte (um seletor ou a tela). Grava PNG e converte para WebP (Pillow, já instalado). Data e hora fixas, para os números dos pedidos não mudarem a cada rodada.
+4. **Captura:** `scripts/ajuda/capture.mjs` abre o Chromium pelo DevTools Protocol (WebSocket nativo do Node 24, sem dependências novas), com uma lista de cenas: endereço, tamanho da tela (390×844 ou 1280×800), ações e o recorte (um seletor, a tela ou um retângulo). O Chromium grava WebP direto. Os horários dos pedidos são espalhados no banco local ("feito há 4 min", "saiu há 38 min"); os números mudam a cada rodada, e tudo bem.
 5. `npm run ajuda:capture` roda tudo; as imagens geradas são commitadas.
 
 **Passo a passo ilustrado** (os 10 cartões de hoje, mais 3 novos)
@@ -60,8 +60,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 - Existentes: do pedido à entrega (aprovar, frete, rejeitar, mensagem, PDF, etapas, "Avisar cliente", baixa automática), fechar o caixa (e as 4 abas da planilha), cadastrar produto, preços pela planilha, cupom, promoção, criar a loja, funcionamento e agenda, Google Drive e Agenda.
 
 **Ordem de execução** (um commit por etapa; o deploy no fim de cada uma é liberado nesta fase)
-1. **Ambiente de captura:** `seed.mjs`, `capture.mjs`, `npm run ajuda:capture`; conferir que nada sai do computador e que só há dados fictícios.
-2. **Piloto:** "Do pedido à entrega" e "Primeiros passos" ilustrados, para o usuário aprovar o visual antes do resto.
+1. ~~**Ambiente de captura**~~ e 2. ~~**Piloto**~~ ("Primeiros passos" e "Do pedido à entrega"): feitos em 15/12/2026. **Aguardando o usuário aprovar o visual** antes de seguir.
 3. **Demais cartões**, e as capturas pequenas nas perguntas frequentes.
 4. **Fechamento:** AGENTS (pasta `public/ajuda/`, scripts e a regra "mudou o painel? rode `npm run ajuda:capture` e revise o texto da Ajuda e o manual.txt"); apagar este item.
 
