@@ -36,6 +36,50 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Implementar
 
+### 8. Manual ilustrado (M a G)
+
+**Pedido (15/12/2026):** o manual do sistema com imagens, no mesmo estilo da página de Ajuda. **Decidido pelo usuário:** só uma página no site, **sem PDF**; capturas de **celular e computador**; escrito para a **equipe das lojas** (Cléia e funcionárias), com linguagem simples e foco no dia a dia. O texto de partida é o [manual.txt](./manual.txt).
+
+**Desenho**
+- **Endereço:** `/manual` (slug reservado em `RESERVED_UNIT_SLUGS`, rota no `worker.mjs` como `/ajuda`), página pública como a Ajuda. Arquivos: `public/pages/manual.html`, `public/script/manual.js` (só o sumário e o capítulo atual) e as imagens em `public/manual/` (WebP). Links: botão "📖 Manual ilustrado" no topo da Ajuda e nas respostas que têm capítulo correspondente ("Ver com imagens"); o "❓ Ajuda" do painel continua levando à Ajuda.
+- **Estilo:** o mesmo da Ajuda (variáveis `--sage`, `--olive-dark`, `--cream`, `--gold`; Playfair Display e Plus Jakarta Sans; cartões arredondados; CSS próprio, sem Tailwind). Capa curta com o logo, sumário com os capítulos em cartões (ícone + nome + "5 min"), e cada capítulo com passos numerados.
+- **Passo ilustrado:** texto do passo ao lado da captura (no celular, embaixo). Sobre a captura, marcadores dourados numerados (①②③) posicionados em % por HTML/CSS, **não desenhados na imagem**: trocar a captura não obriga a refazer as marcações, e o texto continua pesquisável e lido pelo leitor de tela. Caixas "💡 Dica" e "⚠️ Atenção" no estilo do `.note`.
+- **Celular e computador:** pedidos, andamento, aprovação pelo link e a visão do cliente (cardápio, sacola, página `/p/`) em moldura de celular; cardápio, planilha, cupons, promoções, lojas, agenda e backup em moldura de navegador. Molduras feitas em CSS.
+- **Mensagens do WhatsApp:** não dá para capturar o app; viram um balão de conversa em HTML com o texto real gerado pelo sistema (sem a marca do WhatsApp).
+- **Leveza:** imagens WebP, `loading="lazy"`, `width`/`height` fixos (a página não pula), uma versão de 2x para telas nítidas. Meta: menos de 3 MB no total.
+
+**Capturas reproduzíveis** (para refazer quando o painel mudar, com um comando)
+1. **Ambiente local, nunca a produção:** `wrangler dev` com D1 e R2 locais (`.wrangler/`, já no `.gitignore`) e um `.dev.vars` local (já ignorado) com um `SESSION_SECRET` só de teste.
+2. **Dados fictícios:** `scripts/manual/seed.mjs` aplica as migrations no banco local, importa o `docs/cardapio-com-fotos.zip` pelas mesmas rotas do painel (`backup/import/image` e `apply`) e cria uma loja "La Bolaria Exemplo", cupons, uma promoção e pedidos em todos os estados (pendente, em preparo, saiu para entrega, encomenda, cancelado) com clientes inventados ("Ana Exemplo", WhatsApp `(41) 90000-0000`). **Nenhum dado real**: o repositório é público.
+3. **Sessão sem Google:** o script gera o token de sessão com o mesmo formato do `cloudflare/auth.mjs`, assinado com o `SESSION_SECRET` local, e o grava no `localStorage` antes de abrir o painel.
+4. **Captura:** `scripts/manual/capture.mjs` abre o Chromium pelo DevTools Protocol (WebSocket nativo do Node 24, sem dependências novas), com uma lista de cenas: endereço, tamanho da tela (390×844 ou 1280×800), ações (clicar, digitar, abrir um `<details>`, rolar) e o recorte (um seletor ou a tela). Grava PNG e converte para WebP (Pillow, já instalado). Data e hora fixas na captura, para os números dos pedidos não mudarem a cada rodada.
+5. `npm run manual:capture` roda tudo; as imagens geradas são commitadas.
+
+**Capítulos** (os do manual.txt, agrupados para a equipe)
+1. Primeiros passos: entrar no painel, as abas, a tela de espera, onde fica a Ajuda.
+2. O pedido chegou: a mensagem do cliente, o link de aprovação, aprovar (retirada e entrega, frete), rejeitar, a mensagem de aprovação, o PDF.
+3. Em andamento: as etapas, "Avisar cliente", "Entregue"/"Retirado", a baixa automática e o que o cliente vê na página `/p/`.
+4. Encomendas: a lista Agendados, o Google Agenda.
+5. Fechar o caixa: o botão, a planilha (as 4 abas) e o que fica de fora.
+6. Cardápio: produto novo, tamanhos, foto, indisponível, categorias.
+7. Preços pela planilha.
+8. Cupons e promoções.
+9. A loja: links, botões, dias de funcionamento, datas bloqueadas e agenda.
+10. Backup e Google Drive (curto).
+11. O que o cliente vê: Linktree, cardápio, sacola, "Hoje não abrimos".
+
+**Ordem de execução** (um commit por etapa; o deploy no fim de cada uma é liberado nesta fase)
+1. **Ambiente de captura:** `seed.mjs`, `capture.mjs`, `npm run manual:capture`; conferir que nada sai do computador e que só há dados fictícios.
+2. **Piloto:** página `/manual` com capa, sumário e os capítulos 2 e 3 completos, para o usuário aprovar o visual antes do resto.
+3. **Demais capítulos.**
+4. **Ligações:** botão na Ajuda, "Ver com imagens" nas respostas; AGENTS (arquivos, a regra "mudou o painel? rode `npm run manual:capture` e revise o texto"); apagar este item.
+
+**Testes:** toda imagem citada existe e tem `width`/`height` e `alt`; os links do sumário apontam para ids existentes; os marcadores têm posição entre 0% e 100%; `/manual` serve a página e `manual` é slug reservado; nenhuma imagem passa de 400 KB.
+
+**Cuidados**
+- Não use capturas da produção nem dados de clientes reais.
+- O texto segue o painel: ao mudar um botão, atualize a Ajuda, o manual.txt e o manual ilustrado (refaça as capturas).
+
 ### 1. Rotatividade dos itens (M)
 
 **Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.
@@ -57,7 +101,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
    - Para nunca contar em dobro (um purge que falha devolve os pedidos ao próximo fechamento), crie `orders.sales_counted INTEGER NOT NULL DEFAULT 0`: some só os pedidos com 0 e marque 1 no mesmo `batch`.
 3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve, por produto e tamanho, a quantidade, a receita e a média por dia, mais a lista de produtos disponíveis sem venda no período.
 4. **Painel:** uma seção "Rotatividade" na aba Pedidos (ou uma aba nova, "Relatórios"), com período (7, 30 ou 90 dias, ou personalizado), loja, a tabela ordenável e "Baixar planilha" (.xlsx), que reaproveita o `buildXlsx` de `public/script/admin/sheets.js`.
-5. **Backup v6:** inclua `product_sales` (hoje o backup está na v5).
+5. **Backup v7:** inclua `product_sales` (hoje o backup está na v6).
 6. **Testes:**
    - o fechamento soma corretamente, só os aprovados, com tamanhos separados, sem contar em dobro com `sales_counted`;
    - encomenda futura não entra;
