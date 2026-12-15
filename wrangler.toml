@@ -34,7 +34,7 @@ bucket_name = "la-bolaria-cardapio"
 
 [vars]
 ALLOWED_ORIGINS = "https://la.bolaria.workers.dev,http://localhost:8000,http://127.0.0.1:8000,http://localhost:8787,http://127.0.0.1:8787"
-GOOGLE_CLIENT_ID = "467302088209-dnko8a8lepvetjo4sqem3q521rkau9da.apps.googleusercontent.com"
+GOOGLE_CLIENT_ID = "654111692373-db36egthptf8utk3o1vcme8v60u8m3rm.apps.googleusercontent.com"
 ADMIN_GOOGLE_EMAIL = "labolariahauer@gmail.com"
 
 # Backup no Google Drive: roda todo dia às 3h (Brasília) e só envia nos dias escolhidos no painel.

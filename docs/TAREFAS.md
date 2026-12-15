@@ -14,7 +14,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 ## Aguardando (sem desenvolvimento)
 
 - [ ] **Terminar a publicação na La Bolaria.** Desde 15/12/2026 o site está no ar em `https://la.bolaria.workers.dev` (D1, R2, migrations 0001 a 0017 e `SESSION_SECRET` prontos). Falta:
-  - no Google Cloud, acrescentar `https://la.bolaria.workers.dev` às "Origens JavaScript autorizadas" do ID do cliente (o `GOOGLE_CLIENT_ID` ainda é de um projeto da conta pessoal: decida se fica; se a tela de consentimento estiver em "Teste", acrescente `labolariahauer@gmail.com` como usuária de teste);
+  - o login usa, desde 15/12/2026, o ID do cliente `654111692373-…` do projeto "La Bolaria" no Google Cloud da conta `labolariahauer@gmail.com` (origens `https://la.bolaria.workers.dev` e `http://localhost:8787`); o projeto antigo, `467302088209-…`, era da conta pessoal do desenvolvedor e não é mais usado;
   - primeiro login no painel com `labolariahauer@gmail.com`;
   - importar `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup";
   - conferir no navegador o resto do passo 9 do IMPLANTACAO (Linktree, pedido de teste, PDF).
