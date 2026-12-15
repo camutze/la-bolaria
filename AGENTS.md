@@ -23,7 +23,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `public/`: o site (HTML, `css/`, `script/`, `src/` com o logo, `pages/`, ícones);
   - `cloudflare/`: o Worker e as migrations;
   - `tests/`: os testes;
-  - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [howInstall](./docs/howInstall.md) (instalação num computador novo), [ideias](./docs/ideias.md) e `imagens/`;
+  - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [howInstall](./docs/howInstall.md) (instalação num computador novo), [ideias](./docs/ideias.md), `imagens/` e [cardapio.json](./docs/cardapio.json);
+  - `docs/cardapio.json` (desde 15/12/2026): só o cardápio (categorias, produtos com as descrições no estilo da marca, e tamanhos), no formato do backup versão 5, sem lojas, pedidos, cupons nem descontos. Importá-lo **substitui tudo**, inclusive as lojas; as fotos (`image_key`) ficam só no ZIP de backup, fora do repositório;
   - backups (`.zip` e `.sql`) nunca ficam no repositório, que é **público**: o `.gitignore` recusa `*.zip`. Em 14/12/2026 um ZIP do painel foi commitado por engano em `docs/backup cardapio/` (commit `7927a27`) e depois retirado;
   - na raiz ficam só o `README.md`, este `AGENTS.md` (os agentes o leem automaticamente da raiz) e a configuração.
 - **Secrets e cobrança:**

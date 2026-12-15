@@ -1,0 +1,2934 @@
+{
+  "format": "la-bolaria-d1-backup",
+  "version": 5,
+  "exportedAt": "2026-12-14T22:04:13.069Z",
+  "tables": {
+    "units": [],
+    "categories": [
+      {
+        "id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Nossos Bolos",
+        "icon": "cake",
+        "color": "#688048",
+        "description": "Bolos caseiros com aquele toque mineiro, do jeitinho da casa de vó. Tamanhos baby, médio e grande.",
+        "position": 0
+      },
+      {
+        "id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha",
+        "icon": "waves",
+        "color": "#C9852C",
+        "description": "Bolo na forma, afundadinho em cobertura cremosa. Para comer de colher.",
+        "position": 1
+      },
+      {
+        "id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote",
+        "icon": "cup-soda",
+        "color": "#B05A6A",
+        "description": "Camadas de bolo e creme no pote, prontas para levar.",
+        "position": 2
+      },
+      {
+        "id": "30e94f0b-b315-445b-afe9-7fe91e870c16",
+        "name": "Molhadinhos",
+        "icon": "droplets",
+        "color": "#4F86A0",
+        "description": "Bolos bem molhadinhos e geladinhos.",
+        "position": 3
+      },
+      {
+        "id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broas",
+        "icon": "wheat",
+        "color": "#B07A1F",
+        "description": "Broas mineiras, perfeitas com café.",
+        "position": 4
+      },
+      {
+        "id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Fit & Diet",
+        "icon": "leaf",
+        "color": "#4F8A5B",
+        "description": "Opções fit e diet, sem abrir mão do sabor.",
+        "position": 5
+      },
+      {
+        "id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Tortas",
+        "icon": "cake-slice",
+        "color": "#916E2A",
+        "description": "Tortas cremosas para dividir (ou não).",
+        "position": 6
+      },
+      {
+        "id": "51d3ce6f-b853-4e1f-bb2c-2b026303431b",
+        "name": "Pudim e Curau",
+        "icon": "circle-dot",
+        "color": "#A0522D",
+        "description": "",
+        "position": 7
+      },
+      {
+        "id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Coberturas no Bolo",
+        "icon": "paintbrush",
+        "color": "#7A4E2D",
+        "description": "Deixe seu bolo ainda mais especial. Preço por tamanho do bolo.",
+        "position": 8
+      },
+      {
+        "id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Coberturas no Pote",
+        "icon": "package",
+        "color": "#8E5A9B",
+        "description": "Coberturas, mousses e geleias para levar.",
+        "position": 9
+      },
+      {
+        "id": "b49ff1be-3133-439b-862f-7ba1c7a2d677",
+        "name": "Adicionais",
+        "icon": "circle-plus",
+        "color": "#6B7A3A",
+        "description": "Complementos para o seu bolo.",
+        "position": 10
+      }
+    ],
+    "products": [
+      {
+        "id": "8fbe03c0-1e70-4311-9ce4-c56daffad683",
+        "category_id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Bolo Fit de Banana",
+        "description": "Bolo de banana macio e perfumado, numa versão fit para cuidar de você sem abrir mão do carinho. Ótimo no café da manhã ou no lanche pós-treino.",
+        "tags": "[]",
+        "price_cents": 2700,
+        "image_key": "products/a7923c00-66fa-4a85-9d2f-439671e2d222.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "652d2fee-20c2-4a05-9992-dcfdc4fc6cb6",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Amendoim",
+        "description": "Cheirinho de festa junina o ano inteiro! Massa fofinha com amendoim torrado de verdade, daquele que lembra paçoca e infância no interior. Uma fatia pede um café coado, e a segunda já vem sem pedir.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/97326b22-2f64-48d0-bbaf-088ec5c440af.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "02fcd4ec-c785-4cf7-9946-eef919af1659",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Abacaxi com Coco",
+        "description": "Camadas de bolo fofinho, creme de coco e abacaxi, num pote que é puro frescor. Leve, tropical e pronto para acompanhar você aonde for.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/a007b3b2-1f8a-4737-b37d-18bfa8178fcd.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "85df17e9-cb62-43ff-b5f2-03933b54d3bc",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa de Coco e Erva-Doce",
+        "description": "Broa macia com coco e o perfume suave da erva-doce, como as que saíam do forno de lenha nas fazendas de Minas. Pede café coado e prosa boa.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/59bf5530-3639-4ddb-bfdc-b87256893376.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "a9bc67bc-6fa7-4841-9dc6-c41fbe1fd902",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Amendoim",
+        "description": "Cobertura cremosa de amendoim, com aquele sabor de paçoca que lembra festa junina. Deixa o seu bolo com cara de arraiá.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c822e802-c7ab-4276-9000-177fcc8ff30d",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Brigadeiro de Chocolate",
+        "description": "Brigadeiro de chocolate cremoso no pote, para rechear, cobrir ou comer de colher sem cerimônia.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/d2a3dce1-e6c7-45d8-956e-bedba61227b6.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "4becfd73-df8d-4397-84f1-5fc1626c98e7",
+        "category_id": "30e94f0b-b315-445b-afe9-7fe91e870c16",
+        "name": "Esponja de Chocolate",
+        "description": "Bolo de chocolate tão molhadinho que parece esponja: cada pedaço guarda calda de chocolate. Servido geladinho, derrete na boca.",
+        "tags": "[]",
+        "price_cents": 3900,
+        "image_key": "products/d10b08cd-9483-473c-806c-8dd8426a140b.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "bc10b592-8033-46e0-9caf-e5471ffce094",
+        "category_id": "b49ff1be-3133-439b-862f-7ba1c7a2d677",
+        "name": "Gotas de Chocolate",
+        "description": "Gotas de chocolate para salpicar no seu bolo e deixar cada mordida mais divertida.",
+        "tags": "[]",
+        "price_cents": 700,
+        "image_key": "products/709e50a8-dd74-48ca-864b-4a24d111be47.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "1e864869-a8af-4c1f-9cbf-93255a8e52ad",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Cenoura com Brigadeiro de Chocolate",
+        "description": "O bolo de cenoura fofinho mergulhado numa piscina de brigadeiro de chocolate cremoso. É pegar a colher e se jogar, sem culpa e com muito carinho.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/85492b13-24bf-4dfb-90cb-59c06922c79e.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "f52c2921-9ca4-4c80-8d18-d8979fe4088e",
+        "category_id": "51d3ce6f-b853-4e1f-bb2c-2b026303431b",
+        "name": "Pudim",
+        "description": "Pudim de leite cremoso, lisinho e com calda de caramelo dourada escorrendo pelos lados. O doce que encerra o almoço de domingo com chave de ouro.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/7b176c76-a79a-4223-bf39-91fa706e7522.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "f1c99e7e-b329-4d2d-8306-9c336dc73b55",
+        "category_id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Torta Banoffee",
+        "description": "Base crocante, doce de leite cremoso, bananas e uma nuvem de creme por cima. A clássica banoffee com o nosso carinho caseiro, para dividir (ou não).",
+        "tags": "[]",
+        "price_cents": 12000,
+        "image_key": "products/8d9ae887-7d53-45a2-b8cb-ab61ae9f6649.webp",
+        "available": 1,
+        "position": 0,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "d2fb8783-09ef-452c-84b9-000bc0116bce",
+        "category_id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Bolo Fit de Maçã",
+        "description": "Pedacinhos de maçã numa massa leve e úmida, em versão fit. O sabor caseiro que você ama, mais leve para o dia a dia.",
+        "tags": "[]",
+        "price_cents": 2700,
+        "image_key": "products/42d89b3b-e853-4b1b-94ce-8c975eb1ed1d.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "f32eac2d-a66e-4c50-a8e6-345de5751aa8",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Banana com Canela",
+        "description": "Banana madurinha e canela, a dupla que perfuma a casa toda. Massa úmida, macia e com gostinho de domingo na cozinha da vó. Simples do jeito que bolo caseiro tem que ser.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/7cc73163-c47f-462d-a7df-c061619e1776.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "80569c7c-2824-4c25-957c-6789d5fcb629",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote Banoffee",
+        "description": "Bolo, doce de leite, banana e creme em camadas generosas, inspirado na clássica torta banoffee. Uma sobremesa completa cabendo na palma da mão.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/21aeee29-dd20-4a20-ac05-748a1499af3f.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "0f5abecf-2757-45bd-92ca-b1f9ad8dfdde",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa de Fubá com Goiabada",
+        "description": "Broa de fubá douradinha com pedaços de goiabada derretendo por dentro. Tradição mineira em cada mordida, perfeita para o café da tarde.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/e53eee2e-1cd4-4a8a-b452-3f7b0377f287.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "df0263bc-45cd-4ef9-93b5-e5ba3f6a0693",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Brigadeiro de Chocolate",
+        "description": "Brigadeiro de chocolate cremoso espalhado generosamente por cima do bolo. O toque que transforma qualquer fatia em festa.",
+        "tags": "[]",
+        "price_cents": 1600,
+        "image_key": null,
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "afc06feb-b539-4d4c-85b4-7bc88d87e58a",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Brigadeiro de Ninho",
+        "description": "Brigadeiro de Ninho cremoso no pote. Para dar um carinho extra ao bolo, ou à sua tarde, direto na colher.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/2d85d049-fda6-46a2-b0bd-66163d17b38a.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "2d7ae099-69d5-4e38-b19c-c1f52b7f41df",
+        "category_id": "51d3ce6f-b853-4e1f-bb2c-2b026303431b",
+        "name": "Curau",
+        "description": "Curau de milho verde cremoso, polvilhado com canela, feito do jeitinho da roça. Sabor de festa junina e de infância no interior de Minas.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/bfa6dec0-2fe6-4111-adf8-e85b718007a3.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "671ea14f-ddd9-42a1-84a0-c2d5111b8404",
+        "category_id": "30e94f0b-b315-445b-afe9-7fe91e870c16",
+        "name": "Fofinho de Ninho",
+        "description": "Massa leve e fofinha, encharcada de creme de Ninho e servida bem geladinha. Um abraço doce e gelado nos dias de calor.",
+        "tags": "[]",
+        "price_cents": 3900,
+        "image_key": "products/cec061a0-1850-4aa4-857d-3e5b3efe613c.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "9e59117e-5091-4611-8349-6929717c3dd1",
+        "category_id": "b49ff1be-3133-439b-862f-7ba1c7a2d677",
+        "name": "Granulado",
+        "description": "Granulado de chocolate para finalizar o bolo com cara de festa de aniversário de criança.",
+        "tags": "[]",
+        "price_cents": 400,
+        "image_key": "products/8ba41c74-da20-435d-8d13-941e8b0a2933.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "e2e9b8a5-bf97-4c83-96fa-9658214d8685",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Chocolate ao Duo",
+        "description": "Bolo de chocolate afundadinho em duas coberturas cremosas que se encontram na forma. Uma colherada de cada lado, ou as duas de uma vez: você escolhe.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/8779b47f-d45a-4c06-a261-f0803f4f31ba.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "6640be03-02d6-40d4-ab4d-236863a4f0bd",
+        "category_id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Torta de Chocolate com Maracujá",
+        "description": "Chocolate intenso e maracujá azedinho em camadas cremosas. Um contraste marcante que faz sucesso em qualquer mesa de comemoração.",
+        "tags": "[]",
+        "price_cents": 12000,
+        "image_key": "products/28ba7c77-cf18-4cde-b722-d6eff7ae5007.webp",
+        "available": 1,
+        "position": 1,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "af2a4353-8011-43d4-b567-ef90e601cfa9",
+        "category_id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Bolo Diet de Cenoura",
+        "description": "Nosso bolo de cenoura fofinho em versão diet. O mesmo sabor de infância, pensado para quem precisa ou prefere controlar o açúcar.",
+        "tags": "[]",
+        "price_cents": 2400,
+        "image_key": "products/cb542f30-41ac-46b5-be75-f1e2a3b3a522.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "4d9b44da-470d-47bd-8d29-8a5239bcf642",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Café",
+        "description": "Para quem não vive sem um cafezinho: massa macia feita com café de verdade, de aroma marcante e sabor aconchegante. Fica perfeito na xícara ao lado, puro carinho mineiro.",
+        "tags": "[]",
+        "price_cents": 3700,
+        "image_key": null,
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "be596ef7-2d3f-47cd-bf05-01b826a4a18d",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Café com Brigadeiro de Chocolate",
+        "description": "Camadas de bolo de café e brigadeiro de chocolate cremoso. O cafezinho da tarde e a sobremesa juntos, prontos para levar.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/c5ea8db7-946f-48a5-ab1e-c846b39c957d.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "1e385731-11a5-4ab4-a421-760f2bb646c5",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa de Fubá com Queijo",
+        "description": "Fubá e queijo, a combinação mais mineira que existe. Broa macia por dentro, casquinha dourada e aquele salgadinho do queijo que equilibra tudo.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/967c91f8-8e19-475d-86e8-6f0a0ab9c1d6.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c4954c93-abdf-4cec-93a1-6ddf47a0f548",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Brigadeiro de Ninho",
+        "description": "Brigadeiro de Ninho branquinho e cremoso sobre o seu bolo. Doce suave e carinho de sobra em cada fatia.",
+        "tags": "[]",
+        "price_cents": 1600,
+        "image_key": null,
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "95d512c4-3c16-4f9e-81f9-cf518f0b6934",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Chocolate ao Leite",
+        "description": "Chocolate ao leite cremoso no pote, pronto para cobrir bolo, frutas ou o que a vontade pedir.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/55df902b-8203-4a3d-ad3e-8a5efaa94412.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "8363f5b8-6cde-4422-9223-412685e1a0a4",
+        "category_id": "b49ff1be-3133-439b-862f-7ba1c7a2d677",
+        "name": "Granulé",
+        "description": "Granulé crocante de chocolate para dar textura e charme à cobertura do seu bolo.",
+        "tags": "[]",
+        "price_cents": 500,
+        "image_key": null,
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "a50ba411-7a5d-46e0-962f-292ed77f6291",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Chocolate com Brigadeiro de Ninho e Nutella",
+        "description": "Bolo de chocolate coberto de brigadeiro de Ninho e fios generosos de Nutella. Um mergulho de cremosidade para os dias que pedem um mimo caprichado.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/be8784fe-d910-42cd-837a-ee78768dc567.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "5f6d2de1-4515-4a01-805c-7b0297d22b5e",
+        "category_id": "30e94f0b-b315-445b-afe9-7fe91e870c16",
+        "name": "Toalha Felpuda",
+        "description": "O clássico de festa de família: bolo bem molhadinho, cobertura cremosa e coco ralado por cima, como uma toalha felpuda. Geladinho, não tem quem resista.",
+        "tags": "[]",
+        "price_cents": 3000,
+        "image_key": "products/9fdbcb80-2b4a-46d2-ae2f-b8ba88bebfdb.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "7732c046-5206-4bcc-8c00-4fa01c8a7ae4",
+        "category_id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Torta Delícia de Abacaxi",
+        "description": "Camadas cremosas com abacaxi e creme suave, geladinha e refrescante. Aquela sobremesa de almoço de família que todo mundo pede a receita.",
+        "tags": "[]",
+        "price_cents": 12900,
+        "image_key": "products/8f9b7f77-7a15-4e42-a391-5554c9e63814.webp",
+        "available": 1,
+        "position": 2,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "f693e922-e254-4dd6-91f5-80981b407d48",
+        "category_id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Bolo Diet de Laranja",
+        "description": "Bolo de laranja úmido e perfumado em versão diet. Cítrico, leve e perfeito para acompanhar o café sem culpa.",
+        "tags": "[]",
+        "price_cents": 2400,
+        "image_key": "products/73e46baa-8410-4d84-a6c3-20cdca55a7bc.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "b293a062-60f2-4393-8f58-d8c38a8376e5",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Café com Brigadeiro de Chocolate",
+        "description": "O nosso bolo de café ganhou um abraço de brigadeiro de chocolate cremoso. Amargo e doce na medida certa, para a pausa da tarde virar o melhor momento do dia.",
+        "tags": "[]",
+        "price_cents": 5900,
+        "image_key": "products/342d17e3-fd6f-445a-843d-d0effffb5146.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "1b729042-24d2-4ec4-aa85-caf6e4c30efb",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Cenoura com Chocolate",
+        "description": "Nosso bolo de cenoura fofinho em camadas com cobertura de chocolate cremosa. O clássico da casa da vó, agora no pote e pronto para a sua bolsa.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/cfc4d7bc-2d65-45ff-8983-767ff740859d.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "dfc21646-f854-416b-ad07-2d51d985e27e",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa de Fubá Fofinho",
+        "description": "A broa simples e fofinha de fubá, do jeito que a vó fazia para o lanche da tarde. Leve, perfumada e companheira fiel do café passado na hora.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/242b72af-df2a-4e9f-a887-5c4fadce9e28.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "1535ac7a-11ae-4300-a51d-ebf6e783eec6",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Chocolate ao Leite",
+        "description": "Chocolate ao leite cremoso e brilhante cobrindo o seu bolo. Clássico, gostoso e sempre bem-vindo.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "49e6deee-7572-498b-a78f-e842404a946b",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Doce de Leite",
+        "description": "Doce de leite cremoso com sabor de fazenda mineira, no pote. Vai bem no bolo, no pão, na fruta e na colher.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/ed5606d7-00a8-4357-99a5-cd9292d2c298.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "2e77ab5c-416b-4e95-8da2-a974bf0e7da9",
+        "category_id": "b49ff1be-3133-439b-862f-7ba1c7a2d677",
+        "name": "Morangos",
+        "description": "Morangos fresquinhos para enfeitar e dar frescor ao seu bolo. Lindo e gostoso.",
+        "tags": "[]",
+        "price_cents": 500,
+        "image_key": "products/1e100242-6a3a-42bb-a706-c91bb257c3c4.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "32ddca61-63ec-4e24-abda-1240460d6b00",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Chocolate com Chocolate",
+        "description": "Para quem acha que chocolate nunca é demais: bolo de chocolate afundadinho em cobertura cremosa de chocolate. Intenso, molhadinho e de comer de colher.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/69ea1dc4-b04e-4715-b3e4-29aac8ccb651.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "4fd8556a-fa49-449c-bc68-bdaa1307f64f",
+        "category_id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Torta de Ferrero Rocher",
+        "description": "Chocolate, creme de avelã e crocância em camadas que lembram o famoso bombom. Uma torta elegante para os momentos especiais.",
+        "tags": "[]",
+        "price_cents": 12900,
+        "image_key": "products/a89e6b75-7331-4d4a-a5ef-a7186006f9ab.webp",
+        "available": 1,
+        "position": 3,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "54f1e7de-70c1-4149-90f4-725bf8b13bfa",
+        "category_id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Bolo Diet de Pamonha",
+        "description": "Bolo de Pamonha feito com milho in natura e assado na palha de milho natural.",
+        "tags": "[]",
+        "price_cents": 3900,
+        "image_key": "products/1ca17a87-0e5b-463b-9751-18d7b88c459b.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "215e4c00-71a4-4b7e-a4f5-aa9496b76b46",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Canela",
+        "description": "Massa fofinha e bem perfumada de canela, daquelas que enchem a cozinha de lembrança boa. Um clássico simples, que combina com café, chá e conversa comprida.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/130e5ef5-ca21-43cc-b6ba-6ea943d5de3a.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "1773afc4-cbd7-4be5-a898-880f2b1296e6",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Chocolate",
+        "description": "Camadas de bolo de chocolate e creme de chocolate, do fundo até a tampa. Simples, intenso e perfeito para matar a vontade em qualquer hora do dia.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/ab13d8f9-59a4-4b4c-93f5-30aa71b32d34.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "0626e078-d326-41c7-9e9e-3f694b59fd5f",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa de Milho com Queijo",
+        "description": "Milho e queijo numa broa macia e cheirosa, com gostinho de roça. Para começar o dia com o pé direito e o coração quentinho.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/299fee8b-f416-48f3-b4bd-4d97fbcf1fbb.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "80dbcb1e-6da1-4251-8485-e540cbf80bfe",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Doce de Leite",
+        "description": "Doce de leite cremoso, com aquele sabor de fazenda mineira, por cima do seu bolo. Simples assim, e perfeito assim.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "ecc450da-8801-4787-a7a2-2152c30a1ea1",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Ferrero Rocher",
+        "description": "Creme de chocolate com avelã e crocância no pote, inspirado no famoso bombom. Para transformar qualquer fatia em presente.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/6df98013-ba02-42a2-83a0-e93c16847aab.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "7295a3d5-466e-48bd-a4d9-147b8dd729b0",
+        "category_id": "b49ff1be-3133-439b-862f-7ba1c7a2d677",
+        "name": "Nutella",
+        "description": "Uma porção generosa de Nutella para deixar o seu bolo ainda mais irresistível.",
+        "tags": "[]",
+        "price_cents": 400,
+        "image_key": null,
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "f1df9df7-3695-47ba-9f35-f602cdd494ee",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Chocolate com Mousse de Maracujá",
+        "description": "O chocolate fofinho encontra a leveza azedinha da mousse de maracujá. Um contraste que surpreende na primeira colherada e conquista de vez na segunda.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/49cd5916-bb9c-4d8e-b3e3-30b4302f9a80.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "06699855-d228-4906-9ad4-363b25dc9226",
+        "category_id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Torta Nuvem de Ninho com Morango",
+        "description": "Creme de Ninho leve como uma nuvem, com morangos fresquinhos. Delicada, cremosa e linda de servir.",
+        "tags": "[]",
+        "price_cents": 12000,
+        "image_key": "products/b01c6c9c-7d3d-4c0d-a63b-5b941680e986.webp",
+        "available": 1,
+        "position": 4,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "3f42454a-7af0-455c-8022-d778e07f89af",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Cenoura",
+        "description": "O queridinho de todas as casas: massa alaranjada, fofinha e úmida, feita com cenoura fresquinha. É só cortar a primeira fatia que a família toda aparece na cozinha.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/f2be82b3-7807-40cd-8db2-05eb97ea9700.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "dda2e112-fdf2-4c20-ba50-3a2623a67824",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Chocolate com Nutella",
+        "description": "Bolo de chocolate em camadas com Nutella cremosa. Cada colherada chega até o fundo com aquele sabor que a gente ama.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/d4661baf-7f4e-4563-ab11-346a2768bcc1.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c2f19e53-0336-4925-8156-2741b53bc32b",
+        "category_id": "d8a71069-d548-48fd-827e-0a5aa1210c0d",
+        "name": "Broa Diet de Fubá com Queijo",
+        "description": "A clássica broa mineira de fubá com queijo em versão diet. Macia, saborosa e com todo o aconchego da receita tradicional.",
+        "tags": "[]",
+        "price_cents": 2400,
+        "image_key": "products/94ebfdc1-8df0-4d8a-a60b-c26d149dcad0.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "8b1d7d81-ef49-44f7-afa9-3d97f6783862",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa Mineira (Milho, Coco e Queijo)",
+        "description": "A nossa broa mais mineira: milho, coco e queijo juntos numa massa macia e douradinha. Uma receita que conta histórias de família a cada pedaço.",
+        "tags": "[]",
+        "price_cents": 2600,
+        "image_key": "products/33ee07a6-0d2b-4c27-970a-ca47c20059d5.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "11c2c925-9c43-4826-825f-96ef39771ee9",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Ferrero Rocher",
+        "description": "Creme de chocolate com avelã e crocância por cima do bolo, inspirado no famoso bombom. Um toque elegante para ocasiões especiais.",
+        "tags": "[]",
+        "price_cents": 1600,
+        "image_key": null,
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "53d0a0a6-898b-4d99-962c-d4e3b92fb0b6",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Geleia de Abacaxi",
+        "description": "Geleia de abacaxi brilhante e perfumada no pote. Fica linda sobre o bolo de coco ou de iogurte.",
+        "tags": "[]",
+        "price_cents": 2500,
+        "image_key": "products/4f60633e-5666-4c39-b7f0-1d8ec2db386b.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "80f07cc6-50e6-4b56-b3e2-7cba075404b4",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Chocolate com Prestígio",
+        "description": "Bolo de chocolate fofinho afundadinho em cobertura de prestígio, com coco cremoso e chocolate. O bombom que todo mundo ama, agora para comer de colher.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/b0ee5640-1db0-4e73-a261-b23c5835d961.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "f816eccb-6175-4228-ac0c-bc852e941846",
+        "category_id": "031c794b-364c-47c7-a7ab-6366051858f5",
+        "name": "Torta Red Velvet",
+        "description": "Massa red velvet aveludada em camadas com creme branquinho. Linda na mesa, deliciosa no prato e perfeita para celebrar quem você ama.",
+        "tags": "[]",
+        "price_cents": 13900,
+        "image_key": "products/ae0efd0a-539f-485a-a64e-76a232abcdfd.webp",
+        "available": 1,
+        "position": 5,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "5db9ed50-e31c-423d-8ed4-f5242db6f907",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Cenoura com Gotas de Chocolate",
+        "description": "Nosso bolo de cenoura fofinho, agora salpicado de gotas de chocolate em cada pedaço. Uma surpresa gostosa a cada mordida, que conquista criança e adulto.",
+        "tags": "[]",
+        "price_cents": 2400,
+        "image_key": "products/7a07aa53-965a-4d3c-8b45-1be7c1b340fd.webp",
+        "available": 1,
+        "position": 6,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "66d8703b-fff7-4009-b39a-af81de9691d2",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Chocolate com Mousse de Maracujá",
+        "description": "Camadas de bolo de chocolate e mousse de maracujá aerada. O doce e o azedinho na medida certa, num potinho que refresca.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/aa0c7a9d-2b14-4db9-8183-b81aad707a08.webp",
+        "available": 1,
+        "position": 6,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "48a7bba9-c506-43f3-993f-bf8378f40e28",
+        "category_id": "be668132-30af-48cb-8168-ce6e54342b83",
+        "name": "Broa Romeu e Julieta",
+        "description": "Queijo e goiabada, o casal mais apaixonado da confeitaria brasileira, numa broa de fubá macia. Doce e salgadinho no equilíbrio perfeito.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/d0bd586b-d18a-4672-8811-10dd65c7d0d9.webp",
+        "available": 1,
+        "position": 6,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c517881b-8081-4dad-b3dd-f8a23f1d8e08",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura Meio a Meio (Ninho com Chocolate)",
+        "description": "Metade brigadeiro de Ninho, metade chocolate: o seu bolo com dois sabores para agradar a família inteira.",
+        "tags": "[]",
+        "price_cents": 1600,
+        "image_key": null,
+        "available": 1,
+        "position": 6,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "0941ecd0-d977-4d9e-8649-22561e0f71e2",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Geleia de Laranja",
+        "description": "Geleia de laranja cítrica e brilhante no pote. A companheira perfeita do bolo de laranja e do café da manhã.",
+        "tags": "[]",
+        "price_cents": 2500,
+        "image_key": "products/7a758e0f-52e8-4eb1-a568-77543884c893.webp",
+        "available": 1,
+        "position": 6,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "46d54460-bd47-432e-81e0-af44fe82b3e8",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Churros com Doce de Leite",
+        "description": "Bolo com canela e açúcar, como churros de feira, afundado em doce de leite cremoso. Uma colherada e você está de volta às tardes de passeio na praça.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/7e34b9e8-744a-4d7e-aab8-3fbdae344101.webp",
+        "available": 1,
+        "position": 6,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "5ea0c832-bce7-4bc2-876e-6d4f36c1036a",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Caribe (Banana + Gotas de Chocolate)",
+        "description": "Banana madurinha com gotas de chocolate espalhadas pela massa: um encontro tropical que dá certo demais. Úmido, perfumado e impossível de comer uma fatia só.",
+        "tags": "[]",
+        "price_cents": 2600,
+        "image_key": "products/00f1b280-13ee-4083-a2d4-6f377da177c9.webp",
+        "available": 1,
+        "position": 7,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "4c561cb7-7fce-4fb9-a4c2-b53a447392bd",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Coco",
+        "description": "Bolo de coco fofinho com creme de coco em camadas generosas. Delicado, cremoso e com gostinho de sobremesa de família.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/254c6df7-acd9-43c9-9a5c-60e15937080e.webp",
+        "available": 1,
+        "position": 7,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "354dd7ef-2242-44cb-aa68-17baeea68a87",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Mousse de Limão",
+        "description": "Mousse de limão leve e refrescante sobre o bolo. Azedinha na medida, perfeita para os dias de calor.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 7,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "8855d54d-fc0f-468c-8be9-c9776cc00a9f",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Geleia de Maracujá",
+        "description": "Geleia de maracujá azedinha e perfumada no pote, para dar frescor ao seu bolo preferido.",
+        "tags": "[]",
+        "price_cents": 2500,
+        "image_key": "products/16db3bb6-649f-41c1-a565-b7917c02d248.webp",
+        "available": 1,
+        "position": 7,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "d5ee4ce4-379a-4a79-a209-bfae5e941d1c",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Coco com Cobertura de Prestígio",
+        "description": "Bolo de coco macio mergulhado em cobertura de prestígio, com chocolate e coco cremosos. O bombom favorito em versão para comer de colher.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/3fd50868-52c2-4afc-b6a7-d3892a81a7a8.webp",
+        "available": 1,
+        "position": 7,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "52872ba1-1034-4c26-8eec-fd4c2c6b051a",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Chocolate",
+        "description": "Bolo de chocolate do jeitinho caseiro: massa escura, fofinha e com sabor intenso de cacau. Aquele que a gente comia depois da escola, ainda quentinho.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/1643fa8c-6807-4966-8523-a17dd7d8b04d.webp",
+        "available": 1,
+        "position": 8,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "39d5bb6c-f154-474e-8268-bdb04f300505",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Ferrero Rocher",
+        "description": "Camadas de bolo de chocolate, creme de avelã e crocância que lembram o famoso bombom. Um mimo elegante para levar ou presentear.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/29483f68-8472-452e-8288-047920a5f04b.webp",
+        "available": 1,
+        "position": 8,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "ef615d90-3b02-4cf1-b19f-4c4c6863ada7",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Mousse de Maracujá",
+        "description": "Mousse de maracujá aerada e azedinha cobrindo o seu bolo. Leveza e frescor em cada fatia.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 8,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "6b5c932a-39e1-4ddd-924d-e72fda7dd765",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Geleia de Morango",
+        "description": "Geleia de morango vermelhinha e brilhante no pote. Combina com bolo de Ninho, de iogurte e com o café da tarde.",
+        "tags": "[]",
+        "price_cents": 2500,
+        "image_key": "products/2870b4d3-b699-4764-96b6-2c8a7e5f1d53.webp",
+        "available": 1,
+        "position": 8,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "0c76fc99-9a22-42e0-b08c-3cbfc6ecb38f",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Iogurte com Mousse de Limão",
+        "description": "Bolo de iogurte leve e úmido, coberto por mousse de limão aerada e refrescante. Para quem ama um docinho que refresca o dia.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/f879668b-fbda-4b69-9eee-babc4c541a2f.webp",
+        "available": 1,
+        "position": 8,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "80a751d3-fce6-4745-8e25-cbbc34ce866f",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Chocolate com Cobertura de Chocolate ao Leite Vulcão e Confetes",
+        "description": "Festa em forma de bolo! Massa de chocolate fofinha, coberta por uma cascata generosa de chocolate ao leite escorrendo pelos lados e finalizada com confetes coloridos. Faz qualquer dia virar aniversário.",
+        "tags": "[]",
+        "price_cents": 5900,
+        "image_key": "products/7d9489e3-78ca-45e8-ac0f-783878e2dd82.webp",
+        "available": 1,
+        "position": 9,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "68a729b6-468e-4aa7-a320-fc90f44ba8a1",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Iogurte com Mousse de Limão",
+        "description": "Bolo de iogurte leve em camadas com mousse de limão refrescante. Perfeito para os dias quentes, de preferência bem geladinho.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/3db38e27-c823-4c3e-9524-97e941e76ce9.webp",
+        "available": 1,
+        "position": 9,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "39c8dc6b-21f7-4481-a2ed-3b5217811ad3",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Ninho com Nutella",
+        "description": "Creme de Ninho com fios de Nutella por cima do seu bolo. A dupla mais amada para deixar tudo ainda mais especial.",
+        "tags": "[]",
+        "price_cents": 1600,
+        "image_key": null,
+        "available": 1,
+        "position": 9,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c1b04148-7017-4c9c-a110-9374ccd05d45",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote Meio a Meio (Ninho com Chocolate)",
+        "description": "Brigadeiro de Ninho e chocolate lado a lado no mesmo pote. Dois sabores para quem não consegue escolher.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/c612fcd8-8d5c-4058-8b34-b505219bac17.webp",
+        "available": 1,
+        "position": 9,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "378e7a4e-5d2e-4fcf-bf84-f5f2224e32ea",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Maçã com Doce de Leite",
+        "description": "Bolo de maçã perfumado afundadinho em doce de leite cremoso. Aconchego puro, do tipo que esquenta o coração numa tarde fria de Curitiba.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/393f8ee6-b9f4-4d68-930e-9f90452e7ad6.webp",
+        "available": 1,
+        "position": 9,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "dd11e9da-79eb-4e27-a0b0-99fbadd9c80d",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Choconut (Chocolate com Nutella)",
+        "description": "Para os apaixonados por chocolate: massa de chocolate macia que encontra a cremosidade da Nutella. Intenso, cremoso e feito para os momentos de puro mimo.",
+        "tags": "[]",
+        "price_cents": 6900,
+        "image_key": "products/00d7101b-5225-4f6c-9f76-c40b5346a0ba.webp",
+        "available": 1,
+        "position": 10,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "38d252d7-995c-4ef4-8d9a-38263b32f1c4",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Ninho com Abacaxi",
+        "description": "Bolo fofinho, creme de Ninho e abacaxi em camadas. O doce suave e o frescor da fruta juntos num potinho cheio de carinho.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/e9d25d76-1952-4f57-af78-f11b5ffc5d4c.webp",
+        "available": 1,
+        "position": 10,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c79a1531-2c05-4043-8cde-fac2789fe9cf",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Ninho com Cookies",
+        "description": "Creme de Ninho com pedacinhos crocantes de cookies. Cremoso e crocante para dar aquele charme ao seu bolo.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 10,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "65f453a8-2748-463c-a644-f94c41dd2949",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Mousse de Limão",
+        "description": "Mousse de limão leve e refrescante no pote. Geladinha, deixa qualquer bolo mais fresco.",
+        "tags": "[]",
+        "price_cents": 1800,
+        "image_key": "products/7d051adf-cb2f-4ec1-8db5-c6e4130d9de5.webp",
+        "available": 1,
+        "position": 10,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "b7d01add-4ac8-4e98-b2b7-d58cfd7e4354",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Ninho com Brigadeiro de Ninho",
+        "description": "Bolo de Ninho fofinho numa piscina de brigadeiro de Ninho cremoso. Duas vezes Ninho, duas vezes amor, e uma colher que não quer parar.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/6af11a85-3d97-4c36-8c62-b9d5dd16cdc0.webp",
+        "available": 1,
+        "position": 10,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "29d7dda0-fedf-460f-8eb5-dacb254fb255",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Coco",
+        "description": "Massa branquinha, fofinha e com coco de verdade em cada pedaço. Delicado, perfumado e com aquele sabor de casa de vó em dia de visita.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/80b4969b-ada4-4797-a887-a22cffcb9dfc.webp",
+        "available": 1,
+        "position": 11,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "a8d6381f-540a-437d-a245-8b0b74020374",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Ninho com Nutella",
+        "description": "A dupla mais amada: creme de Ninho e Nutella em camadas com bolo fofinho. Uma colher, e você entende por que é sucesso.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/65b474ba-7500-4fa3-857e-d4f698594917.webp",
+        "available": 1,
+        "position": 11,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "b3cfc3a3-717f-4682-814e-0412da08c031",
+        "category_id": "8c5cc88f-e0b8-401f-91c8-ab2a30da66f8",
+        "name": "Cobertura de Prestígio",
+        "description": "Coco cremoso e chocolate, como o bombom preferido, por cima do seu bolo. Fica impossível resistir.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": null,
+        "available": 1,
+        "position": 11,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "680b28c7-c23f-48e3-90ac-56c9128762a1",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Mousse de Maracujá",
+        "description": "Mousse de maracujá aerada e azedinha no pote, para acompanhar o bolo ou comer de colher.",
+        "tags": "[]",
+        "price_cents": 1800,
+        "image_key": "products/1ffc5e9a-8454-4552-8be3-0d65139a0886.webp",
+        "available": 1,
+        "position": 11,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "5d7780ac-0d8b-480e-9549-51ff9d036f96",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Ninho com Brigadeiro de Ninho com Cookies",
+        "description": "Nossa piscininha de Ninho com brigadeiro de Ninho ganha pedacinhos crocantes de cookies. Cremoso e crocante na mesma colherada.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/71f55fe4-6ebe-4d53-a541-a4cf07a57014.webp",
+        "available": 1,
+        "position": 11,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "381daba4-8529-4389-8ada-11cc9bedfbec",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Dois Amores (Ninho com Chocolate)",
+        "description": "Por que escolher um amor se dá para ter dois? Leite Ninho e chocolate juntinhos na mesma fatia, numa combinação que derrete o coração de qualquer um.",
+        "tags": "[]",
+        "price_cents": 2600,
+        "image_key": "products/7caeedfa-3e48-42fe-8652-8fb88ddf2c9b.webp",
+        "available": 1,
+        "position": 12,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "970c38f7-b444-4c57-a89d-d4f55d1f9f9d",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Ninho com Geleia de Morango",
+        "description": "Creme de Ninho, geleia de morango e bolo macio, camada por camada. Doce, delicado e com cara de sobremesa de festa.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/63b890f9-585b-483e-ac58-8a24cbba92ef.webp",
+        "available": 1,
+        "position": 12,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "693faa02-5949-46b7-b99d-5b576802650d",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Ninho com Nutella",
+        "description": "Creme de Ninho com Nutella no pote. A dupla mais amada, pronta para cobrir o bolo ou adoçar a sua tarde.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/c465f2d8-fd0f-4087-b7b9-09ad6c496f43.webp",
+        "available": 1,
+        "position": 12,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "c5ed4852-66e2-4807-87d3-7bc90375d7a5",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Ninho com Brigadeiro de Ninho e Nutella",
+        "description": "Bolo de Ninho, brigadeiro de Ninho e fios de Nutella: o trio que faz todo mundo suspirar. Cremosidade de sobra para dividir (ou guardar só para você).",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/114cc49b-031c-47ba-bd6e-ec1fac2f6253.webp",
+        "available": 1,
+        "position": 12,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "076ed49c-cd3d-470c-b983-5ccb55ce5926",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Ferrero Rocher",
+        "description": "Massa de chocolate com o creme de avelã e a crocância que lembram o famoso bombom. Elegante e caseiro ao mesmo tempo, perfeito para comemorar (ou se presentear).",
+        "tags": "[]",
+        "price_cents": 6900,
+        "image_key": "products/a426c11f-5961-4079-958c-28f8c76353d6.webp",
+        "available": 1,
+        "position": 13,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "9e13cba8-10df-49b9-a09b-6b4e65ae908a",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote de Ninho com Mousse de Maracujá",
+        "description": "Creme de Ninho e mousse de maracujá em camadas com bolo fofinho. Suave e azedinho num equilíbrio que conquista.",
+        "tags": "[]",
+        "price_cents": 1500,
+        "image_key": "products/ea9aac36-1143-4d18-acb8-20208b686c65.webp",
+        "available": 1,
+        "position": 13,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "117a078c-2e3c-4ecf-975d-6ba1a4efd31f",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Ninho com Cookies",
+        "description": "Creme de Ninho com pedacinhos crocantes de cookies no pote. Cremoso e crocante em cada colherada.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/04aae4f5-e424-4fcc-b9dc-469c496bf84c.webp",
+        "available": 1,
+        "position": 13,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "b8a17b5a-9cdb-439a-8861-d7d69a3db006",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha de Ninho com Mousse de Maracujá",
+        "description": "O doce suave do Ninho com a mousse de maracujá azedinha e aerada. Leve, equilibrado e perfeito para fechar o almoço de domingo.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/73f03ac0-3997-492b-bf83-a00caf55071b.webp",
+        "available": 1,
+        "position": 13,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "3899a8c4-286d-45ca-b19e-009f9078ec1a",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Formigueiro",
+        "description": "Massa fofinha pontilhada de granulado de chocolate, igualzinho ao bolo das festinhas de infância. Simples, colorido de memória e irresistível com um copo de leite.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/933c8c6b-92bb-4ea6-9d43-e9b4964bb5d3.webp",
+        "available": 1,
+        "position": 14,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "6963eba9-217f-4191-9729-d6a2769ee28b",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote Red Velvet",
+        "description": "Massa red velvet aveludada em camadas com creme branquinho. Lindo de ver pelo pote e delicioso até a última colherada.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/78ac5d62-a7e2-4c8b-9416-2d1b46bd075e.webp",
+        "available": 1,
+        "position": 14,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "fa72d4d6-f73f-4408-b24d-41ecdc5cd61b",
+        "category_id": "9f3911cf-b693-426e-8866-763e253ff547",
+        "name": "Cobertura no Pote de Prestígio",
+        "description": "Coco cremoso com chocolate no pote, como o bombom que todo mundo ama. Para rechear, cobrir ou saborear na colher.",
+        "tags": "[]",
+        "price_cents": 2300,
+        "image_key": "products/e5e71843-0c13-4ef3-b515-822cf13d51ad.webp",
+        "available": 1,
+        "position": 14,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "05b9f10a-2ad1-407c-b143-23142e58dae1",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha Red Velvet com Brigadeiro de Ninho",
+        "description": "Massa red velvet aveludada e vermelhinha, afundada em brigadeiro de Ninho cremoso. Linda de ver e ainda melhor de comer de colher.",
+        "tags": "[]",
+        "price_cents": 4200,
+        "image_key": "products/2db5b14e-5fdb-4e21-8c87-58ea004f52ee.webp",
+        "available": 1,
+        "position": 14,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "997ab26f-d39a-4522-94e8-86b22bd5945a",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Iogurte com Raspas de Limão",
+        "description": "Leveza em forma de bolo: massa úmida de iogurte com raspas de limão frescas, de perfume cítrico e sabor suave. Ótimo para quem gosta de um doce que refresca.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/efb4a295-a794-47fa-99a0-69b07c22d52b.webp",
+        "available": 1,
+        "position": 15,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "e232221d-32d2-4628-84b3-62028a1544ca",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote Sensação",
+        "description": "Chocolate e morango, a combinação que virou sensação. Camadas de bolo, creme de chocolate e morango num pote cheio de sabor e afeto.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/a4c6b053-974c-4bf1-95a0-1b1cde4263b5.webp",
+        "available": 1,
+        "position": 15,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "b9c9c680-9349-46c7-bf44-2fc084d86a3f",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha Coração Red Velvet",
+        "description": "Uma declaração de amor em forma de bolo: red velvet aveludado na forma de coração, com cobertura cremosa. Presente perfeito para quem mora no seu coração.",
+        "tags": "[]",
+        "price_cents": 5900,
+        "image_key": null,
+        "available": 1,
+        "position": 15,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "0920f8cb-c52b-479a-8828-61ef84243a95",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Laranja com Geleia de Laranja",
+        "description": "Feito com suco de laranja de verdade e finalizado com geleia de laranja brilhante. Úmido, cítrico e ensolarado, para deixar o café da manhã mais alegre.",
+        "tags": "[]",
+        "price_cents": 2400,
+        "image_key": "products/4271519d-ced1-4050-a79b-bd19dd547764.webp",
+        "available": 1,
+        "position": 16,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "a7f4dc94-d5bc-4c37-9dfa-6d4c0bd9d1be",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote Tiramisù",
+        "description": "Inspirado no clássico italiano, com sotaque mineiro: bolo, café e creme aveludado em camadas. Sofisticado e aconchegante ao mesmo tempo.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/ab7101e9-1bcc-46f1-93f8-9869bcc48fe0.webp",
+        "available": 1,
+        "position": 16,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "e3dfdebd-48c6-4d56-a206-80df2e1b2066",
+        "category_id": "71a1cf35-9601-40a0-9c66-d38cd4cfe535",
+        "name": "Piscininha Toalha Felpuda",
+        "description": "O clássico toalha felpuda em versão piscininha: bolo molhadinho, cobertura cremosa e coco por cima. Geladinho, fica ainda mais irresistível.",
+        "tags": "[]",
+        "price_cents": 4000,
+        "image_key": "products/cd5e2742-06e4-4bf1-b409-ba0ba8629404.webp",
+        "available": 1,
+        "position": 16,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "5dd92aa3-9408-4ce7-95ae-73ddf89bee61",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Mármore (Cenoura com Chocolate)",
+        "description": "Cenoura e chocolate se misturam na massa e formam desenhos lindos em cada fatia. Dois sabores queridos num bolo só, do jeitinho que a família adora.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/0a0b5c25-d711-4250-9c44-4f57d04b1f40.webp",
+        "available": 1,
+        "position": 17,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "8666fb9d-2cb5-45fd-807e-d677e9524886",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote Toalha Felpuda",
+        "description": "O bolo molhadinho com cobertura cremosa e coco, agora em camadas no pote. Geladinho, é aquele carinho que refresca.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/2943f58f-63b7-40f4-a5d3-38120ede5f55.webp",
+        "available": 1,
+        "position": 17,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "20856b78-de4f-458b-a11a-3d1f7890a770",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Maçã com Castanhas",
+        "description": "Pedacinhos de maçã e castanhas crocantes numa massa macia e perfumada. Um bolo aconchegante, com textura gostosa e sabor de tarde fresca com chá quentinho.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/f50d65c5-ed5c-47d3-b0d4-221b940b09ec.webp",
+        "available": 1,
+        "position": 18,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "e669059a-0105-4779-9f0c-899c462372fd",
+        "category_id": "1d3cc597-73b8-49dd-b1e5-e0b837d98db0",
+        "name": "Bolo no Pote Torta de Maracujá",
+        "description": "Inspirado na torta de maracujá: camadas de bolo e mousse de maracujá aerada e azedinha. Leve, cremoso e pronto para levar.",
+        "tags": "[]",
+        "price_cents": 1700,
+        "image_key": "products/359172cc-5e27-4a93-b89a-64f7eb26837a.webp",
+        "available": 1,
+        "position": 18,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "8c9bcfb1-beaa-49a8-a664-fd75975f556c",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Mesclado (Baunilha com Chocolate)",
+        "description": "Baunilha e chocolate dançando juntos na mesma massa fofinha. Um clássico das mesas de família, que agrada a todo mundo de uma vez.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/7252e8f2-227e-44f3-98b3-93b7b2db830b.webp",
+        "available": 1,
+        "position": 19,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "d12a5e15-6053-4c7e-b2d0-c3fbf98d6009",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Ninho",
+        "description": "Massa fofinha com o sabor inconfundível do Leite Ninho, aquele que a gente comia de colher escondido na infância. Delicado, cremoso e cheio de carinho.",
+        "tags": "[]",
+        "price_cents": 2200,
+        "image_key": "products/2a3e79be-2033-4af3-a336-09e3373af04b.webp",
+        "available": 1,
+        "position": 20,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "e5a22639-610e-4f72-8adf-8f04802f875b",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo Bombom de Prestígio",
+        "description": "Chocolate e coco no casamento perfeito, como o bombom que todo mundo ama. Massa macia, recheio de coco cremoso e cobertura de chocolate para fechar com chave de ouro.",
+        "tags": "[]",
+        "price_cents": 6900,
+        "image_key": "products/8e12409e-b840-43d8-8f67-91891c5dae33.webp",
+        "available": 1,
+        "position": 21,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "eed565bc-47e1-40ae-b681-be4aa54ec4aa",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Mandioca",
+        "description": "Bolo de mandioca com toque mineiro: massa úmida, cremosa por dentro e douradinha por fora. Sabor de roça e de fogão a lenha, perfeito com café passado na hora.",
+        "tags": "[]",
+        "price_cents": 3900,
+        "image_key": "products/ef33e438-268e-4d44-b5fc-c596c3e3622c.webp",
+        "available": 1,
+        "position": 22,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      },
+      {
+        "id": "6d751dc1-13b5-4c1a-a1d4-674967ea0cc4",
+        "category_id": "3d38d662-1ad7-44cf-9cbf-4fe22e45c99f",
+        "name": "Bolo de Pamonha",
+        "description": "O verdadeiro sabor da pamonha tradicional em forma de bolo! Preparado com milho verde fresco de verdade e um toque especial de queijo, tem massa super úmida, cremosa por dentro e uma crostinha dourada por fora. Perfeito para acompanhar um café passado na hora.",
+        "tags": "[]",
+        "price_cents": 3900,
+        "image_key": "products/2254ef14-6b7b-4137-82db-7e9c24cbf523.webp",
+        "available": 1,
+        "position": 23,
+        "made_to_order": 0,
+        "lead_time_hours": null
+      }
+    ],
+    "product_variants": [
+      {
+        "id": "d1a43909-f2fd-4db1-b983-f111ce3ab0ca",
+        "product_id": "0626e078-d326-41c7-9e9e-3f694b59fd5f",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "a377b0c6-c542-4543-997d-b8205d2c8f67",
+        "product_id": "0626e078-d326-41c7-9e9e-3f694b59fd5f",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "b39bb8ba-b45c-46f8-a55e-941e03e4f602",
+        "product_id": "0626e078-d326-41c7-9e9e-3f694b59fd5f",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "75ef1c02-9402-4620-8c34-78e2b244500c",
+        "product_id": "076ed49c-cd3d-470c-b983-5ccb55ce5926",
+        "name": "Médio",
+        "price_cents": 6900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "fa0a1d91-87dd-43f0-8c11-d2a8bef237a4",
+        "product_id": "076ed49c-cd3d-470c-b983-5ccb55ce5926",
+        "name": "Grande",
+        "price_cents": 9900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "7b9a98ca-a7c1-49a4-8b3c-ed3292f25afd",
+        "product_id": "0920f8cb-c52b-479a-8828-61ef84243a95",
+        "name": "Baby",
+        "price_cents": 2400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "d0c595f7-3d07-4bd9-b696-e79a18e4af32",
+        "product_id": "0920f8cb-c52b-479a-8828-61ef84243a95",
+        "name": "Médio",
+        "price_cents": 2800,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "499fd9ac-6f7e-497e-8c7f-946e3e41c4da",
+        "product_id": "0920f8cb-c52b-479a-8828-61ef84243a95",
+        "name": "Grande",
+        "price_cents": 3800,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "c2ce7f69-f86b-4725-8be4-3db3516617d1",
+        "product_id": "0941ecd0-d977-4d9e-8649-22561e0f71e2",
+        "name": "250 g",
+        "price_cents": 2500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "f747b2ff-b3ad-4081-a930-bcb1016ce19d",
+        "product_id": "0f5abecf-2757-45bd-92ca-b1f9ad8dfdde",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "6f791353-0a00-467b-bf49-0c58488a1cd0",
+        "product_id": "0f5abecf-2757-45bd-92ca-b1f9ad8dfdde",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "cbb8de57-17cd-44f7-8d2d-7a38c063621e",
+        "product_id": "0f5abecf-2757-45bd-92ca-b1f9ad8dfdde",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "982dd234-e9e3-44d5-aa16-ffca7edb6ed9",
+        "product_id": "117a078c-2e3c-4ecf-975d-6ba1a4efd31f",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "0751b341-85a0-4650-a455-90da0967143a",
+        "product_id": "11c2c925-9c43-4826-825f-96ef39771ee9",
+        "name": "Baby",
+        "price_cents": 1600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "1fe227a4-68f5-4e55-9ed4-aad77c23ed05",
+        "product_id": "11c2c925-9c43-4826-825f-96ef39771ee9",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "5e004a03-41df-4460-8ee6-c7bb1e059cf1",
+        "product_id": "11c2c925-9c43-4826-825f-96ef39771ee9",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "7fdce8f6-cce9-4297-a871-b23471f97b2a",
+        "product_id": "1535ac7a-11ae-4300-a51d-ebf6e783eec6",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "3d9c473a-38f6-4011-b54a-eb68f3879346",
+        "product_id": "1535ac7a-11ae-4300-a51d-ebf6e783eec6",
+        "name": "Médio",
+        "price_cents": 2000,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "41636d60-a591-4693-a407-8655769f3edb",
+        "product_id": "1535ac7a-11ae-4300-a51d-ebf6e783eec6",
+        "name": "Grande",
+        "price_cents": 2500,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "829c537c-a580-44dc-8a50-ce1c0cc36944",
+        "product_id": "1e385731-11a5-4ab4-a421-760f2bb646c5",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "4ad7065f-bccb-47e3-a8d4-653f323386f8",
+        "product_id": "1e385731-11a5-4ab4-a421-760f2bb646c5",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "25b80b7c-a14c-43a2-a469-890fdce90b0a",
+        "product_id": "1e385731-11a5-4ab4-a421-760f2bb646c5",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "3671068b-2251-4016-b5f7-b19357347c56",
+        "product_id": "20856b78-de4f-458b-a11a-3d1f7890a770",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "58503632-e2aa-453c-a116-f74a1e9729a3",
+        "product_id": "20856b78-de4f-458b-a11a-3d1f7890a770",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "5e28bf3f-c63d-4371-97ba-14dc55dae3a8",
+        "product_id": "20856b78-de4f-458b-a11a-3d1f7890a770",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "1a23b98a-4546-4e7b-b644-f27abb6d7c12",
+        "product_id": "215e4c00-71a4-4b7e-a4f5-aa9496b76b46",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "08d00bbf-f05e-48db-9f0f-ca81b7947876",
+        "product_id": "215e4c00-71a4-4b7e-a4f5-aa9496b76b46",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "c28432a7-c17e-42f0-abd7-2dbfebc1add6",
+        "product_id": "215e4c00-71a4-4b7e-a4f5-aa9496b76b46",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "de082a68-b1b9-45eb-9a59-2ddc60ba62d5",
+        "product_id": "29d7dda0-fedf-460f-8eb5-dacb254fb255",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "ede3e02a-5768-4a26-823d-91efc8fdb0b4",
+        "product_id": "29d7dda0-fedf-460f-8eb5-dacb254fb255",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "2dd87c80-305b-43b9-a29d-2871c69c5352",
+        "product_id": "29d7dda0-fedf-460f-8eb5-dacb254fb255",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "66302e42-a006-4881-9886-d3d677747a90",
+        "product_id": "2d7ae099-69d5-4e38-b19c-c1f52b7f41df",
+        "name": "250 g",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "306b0bb7-f594-4c79-802c-1517f0321874",
+        "product_id": "2e77ab5c-416b-4e95-8da2-a974bf0e7da9",
+        "name": "Grande",
+        "price_cents": 500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "3a619595-d62e-4ad1-a6da-97e40834cd18",
+        "product_id": "354dd7ef-2242-44cb-aa68-17baeea68a87",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "a92c8685-971d-4679-b22e-bec9ddd39bb6",
+        "product_id": "354dd7ef-2242-44cb-aa68-17baeea68a87",
+        "name": "Médio",
+        "price_cents": 1700,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "b96075dd-be4e-44fa-9ca8-3b31c26ea2dc",
+        "product_id": "354dd7ef-2242-44cb-aa68-17baeea68a87",
+        "name": "Grande",
+        "price_cents": 2100,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "0e686ea0-2a60-4883-b0ca-b080e78d1bd9",
+        "product_id": "381daba4-8529-4389-8ada-11cc9bedfbec",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "2920a793-7ff5-4901-8183-5fc1c4f7df6d",
+        "product_id": "3899a8c4-286d-45ca-b19e-009f9078ec1a",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "7026d9e0-0a5f-4ece-91bd-cfa63be0c11f",
+        "product_id": "3899a8c4-286d-45ca-b19e-009f9078ec1a",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "4fe32307-dd09-4a14-b279-5844276e2b4e",
+        "product_id": "3899a8c4-286d-45ca-b19e-009f9078ec1a",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "87450b2a-9889-43d4-9097-83f4aa87e504",
+        "product_id": "39c8dc6b-21f7-4481-a2ed-3b5217811ad3",
+        "name": "Baby",
+        "price_cents": 1600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "5d5d86a6-eeb8-493e-b6b9-41e987dc8f55",
+        "product_id": "39c8dc6b-21f7-4481-a2ed-3b5217811ad3",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "602b0677-d8cc-4dd2-afc7-0c617377a66d",
+        "product_id": "39c8dc6b-21f7-4481-a2ed-3b5217811ad3",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "d81f8e2f-4eec-4420-8c31-a3e39b3fae4a",
+        "product_id": "3f42454a-7af0-455c-8022-d778e07f89af",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "bb4c1f14-6bf6-4de3-acd0-ffddf58b9b1f",
+        "product_id": "3f42454a-7af0-455c-8022-d778e07f89af",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "eb14a2db-e95b-4ee7-b6d0-e5870d7541f4",
+        "product_id": "3f42454a-7af0-455c-8022-d778e07f89af",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "6a757d70-ea87-400b-905c-896a7bc3644a",
+        "product_id": "48a7bba9-c506-43f3-993f-bf8378f40e28",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "6cc6a409-a275-4282-837d-ee5e3c944574",
+        "product_id": "48a7bba9-c506-43f3-993f-bf8378f40e28",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "8f0ef737-32d7-44d4-a536-22c23f82cea5",
+        "product_id": "48a7bba9-c506-43f3-993f-bf8378f40e28",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "c67aef90-50e1-42cf-b526-e6b1d70ea72b",
+        "product_id": "49e6deee-7572-498b-a78f-e842404a946b",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "cb704e09-9ade-499a-8f76-1f605c4e025c",
+        "product_id": "4becfd73-df8d-4397-84f1-5fc1626c98e7",
+        "name": "Baby",
+        "price_cents": 3900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "e6c35b3d-41fa-43a0-a8c3-a9e3d41ea17f",
+        "product_id": "4becfd73-df8d-4397-84f1-5fc1626c98e7",
+        "name": "Médio",
+        "price_cents": 4900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "2318d44a-7f24-4404-9751-ac7854179c20",
+        "product_id": "4becfd73-df8d-4397-84f1-5fc1626c98e7",
+        "name": "Grande",
+        "price_cents": 6600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "c986d68f-8e37-4e96-9a07-77e3df0e3b6d",
+        "product_id": "4d9b44da-470d-47bd-8d29-8a5239bcf642",
+        "name": "Médio",
+        "price_cents": 3700,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "2e76a6ec-7201-4338-a51f-6ee876007ac6",
+        "product_id": "52872ba1-1034-4c26-8eec-fd4c2c6b051a",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "66739e37-9cc3-4d4e-8874-cd9337e218df",
+        "product_id": "52872ba1-1034-4c26-8eec-fd4c2c6b051a",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "ed82bd27-6e78-4e23-96ff-dd809eaac7c5",
+        "product_id": "52872ba1-1034-4c26-8eec-fd4c2c6b051a",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "682f6586-c4e6-4231-8856-cf371c48d911",
+        "product_id": "53d0a0a6-898b-4d99-962c-d4e3b92fb0b6",
+        "name": "250 g",
+        "price_cents": 2500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "f8f79e3a-026d-47a5-9c43-8937e6947f8b",
+        "product_id": "54f1e7de-70c1-4149-90f4-725bf8b13bfa",
+        "name": "Baby",
+        "price_cents": 3900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "50fbfc7c-ac20-496f-8504-0bbe4d34cfdf",
+        "product_id": "54f1e7de-70c1-4149-90f4-725bf8b13bfa",
+        "name": "Grande",
+        "price_cents": 5900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "654bca6d-1757-4543-8ec0-6eddab62171c",
+        "product_id": "5db9ed50-e31c-423d-8ed4-f5242db6f907",
+        "name": "Baby",
+        "price_cents": 2400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "6d0d36c5-90df-4480-a4d8-abbd78168488",
+        "product_id": "5db9ed50-e31c-423d-8ed4-f5242db6f907",
+        "name": "Médio",
+        "price_cents": 2800,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "4f3fa7c5-b9d7-448e-8750-63ca648f5bcd",
+        "product_id": "5db9ed50-e31c-423d-8ed4-f5242db6f907",
+        "name": "Grande",
+        "price_cents": 3800,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "b533d55e-b40c-476b-bbdb-76cedd71f980",
+        "product_id": "5dd92aa3-9408-4ce7-95ae-73ddf89bee61",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "7108a917-c6e2-4eb3-9354-b12ec772d560",
+        "product_id": "5dd92aa3-9408-4ce7-95ae-73ddf89bee61",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "e8146b8c-6134-487a-ab5e-0f67d6f63da4",
+        "product_id": "5dd92aa3-9408-4ce7-95ae-73ddf89bee61",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "877852b4-c978-4f3a-ae2e-770258c8398f",
+        "product_id": "5ea0c832-bce7-4bc2-876e-6d4f36c1036a",
+        "name": "Baby",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "b1cf045b-5ecd-481a-806c-56e64abe3241",
+        "product_id": "5ea0c832-bce7-4bc2-876e-6d4f36c1036a",
+        "name": "Médio",
+        "price_cents": 3100,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "b4b6eb5c-a1cc-4b57-8afb-b864c126dbe8",
+        "product_id": "5ea0c832-bce7-4bc2-876e-6d4f36c1036a",
+        "name": "Grande",
+        "price_cents": 4100,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "4b832cc7-bfd8-409d-ad80-ca5ec478ed1a",
+        "product_id": "5f6d2de1-4515-4a01-805c-7b0297d22b5e",
+        "name": "Baby",
+        "price_cents": 3000,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "e475e016-62e2-4387-8a06-d568cefb3d80",
+        "product_id": "5f6d2de1-4515-4a01-805c-7b0297d22b5e",
+        "name": "Médio",
+        "price_cents": 3400,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "c3aaeac3-d00d-40e3-82e6-39139d8a353b",
+        "product_id": "5f6d2de1-4515-4a01-805c-7b0297d22b5e",
+        "name": "Grande",
+        "price_cents": 4200,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "5b1ced70-deea-4646-8540-3b8602b77576",
+        "product_id": "652d2fee-20c2-4a05-9992-dcfdc4fc6cb6",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "a58bbe86-1f4c-471d-a9f0-ee2d463aa848",
+        "product_id": "652d2fee-20c2-4a05-9992-dcfdc4fc6cb6",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "ea723b7b-a9da-49f0-a219-6003500ccb06",
+        "product_id": "652d2fee-20c2-4a05-9992-dcfdc4fc6cb6",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "f1b57316-091f-41cd-9138-ecb9c5d2346b",
+        "product_id": "65f453a8-2748-463c-a644-f94c41dd2949",
+        "name": "250 g",
+        "price_cents": 1800,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "b886d7c5-c01d-476b-9e3d-8ce65c631f64",
+        "product_id": "671ea14f-ddd9-42a1-84a0-c2d5111b8404",
+        "name": "Baby",
+        "price_cents": 3900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "70e22329-5055-473f-b79e-e2cc316e6883",
+        "product_id": "671ea14f-ddd9-42a1-84a0-c2d5111b8404",
+        "name": "Médio",
+        "price_cents": 4900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "185e33d6-1340-439b-b56c-c3dbd0f9deae",
+        "product_id": "671ea14f-ddd9-42a1-84a0-c2d5111b8404",
+        "name": "Grande",
+        "price_cents": 6600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "def406ce-6e77-421f-bc03-0aaae71d3c5f",
+        "product_id": "680b28c7-c23f-48e3-90ac-56c9128762a1",
+        "name": "250 g",
+        "price_cents": 1800,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "57cb8188-0542-4c12-a3b5-ecd4df1fe3b6",
+        "product_id": "693faa02-5949-46b7-b99d-5b576802650d",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "e73c289d-8dab-436d-880a-0ad047bcaae4",
+        "product_id": "6b5c932a-39e1-4ddd-924d-e72fda7dd765",
+        "name": "250 g",
+        "price_cents": 2500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "8cb3efc8-6163-488c-9807-d898f5d242d4",
+        "product_id": "6d751dc1-13b5-4c1a-a1d4-674967ea0cc4",
+        "name": "Baby",
+        "price_cents": 3900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "fced0259-c38c-44d3-bc71-79b1d7f3f10c",
+        "product_id": "6d751dc1-13b5-4c1a-a1d4-674967ea0cc4",
+        "name": "Grande",
+        "price_cents": 5900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "b4a97596-d0b6-4de8-9b58-4381435307cb",
+        "product_id": "7295a3d5-466e-48bd-a4d9-147b8dd729b0",
+        "name": "30 g",
+        "price_cents": 400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "010bc9b8-2c97-413b-8a1f-ceb350bf9996",
+        "product_id": "7295a3d5-466e-48bd-a4d9-147b8dd729b0",
+        "name": "60 g",
+        "price_cents": 800,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "8be7f823-5a71-4810-b6b2-e073f94f6bd5",
+        "product_id": "7295a3d5-466e-48bd-a4d9-147b8dd729b0",
+        "name": "90 g",
+        "price_cents": 1200,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "4b2c7ca3-f9c0-4747-a255-0a1cf757a245",
+        "product_id": "80a751d3-fce6-4745-8e25-cbbc34ce866f",
+        "name": "Médio",
+        "price_cents": 5900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "168d1829-88da-4e2a-9cb8-63013d777573",
+        "product_id": "80dbcb1e-6da1-4251-8485-e540cbf80bfe",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "eab327d3-2e7a-4246-9599-fc863647fd3a",
+        "product_id": "80dbcb1e-6da1-4251-8485-e540cbf80bfe",
+        "name": "Médio",
+        "price_cents": 1700,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "4398a1bc-4f46-48b8-99e1-a1898b33705b",
+        "product_id": "80dbcb1e-6da1-4251-8485-e540cbf80bfe",
+        "name": "Grande",
+        "price_cents": 2100,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "25440107-3f67-45e2-888e-ccffdd8d8d34",
+        "product_id": "8363f5b8-6cde-4422-9223-412685e1a0a4",
+        "name": "Grande",
+        "price_cents": 500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "e599d436-3f65-495b-b361-073f6eb42c3d",
+        "product_id": "85df17e9-cb62-43ff-b5f2-03933b54d3bc",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "8ff18936-ada0-437c-9979-030b596def24",
+        "product_id": "85df17e9-cb62-43ff-b5f2-03933b54d3bc",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "58108403-c06a-4ed9-b01b-acb16309cf4d",
+        "product_id": "85df17e9-cb62-43ff-b5f2-03933b54d3bc",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "63984065-2fcd-4c7d-bdf5-dc7f40aa5994",
+        "product_id": "8855d54d-fc0f-468c-8be9-c9776cc00a9f",
+        "name": "250 g",
+        "price_cents": 2500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "f5e91142-5d06-4a70-b08e-b0400b44412a",
+        "product_id": "8b1d7d81-ef49-44f7-afa9-3d97f6783862",
+        "name": "Baby",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "47fce628-4766-4094-81f9-04f4298b2dfe",
+        "product_id": "8b1d7d81-ef49-44f7-afa9-3d97f6783862",
+        "name": "Médio",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "6b414c0b-2f68-4330-9153-04b167991517",
+        "product_id": "8b1d7d81-ef49-44f7-afa9-3d97f6783862",
+        "name": "Grande",
+        "price_cents": 4600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "857131fb-a955-49e3-b908-01b772f3d0a3",
+        "product_id": "8c9bcfb1-beaa-49a8-a664-fd75975f556c",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "733dfc6f-6e1d-413c-82df-b52987f9c31b",
+        "product_id": "8c9bcfb1-beaa-49a8-a664-fd75975f556c",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "09e7206a-c47c-4ee2-ba5a-807c3be2cde3",
+        "product_id": "8c9bcfb1-beaa-49a8-a664-fd75975f556c",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "7edb34d3-8e74-4689-89d5-115b1afea87d",
+        "product_id": "8fbe03c0-1e70-4311-9ce4-c56daffad683",
+        "name": "Baby",
+        "price_cents": 2700,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "797d36f3-4376-4e93-956c-412b0a88bd34",
+        "product_id": "8fbe03c0-1e70-4311-9ce4-c56daffad683",
+        "name": "Médio",
+        "price_cents": 3200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "d548aa60-6806-4f9b-9c01-7ec565dec356",
+        "product_id": "8fbe03c0-1e70-4311-9ce4-c56daffad683",
+        "name": "Grande",
+        "price_cents": 4200,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "25995546-5b2d-4cb6-b985-90f83db81e3c",
+        "product_id": "95d512c4-3c16-4f9e-81f9-cf518f0b6934",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "ecd5d476-0292-44ea-9069-6f1859affba6",
+        "product_id": "997ab26f-d39a-4522-94e8-86b22bd5945a",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "7b4073fd-4d67-41a2-87bd-0550fed08c7d",
+        "product_id": "997ab26f-d39a-4522-94e8-86b22bd5945a",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "c3156115-cbe2-4949-8008-e2eea0bd5730",
+        "product_id": "997ab26f-d39a-4522-94e8-86b22bd5945a",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "53d00577-80f7-403d-8b85-6fd36645b4d3",
+        "product_id": "9e59117e-5091-4611-8349-6929717c3dd1",
+        "name": "Grande",
+        "price_cents": 400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "7c475da0-76b8-4973-9ce7-2522f59e8050",
+        "product_id": "a9bc67bc-6fa7-4841-9dc6-c41fbe1fd902",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "7b09e56e-6b44-42ef-9a1c-dd37221a487a",
+        "product_id": "a9bc67bc-6fa7-4841-9dc6-c41fbe1fd902",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "4d0df491-8f2b-4e94-90aa-d951897eba6f",
+        "product_id": "a9bc67bc-6fa7-4841-9dc6-c41fbe1fd902",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "850ba768-7245-4f9d-a31d-c228893245b6",
+        "product_id": "af2a4353-8011-43d4-b567-ef90e601cfa9",
+        "name": "Baby",
+        "price_cents": 2400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "f66312f3-b54b-434f-9373-dea2f78fbf2b",
+        "product_id": "af2a4353-8011-43d4-b567-ef90e601cfa9",
+        "name": "Médio",
+        "price_cents": 2800,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "c93afbf7-e374-4bad-8dc3-271e38ef760c",
+        "product_id": "af2a4353-8011-43d4-b567-ef90e601cfa9",
+        "name": "Grande",
+        "price_cents": 3800,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "171b145c-e33d-4823-8231-ba62cb8948ed",
+        "product_id": "afc06feb-b539-4d4c-85b4-7bc88d87e58a",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "a684d6bb-3fd1-41b3-90d2-e05dd8af9049",
+        "product_id": "b293a062-60f2-4393-8f58-d8c38a8376e5",
+        "name": "Médio",
+        "price_cents": 5900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "8ab6c160-add1-4218-b75d-2e0df2451d5c",
+        "product_id": "b3cfc3a3-717f-4682-814e-0412da08c031",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "0bcbc9a0-ca4f-4257-9fcb-b4fac3ab000e",
+        "product_id": "b3cfc3a3-717f-4682-814e-0412da08c031",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "7ca225b8-ee5e-4209-b7dc-adb4301d5af6",
+        "product_id": "b3cfc3a3-717f-4682-814e-0412da08c031",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "2b63b735-38ea-468f-a3da-7586fe540af7",
+        "product_id": "bc10b592-8033-46e0-9caf-e5471ffce094",
+        "name": "Grande",
+        "price_cents": 700,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "e76b99df-a4f0-4ad8-a0ad-53caceb75e3c",
+        "product_id": "c1b04148-7017-4c9c-a110-9374ccd05d45",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "099c2b3e-2d9d-435d-971e-0afb070c5fa1",
+        "product_id": "c2f19e53-0336-4925-8156-2741b53bc32b",
+        "name": "Baby",
+        "price_cents": 2400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "dde78fcc-0756-4046-a666-ca9aba5234de",
+        "product_id": "c2f19e53-0336-4925-8156-2741b53bc32b",
+        "name": "Médio",
+        "price_cents": 2800,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "f209ec80-3da5-43a2-8329-d5f9aefeee84",
+        "product_id": "c2f19e53-0336-4925-8156-2741b53bc32b",
+        "name": "Grande",
+        "price_cents": 3800,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "66dd1763-374d-4cf0-9f2a-b6db8878ee37",
+        "product_id": "c4954c93-abdf-4cec-93a1-6ddf47a0f548",
+        "name": "Baby",
+        "price_cents": 1600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "8be39b63-c08e-4077-9abd-539a20c742d2",
+        "product_id": "c4954c93-abdf-4cec-93a1-6ddf47a0f548",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "4a4dd84a-2a60-4aba-b777-cc96ca445cd4",
+        "product_id": "c4954c93-abdf-4cec-93a1-6ddf47a0f548",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "ee31234c-30ed-438a-afef-744021df5f54",
+        "product_id": "c517881b-8081-4dad-b3dd-f8a23f1d8e08",
+        "name": "Baby",
+        "price_cents": 1600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "c7cea00a-572a-41d2-8e40-fe28da9f50aa",
+        "product_id": "c517881b-8081-4dad-b3dd-f8a23f1d8e08",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "c00d5849-8cec-402e-ba85-1c2ff0060361",
+        "product_id": "c517881b-8081-4dad-b3dd-f8a23f1d8e08",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "19f75ffe-1df3-447d-969b-d43ab26e6d2b",
+        "product_id": "c79a1531-2c05-4043-8cde-fac2789fe9cf",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "ad6bfea7-8409-4a0e-89b3-4f721e5b02e9",
+        "product_id": "c79a1531-2c05-4043-8cde-fac2789fe9cf",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "c23afc41-c090-4c99-8c54-f7fcd1994154",
+        "product_id": "c79a1531-2c05-4043-8cde-fac2789fe9cf",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "fc6f4bb3-afe4-48f3-a4f9-66ee4ed3a96e",
+        "product_id": "c822e802-c7ab-4276-9000-177fcc8ff30d",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "a1afb2e8-c23a-4277-bdde-b30f23a5ae59",
+        "product_id": "d12a5e15-6053-4c7e-b2d0-c3fbf98d6009",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "476d005d-e2b2-4b25-b1c3-bf7fa854568d",
+        "product_id": "d12a5e15-6053-4c7e-b2d0-c3fbf98d6009",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "51c762f7-85e7-420b-a695-4b742b55d4ee",
+        "product_id": "d12a5e15-6053-4c7e-b2d0-c3fbf98d6009",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "24936f77-a541-445a-a6a4-579bb57c9484",
+        "product_id": "d2fb8783-09ef-452c-84b9-000bc0116bce",
+        "name": "Baby",
+        "price_cents": 2700,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "f7a794b5-3657-4a7d-8efc-ddf119d8e89d",
+        "product_id": "d2fb8783-09ef-452c-84b9-000bc0116bce",
+        "name": "Médio",
+        "price_cents": 3200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "d7263992-d6ed-48d9-b68a-dc5a2047596a",
+        "product_id": "d2fb8783-09ef-452c-84b9-000bc0116bce",
+        "name": "Grande",
+        "price_cents": 4200,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "e6d412ec-a509-41d9-b2e4-800470a47d68",
+        "product_id": "dd11e9da-79eb-4e27-a0b0-99fbadd9c80d",
+        "name": "Médio",
+        "price_cents": 6900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "0298af82-a242-435d-9a3f-af75df86284f",
+        "product_id": "df0263bc-45cd-4ef9-93b5-e5ba3f6a0693",
+        "name": "Baby",
+        "price_cents": 1600,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "45e9b624-1b90-4b97-a3af-487472e4f37a",
+        "product_id": "df0263bc-45cd-4ef9-93b5-e5ba3f6a0693",
+        "name": "Médio",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "3fe5dade-311b-439c-97a0-cbdb05bf9515",
+        "product_id": "df0263bc-45cd-4ef9-93b5-e5ba3f6a0693",
+        "name": "Grande",
+        "price_cents": 2900,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "6321eacc-6760-4e03-947f-07f07b02674f",
+        "product_id": "dfc21646-f854-416b-ad07-2d51d985e27e",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "279f8d66-caa6-420d-8cb8-54c05ff2964b",
+        "product_id": "dfc21646-f854-416b-ad07-2d51d985e27e",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "67360162-9f71-46ec-b92a-2d772890ae78",
+        "product_id": "dfc21646-f854-416b-ad07-2d51d985e27e",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "6a97d4eb-931b-461a-8df3-32942a3238e2",
+        "product_id": "e5a22639-610e-4f72-8adf-8f04802f875b",
+        "name": "Médio",
+        "price_cents": 6900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "cb0fcb66-f106-46d8-8b99-569b81c9e384",
+        "product_id": "ecc450da-8801-4787-a7a2-2152c30a1ea1",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "77a356e4-b8ec-4735-a97e-b0e495954e0c",
+        "product_id": "eed565bc-47e1-40ae-b681-be4aa54ec4aa",
+        "name": "Médio",
+        "price_cents": 3900,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "4e3778fc-8372-4b5c-b1ea-515ab1109043",
+        "product_id": "eed565bc-47e1-40ae-b681-be4aa54ec4aa",
+        "name": "Grande",
+        "price_cents": 4900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "18096b8a-2701-4596-8510-386df4b88b41",
+        "product_id": "ef615d90-3b02-4cf1-b19f-4c4c6863ada7",
+        "name": "Baby",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "c96cec32-7ee4-43b2-bb75-bc95112b83dc",
+        "product_id": "ef615d90-3b02-4cf1-b19f-4c4c6863ada7",
+        "name": "Médio",
+        "price_cents": 1700,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "26f656b1-358c-4c48-892b-aef18decafe3",
+        "product_id": "ef615d90-3b02-4cf1-b19f-4c4c6863ada7",
+        "name": "Grande",
+        "price_cents": 2100,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "ce986170-6b82-4dc3-a73f-456d2da80d74",
+        "product_id": "f32eac2d-a66e-4c50-a8e6-345de5751aa8",
+        "name": "Baby",
+        "price_cents": 2200,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "7e1643cc-9d52-425b-a487-30dbf4719101",
+        "product_id": "f32eac2d-a66e-4c50-a8e6-345de5751aa8",
+        "name": "Médio",
+        "price_cents": 2600,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "6679c643-ad6f-4e54-a0b7-7b5df731521a",
+        "product_id": "f32eac2d-a66e-4c50-a8e6-345de5751aa8",
+        "name": "Grande",
+        "price_cents": 3600,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "1dcfc9b8-3358-4f85-8061-b1189135619f",
+        "product_id": "f52c2921-9ca4-4c80-8d18-d8979fe4088e",
+        "name": "Individual",
+        "price_cents": 1500,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "2cc56ab0-be23-41dd-9c32-f1d2a5ac9325",
+        "product_id": "f52c2921-9ca4-4c80-8d18-d8979fe4088e",
+        "name": "Família",
+        "price_cents": 6900,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "080622fd-7ce5-4bd1-b203-e075d7868ab0",
+        "product_id": "f693e922-e254-4dd6-91f5-80981b407d48",
+        "name": "Baby",
+        "price_cents": 2400,
+        "available": 1,
+        "position": 0
+      },
+      {
+        "id": "6bbbe66a-6cca-4113-a8d8-d86b3644d3c8",
+        "product_id": "f693e922-e254-4dd6-91f5-80981b407d48",
+        "name": "Médio",
+        "price_cents": 2800,
+        "available": 1,
+        "position": 1
+      },
+      {
+        "id": "84f11e18-eb90-4d1c-ac43-b43fbbed14bf",
+        "product_id": "f693e922-e254-4dd6-91f5-80981b407d48",
+        "name": "Grande",
+        "price_cents": 3800,
+        "available": 1,
+        "position": 2
+      },
+      {
+        "id": "59187243-1a20-4882-8316-7f0e32234ee7",
+        "product_id": "fa72d4d6-f73f-4408-b24d-41ecdc5cd61b",
+        "name": "300 g",
+        "price_cents": 2300,
+        "available": 1,
+        "position": 0
+      }
+    ],
+    "admin_settings": [],
+    "orders": [],
+    "coupons": [],
+    "promotions": []
+  }
+}
