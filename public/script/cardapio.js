@@ -514,8 +514,9 @@ function setupDeliveryOption() {
     address.required = deliverySelected;
     if (!deliverySelected) {
       address.value = '';
-    } else if (event) {
-      address.focus();
+    } else {
+      if (!address.value) address.value = loadSavedCustomer()?.address || '';
+      if (event) address.focus();
     }
   };
   fulfillment.addEventListener('change', updateDeliveryFields);
@@ -671,10 +672,6 @@ function updateWhenOptions() {
       ? `Este pedido tem item sob encomenda: escolha uma data.${madeToOrder.leadHours ? ` Antecedência mínima: ${leadTimeLabel(madeToOrder.leadHours)}.` : ''}`
       : 'Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.'
     : '';
-
-  const phone = $('#customer-phone');
-  phone.required = scheduled;
-  $('#customer-phone-hint').textContent = scheduled ? '(obrigatório para agendar)' : '(opcional)';
 
   $('#bag-schedule').classList.toggle('hidden', !scheduled);
   if (!scheduled) return;
@@ -1401,8 +1398,73 @@ function buildWhatsAppUrl(order) {
   return `https://api.whatsapp.com/send?phone=${unit.whatsapp}&text=${encodeURIComponent(msg)}`;
 }
 
+/* ---------- Dados do cliente guardados no aparelho ---------- */
+// Nome, WhatsApp e endereço do último pedido, para não digitar de novo. Valem para todas as lojas
+// e ficam só neste aparelho (localStorage); "Não é você? Limpar" apaga.
+const CUSTOMER_STORAGE_KEY = 'labolaria-cliente';
+
+function loadSavedCustomer() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOMER_STORAGE_KEY) || 'null');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+    const customer = {
+      name: text(raw.name, 100),
+      phone: formatPhoneInput(text(raw.phone, 24)),
+      address: text(raw.address, 300),
+    };
+    return customer.name || customer.phone || customer.address ? customer : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda os dados do pedido enviado. Um pedido de retirada mantém o endereço guardado antes. */
+function saveCustomer({ name, phone, address }) {
+  const customer = { name, phone, address: address || loadSavedCustomer()?.address || '' };
+  try {
+    localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(customer));
+  } catch {
+    // Navegação privada ou armazenamento cheio: o pedido segue, só não fica lembrado.
+  }
+  renderSavedCustomerNote();
+}
+
+function forgetCustomer() {
+  try {
+    localStorage.removeItem(CUSTOMER_STORAGE_KEY);
+  } catch {
+    // Sem armazenamento, não há o que apagar.
+  }
+  for (const id of ['customer-name', 'customer-phone', 'delivery-address']) {
+    const field = $(`#${id}`);
+    if (field) field.value = '';
+  }
+  renderSavedCustomerNote();
+  $('#customer-name')?.focus();
+}
+
+/** Preenche só os campos vazios: nunca apaga o que o cliente já digitou. */
+function fillSavedCustomer() {
+  const customer = loadSavedCustomer();
+  if (customer) {
+    const name = $('#customer-name');
+    const phone = $('#customer-phone');
+    const address = $('#delivery-address');
+    if (name && !name.value) name.value = customer.name;
+    if (phone && !phone.value) phone.value = customer.phone;
+    if (address && !address.value && selectedFulfillment() === 'delivery') address.value = customer.address;
+  }
+  renderSavedCustomerNote();
+}
+
+function renderSavedCustomerNote() {
+  $('#customer-saved')?.classList.toggle('hidden', !loadSavedCustomer());
+}
+
 let lastFocus = null;
 function openBag() {
+  fillSavedCustomer();
   lastFocus = document.activeElement;
   $('#drawer').dataset.open = 'true';
   $('#backdrop').dataset.open = 'true';
@@ -1628,6 +1690,7 @@ function bindEvents() {
   $('#customer-phone').addEventListener('input', (event) => {
     event.target.value = formatPhoneInput(event.target.value);
   });
+  $('#customer-forget')?.addEventListener('click', forgetCustomer);
   $('#coupon-entry-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     applyCoupon();
@@ -1701,9 +1764,13 @@ async function submitOrder() {
     $('#customer-name').reportValidity();
     throw new Error('Informe seu nome para registrar o pedido.');
   }
-  if (customerPhone && !/^[1-9]\d\d{8,9}$/.test(customerPhone.replace(/\D/g, ''))) {
+  if (!customerPhone) {
+    $('#customer-phone').reportValidity();
+    throw new Error('Informe seu WhatsApp com DDD para a loja falar com você sobre o pedido.');
+  }
+  if (!/^[1-9]\d\d{8,9}$/.test(customerPhone.replace(/\D/g, ''))) {
     $('#customer-phone').focus();
-    throw new Error('Informe o WhatsApp com DDD, ex.: (41) 99999-9999, ou deixe o campo em branco.');
+    throw new Error('Informe o WhatsApp com DDD, ex.: (41) 99999-9999.');
   }
   if (fulfillment === 'delivery' && !$('#delivery-address').value.trim()) {
     $('#delivery-address').reportValidity();
@@ -1714,13 +1781,7 @@ async function submitOrder() {
     throw new Error(`O cupom ${coupon.code} vale a partir de ${formatCurrency(coupon.minSubtotalCents / 100)}. Adicione itens ou remova o cupom.`);
   }
   const schedule = state.quando === 'scheduled' ? state.agendamento : null;
-  if (state.quando === 'scheduled') {
-    if (!customerPhone) {
-      $('#customer-phone').reportValidity();
-      throw new Error('Informe seu WhatsApp para agendar o pedido.');
-    }
-    if (!schedule) throw new Error('Escolha a data e o horário.');
-  }
+  if (state.quando === 'scheduled' && !schedule) throw new Error('Escolha a data e o horário.');
   const popup = window.open('about:blank', '_blank');
   if (!popup) throw new Error('Permita a abertura de uma nova guia para continuar no WhatsApp.');
   const button = $('#bag-send');
@@ -1766,6 +1827,11 @@ async function submitOrder() {
     }
     if (!response.ok) throw new Error(order.error || 'Não foi possível registrar o pedido.');
     orderSaved = true;
+    saveCustomer({
+      name: customerName,
+      phone: formatPhoneInput(customerPhone),
+      address: fulfillment === 'delivery' ? $('#delivery-address').value.trim() : '',
+    });
     // Uma promoção pode ter começado ou acabado neste minuto: vale o valor do Worker, que vai na mensagem.
     const priceChanged = order.subtotalCents !== bagSubtotalCents();
     state.sacola = {};

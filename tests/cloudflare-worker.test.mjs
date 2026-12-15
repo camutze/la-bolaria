@@ -748,11 +748,11 @@ test('paid Maps config and quote endpoints are no longer available', async () =>
   assert.equal(quote.status, 404);
 });
 
-test('pickup orders can be registered without a customer phone number', async () => {
+test('every order requires the customer WhatsApp, and it is saved normalized', async () => {
   const env = createEnv();
   env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG });
   env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
-  const response = await worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+  const submit = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -760,16 +760,26 @@ test('pickup orders can be registered without a customer phone number', async ()
       customerName: 'Cliente',
       fulfillment: 'pickup',
       items: [{ productId: 'cake-1', quantity: 2 }],
+      ...body,
     }),
   }), env);
+
+  for (const body of [{}, { customerPhone: '' }, { customerPhone: '   ' }]) {
+    const missing = await submit(body);
+    assert.equal(missing.status, 400, JSON.stringify(body));
+    assert.equal((await missing.json()).error, 'Informe o seu WhatsApp com DDD para registrar o pedido.');
+  }
+  assert.equal(env.DB.orders.length, 0);
+
+  const response = await submit({ customerPhone: '(41) 99999-1234' });
   assert.equal(response.status, 201);
   const order = await response.json();
-  assert.equal(order.customerPhone, '');
+  assert.equal(order.customerPhone, '5541999991234');
   assert.equal(order.routeUrl, '');
   assert.equal(order.subtotalCents, 5000);
   assert.equal(order.status, 'pending');
   assert.match(order.number, /^\d{10}$/);
-  assert.equal(env.DB.orders[0].customer_phone, '');
+  assert.equal(env.DB.orders[0].customer_phone, '5541999991234');
 });
 
 test('delivery orders require an address and return a free Maps route link, with or without a store origin', async () => {
@@ -783,6 +793,7 @@ test('delivery orders require an address and return a free Maps route link, with
     body: JSON.stringify({
       unitId: 'store-1',
       customerName: 'Cliente',
+      customerPhone: '41999991234',
       fulfillment: 'delivery',
       items: [{ productId: 'cake-1', quantity: 2 }],
       ...body,
@@ -807,7 +818,7 @@ test('delivery orders require an address and return a free Maps route link, with
   assert.equal(response.status, 201);
   const order = await response.json();
   assert.equal(order.subtotalCents, 2400);
-  assert.equal(order.customerPhone, '');
+  assert.equal(order.customerPhone, '5541999991234');
   assert.equal(order.deliveryAddress, 'Rua das Flores, Curitiba, 123, casa 2');
   assert.equal(order.status, 'pending');
   assert.equal('deliveryFeeCents' in order, false);
@@ -825,7 +836,7 @@ test('delivery orders require an address and return a free Maps route link, with
   assert.equal(route.searchParams.get('travelmode'), 'driving');
 });
 
-test('invalid optional phone numbers are rejected', async () => {
+test('invalid phone numbers are rejected', async () => {
   const env = createEnv();
   env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234' });
   env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
@@ -835,6 +846,7 @@ test('invalid optional phone numbers are rejected', async () => {
     body: JSON.stringify({
       unitId: 'store-1',
       customerName: 'Cliente',
+      customerPhone: '41999991234',
       customerPhone: 'telefone inválido',
       fulfillment: 'pickup',
       items: [{ productId: 'cake-1', quantity: 1 }],
@@ -854,6 +866,7 @@ test('order registration is rate limited without calling Maps APIs', async () =>
     body: JSON.stringify({
       unitId: 'store-1',
       customerName: 'Cliente',
+      customerPhone: '41999991234',
       fulfillment: 'pickup',
       items: [{ productId: 'cake-1', quantity: 1 }],
     }),
@@ -1658,7 +1671,7 @@ test('orders charge the chosen size and require a valid, available size', async 
   const order = (items) => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ unitId: 'store-1', customerName: 'Cliente', fulfillment: 'pickup', items }),
+    body: JSON.stringify({ unitId: 'store-1', customerName: 'Cliente', customerPhone: '41999991234', fulfillment: 'pickup', items }),
   }), env);
 
   const missingSize = await order([{ productId: 'cake-1', quantity: 1 }]);
@@ -2199,7 +2212,7 @@ function postOrder(env, body) {
   return worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ unitId: 'store-1', customerName: 'Cliente', fulfillment: 'pickup', ...body }),
+    body: JSON.stringify({ unitId: 'store-1', customerName: 'Cliente', customerPhone: '41999991234', fulfillment: 'pickup', ...body }),
   }), env);
 }
 
@@ -2344,7 +2357,7 @@ test('T08: scheduled orders need a phone and a valid date and slot', async () =>
   };
 
   assert.deepEqual(await error({ items, customerPhone: phone, agendamento: 'amanhã' }), [400, 'Escolha a data e a faixa de horário do agendamento.']);
-  assert.deepEqual(await error({ items, agendamento: { data: in5, faixa: '09-12' } }), [400, 'Informe o WhatsApp para agendar.']);
+  assert.deepEqual(await error({ items, customerPhone: '', agendamento: { data: in5, faixa: '09-12' } }), [400, 'Informe o seu WhatsApp com DDD para registrar o pedido.']);
   assert.match((await error({ items, customerPhone: phone, agendamento: { data: in5, faixa: '10-11' } }))[1], /faixa de horário válida/);
   assert.match((await error({ items, customerPhone: phone, agendamento: { data: addDays(today, 31), faixa: '09-12' } }))[1], /próximos 30 dias/);
   assert.match((await error({ items, customerPhone: phone, unitId: 'store-off', agendamento: { data: in5, faixa: '09-12' } }))[1], /não está aceitando/);

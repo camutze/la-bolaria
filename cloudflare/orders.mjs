@@ -323,7 +323,11 @@ export async function handleCreateOrder(request, env, origin, url) {
     || !['pickup', 'delivery'].includes(body.fulfillment)
     || (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 1000))
     || (body.couponCode !== undefined && body.couponCode !== '' && !normalizeCouponCode(body.couponCode))) {
-    return responseJson({ error: 'Confira o nome, telefone opcional e modalidade do pedido.' }, 400, origin);
+    return responseJson({ error: 'Confira o nome, o WhatsApp e a modalidade do pedido.' }, 400, origin);
+  }
+  // O WhatsApp é obrigatório em todo pedido (desde 15/12/2026): a loja avisa o cliente por ele.
+  if (!customerPhone) {
+    return responseJson({ error: 'Informe o seu WhatsApp com DDD para registrar o pedido.' }, 400, origin);
   }
   const itemError = validateOrderItems(body.items);
   if (itemError) return responseJson({ error: itemError }, 400, origin);
@@ -359,7 +363,6 @@ export async function handleCreateOrder(request, env, origin, url) {
       || typeof choice.data !== 'string' || typeof choice.faixa !== 'string') {
       return responseJson({ error: 'Escolha a data e a faixa de horário do agendamento.' }, 400, origin);
     }
-    if (!customerPhone) return responseJson({ error: 'Informe o WhatsApp para agendar.' }, 400, origin);
     const checked = validateScheduleChoice(scheduleConfig, {
       date: choice.data,
       slotId: choice.faixa,

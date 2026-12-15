@@ -48,6 +48,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - O cardápio **não tem seletor de loja**. Sem loja válida, ele usa a única loja cadastrada ou manda para `/`.
   - Botões públicos sem URL ficam ocultos.
 - **Pedidos:**
+  - O WhatsApp do cliente é obrigatório em todo pedido (desde 15/12/2026; antes só no agendado). O Worker recusa com 400 "Informe o seu WhatsApp com DDD para registrar o pedido.".
+  - Depois de um pedido registrado, o cardápio guarda nome, WhatsApp e endereço de entrega no aparelho (`localStorage`, chave `labolaria-cliente`, valendo para todas as lojas) e preenche os campos vazios ao abrir a sacola (`fillSavedCustomer`). Pedido de retirada mantém o endereço guardado antes. "Não é você? Limpar" (`#customer-forget`) apaga tudo. A [política de privacidade](./public/pages/privacidade.html) descreve isso.
   - Aprovar ou rejeitar é sempre decisão humana explícita.
   - Abrir o link "Para a loja aprovar" (`/pages/admin?aprovar=<id>`) com a conta Google vinculada conta como decisão humana. Retirada é aprovada na hora. Entrega abre o pedido pedindo o frete, que pode ser um valor ou "frete grátis".
   - A referência de 7 km é só orientação para a loja conferir; não há cálculo de distância nem recusa automática.
@@ -57,7 +59,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
   - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.
-  - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga). Agendar exige WhatsApp.
+  - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga).
   - Produto "sob encomenda" obriga o agendamento. A antecedência exigida é a maior entre a da loja e a dos itens.
   - Google Agenda: com a conta Google conectada no painel, o evento é criado ao aprovar (ver "Google Drive e Agenda" abaixo); sem ela, fica o link gratuito "Adicionar ao Google Agenda".
 - **Cupons de desconto** (desde 14/12/2026):

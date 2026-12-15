@@ -260,8 +260,10 @@ test('cardapio requires an address for delivery, keeps phone optional and explai
 
   assert.match(html, /id="customer-name"/);
   assert.match(html, /id="customer-phone"/);
-  assert.match(html, /Seu WhatsApp <span[^>]*>\(opcional\)/);
-  assert.doesNotMatch(html, /id="customer-phone"[^>]*required/);
+  assert.match(html, /Seu WhatsApp <span[^>]*>\(com DDD\)/);
+  assert.match(html, /id="customer-phone"[^>]*required/);
+  assert.match(html, /id="customer-saved" class="hidden[^"]*"/);
+  assert.match(html, /<button type="button" id="customer-forget"[^>]*>Não é você\? Limpar<\/button>/);
   assert.match(html, /id="delivery-address"/);
   assert.doesNotMatch(html, /<select id="bag-fulfillment"/);
   assert.match(html, /type="radio" name="fulfillment" value="pickup" checked/);
@@ -1885,7 +1887,7 @@ test('T16: choosing a day and an available slot fills the schedule; sold-out slo
   await assert.rejects(empty.context.submitOrder(), /Não há horários disponíveis para agendamento/);
 });
 
-test('T17: a made-to-order item locks the order on "Agendar" and makes WhatsApp required', async () => {
+test('T17: a made-to-order item locks the order on "Agendar"', async () => {
   const products = [
     { id: 'bolo', nome: 'Bolo', sobEncomenda: true, antecedenciaHoras: 48 },
     { id: 'torta', nome: 'Torta', sobEncomenda: false },
@@ -1894,15 +1896,12 @@ test('T17: a made-to-order item locks the order on "Agendar" and makes WhatsApp 
   vm.runInContext("state.sacola = { torta: 1 }", context);
   context.setupWhenOption();
   assert.equal(radios.asap.disabled, false);
-  assert.equal(elements['customer-phone'].required, false);
 
   vm.runInContext("state.sacola = { torta: 1, 'bolo|grande': 1 }", context);
   context.updateWhenOptions();
   assert.equal(vm.runInContext('state.quando', context), 'scheduled');
   assert.equal(radios.scheduled.checked, true);
   assert.equal(radios.asap.disabled, true);
-  assert.equal(elements['customer-phone'].required, true);
-  assert.equal(elements['customer-phone-hint'].textContent, '(obrigatório para agendar)');
   assert.equal(elements['bag-made-to-order'].textContent, 'Este pedido tem item sob encomenda: escolha uma data. Antecedência mínima: 2 dias.');
   assert.equal(elements['bag-made-to-order'].classList.contains('hidden'), false);
 
@@ -1914,6 +1913,103 @@ test('T17: a made-to-order item locks the order on "Agendar" and makes WhatsApp 
   const card = context.cardHtml({ id: 'bolo', nome: 'Bolo', categoria: 'x', preco: 10, sobEncomenda: true }, 0);
   assert.match(card, />Sob encomenda</);
   assert.doesNotMatch(context.cardHtml({ id: 'torta', nome: 'Torta', categoria: 'x', preco: 10 }, 0), /Sob encomenda/);
+});
+
+test('the customer name, WhatsApp and address are remembered on the device and can be cleared', () => {
+  const stored = {};
+  const storage = {
+    getItem: (key) => stored[key] ?? null,
+    setItem: (key, value) => { stored[key] = String(value); },
+    removeItem: (key) => { delete stored[key]; },
+  };
+  const elements = {
+    'customer-name': { value: '', focus() { this.focused = true; } },
+    'customer-phone': { value: '' },
+    'delivery-address': { value: '' },
+    'customer-saved': { classList: fakeClassList() },
+    'bag-fulfillment': { querySelector: () => ({ value: elements.fulfillment }) },
+    fulfillment: 'pickup',
+  };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    localStorage: storage,
+    window: { location: { search: '' } },
+    document: { addEventListener() {}, querySelector: (selector) => elements[selector.slice(1)] ?? null },
+  });
+
+  // Nada guardado: os campos ficam vazios e o aviso some.
+  context.fillSavedCustomer();
+  assert.equal(elements['customer-name'].value, '');
+  assert.equal(elements['customer-saved'].classList.contains('hidden'), true);
+
+  // Pedido de entrega: guarda nome, WhatsApp formatado e endereço.
+  context.saveCustomer({ name: 'Ana', phone: '(41) 99999-1234', address: 'Rua das Flores, 10' });
+  assert.deepEqual(JSON.parse(stored['labolaria-cliente']), { name: 'Ana', phone: '(41) 99999-1234', address: 'Rua das Flores, 10' });
+  assert.equal(elements['customer-saved'].classList.contains('hidden'), false);
+
+  // Pedido de retirada depois: o endereço de antes continua guardado.
+  context.saveCustomer({ name: 'Ana Maria', phone: '(41) 99999-1234', address: '' });
+  assert.equal(JSON.parse(stored['labolaria-cliente']).address, 'Rua das Flores, 10');
+  assert.equal(JSON.parse(stored['labolaria-cliente']).name, 'Ana Maria');
+
+  // Ao abrir a sacola, preenche só o que está vazio; o endereço só com Entrega escolhida.
+  elements['customer-phone'].value = '(41) 98888-7777';
+  context.fillSavedCustomer();
+  assert.equal(elements['customer-name'].value, 'Ana Maria');
+  assert.equal(elements['customer-phone'].value, '(41) 98888-7777');
+  assert.equal(elements['delivery-address'].value, '');
+  elements.fulfillment = 'delivery';
+  context.fillSavedCustomer();
+  assert.equal(elements['delivery-address'].value, 'Rua das Flores, 10');
+
+  // Telefone guardado só com números volta formatado; dados estranhos são ignorados.
+  stored['labolaria-cliente'] = JSON.stringify({ name: 'Bia', phone: '41977776666', address: 42 });
+  assert.deepEqual({ ...context.loadSavedCustomer() }, { name: 'Bia', phone: '(41) 97777-6666', address: '' });
+  stored['labolaria-cliente'] = 'não é JSON';
+  assert.equal(context.loadSavedCustomer(), null);
+  stored['labolaria-cliente'] = JSON.stringify(['Ana']);
+  assert.equal(context.loadSavedCustomer(), null);
+
+  // "Não é você? Limpar" apaga o aparelho e os campos.
+  stored['labolaria-cliente'] = JSON.stringify({ name: 'Ana', phone: '(41) 99999-1234', address: 'Rua' });
+  context.forgetCustomer();
+  assert.equal(stored['labolaria-cliente'], undefined);
+  assert.equal(elements['customer-name'].value, '');
+  assert.equal(elements['customer-phone'].value, '');
+  assert.equal(elements['delivery-address'].value, '');
+  assert.equal(elements['customer-name'].focused, true);
+  assert.equal(elements['customer-saved'].classList.contains('hidden'), true);
+
+  // Sem localStorage (navegação privada), nada quebra.
+  storage.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.doesNotThrow(() => context.saveCustomer({ name: 'Ana', phone: '(41) 99999-1234', address: '' }));
+});
+
+test('an order without WhatsApp is not sent, and a registered order remembers the customer', async () => {
+  const { context, elements, requests } = loadScheduleScript({
+    products: [{ id: 'bolo', nome: 'Bolo', categoria: 'x', preco: 50 }],
+    fetch: agendaFetch(),
+  });
+  Object.assign(elements, {
+    'customer-name': { value: 'Ana', reportValidity() {} },
+    'delivery-address': { value: '' },
+    'bag-fulfillment': { querySelector: () => ({ value: 'pickup' }) },
+  });
+  elements['customer-phone'].reportValidity = function reportValidity() { this.reported = true; };
+  elements['customer-phone'].focus = function focus() { this.focused = true; };
+  context.window.open = () => { throw new Error('não deveria abrir o WhatsApp'); };
+  vm.runInContext("state.sacola = { bolo: 1 }", context);
+
+  await assert.rejects(context.submitOrder(), /Informe seu WhatsApp com DDD/);
+  assert.equal(elements['customer-phone'].reported, true);
+  elements['customer-phone'].value = '(41) 9999';
+  await assert.rejects(context.submitOrder(), /Informe o WhatsApp com DDD, ex\.: \(41\) 99999-9999\.$/);
+  assert.equal(elements['customer-phone'].focused, true);
+  assert.equal(requests.filter((request) => request.url.endsWith('/api/orders')).length, 0);
+
+  // Os dados só são guardados depois que o Worker registrou o pedido.
+  const source = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.match(source, /orderSaved = true;\n\s+saveCustomer\(\{/);
 });
 
 test('T18: the order carries the schedule, the message shows it and a sold-out slot clears the choice', async () => {
@@ -2734,6 +2830,9 @@ test('google card: setup hint, connect button and the connected Drive and Agenda
 test('the privacy policy covers orders, the browser storage and the limited use of the Google data, linked from the home page', () => {
   const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
   const page = read('pages/privacidade.html');
+  // Nome, WhatsApp e endereço ficam no aparelho depois do pedido (cardapio.js: saveCustomer).
+  assert.match(page, /Não é você\? Limpar/);
+  assert.doesNotMatch(page, /Nome, telefone e endereço não ficam guardados/);
   assert.match(page, /<title>Política de privacidade · La Bolaria<\/title>/);
   for (const id of ['quem-somos', 'pedidos', 'navegador', 'google', 'guarda', 'direitos', 'contato']) {
     assert.match(page, new RegExp(`<section id="${id}">`), id);

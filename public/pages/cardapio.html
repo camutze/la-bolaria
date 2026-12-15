@@ -363,10 +363,12 @@
         <label for="customer-name" class="block text-sm font-semibold text-bolaria-forest">Seu nome
           <input id="customer-name" type="text" maxlength="100" autocomplete="name" required class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal" />
         </label>
-        <label for="customer-phone" class="block text-sm font-semibold text-bolaria-forest">Seu WhatsApp <span id="customer-phone-hint" class="font-normal text-bolaria-forest/60">(opcional)</span>
-          <input id="customer-phone" type="tel" maxlength="15" autocomplete="tel-national" inputmode="numeric" placeholder="(41) 99999-9999" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal" />
+        <label for="customer-phone" class="block text-sm font-semibold text-bolaria-forest">Seu WhatsApp <span id="customer-phone-hint" class="font-normal text-bolaria-forest/60">(com DDD)</span>
+          <input id="customer-phone" type="tel" maxlength="15" autocomplete="tel-national" inputmode="numeric" required placeholder="(41) 99999-9999" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal" />
         </label>
       </div>
+      <!-- Dados do último pedido, guardados só neste aparelho (cardapio.js: fillSavedCustomer). -->
+      <p id="customer-saved" class="hidden -mt-1 text-xs text-bolaria-forest/70">Seus dados ficam guardados neste aparelho para o próximo pedido. <button type="button" id="customer-forget" class="font-semibold text-bolaria-olive underline underline-offset-2 hover:text-bolaria-oliveDark">Não é você? Limpar</button></p>
       <!-- Cupom de desconto (cardapio.js: applyCoupon). O Worker recalcula e reserva o uso ao registrar. -->
       <div id="bag-coupon" class="bag-coupon">
         <details id="coupon-entry" class="coupon-entry">
@@ -414,6 +416,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/cardapio.js?v=35"></script>
+  <script src="../script/cardapio.js?v=36"></script>
 </body>
 </html>

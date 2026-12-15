@@ -87,11 +87,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 - **Fechar caixa:** "Saiu para entrega" e "Pronto para retirar" fecham como **concluídos**, iguais a "Entregue" e "Retirado", mesmo antes das 4 horas (decisão do usuário em 15/12/2026; é o comportamento de hoje para todo pedido aprovado). A planilha ganha a coluna "Etapa", com "Entregue (baixa automática)" ou "Retirado (baixa automática)" quando for o caso.
 - **Pedido apagado pelo "Fechar caixa":** a página mostra "Este pedido já foi concluído" e o botão "Falar com a loja" (a loja fica guardada no `localStorage` junto com o link).
 
-**Fase 1 · Telefone obrigatório e lembrado (P)**
-1. Cardápio (`public/script/cardapio.js`, perto da linha 675 e de `submitOrder`, linha ~1698): `#customer-phone` sempre `required`; o aviso "(opcional)" vira obrigatório. Guarde nome, telefone e endereço de entrega em `labolaria-cliente` (`{name, phone, address}`, valendo para todas as lojas) ao enviar, e preencha os campos ao abrir a sacola. Um "Não é você? Limpar" apaga os dados.
-2. Worker (`handleCreateOrder`, `cloudflare/orders.mjs`, linha ~313): sem telefone válido, 400 "Informe o WhatsApp.". Hoje só o pedido agendado exige (linha ~362).
-3. [privacidade.html](../public/pages/privacidade.html): o site guarda nome, telefone e endereço no aparelho; atualize o texto e a data.
-4. Testes: pedido sem telefone dá 400 no Worker; o cardápio preenche os dados guardados e o "Limpar" os apaga.
+**Fase 1 · Telefone obrigatório e lembrado:** feita em 15/12/2026 (ver AGENTS, "Pedidos").
 
 **Fase 2 · Andamento e página de acompanhamento (M)**
 1. **Migration 0018:** `orders.progress TEXT` (`NULL`, `preparing`, `out_for_delivery`, `ready_for_pickup`, `delivered`), `orders.progress_updated_at INTEGER`, `orders.progress_auto INTEGER NOT NULL DEFAULT 0` e `orders.public_code TEXT` com `CREATE UNIQUE INDEX` (vários `NULL` são permitidos). Sem `CHECK`: o Worker valida. O código nasce no `INSERT` do pedido. Backup v6 com as quatro colunas (importa v1 a v5); a importação confere que os códigos não se repetem.
