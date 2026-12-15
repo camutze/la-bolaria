@@ -8,3 +8,6 @@ node_modules/
 *.zip
 backup*/
 docs/backup*/
+
+# Exceção: só o cardápio e as fotos, sem lojas, pedidos, cupons nem descontos.
+!docs/cardapio-com-fotos.zip
