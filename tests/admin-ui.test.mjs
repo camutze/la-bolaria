@@ -2756,4 +2756,10 @@ test('the developer signature opens the developer page with LinkedIn, Instagram 
   assert.match(developer, /href="https:\/\/instagram\.com\/camutze" target="_blank" rel="noopener noreferrer"/);
   assert.match(developer, /href="mailto:camutze@gmail\.com\?subject=/);
   assert.match(developer, /<a href="\/">← Voltar para a La Bolaria<\/a>/);
+  // Identidade da loja: logo, Playfair e a paleta da marca; nada do visual escuro antigo.
+  assert.match(developer, /<img class="logo" src="\/src\/logo\.png"/);
+  assert.match(developer, /Playfair\+Display/);
+  assert.match(developer, /<meta name="theme-color" content="#96B08A" \/>/);
+  assert.doesNotMatch(developer, /Orbitron|#0f1712/);
+  assert.doesNotMatch(developer, /<(script|link)[^>]+tailwind/i);
 });

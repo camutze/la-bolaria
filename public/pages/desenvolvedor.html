@@ -3,25 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Camutze Solutions · Desenvolvedor</title>
+  <title>Camutze Solutions · Desenvolvedor · La Bolaria</title>
   <meta name="description" content="Camutze Solutions: desenvolvedor do site da La Bolaria. LinkedIn, Instagram e e-mail para contato." />
-  <meta name="theme-color" content="#0f1712" />
+  <meta name="theme-color" content="#96B08A" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <!-- Página do desenvolvedor (aberta pela assinatura "desenvolvido por CAMUTZE SOLUTIONS" do Linktree
-       e do cardápio). CSS próprio e pequeno, sem Tailwind, como a página "Loja não encontrada". -->
+       e do cardápio). Mesma identidade e mesmas variáveis da página "Loja não encontrada":
+       CSS próprio e pequeno, sem Tailwind. -->
   <style>
     :root {
-      --bg: #0f1712;
-      --glow: #96b08a;
-      --glow-strong: #b9d4a8;
+      --sage: #96b08a;
+      --sage-light: #e6ede2;
+      --forest: #3d5237;
+      --olive: #688048;
+      --olive-dark: #3b4b26;
+      --cream: #fafbf8;
+      --cream-warm: #f5eac8;
       --gold: #e3b45a;
-      --text: #eef3ea;
-      --muted: rgba(238, 243, 234, 0.62);
-      --card: rgba(255, 255, 255, 0.05);
-      --line: rgba(185, 212, 168, 0.18);
+      --gold-text: #6b4f1d;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; }
@@ -31,201 +35,170 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 2.5rem 1.25rem 2rem;
-      overflow-x: hidden;
+      gap: 1.5rem;
+      padding: 2rem 1.25rem;
       background:
-        radial-gradient(circle at 15% 10%, rgba(150, 176, 138, 0.28), transparent 40%),
-        radial-gradient(circle at 88% 92%, rgba(227, 180, 90, 0.16), transparent 42%),
-        var(--bg);
-      color: var(--text);
+        radial-gradient(circle at 12% 8%, rgba(150, 176, 138, 0.35), transparent 38%),
+        radial-gradient(circle at 90% 85%, rgba(227, 180, 90, 0.22), transparent 40%),
+        var(--cream);
+      color: var(--forest);
       font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
-    /* Grade sutil ao fundo, que some nas bordas. */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      background-image:
-        linear-gradient(var(--line) 1px, transparent 1px),
-        linear-gradient(90deg, var(--line) 1px, transparent 1px);
-      background-size: 44px 44px;
-      mask-image: radial-gradient(ellipse at center, #000 20%, transparent 72%);
-      opacity: 0.55;
-    }
-    main {
+    .card {
       width: 100%;
-      max-width: 27rem;
-      text-align: center;
-      animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    }
-    .badge {
-      position: relative;
-      display: grid;
-      place-items: center;
-      width: 6.5rem;
-      height: 6.5rem;
-      margin: 0 auto 1.6rem;
-      border-radius: 1.75rem;
-      background: linear-gradient(145deg, rgba(150, 176, 138, 0.28), rgba(15, 23, 18, 0.9));
-      box-shadow: 0 0 0 1px var(--line), 0 18px 50px -12px rgba(150, 176, 138, 0.55);
-      font-family: 'Orbitron', sans-serif;
-      font-size: 2.6rem;
-      font-weight: 900;
-      color: var(--glow-strong);
-      text-shadow: 0 0 18px rgba(185, 212, 168, 0.7);
-    }
-    .badge::after {
-      content: '';
-      position: absolute;
-      inset: -6px;
+      max-width: 30rem;
+      padding: 2.5rem 1.5rem 2rem;
       border-radius: 2rem;
-      border: 1px solid rgba(185, 212, 168, 0.35);
-      animation: pulse 3.2s ease-in-out infinite;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 24px 60px -30px rgba(61, 82, 55, 0.45);
+      outline: 1px solid rgba(150, 176, 138, 0.25);
+      text-align: center;
+      animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
-    .label {
-      margin: 0;
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.22em;
+    .logo {
+      display: block;
+      width: 5.5rem;
+      height: 5.5rem;
+      margin: 0 auto;
+      border-radius: 9999px;
+      box-shadow: 0 0 0 4px #fff, 0 10px 24px -10px rgba(61, 82, 55, 0.5);
+    }
+    .eyebrow {
+      display: inline-block;
+      margin: 1.25rem 0 0;
+      padding: 0.35rem 0.85rem;
+      border-radius: 9999px;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--muted);
     }
     h1 {
-      margin: 0.55rem 0 0;
-      font-family: 'Orbitron', sans-serif;
-      font-size: clamp(2rem, 9vw, 2.6rem);
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      line-height: 1;
-      background: linear-gradient(90deg, var(--text), var(--glow-strong) 55%, var(--gold));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
+      margin: 0.75rem 0 0;
+      color: var(--olive-dark);
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(1.9rem, 7vw, 2.4rem);
+      font-weight: 600;
+      line-height: 1.15;
     }
-    .sub {
-      margin: 0.45rem 0 0;
-      font-family: 'Orbitron', sans-serif;
-      font-size: 0.8rem;
-      font-weight: 500;
-      letter-spacing: 0.55em;
-      color: var(--glow);
+    .lead {
+      margin: 0.75rem auto 0;
+      max-width: 24rem;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: rgba(61, 82, 55, 0.85);
     }
-    .about {
-      margin: 1.6rem auto 0;
-      max-width: 23rem;
-      font-size: 0.95rem;
-      line-height: 1.65;
-      color: var(--muted);
-    }
-    .about strong { color: var(--text); font-weight: 600; }
+    .lead strong { color: var(--olive-dark); font-weight: 700; }
     .links {
       display: grid;
-      gap: 0.75rem;
-      margin: 2rem 0 0;
+      gap: 0.7rem;
+      margin: 1.75rem 0 0;
       padding: 0;
       list-style: none;
     }
     .link {
       display: flex;
       align-items: center;
-      gap: 0.9rem;
+      gap: 0.85rem;
       width: 100%;
-      padding: 0.95rem 1.1rem;
-      border: 1px solid var(--line);
-      border-radius: 1.25rem;
-      background: var(--card);
-      color: var(--text);
-      font: inherit;
+      min-height: 3.5rem;
+      padding: 0.5rem 1.1rem 0.5rem 0.5rem;
+      border-radius: 9999px;
+      background: var(--sage-light);
+      color: var(--olive-dark);
       text-align: left;
       text-decoration: none;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
     }
-    .link:hover, .link:focus-visible {
-      transform: translateY(-2px);
-      border-color: rgba(185, 212, 168, 0.55);
-      background: rgba(150, 176, 138, 0.1);
-      box-shadow: 0 14px 30px -18px rgba(150, 176, 138, 0.8);
-      outline: none;
-    }
-    .link:focus-visible { box-shadow: 0 0 0 3px rgba(185, 212, 168, 0.45); }
+    .link:hover { background: var(--olive-dark); color: #fff; transform: translateY(-1px); }
+    .link:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
     .icon {
       display: grid;
       flex: none;
       place-items: center;
-      width: 2.75rem;
-      height: 2.75rem;
-      border-radius: 0.9rem;
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 9999px;
+      background: var(--olive-dark);
       color: #fff;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
-    .icon svg { width: 1.35rem; height: 1.35rem; }
-    .icon--linkedin { background: #0a66c2; }
-    .icon--instagram { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
-    .icon--mail { background: linear-gradient(145deg, var(--glow), #5f7a52); }
+    .link:hover .icon { background: #fff; color: var(--olive-dark); }
+    .icon svg { width: 1.2rem; height: 1.2rem; }
     .text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
     .text b { font-size: 0.98rem; font-weight: 700; }
-    .text span { overflow: hidden; font-size: 0.82rem; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
-    .arrow { flex: none; color: var(--muted); transition: transform 0.2s ease, color 0.2s ease; }
-    .link:hover .arrow { transform: translateX(3px); color: var(--glow-strong); }
+    .text span { overflow: hidden; font-size: 0.82rem; opacity: 0.8; text-overflow: ellipsis; white-space: nowrap; }
+    .arrow { flex: none; font-weight: 700; }
     .copy {
       display: block;
-      margin: 0.6rem auto 0;
+      margin: 0.5rem auto 0;
       padding: 0.4rem 0.9rem;
       border: 0;
-      border-radius: 999px;
+      border-radius: 9999px;
       background: none;
-      color: var(--muted);
+      color: var(--olive);
       font: inherit;
-      font-size: 0.8rem;
+      font-size: 0.82rem;
+      font-weight: 600;
       cursor: pointer;
     }
-    .copy:hover, .copy:focus-visible { color: var(--glow-strong); outline: none; text-decoration: underline; }
-    footer {
-      margin-top: 2.5rem;
-      font-size: 0.8rem;
-      color: var(--muted);
+    .copy:hover { background: var(--sage-light); color: var(--olive-dark); }
+    .copy:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .tagline { margin: 1.5rem 0 0; font-family: 'Playfair Display', Georgia, serif; font-style: italic; color: rgba(61, 82, 55, 0.7); }
+    footer { font-size: 0.85rem; }
+    footer a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.25rem;
+      padding: 0.4rem 0.9rem;
+      border: 1px solid rgba(61, 82, 55, 0.3);
+      border-radius: 9999px;
+      color: var(--forest);
+      font-weight: 600;
+      text-decoration: none;
     }
-    footer a { color: var(--glow-strong); font-weight: 600; text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-    @keyframes pulse { 0%, 100% { opacity: 0.35; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.04); } }
+    footer a:hover { background: var(--sage-light); color: var(--olive-dark); }
+    footer a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    @media (min-width: 30rem) {
+      .card { padding: 3rem 2.75rem 2.5rem; }
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) {
-      main, .badge::after { animation: none; }
-      .link, .arrow { transition: none; }
+      .card { animation: none; }
+      .link, .icon { transition: none; }
+      .link:hover { transform: none; }
     }
   </style>
 </head>
 <body>
-  <main>
-    <div class="badge" aria-hidden="true">C</div>
-    <p class="label">desenvolvido por</p>
-    <h1>CAMUTZE</h1>
-    <p class="sub">SOLUTIONS</p>
+  <main class="card">
+    <a href="/" aria-label="La Bolaria: ver nossas lojas"><img class="logo" src="/src/logo.png" alt="La Bolaria" width="88" height="88" /></a>
 
-    <p class="about">Sites e sistemas feitos sob medida, do jeito que o negócio precisa. O site da <strong>La Bolaria</strong> (Linktree, cardápio, pedidos e painel) eu fiz para a minha irmã, com o apoio dos meus veteranos.</p>
+    <p class="eyebrow">Feito com carinho para a La Bolaria</p>
+    <h1>Camutze Solutions</h1>
+    <p class="lead">Sites e sistemas feitos sob medida, do jeito que o negócio precisa. O site da <strong>La Bolaria</strong> (Linktree, cardápio, pedidos e painel) eu fiz para a minha irmã, com o apoio dos meus veteranos.</p>
 
     <ul class="links">
       <li>
         <a class="link" href="https://www.linkedin.com/in/camutze" target="_blank" rel="noopener noreferrer">
-          <span class="icon icon--linkedin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/></svg></span>
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45Z"/></svg></span>
           <span class="text"><b>LinkedIn</b><span>linkedin.com/in/camutze</span></span>
           <span class="arrow" aria-hidden="true">↗</span>
         </a>
       </li>
       <li>
         <a class="link" href="https://instagram.com/camutze" target="_blank" rel="noopener noreferrer">
-          <span class="icon icon--instagram" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.6" cy="6.4" r="0.9" fill="currentColor" stroke="none"/></svg></span>
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.6" cy="6.4" r="0.9" fill="currentColor" stroke="none"/></svg></span>
           <span class="text"><b>Instagram</b><span>@camutze</span></span>
           <span class="arrow" aria-hidden="true">↗</span>
         </a>
       </li>
       <li>
         <a class="link" href="mailto:camutze@gmail.com?subject=Contato%20pelo%20site%20da%20La%20Bolaria">
-          <span class="icon icon--mail" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 7 9 6 9-6"/></svg></span>
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 7 9 6 9-6"/></svg></span>
           <span class="text"><b>E-mail</b><span>camutze@gmail.com</span></span>
           <span class="arrow" aria-hidden="true">→</span>
         </a>
@@ -233,10 +206,13 @@
       </li>
     </ul>
 
-    <footer>
-      <a href="/">← Voltar para a La Bolaria</a>
-    </footer>
+    <p class="tagline">O sabor do carinho em cada fatia.</p>
   </main>
+
+  <footer>
+    <a href="/">← Voltar para a La Bolaria</a>
+  </footer>
+
   <script>
     // "Copiar e-mail": sem área de transferência (navegador antigo ou sem HTTPS), o botão some.
     (() => {
