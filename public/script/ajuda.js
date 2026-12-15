@@ -1,5 +1,4 @@
-// Aba Ajuda do painel (admin.html, #ajuda): busca e filtro por assunto sobre o conteúdo fixo da aba.
-// Não mexe no endereço: no painel, o #hash escolhe a aba.
+// Central de ajuda (/ajuda): busca e filtro por assunto sobre o conteúdo fixo de pages/ajuda.html.
 // Nada vem da rede; os destaques são montados com nós de texto (sem innerHTML).
 (function () {
   'use strict';
@@ -83,11 +82,9 @@
     const status = document.getElementById('help-status');
     const empty = document.getElementById('help-empty');
     const chips = [...document.querySelectorAll('.chip[data-topic]')];
-    const root = input?.closest('.help');
-    if (!root) return;
-    const sections = [...root.querySelectorAll('section')];
-    const items = [...root.querySelectorAll('details.item')];
-    if (!items.length) return;
+    const sections = [...document.querySelectorAll('main section')];
+    const items = [...document.querySelectorAll('details.item')];
+    if (!input || !items.length) return;
 
     // Texto de busca de cada item: pergunta, resposta e sinônimos.
     const haystacks = new Map(items.map((item) => [
@@ -97,7 +94,7 @@
     const chipLabels = new Map(chips.map((chip) => [chip.dataset.topic, chip.textContent.replace(/^\S+\s/, '')]));
     let topic = '';
 
-    function apply() {
+    function apply({ updateUrl = true } = {}) {
       const query = input.value;
       const words = queryWords(query);
       const filtering = words.length > 0 || Boolean(topic);
@@ -131,6 +128,15 @@
         if (topic) parts.push(`em ${chipLabels.get(topic)}`);
         status.textContent = `${visible} ${visible === 1 ? 'resultado' : 'resultados'} ${parts.join(' ')}`;
       }
+
+      if (updateUrl) {
+        const url = new URL(window.location.href);
+        if (query.trim()) url.searchParams.set('q', query.trim());
+        else url.searchParams.delete('q');
+        if (topic) url.searchParams.set('assunto', topic);
+        else url.searchParams.delete('assunto');
+        window.history.replaceState(null, '', url);
+      }
     }
 
     function reset() {
@@ -139,17 +145,19 @@
       apply();
     }
 
-    /** Links internos ("veja o passo a passo"): abre o item, mesmo que a busca o esteja escondendo. */
-    function openItem(id) {
+    /** Abre o item do endereço (#id), mesmo que a busca o esteja escondendo. */
+    function openFromHash() {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      if (!id) return;
       const target = document.getElementById(id);
-      if (!target || !root.contains(target) || !target.matches('details.item')) return;
+      if (!target || !target.matches('details.item')) return;
       if (target.hidden) {
         input.value = '';
         topic = '';
-        apply();
+        apply({ updateUrl: false });
       }
       target.open = true;
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      target.scrollIntoView({ block: 'start' });
     }
 
     input.addEventListener('input', () => apply());
@@ -174,12 +182,14 @@
       topic = topic === chip.dataset.topic ? '' : chip.dataset.topic;
       apply();
     }));
-    root.addEventListener('click', (event) => {
-      const link = event.target.closest('[data-help-open]');
-      if (link) openItem(link.dataset.helpOpen);
-    });
+    window.addEventListener('hashchange', openFromHash);
 
-    apply();
+    const params = new URLSearchParams(window.location.search);
+    input.value = params.get('q') || '';
+    const initialTopic = params.get('assunto') || '';
+    topic = chips.some((chip) => chip.dataset.topic === initialTopic) ? initialTopic : '';
+    apply({ updateUrl: false });
+    openFromHash();
 
     // Sombra e vidro na busca só quando ela está presa no topo.
     const sentinel = document.getElementById('help-sentinel');
@@ -189,6 +199,9 @@
         bar.toggleAttribute('data-stuck', !entry.isIntersecting);
       }).observe(sentinel);
     }
+
+    const year = document.getElementById('year');
+    if (year) year.textContent = String(new Date().getFullYear());
   }
 
   window.LaBolariaAjuda = { normalize, queryWords, matches };

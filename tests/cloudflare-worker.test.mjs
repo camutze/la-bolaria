@@ -662,10 +662,11 @@ test('root serves the generic template and only created slugs resolve as stores'
   assert.equal(assetPaths.at(-1), '/pages/privacidade');
   assetPaths.pop();
 
-  // /ajuda leva à aba Ajuda do painel (com login), nunca a uma loja.
+  // /ajuda é a central de ajuda (pública), nunca uma loja.
   const help = await worker.fetch(new Request('https://api.example.workers.dev/ajuda'), env);
-  assert.equal(help.status, 302);
-  assert.equal(help.headers.get('location'), 'https://api.example.workers.dev/pages/admin#ajuda');
+  assert.equal(help.status, 200);
+  assert.equal(assetPaths.at(-1), '/pages/ajuda');
+  assetPaths.pop();
   assert.equal(validUnitSlug('ajuda'), false);
 
   const noPresetStore = await worker.fetch(new Request('https://api.example.workers.dev/hauer'), env);

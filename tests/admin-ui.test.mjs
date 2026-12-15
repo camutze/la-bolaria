@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 function loadScript(file, globals = {}) {
@@ -2845,29 +2845,25 @@ test('the privacy policy covers orders, the browser storage and the limited use 
   assert.match(read('pages/stores.html'), /<a href="\/privacidade"[^>]*>Privacidade<\/a>/);
 });
 
-test('the help tab is only in the panel, with a searchable FAQ and tutorials', () => {
+test('the help page has a searchable FAQ and tutorials, linked from the panel', () => {
   const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
-  const admin = read('pages/admin.html');
+  const page = read('pages/ajuda.html');
   const script = read('script/ajuda.js');
-  const page = admin.slice(admin.indexOf('<div data-admin-tab="ajuda"'));
-  assert.ok(page.length > 1000, 'aba Ajuda no painel');
-  assert.equal(existsSync(new URL('../public/pages/ajuda.html', import.meta.url)), false, 'nada de página pública');
-  assert.match(admin, /<a id="help-link" href="#ajuda" class="hidden [^"]*"[^>]*>❓ Ajuda<\/a>/);
-  assert.match(admin, /<link rel="stylesheet" href="\.\.\/css\/ajuda\.css\?v=\d+" \/>/);
-  assert.match(admin, /<script src="\.\.\/script\/ajuda\.js\?v=\d+"><\/script>/);
+  assert.match(page, /<title>Central de ajuda · La Bolaria<\/title>/);
+  assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
   assert.match(page, /<input id="help-search" type="search"/);
+  assert.match(page, /<script src="\/script\/ajuda\.js\?v=\d+"><\/script>/);
+  assert.doesNotMatch(page, /<(script|link)[^>]+tailwind/i);
   assert.doesNotMatch(script, /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML/);
-  // No painel o #hash escolhe a aba: links internos da ajuda são botões.
-  assert.doesNotMatch(page, /href="#/);
 
-  // Ids únicos (no painel inteiro), links internos válidos e todo item num assunto que tem botão.
-  const ids = [...admin.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+  // Ids únicos, links internos válidos e todo item num assunto que tem botão.
+  const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'ids repetidos');
-  for (const [, target] of page.matchAll(/data-help-open="([^"]+)"/g)) assert.ok(ids.includes(target), target);
+  for (const [, anchor] of page.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(anchor), anchor);
   const chips = new Set([...page.matchAll(/class="chip" type="button" data-topic="([^"]+)"/g)].map((match) => match[1]));
   const items = [...page.matchAll(/<details class="item" id="([^"]+)" data-topic="([^"]+)" data-keywords="([^"]+)">/g)];
   assert.ok(items.length >= 30, `só ${items.length} itens`);
-  assert.equal(items.length, (page.match(/<details class="item"/g) || []).length, 'todo item precisa de id, data-topic e data-keywords');
+  assert.equal(items.length, (page.match(/<details /g) || []).length, 'todo <details> precisa de id, data-topic e data-keywords');
   for (const [, id, topics] of items) {
     for (const topic of topics.split(' ')) assert.ok(chips.has(topic), `${id}: ${topic}`);
   }
@@ -2880,6 +2876,14 @@ test('the help tab is only in the panel, with a searchable FAQ and tutorials', (
   assert.deepEqual([...queryWords('Fechar o Caixa')], ['fechar', 'caixa']);
   assert.equal(matches(normalize('Como funciona o fechamento de caixa?'), queryWords('caixa fechamento')), true);
   assert.equal(matches(normalize('Como funciona o fechamento de caixa?'), queryWords('caixa cupom')), false);
+
+  // Pública, sem login: botão sempre visível no painel e links na página inicial.
+  const admin = read('pages/admin.html');
+  assert.match(admin, /<a id="help-link" href="\/ajuda" target="_blank" rel="noopener" class="rounded-full[^"]*"[^>]*>❓ Ajuda<\/a>/);
+  assert.doesNotMatch(admin, /data-admin-tab="ajuda"|ajuda\.(css|js)/);
+  const home = read('pages/stores.html');
+  assert.match(home, /<a href="\/ajuda"[^>]*>\s*<span aria-hidden="true">❓<\/span> Ajuda: como usar o sistema/);
+  assert.match(home, /<a href="\/ajuda"[^>]*>Ajuda<\/a>/);
 });
 
 test('the developer signature opens the developer page with LinkedIn, Instagram and e-mail', () => {

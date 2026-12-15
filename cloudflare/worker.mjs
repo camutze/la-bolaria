@@ -155,8 +155,11 @@ export default {
           return await handleShortReceipt(env, url, origin, receipt[1], receipt[2]);
         }
 
-        // A Ajuda é uma aba do painel (só com login); /ajuda leva até ela.
-        if (url.pathname === '/ajuda') return Response.redirect(new URL('/pages/admin#ajuda', url).href, 302);
+        // Central de ajuda (pública): perguntas frequentes e passo a passo do painel.
+        if (url.pathname === '/ajuda') {
+          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+          return env.ASSETS.fetch(new Request(new URL('/pages/ajuda', url), request));
+        }
 
         // Política de privacidade (o Google Cloud pede o link na tela de consentimento).
         if (url.pathname === '/privacidade') {

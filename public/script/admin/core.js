@@ -129,13 +129,11 @@ async function adminRequest(path, options = {}) {
 }
 
 // Abas do painel, com endereço próprio na URL (#pedidos, #cardapio, #lojas). Pedidos é a principal.
-// A Ajuda (#ajuda) não está na barra de abas: abre pelo botão "❓ Ajuda" do topo.
 const ADMIN_TABS = {
   pedidos: 'Pedidos',
   cardapio: 'Cardápio',
   cupons: 'Cupons',
   lojas: 'Lojas e backup',
-  ajuda: 'Ajuda',
 };
 
 function adminTabFromHash(hash) {
@@ -165,7 +163,6 @@ function showAdminTab(tab) {
 function setAuthenticated(authenticated) {
   setAuthPanel(authenticated ? 'admin-panel' : 'login-panel');
   admin$('#logout').classList.toggle('hidden', !authenticated);
-  admin$('#help-link')?.classList.toggle('hidden', !authenticated);
   if (!authenticated) hideStandby();
   else markActivity();
 }
