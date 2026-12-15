@@ -2845,6 +2845,41 @@ test('the privacy policy covers orders, the browser storage and the limited use 
   assert.match(read('pages/stores.html'), /<a href="\/privacidade"[^>]*>Privacidade<\/a>/);
 });
 
+test('the help page has a searchable FAQ and tutorials, linked from the panel', () => {
+  const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
+  const page = read('pages/ajuda.html');
+  const script = read('script/ajuda.js');
+  assert.match(page, /<title>Central de ajuda · La Bolaria<\/title>/);
+  assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.match(page, /<input id="help-search" type="search"/);
+  assert.match(page, /<script src="\/script\/ajuda\.js\?v=\d+"><\/script>/);
+  assert.doesNotMatch(page, /<(script|link)[^>]+tailwind/i);
+  assert.doesNotMatch(script, /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML/);
+
+  // Ids únicos, links internos válidos e todo item num assunto que tem botão.
+  const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ids repetidos');
+  for (const [, anchor] of page.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(anchor), anchor);
+  const chips = new Set([...page.matchAll(/class="chip" type="button" data-topic="([^"]+)"/g)].map((match) => match[1]));
+  const items = [...page.matchAll(/<details class="item" id="([^"]+)" data-topic="([^"]+)" data-keywords="([^"]+)">/g)];
+  assert.ok(items.length >= 30, `só ${items.length} itens`);
+  assert.equal(items.length, (page.match(/<details /g) || []).length, 'todo <details> precisa de id, data-topic e data-keywords');
+  for (const [, id, topics] of items) {
+    for (const topic of topics.split(' ')) assert.ok(chips.has(topic), `${id}: ${topic}`);
+  }
+
+  // A busca ignora acento e caixa, e exige todas as palavras.
+  const context = { window: {}, document: { readyState: 'loading', addEventListener() {} } };
+  vm.runInNewContext(script, context);
+  const { normalize, queryWords, matches } = context.window.LaBolariaAjuda;
+  assert.equal(normalize('  Cardápio   PROMOÇÃO '), 'cardapio promocao');
+  assert.deepEqual([...queryWords('Fechar o Caixa')], ['fechar', 'caixa']);
+  assert.equal(matches(normalize('Como funciona o fechamento de caixa?'), queryWords('caixa fechamento')), true);
+  assert.equal(matches(normalize('Como funciona o fechamento de caixa?'), queryWords('caixa cupom')), false);
+
+  assert.match(read('pages/admin.html'), /<a href="\/ajuda" target="_blank" rel="noopener"[^>]*>❓ Ajuda<\/a>/);
+});
+
 test('the developer signature opens the developer page with LinkedIn, Instagram and e-mail', () => {
   const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
   for (const page of ['linktree.html', 'pages/cardapio.html']) {

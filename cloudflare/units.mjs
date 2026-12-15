@@ -4,7 +4,7 @@ import { isHttpsUrl, readJson, responseJson } from './http.mjs';
 import { normalizeScheduleConfig, validateScheduleConfig } from './schedule.mjs';
 
 export const RESERVED_UNIT_SLUGS = new Set([
-  'api', 'assets', 'cardapio', 'css', 'favicon', 'index', 'linktree', 'media', 'pages', 'privacidade', 'script', 'src',
+  'api', 'assets', 'cardapio', 'css', 'favicon', 'index', 'linktree', 'media', 'pages', 'privacidade', 'ajuda', 'script', 'src',
   // Links curtos do pedido: /p/ acompanhar, /a/ aprovar, /r/ PDF.
   'p', 'a', 'r',
 ]);

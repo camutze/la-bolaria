@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Central de ajuda · La Bolaria</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#96B08A" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- Central de ajuda do painel, servida em /ajuda e /pages/ajuda. Conteúdo fixo neste arquivo;
+       a busca (script/ajuda.js) só filtra o que já está aqui. Ao mudar o painel, atualize o texto.
+       Mesma identidade da "Loja não encontrada": CSS próprio, sem Tailwind. -->
+  <style>
+    :root {
+      --sage: #96b08a;
+      --sage-light: #e6ede2;
+      --forest: #3d5237;
+      --olive: #688048;
+      --olive-dark: #3b4b26;
+      --cream: #fafbf8;
+      --cream-warm: #f5eac8;
+      --gold: #e3b45a;
+      --gold-text: #6b4f1d;
+      --muted: rgba(61, 82, 55, 0.7);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 7.5rem; }
+    html, body { margin: 0; }
+    [hidden] { display: none !important; }
+    body {
+      min-height: 100vh;
+      padding: 2rem 1rem;
+      background:
+        radial-gradient(circle at 12% 4%, rgba(150, 176, 138, 0.35), transparent 32%),
+        radial-gradient(circle at 92% 30%, rgba(227, 180, 90, 0.18), transparent 36%),
+        var(--cream);
+      color: var(--forest);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { width: 100%; max-width: 46rem; margin: 0 auto; }
+    .head { text-align: center; }
+    .logo {
+      display: block;
+      width: 4.5rem;
+      height: 4.5rem;
+      margin: 0 auto;
+      border-radius: 9999px;
+      box-shadow: 0 0 0 4px #fff, 0 10px 24px -10px rgba(61, 82, 55, 0.5);
+    }
+    .eyebrow {
+      display: inline-block;
+      margin: 1rem 0 0;
+      padding: 0.35rem 0.85rem;
+      border-radius: 9999px;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0.6rem 0 0;
+      color: var(--olive-dark);
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(1.8rem, 7vw, 2.4rem);
+      font-weight: 600;
+      line-height: 1.15;
+    }
+    .lead { margin: 0.6rem auto 0; max-width: 30rem; color: rgba(61, 82, 55, 0.88); }
+
+    /* Busca presa no topo */
+    .search-bar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      margin: 0 -1rem;
+      padding: 0.6rem 1rem;
+      transition: background-color 0.2s, box-shadow 0.2s;
+    }
+    .search {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0 0.5rem 0 1.1rem;
+      border-radius: 9999px;
+      background: #fff;
+      box-shadow: 0 14px 34px -22px rgba(61, 82, 55, 0.6);
+      outline: 1px solid rgba(150, 176, 138, 0.45);
+    }
+    .search:focus-within { outline: 3px solid var(--gold); }
+    .search svg { flex: none; width: 1.15rem; height: 1.15rem; color: var(--olive); }
+    .search input {
+      flex: 1;
+      min-width: 0;
+      height: 3.25rem;
+      border: 0;
+      background: transparent;
+      color: var(--forest);
+      font: inherit;
+      font-size: 1rem;
+    }
+    .search input:focus { outline: none; }
+    .search input::-webkit-search-cancel-button { display: none; }
+    .clear {
+      flex: none;
+      min-height: 2.25rem;
+      padding: 0.3rem 0.85rem;
+      border: 0;
+      border-radius: 9999px;
+      background: var(--sage-light);
+      color: var(--olive-dark);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .search-bar[data-stuck] { background: rgba(250, 251, 248, 0.9); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 10px 24px -22px rgba(61, 82, 55, 0.6); }
+    .search-sentinel { height: 1px; margin-top: 1.5rem; }
+    .q { flex: 1; min-width: 0; }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem; margin: 0.8rem 0 0; padding: 0; list-style: none; }
+    .chip {
+      min-height: 2.25rem;
+      padding: 0.3rem 0.85rem;
+      border: 1px solid rgba(150, 176, 138, 0.6);
+      border-radius: 9999px;
+      background: #fff;
+      color: var(--forest);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip:hover { background: var(--sage-light); }
+    .chip[aria-pressed="true"] { border-color: var(--olive-dark); background: var(--olive-dark); color: #fff; }
+    .chip:focus-visible, .clear:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .status { min-height: 1.4rem; margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); text-align: center; }
+
+    /* Listas */
+    section { margin: 1.75rem 0 0; }
+    h2 {
+      margin: 0 0 0.75rem;
+      color: var(--olive-dark);
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 1.45rem;
+      font-weight: 600;
+    }
+    .item {
+      margin: 0 0 0.6rem;
+      border-radius: 1.25rem;
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 16px 40px -32px rgba(61, 82, 55, 0.55);
+      outline: 1px solid rgba(150, 176, 138, 0.25);
+    }
+    .item[open] { outline-color: rgba(150, 176, 138, 0.6); }
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.95rem 1.1rem;
+      border-radius: 1.25rem;
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after {
+      content: '+';
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 1.7rem;
+      height: 1.7rem;
+      margin-left: auto;
+      border-radius: 9999px;
+      background: var(--sage-light);
+      color: var(--olive-dark);
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+    .item[open] summary::after { content: '−'; background: var(--olive-dark); color: #fff; }
+    .icon { flex: none; font-size: 1.25rem; }
+    .tag {
+      flex: none;
+      padding: 0.15rem 0.55rem;
+      border-radius: 9999px;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .body { padding: 0 1.1rem 1.1rem; font-size: 0.95rem; color: rgba(61, 82, 55, 0.92); }
+    .body p { margin: 0 0 0.6rem; }
+    .body p:last-child { margin-bottom: 0; }
+    .body ol, .body ul { margin: 0 0 0.6rem; padding-left: 1.35rem; }
+    .body li { margin: 0 0 0.35rem; }
+    .body b { color: var(--olive-dark); }
+    .btn {
+      display: inline-block;
+      padding: 0.05rem 0.45rem;
+      border-radius: 0.45rem;
+      background: var(--sage-light);
+      color: var(--olive-dark);
+      font-size: 0.88em;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .note {
+      margin: 0.75rem 0 0;
+      padding: 0.65rem 0.85rem;
+      border-radius: 0.85rem;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-size: 0.88rem;
+    }
+    mark { padding: 0 0.1em; border-radius: 0.25rem; background: rgba(227, 180, 90, 0.45); color: inherit; }
+    .empty {
+      margin: 1.75rem 0 0;
+      padding: 1.5rem 1.25rem;
+      border-radius: 1.5rem;
+      background: rgba(255, 255, 255, 0.94);
+      text-align: center;
+      outline: 1px solid rgba(150, 176, 138, 0.25);
+    }
+    .empty h2 { margin-bottom: 0.4rem; }
+    .empty p { margin: 0; color: var(--muted); }
+
+    footer { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin: 2.5rem 0 0; font-size: 0.75rem; color: rgba(61, 82, 55, 0.6); text-align: center; }
+    footer p { margin: 0; }
+    .tagline { font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-size: 0.95rem; color: rgba(61, 82, 55, 0.7); }
+    .admin-access { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0.4rem 0.9rem; border: 1px solid rgba(61, 82, 55, 0.3); border-radius: 9999px; color: inherit; font-weight: 600; text-decoration: none; }
+    .admin-access:hover { background: var(--sage-light); color: var(--olive-dark); }
+    .admin-access svg { width: 0.9rem; height: 0.9rem; }
+    @media (min-width: 640px) { .search-bar { margin: 0 -0.75rem; padding: 0.6rem 0.75rem; border-radius: 0 0 1.5rem 1.5rem; } }
+    @media print {
+      .search-bar, footer .admin-access { display: none; }
+      body { background: #fff; }
+      .item { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="head">
+      <a href="/" aria-label="La Bolaria: ver nossas lojas"><img class="logo" src="/src/logo.png" alt="La Bolaria" width="72" height="72" /></a>
+      <p class="eyebrow">Central de ajuda</p>
+      <h1>Como usar o sistema</h1>
+      <p class="lead">Perguntas frequentes e o passo a passo do painel da loja: pedidos, cardápio, cupons, lojas e backup.</p>
+    </header>
+
+    <div class="search-sentinel" id="help-sentinel" aria-hidden="true"></div>
+    <div class="search-bar" id="help-search-bar">
+      <form class="search" role="search" id="help-search-form">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="help-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="Pesquisar: aprovar, frete, cupom, caixa…" aria-label="Pesquisar na ajuda" aria-describedby="help-status" />
+        <button id="help-clear" class="clear" type="button" hidden>Limpar</button>
+      </form>
+    </div>
+    <div class="filters">
+      <ul class="chips" aria-label="Assuntos">
+        <li><button class="chip" type="button" data-topic="pedidos" aria-pressed="false">🧾 Pedidos</button></li>
+        <li><button class="chip" type="button" data-topic="andamento" aria-pressed="false">🛵 Andamento</button></li>
+        <li><button class="chip" type="button" data-topic="encomendas" aria-pressed="false">📅 Encomendas</button></li>
+        <li><button class="chip" type="button" data-topic="caixa" aria-pressed="false">💰 Caixa</button></li>
+        <li><button class="chip" type="button" data-topic="cardapio" aria-pressed="false">🧁 Cardápio</button></li>
+        <li><button class="chip" type="button" data-topic="cupons" aria-pressed="false">🎟️ Cupons</button></li>
+        <li><button class="chip" type="button" data-topic="lojas" aria-pressed="false">🏪 Lojas</button></li>
+        <li><button class="chip" type="button" data-topic="backup" aria-pressed="false">💾 Backup</button></li>
+      </ul>
+      <p class="status" id="help-status" aria-live="polite"></p>
+    </div>
+
+    <!-- Cada .item tem data-topic (para os botões de assunto) e data-keywords (sinônimos que a busca
+         também procura, além do texto). -->
+    <section id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Perguntas frequentes</h2>
+
+      <details class="item" id="como-entrar" data-topic="pedidos" data-keywords="login entrar acessar senha google sessao conta">
+        <summary><span class="icon" aria-hidden="true">🔐</span><span class="q">Como entro no painel?</span></summary>
+        <div class="body">
+          <p>Abra o painel pelo botão <span class="btn">Área do franqueado</span> (com o cadeado), no rodapé de qualquer página do site, e clique no botão do Google. Use a conta Google da loja: nenhuma outra consegue entrar.</p>
+          <p>Não existe senha. A sessão dura 12 horas; depois é só entrar de novo. Para sair, clique em <span class="btn">Sair</span>.</p>
+        </div>
+      </details>
+
+      <details class="item" id="tela-de-espera" data-topic="pedidos" data-keywords="tela boas-vindas sumiu voltou parado bloqueou espera">
+        <summary><span class="icon" aria-hidden="true">💤</span><span class="q">O painel voltou para a tela de boas-vindas. Perdi alguma coisa?</span></summary>
+        <div class="body">
+          <p>Não. Depois de 20 minutos sem mexer, o painel mostra a tela de boas-vindas para descansar. Mexa o mouse ou toque na tela e tudo volta como estava.</p>
+          <p>Se aparecer o botão do Google, a sessão de 12 horas acabou: entre de novo.</p>
+        </div>
+      </details>
+
+      <details class="item" id="pedido-nao-aparece" data-topic="pedidos" data-keywords="nao aparece sumiu novo chegou atualizar lista pendente">
+        <summary><span class="icon" aria-hidden="true">🔄</span><span class="q">O cliente diz que fez o pedido, mas ele não aparece.</span></summary>
+        <div class="body">
+          <p>Clique em <span class="btn">Atualizar pedidos</span>, na aba Pedidos. Os pedidos novos ficam em <b>Pendentes</b>.</p>
+          <p>Se ainda não aparecer, o cliente pode não ter concluído o envio no cardápio. Peça para ele tentar de novo.</p>
+        </div>
+      </details>
+
+      <details class="item" id="aprovar" data-topic="pedidos" data-keywords="aprovar aceitar confirmar link para a loja aprovar decisao">
+        <summary><span class="icon" aria-hidden="true">✅</span><span class="q">Como aprovo um pedido?</span></summary>
+        <div class="body">
+          <p>Pelo link <b>"Para a loja aprovar"</b>, que vem na mensagem do cliente no WhatsApp, ou pela lista <b>Pendentes</b> no painel.</p>
+          <ul>
+            <li><b>Retirada:</b> clique em <span class="btn">Aprovar</span>.</li>
+            <li><b>Entrega:</b> informe o frete e clique em <span class="btn">Aprovar</span>, ou use <span class="btn">🚚 Aprovar com frete grátis</span>.</li>
+          </ul>
+          <p>Depois, mande ao cliente a mensagem de aprovação com <span class="btn">Revisar no WhatsApp</span>. Ela já leva o link para ele acompanhar o pedido.</p>
+          <p class="note">O link de aprovação pede o login da conta Google da loja. Depois de entrar, o pedido abre ali mesmo.</p>
+        </div>
+      </details>
+
+      <details class="item" id="frete" data-topic="pedidos" data-keywords="frete entrega taxa distancia km quilometro gratis valor">
+        <summary><span class="icon" aria-hidden="true">🚚</span><span class="q">Como funciona o frete? O sistema calcula a distância?</span></summary>
+        <div class="body">
+          <p>Não. A loja informa o frete ao aprovar cada entrega (pode ser R$ 0,00 ou <span class="btn">🚚 Aprovar com frete grátis</span>).</p>
+          <p>A referência de 7 km aparece só como orientação para a loja conferir o endereço. O sistema nunca recusa um pedido sozinho por causa da distância.</p>
+        </div>
+      </details>
+
+      <details class="item" id="rejeitar-cancelar" data-topic="pedidos" data-keywords="rejeitar recusar cancelar desfazer voltar erro desistiu">
+        <summary><span class="icon" aria-hidden="true">✋</span><span class="q">Qual a diferença entre rejeitar e cancelar? Dá para desfazer?</span></summary>
+        <div class="body">
+          <p><b>Rejeitar</b> é para um pedido pendente que a loja não vai atender. <b>Cancelar pedido</b> é para um pedido que já foi aprovado.</p>
+          <p>As duas decisões <b>não têm volta</b>, por isso o painel pede confirmação. Elas liberam a vaga da agenda e o uso do cupom, se houver. Se o cliente ainda quiser, ele faz um pedido novo.</p>
+        </div>
+      </details>
+
+      <details class="item" id="pdf" data-topic="pedidos" data-keywords="pdf imprimir impressora termica comanda motoboy qr code rota link vencido nao abre">
+        <summary><span class="icon" aria-hidden="true">🖨️</span><span class="q">Como imprimo o pedido? O link do PDF não abre.</span></summary>
+        <div class="body">
+          <p>No pedido aprovado, clique em <span class="btn">Gerar PDF e link</span> e depois em <span class="btn">Abrir PDF</span>. Ele sai no tamanho da bobina de 80 mm. Na entrega, traz um QR code com a rota até o cliente, para o motoboy.</p>
+          <p>O link do PDF vale por 7 dias depois da aprovação (ou da data da encomenda) e para de funcionar se o pedido for cancelado. Se venceu, use <span class="btn">Gerar novo link do PDF</span>.</p>
+        </div>
+      </details>
+
+      <details class="item" id="whatsapp-cliente" data-topic="pedidos" data-keywords="whatsapp telefone cliente obrigatorio numero mensagem">
+        <summary><span class="icon" aria-hidden="true">📱</span><span class="q">O WhatsApp do cliente é obrigatório?</span></summary>
+        <div class="body">
+          <p>Sim, em todo pedido. Assim a loja sempre consegue avisar o cliente. Depois do primeiro pedido, o aparelho do cliente lembra nome, WhatsApp e endereço; ele pode apagar em <b>"Não é você? Limpar"</b>, na sacola.</p>
+        </div>
+      </details>
+
+      <details class="item" id="etapas" data-topic="andamento" data-keywords="etapa preparo saiu entrega pronto retirar entregue retirado andamento status avisar cliente">
+        <summary><span class="icon" aria-hidden="true">🛵</span><span class="q">Como aviso o cliente de que o pedido saiu para entrega?</span></summary>
+        <div class="body">
+          <ol>
+            <li>Abra a lista <b>Em andamento</b>, na aba Pedidos.</li>
+            <li>Clique no botão da etapa: <span class="btn">👩‍🍳 Iniciar preparo</span>, <span class="btn">🛵 Saiu para entrega</span> ou <span class="btn">🛍️ Pronto para retirar</span>.</li>
+            <li>Clique em <span class="btn">📲 Avisar cliente</span>: o WhatsApp abre com a mensagem pronta e o link de acompanhamento. Confira e envie.</li>
+          </ol>
+          <p>Dá para pular etapas, mas não dá para voltar.</p>
+        </div>
+      </details>
+
+      <details class="item" id="baixa-automatica" data-topic="andamento" data-keywords="baixa automatica 4 horas quatro entregue retirado esqueci concluir finalizar">
+        <summary><span class="icon" aria-hidden="true">⏱️</span><span class="q">E se eu esquecer de clicar em "Entregue" ou "Retirado"?</span></summary>
+        <div class="body">
+          <p>O sistema dá baixa sozinho <b>4 horas</b> depois de "Saiu para entrega" ou "Pronto para retirar". O pedido aparece como "Entregue (baixa automática)" ou "Retirado (baixa automática)". O painel mostra quanto tempo falta, por exemplo: "Saiu há 1h20 · baixa automática em 2h40".</p>
+          <p>O ideal é clicar assim que entregar: o cliente vê na hora que o pedido foi concluído.</p>
+        </div>
+      </details>
+
+      <details class="item" id="link-acompanhamento" data-topic="andamento" data-keywords="link acompanhamento acompanhar cliente pagina rastrear nao funciona concluido /p/">
+        <summary><span class="icon" aria-hidden="true">📦</span><span class="q">O que o cliente vê no link de acompanhamento?</span></summary>
+        <div class="body">
+          <p>As etapas do pedido, os itens, o total e o botão "Falar com a loja". A página se atualiza sozinha a cada minuto. Ela nunca mostra endereço, telefone nem sobrenome.</p>
+          <p>Depois do fechamento de caixa, o pedido é apagado do sistema e o link mostra "Este pedido já foi concluído". É o esperado.</p>
+        </div>
+      </details>
+
+      <details class="item" id="encomendas-como" data-topic="encomendas" data-keywords="encomenda agendar agendado data horario faixa vaga sob encomenda antecedencia">
+        <summary><span class="icon" aria-hidden="true">📅</span><span class="q">Como o cliente agenda uma encomenda?</span></summary>
+        <div class="body">
+          <p>Com a agenda da loja ligada, o cliente escolhe na sacola entre "O quanto antes" e "Agendar" (dia e faixa de horário com vaga). Produtos marcados como <b>Sob encomenda</b> só podem ser pedidos com agendamento.</p>
+          <p>As encomendas aparecem na lista <b>Agendados</b>. Quando uma faixa enche, ela some do cardápio naquele dia.</p>
+          <p>Para configurar, veja <a href="#tutorial-agenda">Funcionamento e agenda</a>.</p>
+        </div>
+      </details>
+
+      <details class="item" id="loja-fechada" data-topic="encomendas lojas" data-keywords="fechado folga feriado nao abre dia bloquear data domingo hoje nao abrimos">
+        <summary><span class="icon" aria-hidden="true">🚪</span><span class="q">Hoje a loja não abre. Como aviso no cardápio?</span></summary>
+        <div class="body">
+          <p>Em <b>Lojas e backup</b>, abra a loja, depois <span class="btn">📅 Funcionamento e agenda de encomendas</span>. Desmarque o dia da semana em <b>Dias de funcionamento</b> ou bloqueie só aquela data em <b>Datas bloqueadas</b>, e clique em <span class="btn">Salvar agenda</span>.</p>
+          <p>O cardápio passa a mostrar "Hoje não abrimos" e não aceita pedidos para agora. Isso vale mesmo com a agenda de encomendas desligada.</p>
+          <p class="note">Bloquear uma data não cancela encomendas já marcadas. Confira a lista Agendados e fale com os clientes.</p>
+        </div>
+      </details>
+
+      <details class="item" id="google-agenda" data-topic="encomendas backup" data-keywords="google agenda calendario evento falhou tentar de novo">
+        <summary><span class="icon" aria-hidden="true">🗓️</span><span class="q">A encomenda vai para o Google Agenda?</span></summary>
+        <div class="body">
+          <p>Sim, se o Google estiver conectado em <b>Lojas e backup</b> &gt; <b>Google Drive e Agenda</b>: a encomenda aprovada vira um evento, e cancelar o pedido apaga o evento. Sem a conexão, o pedido mostra o link <span class="btn">📅 Adicionar ao Google Agenda</span>.</p>
+          <p>Se aparecer <span class="btn">⚠️ Agenda falhou · tentar de novo</span>, clique nele. Se continuar, veja se o Google pede para <b>Conectar de novo</b>.</p>
+        </div>
+      </details>
+
+      <details class="item" id="fechar-caixa" data-topic="caixa" data-keywords="fechar caixa fechamento planilha excel xlsx fim do dia relatorio apagar pedidos">
+        <summary><span class="icon" aria-hidden="true">💰</span><span class="q">Como funciona o fechamento de caixa?</span></summary>
+        <div class="body">
+          <p>Na aba Pedidos, clique em <span class="btn">Fechar caixa</span> e informe quem está fechando. O painel baixa uma planilha do Excel com o resumo, os pedidos, os itens e os produtos vendidos.</p>
+          <p class="note">Depois de baixar a planilha, os pedidos fechados são <b>apagados</b> do sistema. Guarde a planilha: ela passa a ser o registro deles.</p>
+        </div>
+      </details>
+
+      <details class="item" id="caixa-fica-fora" data-topic="caixa encomendas" data-keywords="pendente encomenda futura nao entrou caixa ficou de fora saiu para entrega concluido">
+        <summary><span class="icon" aria-hidden="true">🧮</span><span class="q">Por que um pedido não entrou no fechamento?</span></summary>
+        <div class="body">
+          <p>Ficam de fora os pedidos <b>pendentes</b> (sem decisão) e as <b>encomendas aprovadas para depois de hoje</b>, que entram no caixa do dia delas.</p>
+          <p>Pedidos em "Saiu para entrega" ou "Pronto para retirar" entram como concluídos, mesmo antes da baixa.</p>
+        </div>
+      </details>
+
+      <details class="item" id="cardapio-nao-mudou" data-topic="cardapio" data-keywords="mudei nao mudou atualizou demora cache preco produto cardapio publico minuto">
+        <summary><span class="icon" aria-hidden="true">⏳</span><span class="q">Mudei um produto e o cardápio não mudou.</span></summary>
+        <div class="body">
+          <p>Espere até 1 minuto e recarregue a página do cardápio. Lembre que o cardápio é o mesmo para <b>todas as lojas</b>: uma mudança vale para todas.</p>
+        </div>
+      </details>
+
+      <details class="item" id="acabou-produto" data-topic="cardapio" data-keywords="acabou esgotou indisponivel tirar produto ocultar disponivel">
+        <summary><span class="icon" aria-hidden="true">🚫</span><span class="q">Acabou um produto. Como tiro do cardápio?</span></summary>
+        <div class="body">
+          <p>Na aba <b>Cardápio</b>, edite o produto e marque-o (ou só o tamanho) como <b>Indisponível</b>. Ele continua cadastrado, mas o cliente não consegue pedir. Quando voltar, marque como disponível de novo.</p>
+        </div>
+      </details>
+
+      <details class="item" id="foto-produto" data-topic="cardapio" data-keywords="foto imagem produto trocar enviar tamanho mb jpg png webp">
+        <summary><span class="icon" aria-hidden="true">📷</span><span class="q">Que tipo de foto posso usar no produto?</span></summary>
+        <div class="body">
+          <p>JPG, PNG ou WebP de até 5 MB. O painel converte sozinho para um formato leve. Produto sem foto mostra o ícone e a cor da categoria.</p>
+        </div>
+      </details>
+
+      <details class="item" id="precos-planilha" data-topic="cardapio" data-keywords="planilha excel precos varios reajuste aumento importar baixar aplicar">
+        <summary><span class="icon" aria-hidden="true">📊</span><span class="q">Dá para mudar vários preços de uma vez?</span></summary>
+        <div class="body">
+          <p>Sim, pela planilha. Veja o passo a passo em <a href="#tutorial-planilha">Preços pela planilha</a>. Nada muda antes de você conferir a lista "de → para" e confirmar.</p>
+        </div>
+      </details>
+
+      <details class="item" id="cupom-criar" data-topic="cupons" data-keywords="cupom codigo desconto criar promocao instagram">
+        <summary><span class="icon" aria-hidden="true">🎟️</span><span class="q">Como crio um cupom de desconto?</span></summary>
+        <div class="body">
+          <p>Veja o passo a passo em <a href="#tutorial-cupom">Criar um cupom</a>. O desconto vale só sobre os produtos, nunca sobre o frete.</p>
+        </div>
+      </details>
+
+      <details class="item" id="cupom-link" data-topic="cupons" data-keywords="link cupom divulgar instagram aplica sozinho automatico">
+        <summary><span class="icon" aria-hidden="true">🔗</span><span class="q">Tem um link que já aplica o cupom?</span></summary>
+        <div class="body">
+          <p>Sim. Na lista de cupons, clique em <span class="btn">🔗 Link</span>. O cliente que abrir esse link já fica com o cupom guardado, e ele é aplicado sozinho quando houver produtos na sacola. Ótimo para o Instagram e o WhatsApp.</p>
+        </div>
+      </details>
+
+      <details class="item" id="cupom-uso" data-topic="cupons" data-keywords="uso usos limite esgotado reservado pendente conta contagem">
+        <summary><span class="icon" aria-hidden="true">🔢</span><span class="q">Quando um uso do cupom é contado?</span></summary>
+        <div class="body">
+          <ul>
+            <li>Pedido <b>pendente</b> reserva o uso.</li>
+            <li><b>Aprovar</b> conta o uso.</li>
+            <li><b>Rejeitar</b> libera a reserva.</li>
+            <li><b>Cancelar</b> um pedido aprovado devolve o uso.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="item" id="cupom-e-promocao" data-topic="cupons" data-keywords="promocao desconto automatico cupom junto soma acumula dois maior">
+        <summary><span class="icon" aria-hidden="true">🏷️</span><span class="q">Cupom e promoção somam?</span></summary>
+        <div class="body">
+          <p>A promoção (desconto automático) vem primeiro; o cupom incide depois, sobre o valor já com a promoção. Se duas promoções valem para o mesmo produto, fica só <b>a maior</b>. O frete nunca tem desconto.</p>
+        </div>
+      </details>
+
+      <details class="item" id="total-mudou" data-topic="cupons cardapio" data-keywords="total mudou valor diferente preco errado cliente reclamou">
+        <summary><span class="icon" aria-hidden="true">💬</span><span class="q">O cliente diz que o total mudou.</span></summary>
+        <div class="body">
+          <p>Uma promoção pode ter começado ou acabado naquele minuto, ou um preço foi alterado. Vale o valor registrado no pedido, que o sistema confere ao receber.</p>
+        </div>
+      </details>
+
+      <details class="item" id="nova-loja" data-topic="lojas" data-keywords="loja nova criar unidade franquia slug link endereco">
+        <summary><span class="icon" aria-hidden="true">🏪</span><span class="q">Como cadastro uma loja nova?</span></summary>
+        <div class="body">
+          <p>Veja o passo a passo em <a href="#tutorial-loja">Criar e configurar uma loja</a>.</p>
+        </div>
+      </details>
+
+      <details class="item" id="apagar-loja" data-topic="lojas backup" data-keywords="apagar excluir loja remover">
+        <summary><span class="icon" aria-hidden="true">🗑️</span><span class="q">O que acontece se eu apagar uma loja?</span></summary>
+        <div class="body">
+          <p>A loja é apagada junto com <b>todos os pedidos dela</b> e os cupons e descontos só dela. O painel pede para digitar o nome da loja e confirmar de novo.</p>
+          <p class="note">Faça um backup antes (<span class="btn">Exportar banco</span>).</p>
+        </div>
+      </details>
+
+      <details class="item" id="backup-quando" data-topic="backup" data-keywords="backup copia seguranca exportar salvar drive automatico">
+        <summary><span class="icon" aria-hidden="true">💾</span><span class="q">Preciso fazer backup? Como?</span></summary>
+        <div class="body">
+          <p>Sim. Em <b>Lojas e backup</b>, <span class="btn">Exportar banco</span> baixa um ZIP com tudo, fotos incluídas. Faça antes de mudanças grandes.</p>
+          <p>Com o Google conectado, o sistema também guarda backups no Drive sozinho, às 3h, nos dias escolhidos. Veja <a href="#tutorial-google">Google Drive e Agenda</a>.</p>
+          <p class="note">O backup tem dados dos clientes (nome, telefone, endereço). Guarde em lugar seguro e não compartilhe.</p>
+        </div>
+      </details>
+
+      <details class="item" id="backup-restaurar" data-topic="backup" data-keywords="restaurar importar recuperar voltar backup substituir zip">
+        <summary><span class="icon" aria-hidden="true">♻️</span><span class="q">Como restauro um backup?</span></summary>
+        <div class="body">
+          <p>Em <b>Lojas e backup</b>, use <b>Importar e substituir dados</b> e escolha o ZIP. Para um backup automático do Drive, baixe a pasta inteira no Drive (o Google gera um ZIP) e importe esse ZIP.</p>
+          <p class="note">Importar <b>substitui tudo</b>: cardápio, lojas, pedidos, cupons e descontos. Exporte o que está no ar antes, por segurança.</p>
+        </div>
+      </details>
+    </section>
+
+    <section id="tutoriais" aria-labelledby="tutoriais-title">
+      <h2 id="tutoriais-title">Passo a passo</h2>
+
+      <details class="item" id="tutorial-pedido" data-topic="pedidos andamento" data-keywords="pedido dia a dia rotina fluxo aprovar preparo entrega">
+        <summary><span class="icon" aria-hidden="true">🧾</span><span class="q">Do pedido à entrega</span><span class="tag">Pedidos</span></summary>
+        <div class="body">
+          <ol>
+            <li>O cliente monta a sacola no cardápio e envia. O pedido chega em <b>Pendentes</b> e a mensagem dele vem pelo WhatsApp da loja.</li>
+            <li>Abra o link "Para a loja aprovar" da mensagem (ou a lista Pendentes).</li>
+            <li>Na entrega, informe o frete. Clique em <span class="btn">Aprovar</span>.</li>
+            <li>Clique em <span class="btn">Revisar no WhatsApp</span> e envie a mensagem de aprovação ao cliente.</li>
+            <li>Se quiser imprimir, use <span class="btn">Gerar PDF e link</span> e <span class="btn">Abrir PDF</span>.</li>
+            <li>Na lista <b>Em andamento</b>, avance as etapas: <span class="btn">👩‍🍳 Iniciar preparo</span>, depois <span class="btn">🛵 Saiu para entrega</span> ou <span class="btn">🛍️ Pronto para retirar</span>. Use <span class="btn">📲 Avisar cliente</span> a cada etapa, se quiser.</li>
+            <li>Quando entregar, clique em <span class="btn">✅ Entregue</span> (ou <span class="btn">✅ Retirado</span>). Se esquecer, a baixa é automática em 4 horas.</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-caixa" data-topic="caixa" data-keywords="fechar caixa passo a passo planilha">
+        <summary><span class="icon" aria-hidden="true">💰</span><span class="q">Fechar o caixa</span><span class="tag">Caixa</span></summary>
+        <div class="body">
+          <ol>
+            <li>Confira se não ficou pedido em <b>Pendentes</b> que deveria ter sido decidido.</li>
+            <li>Clique em <span class="btn">Fechar caixa</span>, na aba Pedidos.</li>
+            <li>Informe o nome de quem fecha (o painel lembra neste computador).</li>
+            <li>Salve a planilha que o painel baixa. Ela tem quatro abas: Resumo, Pedidos, Itens e Produtos.</li>
+          </ol>
+          <p class="note">Os pedidos fechados são apagados do sistema depois do download. A planilha é o registro deles.</p>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-produto" data-topic="cardapio" data-keywords="produto novo cadastrar adicionar tamanho baby medio grande categoria">
+        <summary><span class="icon" aria-hidden="true">🧁</span><span class="q">Cadastrar um produto</span><span class="tag">Cardápio</span></summary>
+        <div class="body">
+          <ol>
+            <li>Na aba <b>Cardápio</b>, clique em <span class="btn">Adicionar produto</span>.</li>
+            <li>Preencha nome, categoria, descrição e preço. Se a categoria não existir, crie em <span class="btn">Adicionar categoria</span>.</li>
+            <li>Envie a foto (JPG, PNG ou WebP, até 5 MB).</li>
+            <li>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço) ou <span class="btn">Usar Baby, Médio e Grande</span>.</li>
+            <li>Marque <b>Sob encomenda</b> se o cliente precisar escolher data e horário.</li>
+            <li>Clique em <span class="btn">Salvar produto</span>. Em até 1 minuto ele aparece no cardápio de todas as lojas.</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-planilha" data-topic="cardapio" data-keywords="planilha precos excel importar baixar reajuste">
+        <summary><span class="icon" aria-hidden="true">📊</span><span class="q">Preços pela planilha</span><span class="tag">Cardápio</span></summary>
+        <div class="body">
+          <ol>
+            <li>Na aba <b>Cardápio</b>, em <b>📊 Preços pela planilha</b>, clique em <span class="btn">📤 Baixar planilha</span>.</li>
+            <li>No Excel, mude só as colunas <b>Preço</b> e <b>Disponível</b>. Não mexa no "Código (não altere)".</li>
+            <li>Volte ao painel e clique em <span class="btn">Importar planilha</span>.</li>
+            <li>Confira a lista "de → para" e clique em OK. Se algum preço mudar 30% ou mais, o painel pede para digitar <b>APLICAR</b>.</li>
+          </ol>
+          <p>Linhas que não batem com o cardápio são ignoradas e listadas. A planilha não cria produtos novos.</p>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-cupom" data-topic="cupons" data-keywords="cupom criar codigo desconto expirar usos minimo">
+        <summary><span class="icon" aria-hidden="true">🎟️</span><span class="q">Criar um cupom</span><span class="tag">Cupons</span></summary>
+        <div class="body">
+          <ol>
+            <li>Na aba <b>Cupons</b>, escolha <span class="btn">🎟️ Cupons com código</span>.</li>
+            <li>Digite o código (letras maiúsculas, números, - e _) ou use <span class="btn">🎲 Gerar</span>. O código não muda depois.</li>
+            <li>Escolha o desconto: <b>% do pedido</b> ou <b>R$ fixo</b>. Se quiser, um pedido mínimo.</li>
+            <li>Escolha a loja ou "Todas as lojas".</li>
+            <li>Em <b>Expira por</b>, marque data e hora, número de usos, os dois ou nenhum.</li>
+            <li>Confira a prévia e clique em <span class="btn">Criar cupom</span>.</li>
+          </ol>
+          <p>Na lista dá para copiar, gerar o link, editar, pausar e excluir.</p>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-promocao" data-topic="cupons cardapio" data-keywords="promocao desconto automatico oferta dia da semana terca produtos">
+        <summary><span class="icon" aria-hidden="true">🏷️</span><span class="q">Criar uma promoção (desconto automático)</span><span class="tag">Cupons</span></summary>
+        <div class="body">
+          <ol>
+            <li>Na aba <b>Cupons</b>, escolha <span class="btn">🏷️ Descontos automáticos</span>.</li>
+            <li>Escolha <b>% do preço</b> ou <b>R$ por item</b>.</li>
+            <li>Em <b>Aplica em</b>, escolha <span class="btn">🏪 Loja toda</span> ou <span class="btn">🧁 Produtos escolhidos</span> e marque os produtos.</li>
+            <li>Em <b>Quando vale</b>, defina começo, fim e os dias da semana (por exemplo, só às terças).</li>
+            <li>Confira "Assim aparece no cardápio" e clique em <span class="btn">Criar desconto</span>.</li>
+          </ol>
+          <p>No cardápio aparecem a faixa "Ofertas de hoje", o filtro "Promoções" e o preço riscado.</p>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-loja" data-topic="lojas" data-keywords="loja nova criar whatsapp instagram ifood botoes links linktree">
+        <summary><span class="icon" aria-hidden="true">🏪</span><span class="q">Criar e configurar uma loja</span><span class="tag">Lojas</span></summary>
+        <div class="body">
+          <ol>
+            <li>Na aba <b>Lojas e backup</b>, preencha <b>Nome da loja</b> e <b>Endereço do link</b> (letras minúsculas, números e hífens, por exemplo <i>sao-jose</i>) e clique em <span class="btn">Criar loja</span>.</li>
+            <li>Preencha o WhatsApp da loja (para onde vão os pedidos) e os links (Instagram, iFood e outros). Botão sem link não aparece.</li>
+            <li>Se quiser, adicione até 20 <b>Botões personalizados</b> (o link começa com https://) e o endereço de origem das entregas.</li>
+            <li>Clique em <span class="btn">Salvar alterações</span> e confira em <span class="btn">Ver cardápio</span>.</li>
+            <li>Configure os dias de funcionamento (próximo passo a passo).</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-agenda" data-topic="lojas encomendas" data-keywords="agenda funcionamento dias faixas horario vagas antecedencia encomendas ligar">
+        <summary><span class="icon" aria-hidden="true">📅</span><span class="q">Funcionamento e agenda de encomendas</span><span class="tag">Lojas</span></summary>
+        <div class="body">
+          <ol>
+            <li>Em <b>Lojas e backup</b>, abra <span class="btn">📅 Funcionamento e agenda de encomendas</span> da loja.</li>
+            <li><b>Dias de funcionamento:</b> desmarque os dias em que a loja não abre.</li>
+            <li><b>Datas bloqueadas:</b> adicione feriados e folgas.</li>
+            <li>Para aceitar encomendas, marque <b>Aceitar pedidos agendados pelo cardápio</b> e defina a <b>Antecedência mínima (horas)</b> e os <b>Dias à frente na agenda</b>.</li>
+            <li><b>Faixas de horário:</b> até 8, cada uma com o limite de pedidos por dia (<span class="btn">+ Adicionar faixa</span>).</li>
+            <li>Clique em <span class="btn">Salvar agenda</span>.</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-google" data-topic="backup encomendas" data-keywords="google drive agenda conectar backup automatico pasta">
+        <summary><span class="icon" aria-hidden="true">📁</span><span class="q">Google Drive e Agenda</span><span class="tag">Backup</span></summary>
+        <div class="body">
+          <ol>
+            <li>Em <b>Lojas e backup</b> &gt; <b>Google Drive e Agenda</b>, clique em <span class="btn">🔗 Conectar Google</span>.</li>
+            <li>Entre com a <b>mesma conta Google do painel</b> e autorize. O site só mexe nos arquivos que ele mesmo cria e nos eventos da agenda.</li>
+            <li>Escolha os <b>Dias do backup automático</b> (padrão: segunda e quinta) e clique em <span class="btn">Salvar dias</span>.</li>
+            <li>Para um backup na hora, use <span class="btn">Fazer backup agora</span>. <span class="btn">Abrir pasta</span> mostra a pasta "La Bolaria · Backups" no Drive.</li>
+          </ol>
+          <p>Ficam só os 2 backups mais recentes de cada tipo. Se aparecer <b>Conectar de novo</b>, é só conectar outra vez.</p>
+        </div>
+      </details>
+    </section>
+
+    <div class="empty" id="help-empty" hidden>
+      <h2>Nada encontrado</h2>
+      <p>Tente outra palavra, como "aprovar", "frete" ou "cupom", ou <button class="clear" type="button" data-help-reset>ver tudo</button></p>
+    </div>
+
+    <footer>
+      <p class="tagline">O sabor do carinho em cada fatia.</p>
+      <p>© <span id="year">2026</span> La Bolaria · Curitiba/PR</p>
+      <a href="/pages/admin" class="admin-access"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Voltar ao painel</a>
+    </footer>
+  </main>
+  <script src="/script/ajuda.js?v=2"></script>
+</body>
+</html>
