@@ -1,8 +1,7 @@
 name = "link-tree-cleia"
-# Sem implantação desde 14/12/2026: tudo foi retirado da conta CAMUTZE. A próxima é na conta da
-# La Bolaria (docs/IMPLANTACAO.md). Preencha account_id, database_id e o domínio em ALLOWED_ORIGINS;
-# com os valores "PREENCHER", o deploy falha de propósito em vez de cair em outra conta.
-account_id = "PREENCHER-ACCOUNT-ID-DA-LA-BOLARIA"
+# Conta Cloudflare da La Bolaria (desde 15/12/2026), no endereço gratuito
+# https://link-tree-cleia.labolariahauer.workers.dev. Domínio próprio: docs/IMPLANTACAO.md, passo 5.
+account_id = "1482d512f5ee5e64120019160e601a8d"
 main = "cloudflare/worker.mjs"
 compatibility_date = "2026-12-11"
 workers_dev = true
@@ -26,7 +25,7 @@ run_worker_first = [
 [[d1_databases]]
 binding = "DB"
 database_name = "la-bolaria-cardapio"
-database_id = "PREENCHER-COM-O-ID-DO-wrangler-d1-create"
+database_id = "51fd49a3-d030-43bb-91b0-5d267061a2cf"
 migrations_dir = "cloudflare/migrations"
 
 [[r2_buckets]]
@@ -34,7 +33,7 @@ binding = "IMAGES"
 bucket_name = "la-bolaria-cardapio"
 
 [vars]
-ALLOWED_ORIGINS = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:8787,http://127.0.0.1:8787"
+ALLOWED_ORIGINS = "https://link-tree-cleia.labolariahauer.workers.dev,http://localhost:8000,http://127.0.0.1:8000,http://localhost:8787,http://127.0.0.1:8787"
 GOOGLE_CLIENT_ID = "467302088209-dnko8a8lepvetjo4sqem3q521rkau9da.apps.googleusercontent.com"
 ADMIN_GOOGLE_EMAIL = "labolariahauer@gmail.com"
 
