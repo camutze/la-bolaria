@@ -1,6 +1,6 @@
 # Tarefas e plano · La Bolaria
 
-Backlog e plano de implementação, atualizado em 14/12/2026. Regras, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). O que já foi feito está no `git log`. Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
+Backlog e plano de implementação, atualizado em 15/12/2026. Regras, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). O que já foi feito está no `git log`. Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
 
 **Categorias**
 - **Implementar:** já planejado, sem custo e sem depender de terceiros. Faça na ordem.
@@ -65,6 +65,39 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
    - o mock reconhece as queries.
 
 **Pergunta aberta:** contar no dia do pedido ou no dia da entrega? Padrão: na data agendada e, sem ela, no dia do pedido.
+
+### 4. Acompanhamento do pedido pelo cliente (M a G)
+
+**Ideia (15/12/2026):** o telefone passa a ser obrigatório. O cliente recebe um link para acompanhar o pedido, e a loja marca na aba Pedidos "Em preparo", "Saiu para entrega" etc. O telefone é digitado só na primeira vez e fica guardado no aparelho. No futuro, "Saiu para entrega" dispara a mensagem sozinho pelo WhatsApp da loja (item 2).
+
+**Decisões de desenho**
+- **O link é secreto por pedido, não pelo telefone.** Uma página pública que buscasse pedidos só pelo telefone deixaria qualquer pessoa ver nome, itens e endereço de outra digitando o número dela. O link usa o UUID do pedido (aleatório, impossível de adivinhar). O telefone fica guardado no aparelho do cliente (`localStorage`), junto com a lista dos pedidos feitos ali.
+- **O andamento é uma coluna nova, `orders.progress`**, e o `status` continua igual. O `status` tem uma `CHECK` usada por cupons, vagas da agenda e fechamento; mudar a `CHECK` no SQLite exige recriar a tabela. O andamento só existe com `status = 'approved'`.
+- **Etapas:** entrega: Recebido (pendente) → Aprovado → Em preparo → Saiu para entrega → Entregue. Retirada: Recebido → Aprovado → Em preparo → Pronto para retirar → Retirado. Rejeitado e cancelado aparecem como estado final. A loja pode pular etapas, mas não voltar.
+- **Grátis:** a mudança de etapa abre o `api.whatsapp.com/send` com a mensagem pronta para o cliente (envio manual, como a aprovação hoje). O disparo automático fica para o item 2.
+- **Pedido apagado pelo "Fechar caixa":** a página mostra "Este pedido já foi concluído" e o botão "Falar com a loja" (a loja fica guardada no `localStorage` junto com o link).
+
+**Fase 1 · Telefone obrigatório e lembrado (P)**
+1. Cardápio (`public/script/cardapio.js`, perto da linha 675 e de `submitOrder`, linha ~1698): `#customer-phone` sempre `required`; o aviso "(opcional)" vira obrigatório. Guarde nome e telefone em `labolaria-cliente` (`{name, phone}`, valendo para todas as lojas) ao enviar, e preencha os campos ao abrir a sacola. Um "Não é você? Limpar" apaga os dados.
+2. Worker (`handleCreateOrder`, `cloudflare/orders.mjs`, linha ~313): sem telefone válido, 400 "Informe o WhatsApp.". Hoje só o pedido agendado exige (linha ~362).
+3. [privacidade.html](../public/pages/privacidade.html): o site guarda nome e telefone no aparelho; atualize o texto e a data.
+4. Testes: pedido sem telefone dá 400 no Worker; o cardápio preenche os dados guardados e o "Limpar" os apaga.
+
+**Fase 2 · Andamento e página de acompanhamento (M)**
+1. **Migration 0018:** `orders.progress TEXT` (`NULL`, `preparing`, `out_for_delivery`, `ready_for_pickup`, `delivered`) e `orders.progress_updated_at INTEGER`. Sem `CHECK`: o Worker valida. Backup v6 com as duas colunas (importa v1 a v5).
+2. **Painel:** `POST /api/admin/orders/<id>/progress {progress}`. Só aceita pedido aprovado, a próxima etapa ou uma adiante (nunca voltar) e etapas do tipo certo (entrega ou retirada). Grava com `UPDATE … WHERE status = 'approved' AND status_updated_at = ?` para não brigar com um cancelamento. No cartão do pedido aprovado (`public/script/admin/orders.js`), o selo da etapa atual e um botão para a próxima ("Iniciar preparo", "Saiu para entrega", "Pronto para retirar", "Entregue"). Depois de clicar, aparece "Avisar cliente no WhatsApp" com a mensagem pronta e o link. Na lista Agendados e no Histórico, o selo também.
+3. **API pública:** `GET /api/orders/<id>/status`, `no-store`, com limite de requisições. Devolve só número, status, etapa e horários, tipo (entrega ou retirada), data agendada, itens, subtotal, frete, desconto, total e nome e WhatsApp da loja. **Nunca** endereço, telefone nem nome completo do cliente (no máximo o primeiro nome). Pedido inexistente: 404.
+4. **Página `/pages/pedido?id=<uuid>`** (`public/pages/pedido.html` e `public/script/pedido.js`, CSS leve como o da "Loja não encontrada"): linha do tempo das etapas, itens e total, "Falar com a loja". Atualiza a cada 30 s com a aba visível e ao voltar para a aba.
+5. **Link para o cliente:** depois de enviar, a sacola mostra "Acompanhe seu pedido" e guarda `{id, unitId, number, createdAt}` em `labolaria-pedidos` (os últimos 10). A mensagem do WhatsApp (`buildWhatsAppUrl`) e a mensagem de aprovação do painel trazem o link. O cardápio mostra "Seus pedidos" (os do aparelho que ainda estão em andamento) no topo.
+6. **Testes:** a etapa só avança em pedido aprovado e do tipo certo; não volta; cancelar depois de "Em preparo" funciona; a API pública não vaza endereço nem telefone; 404 depois do purge; backup v6; o mock reconhece as queries novas.
+
+**Fase 3 · Mensagem automática (Futuros)**
+Depende do item 2 (WhatsApp Cloud API, que tem custo). Com ele pronto, "Saiu para entrega" (e, se valer o custo, as outras etapas) dispara um template, por exemplo `pedido_saiu_entrega`, com o link de acompanhamento. Telefone obrigatório e etapas da fase 2 já deixam tudo pronto para isso.
+
+**Perguntas abertas** (padrão entre parênteses)
+- Guardar também o endereço de entrega no aparelho? (Sim, com o mesmo "Limpar".)
+- Mostrar a etapa "Entregue/Retirado" ou parar em "Saiu para entrega"? (Mostrar; o fechamento de caixa fica igual.)
+- O "Fechar caixa" deve esperar os pedidos que saíram para entrega e ainda não foram marcados como entregues? (Não; fecha como hoje.)
 
 ## Futuros
 
