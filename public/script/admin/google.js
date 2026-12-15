@@ -1,5 +1,6 @@
 // Painel · Google Drive e Agenda (aba Lojas e backup): conectar a conta, eventos automáticos das
-// encomendas e backup no Drive nos dias escolhidos (o Worker guarda os 2 mais recentes).
+// encomendas e backup no Drive. "Fazer backup agora" monta o ZIP aqui (buildBackupZip, em backup.js) e o
+// envia direto ao Drive pela sessão que o Worker abre; o automático das 3h envia os dados e as fotos novas.
 
 const GOOGLE_WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const GOOGLE_RETURN_MESSAGES = {
@@ -84,7 +85,7 @@ function renderGoogleCard() {
       </div>
       <div class="rounded-2xl bg-bolaria-cream p-4">
         <p class="font-semibold">📁 Backup no Google Drive</p>
-        <p class="mt-1 text-xs text-bolaria-forest/70">Dados e fotos, o mesmo ZIP do "Exportar banco". Ficam os 2 mais recentes; os antigos vão para a lixeira do Drive.</p>
+        <p class="mt-1 text-xs text-bolaria-forest/70">"Fazer backup agora" envia o ZIP completo, o mesmo do "Exportar banco". O automático, às 3h, envia os dados e copia as fotos novas para a pasta "fotos". Ficam os 2 mais recentes de cada; os antigos vão para a lixeira do Drive. Para restaurar um automático, baixe a pasta inteira no Drive e importe o ZIP aqui embaixo.</p>
         <fieldset class="mt-3" ${status.drive ? '' : 'disabled'}>
           <legend class="sr-only">Dias do backup automático</legend>
           <div class="flex flex-wrap gap-1.5">${GOOGLE_WEEKDAYS.map((label, day) => `
@@ -132,15 +133,38 @@ function selectedGoogleDays() {
   return [...document.querySelectorAll('[data-google-day]')].filter((input) => input.checked).map((input) => Number(input.dataset.googleDay));
 }
 
+/** Envia os bytes para a sessão aberta pelo Worker (o endereço já autoriza o envio) e devolve o id do arquivo. */
+async function uploadToDriveSession(uploadUrl, zip) {
+  let response;
+  try {
+    response = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: zip });
+  } catch {
+    throw new Error('A conexão caiu durante o envio ao Google Drive. Tente de novo.');
+  }
+  const file = await response.json().catch(() => null);
+  if (!response.ok || !file?.id) throw new Error(`O Google Drive não recebeu o arquivo (${response.status}).`);
+  return file.id;
+}
+
 async function backupToDriveNow(button) {
   button.disabled = true;
   button.textContent = 'Enviando…';
   try {
-    const result = await adminRequest('/api/admin/google/backup', { method: 'POST', body: '{}' });
+    const { zip, images } = await buildBackupZip();
+    const size = `${(zip.byteLength / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
+    showFeedback(`Enviando ao Google Drive (${size})…`);
+    const { uploadUrl } = await adminRequest('/api/admin/google/backup/start', { method: 'POST', body: JSON.stringify({ size: zip.byteLength }) });
+    let fileId;
+    try {
+      fileId = await uploadToDriveSession(uploadUrl, zip);
+    } catch (error) {
+      await adminRequest('/api/admin/google/backup/finish', { method: 'POST', body: JSON.stringify({ error: error.message }) }).catch(() => {});
+      throw error;
+    }
+    const result = await adminRequest('/api/admin/google/backup/finish', { method: 'POST', body: JSON.stringify({ fileId }) });
     adminState.google = result.status;
     renderGoogleCard();
-    const size = `${(result.size / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
-    showFeedback(`Backup enviado ao Drive: ${result.name} (${size}).${result.trashed.length ? ` ${result.trashed.length} antigo(s) foram para a lixeira do Drive.` : ''}`);
+    showFeedback(`Backup enviado ao Drive: ${result.name} (dados e ${images.length} fotos, ${size}).${result.trashed.length ? ` ${result.trashed.length} antigo(s) foram para a lixeira do Drive.` : ''}`);
   } catch (error) {
     await loadGoogleStatus().catch(() => {});
     throw error;

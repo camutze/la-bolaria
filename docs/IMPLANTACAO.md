@@ -195,7 +195,7 @@ No navegador, confira também:
 
 Liga o backup automático no Google Drive e os eventos das encomendas no Google Agenda. Tudo é gratuito, e sem esta parte o site funciona igual.
 
-> **Antes de ligar:** o backup no Drive ainda monta o ZIP no Worker e estoura o limite de CPU do plano grátis. Ele precisa ser refeito (item 4 do [TAREFAS.md](./TAREFAS.md)). A Agenda não tem esse problema. Use o **mesmo projeto e o mesmo ID do cliente** do passo 4.
+> Use o **mesmo projeto e o mesmo ID do cliente** do passo 4.
 
 1. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API** e a **Google Calendar API**.
 2. Em **Tela de consentimento OAuth → Acesso a dados** (ou "Escopos"), adicione:
@@ -228,4 +228,4 @@ O Cron do `wrangler.toml` (`0 6 * * *`, 3h em Brasília) roda todo dia e só env
 | O cardápio demora a mostrar uma mudança | O cache de borda do `/api/menu` dura até 60 s. |
 | "redirect_uri_mismatch" ao conectar o Google | Falta `https://<domínio>/api/google/callback` nos URIs de redirecionamento do ID do cliente (passo 11). |
 | "Conecte de novo" no cartão do Google | A senha da conta mudou, o acesso foi removido em myaccount.google.com, o app voltou para o modo "Teste" ou o `SESSION_SECRET` foi trocado. |
-| Backup no Drive falha com "passou de 90 MB" | As fotos cresceram demais para o envio automático; use "Exportar banco". |
+| A pasta "fotos" do Drive ainda não tem todas as fotos | Normal nos primeiros dias: o backup automático copia no máximo 15 fotos por noite. O "Fazer backup agora" já leva todas dentro do ZIP. |

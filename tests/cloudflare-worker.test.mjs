@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
-import { runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
+import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { decryptToken, encryptToken, readConnectState } from '../cloudflare/google.mjs';
 
 class MockDatabase {
@@ -439,6 +439,7 @@ function createImageBucket() {
       return object ? {
         httpMetadata: { contentType: object.contentType },
         body: new Blob([object.bytes]).stream(),
+        arrayBuffer: async () => object.bytes.slice().buffer,
       } : null;
     },
     async list({ prefix }) {
@@ -3178,37 +3179,113 @@ test('google: approving an order for a date creates the calendar event, cancelli
   }
 });
 
-test('google: the Drive backup uploads the ZIP, keeps the 2 newest and runs only on the chosen days', async () => {
-  const env = await connectedGoogleEnv({ IMAGES: createImageBucket() });
-  const google = mockGoogleFetch([
+/** Drive falso: guarda pastas e arquivos; cada envio "resumable" abre uma sessão e o PUT cria o arquivo. */
+function fakeDrive({ files = [] } = {}) {
+  const store = [...files];
+  const sessions = new Map();
+  let nextId = 100; // ids diferentes dos arquivos iniciais e com o tamanho mínimo aceito
+  const listFor = (url) => {
+    const q = new URL(url).searchParams.get('q') || '';
+    const parent = /'([^']+)' in parents/.exec(q)?.[1];
+    const name = /name = '([^']+)'/.exec(q)?.[1];
+    const mime = /mimeType = '([^']+)'/.exec(q)?.[1];
+    return store.filter((file) => !file.trashed && (!parent || file.parents.includes(parent))
+      && (!name || file.name === name) && (!mime || file.mimeType === mime))
+      .sort((x, y) => y.createdTime - x.createdTime);
+  };
+  const routes = [
     [(url) => url === 'https://oauth2.googleapis.com/token', () => jsonResponse({ access_token: 'at' })],
-    [(url, method) => url.startsWith('https://www.googleapis.com/drive/v3/files?fields=id') && method === 'POST', () => jsonResponse({ id: 'pasta-1' })],
-    [(url) => url.startsWith('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable'),
-      () => new Response(null, { status: 200, headers: { Location: 'https://upload.example/sessao' } })],
-    [(url, method) => url === 'https://upload.example/sessao' && method === 'PUT', () => jsonResponse({ id: 'novo' })],
+    [(url, method) => url.startsWith('https://www.googleapis.com/drive/v3/files?fields=id') && method === 'POST', (url, init) => {
+      const meta = JSON.parse(init.body);
+      const file = { id: `pasta-${nextId++}`, ...meta, parents: meta.parents || [], createdTime: nextId };
+      store.push(file);
+      return jsonResponse({ id: file.id });
+    }],
     [(url, method) => url.startsWith('https://www.googleapis.com/drive/v3/files?') && method === 'GET',
-      () => jsonResponse({ files: [{ id: 'novo', name: 'n.zip' }, { id: 'velho-1', name: 'v1.zip' }, { id: 'velho-2', name: 'v2.zip' }] })],
-    [(url, method) => url.endsWith('/files/velho-2') && method === 'PATCH', () => jsonResponse({ id: 'velho-2' })],
-  ]);
+      (url) => jsonResponse({ files: listFor(url).map(({ id, name, createdTime }) => ({ id, name, createdTime })) })],
+    [(url) => url.startsWith('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable'), (url, init) => {
+      const session = `https://upload.example/sessao-${nextId++}`;
+      sessions.set(session, { meta: JSON.parse(init.body), headers: init.headers });
+      return new Response(null, { status: 200, headers: { Location: session } });
+    }],
+    [(url, method) => url.startsWith('https://upload.example/') && method === 'PUT', (url, init) => {
+      const { meta } = sessions.get(url);
+      const file = { id: `arquivo-${nextId++}`, ...meta, size: init.body.byteLength, body: init.body, createdTime: nextId };
+      store.push(file);
+      return jsonResponse({ id: file.id, name: file.name });
+    }],
+    [(url, method) => /\/drive\/v3\/files\/[^?]+/.test(url) && method === 'PATCH', (url) => {
+      const id = decodeURIComponent(url.split('/files/')[1]);
+      store.find((file) => file.id === id).trashed = true;
+      return jsonResponse({ id });
+    }],
+    [(url, method) => /\/drive\/v3\/files\/[^?]+\?fields=/.test(url) && method === 'GET', (url) => {
+      const id = decodeURIComponent(url.split('/files/')[1].split('?')[0]);
+      const file = store.find((item) => item.id === id);
+      return file ? jsonResponse({ ...file, size: String(file.size || 0), trashed: Boolean(file.trashed) }) : jsonResponse({}, 404);
+    }],
+  ];
+  return { store, sessions, routes };
+}
+
+test('google: the automatic Drive backup sends the data and the new photos, keeps the 2 newest and runs on the chosen days', async () => {
+  const images = createImageBucket();
+  const env = await connectedGoogleEnv({ IMAGES: images });
+  const keys = Array.from({ length: DRIVE_PHOTOS_PER_RUN + 3 }, (_, index) => `products/00000000-0000-4000-8000-0000000000${index.toString(16).padStart(2, '0')}.webp`);
+  env.DB.categories.push({ id: 'c', name: 'Bolos', icon: 'cake', shape: null, color: '#688048', description: '', position: 0 });
+  keys.forEach((key, index) => {
+    images.objects.set(key, { bytes: new Uint8Array([index, 1, 2]), contentType: 'image/webp' });
+    env.DB.products.push({ id: `p${index}`, category_id: 'c', name: `P${index}`, description: '', tags: '[]', price_cents: 100, image_key: key, available: 1, position: index, art: '{}' });
+  });
+  const drive = fakeDrive({ files: [
+    { id: 'dados-velho-1', name: 'la-bolaria-dados-2026-12-10-0300.json', mimeType: 'application/json', parents: ['pasta-1'], createdTime: -2 },
+    { id: 'dados-velho-2', name: 'la-bolaria-dados-2026-12-07-0300.json', mimeType: 'application/json', parents: ['pasta-1'], createdTime: -3 },
+    { id: 'zip-1', name: 'la-bolaria-backup-2026-12-01-1000.zip', mimeType: 'application/zip', parents: ['pasta-1'], createdTime: -4 },
+  ] });
+  env.DB.googleConnection.drive_folder_id = 'pasta-1';
+  drive.store.push({ id: 'pasta-1', name: 'La Bolaria · Backups', mimeType: 'application/vnd.google-apps.folder', parents: [], createdTime: -10 });
+  const google = mockGoogleFetch(drive.routes);
   const thursday = Date.parse('2026-12-17T06:00:00Z'); // quinta, 3h em Brasília
+  let result;
+  let nextDay;
+  const callsPerRun = [];
+  const run = async (time) => {
+    const before = google.calls.length;
+    const value = await runScheduledBackup(env, time);
+    callsPerRun.push(google.calls.length - before);
+    return value;
+  };
   try {
-    assert.deepEqual(await runScheduledBackup(env, Date.parse('2026-12-16T06:00:00Z')), { skipped: 'not-today' });
-    const result = await runScheduledBackup(env, thursday);
-    assert.equal(result.name, 'la-bolaria-backup-2026-12-17-0300.zip');
-    assert.deepEqual(result.trashed, ['v2.zip']);
-    assert.deepEqual(await runScheduledBackup(env, thursday + 60_000), { skipped: 'already-done' });
+    // Quarta não é dia de backup dos dados, mas as fotos já vão sendo copiadas.
+    const wednesday = await run(Date.parse('2026-12-16T06:00:00Z'));
+    assert.equal(wednesday.skipped, 'not-today');
+    assert.deepEqual(wednesday.photos, { sent: DRIVE_PHOTOS_PER_RUN, pending: 3 });
+    result = await run(thursday);
+    nextDay = await run(thursday + 60_000);
   } finally {
     google.restore();
   }
-  const upload = google.calls.find((call) => call.url === 'https://upload.example/sessao');
-  const zip = unzipSync(new Uint8Array(upload.body));
-  assert.equal(JSON.parse(strFromU8(zip['backup.json'])).format, 'la-bolaria-d1-backup');
-  const metadata = JSON.parse(google.calls.find((call) => call.url.includes('uploadType=resumable')).body);
-  assert.deepEqual(metadata.parents, ['pasta-1']);
-  assert.equal(env.DB.googleConnection.drive_folder_id, 'pasta-1');
-  assert.equal(env.DB.googleConnection.last_backup_name, 'la-bolaria-backup-2026-12-17-0300.zip');
+  assert.equal(result.name, 'la-bolaria-dados-2026-12-17-0300.json');
+  assert.deepEqual(result.trashed, ['la-bolaria-dados-2026-12-07-0300.json']);
+  assert.equal(result.photosSent, 3);
+  assert.equal(result.photosPending, 0);
+  assert.equal(nextDay.skipped, 'already-done');
+  assert.deepEqual(nextDay.photos, { sent: 0, pending: 0 });
+
+  const data = drive.store.find((file) => file.name === result.name);
+  assert.equal(JSON.parse(new TextDecoder().decode(data.body)).format, 'la-bolaria-d1-backup');
+  assert.deepEqual(data.parents, ['pasta-1']);
+  assert.equal(drive.store.find((file) => file.id === 'dados-velho-1').trashed, undefined, 'o anterior fica');
+  assert.equal(drive.store.find((file) => file.id === 'zip-1').trashed, undefined, 'os ZIPs têm a própria rotação');
+  const photoFolder = drive.store.find((file) => file.name === 'fotos');
+  assert.deepEqual(photoFolder.parents, ['pasta-1']);
+  const photos = drive.store.filter((file) => file.parents.includes(photoFolder.id));
+  assert.deepEqual(photos.map((file) => file.name).sort(), keys.map((key) => key.split('/').pop()));
+  assert.equal(drive.store.filter((file) => file.name === 'fotos').length, 1, 'a pasta de fotos é reaproveitada');
+  // Nenhuma execução passa do limite de 50 subrequisições do plano grátis.
+  assert.ok(callsPerRun.every((count) => count <= 45), `subrequisições por execução: ${callsPerRun}`);
+  assert.equal(env.DB.googleConnection.last_backup_name, result.name);
   assert.equal(env.DB.googleConnection.last_backup_error, null);
-  assert.ok(!google.calls.some((call) => call.url.endsWith('/files/velho-1') && call.method === 'PATCH'), 'o anterior fica');
 
   // Acesso revogado: o erro fica registrado e o painel pede para conectar de novo.
   const revoked = mockGoogleFetch([[(url) => url === 'https://oauth2.googleapis.com/token', () => jsonResponse({ error: 'invalid_grant' }, 400)]]);
@@ -3219,4 +3296,55 @@ test('google: the Drive backup uploads the ZIP, keeps the 2 newest and runs only
   }
   assert.match(env.DB.googleConnection.token_error, /Conecte de novo/);
   assert.match(env.DB.googleConnection.last_backup_error, /Conecte de novo/);
+  assert.deepEqual(await runScheduledBackup(env, thursday + 86_400_000), { skipped: 'no-drive' });
+});
+
+test('google: "backup now" opens a Drive session for the browser, then checks the file and keeps the 2 newest ZIPs', async () => {
+  const env = await connectedGoogleEnv();
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const api = (path, body) => worker.fetch(new Request(`https://cleia.example${path}`, { method: 'POST', headers, body: JSON.stringify(body) }), env);
+  const drive = fakeDrive({ files: [
+    { id: 'zip-velho-1', name: 'la-bolaria-backup-2026-12-10-1000.zip', mimeType: 'application/zip', parents: ['pasta-1'], createdTime: -2 },
+    { id: 'zip-velho-2', name: 'la-bolaria-backup-2026-12-01-1000.zip', mimeType: 'application/zip', parents: ['pasta-1'], createdTime: -3 },
+    { id: 'zip-fora-da-pasta', name: 'outro.zip', mimeType: 'application/zip', parents: ['outra-pasta'], createdTime: -5 },
+  ] });
+  drive.store.push({ id: 'pasta-1', name: 'La Bolaria · Backups', mimeType: 'application/vnd.google-apps.folder', parents: [], createdTime: -10 });
+  env.DB.googleConnection.drive_folder_id = 'pasta-1';
+  const google = mockGoogleFetch(drive.routes);
+  try {
+    assert.equal((await api('/api/admin/google/backup/start', { size: 0 })).status, 400);
+    assert.equal((await api('/api/admin/google/backup/start', { size: 151 * 1024 * 1024 })).status, 413);
+    const start = await api('/api/admin/google/backup/start', { size: 3 });
+    assert.equal(start.status, 200);
+    const { uploadUrl, name } = await start.json();
+    assert.match(name, /^la-bolaria-backup-\d{4}-\d{2}-\d{2}-\d{4}\.zip$/);
+    const session = drive.sessions.get(uploadUrl);
+    assert.equal(session.headers.Origin, origin, 'o Google libera o CORS para o painel');
+    assert.equal(session.headers['X-Upload-Content-Length'], '3');
+    assert.deepEqual(session.meta.parents, ['pasta-1']);
+    assert.ok(!JSON.stringify(await (await api('/api/admin/google/backup/start', { size: 3 })).json()).includes('"at"'), 'o token não vai ao navegador');
+
+    // O navegador envia direto ao Drive.
+    const uploaded = await (await fetch(uploadUrl, { method: 'PUT', body: new Uint8Array([1, 2, 3]) })).json();
+
+    assert.equal((await api('/api/admin/google/backup/finish', { fileId: 'zip-velho-2!' })).status, 400);
+    assert.equal((await api('/api/admin/google/backup/finish', { fileId: 'arquivo-que-nao-existe' })).status, 404);
+    assert.equal((await api('/api/admin/google/backup/finish', { fileId: 'zip-fora-da-pasta' })).status, 409);
+    const finish = await api('/api/admin/google/backup/finish', { fileId: uploaded.id });
+    assert.equal(finish.status, 200);
+    const result = await finish.json();
+    assert.equal(result.name, name);
+    assert.deepEqual(result.trashed, ['la-bolaria-backup-2026-12-01-1000.zip']);
+    assert.equal(result.status.lastBackupName, name);
+    assert.equal(drive.store.find((file) => file.id === 'zip-velho-1').trashed, undefined);
+
+    // Falha no envio do navegador: fica registrada para o painel mostrar.
+    await api('/api/admin/google/backup/finish', { error: 'rede caiu' });
+    assert.match(env.DB.googleConnection.last_backup_error, /rede caiu/);
+  } finally {
+    google.restore();
+  }
+  // A rota antiga, que montava o ZIP no Worker, não existe mais.
+  assert.equal((await api('/api/admin/google/backup', {})).status, 404);
 });

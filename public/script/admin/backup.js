@@ -2,6 +2,8 @@
 // O ZIP é montado e aberto aqui no navegador (fflate): no plano grátis, o Worker tem só 10 ms de CPU por
 // requisição, pouco para um ZIP com ~100 fotos. O Worker só entrega os dados e guarda cada foto.
 // Formato do ZIP (o mesmo de antes): backup.json primeiro e as fotos em images/<chave no R2>.
+// A importação também aceita a pasta do Google Drive baixada como ZIP (backup automático): o
+// la-bolaria-dados-….json mais recente e as fotos da subpasta "fotos", achadas pelo nome do arquivo.
 
 const BACKUP_FETCH_CONCURRENCY = 6;
 const MAX_BACKUP_ZIP_BYTES = 150 * 1024 * 1024;
@@ -38,13 +40,18 @@ function backupZipFiles(backup, images) {
   return files;
 }
 
-async function exportBackup() {
+/** Monta o ZIP completo (dados e fotos) aqui no navegador. Usado pelo "Exportar banco" e pelo backup no Drive. */
+async function buildBackupZip() {
   if (!globalThis.fflate?.zipSync) throw new Error('O gerador de ZIP não carregou. Recarregue a página.');
   showFeedback('Preparando o backup…');
   const { backup, imageKeys } = await adminRequest('/api/admin/backup/data');
   const images = await runLimited(imageKeys, BACKUP_FETCH_CONCURRENCY, async (key) => [key, await fetchBackupImage(key)],
     (done, total) => showFeedback(`Baixando as fotos: ${done} de ${total}.`));
-  const zip = fflate.zipSync(backupZipFiles(backup, images));
+  return { zip: fflate.zipSync(backupZipFiles(backup, images)), images };
+}
+
+async function exportBackup() {
+  const { zip, images } = await buildBackupZip();
   downloadBinaryFile(`la-bolaria-backup-${new Date().toISOString().slice(0, 10)}.zip`, zip, 'application/zip');
   showFeedback(`Backup baixado: dados e ${images.length} fotos (${(zip.byteLength / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB).`);
 }
@@ -57,16 +64,26 @@ function readBackupZipFile(bytes) {
   } catch {
     throw new Error('Não foi possível abrir o ZIP. Confira se é um backup baixado pelo painel.');
   }
-  if (!files['backup.json']) throw new Error('O ZIP não tem o backup.json: não é um backup do painel.');
+  const baseName = (path) => path.split('/').pop();
+  // Pasta do Drive baixada como ZIP: o arquivo de dados mais recente (o nome tem a data e a hora).
+  const dataPath = files['backup.json'] ? 'backup.json' : Object.keys(files)
+    .filter((path) => /^la-bolaria-dados-.*\.json$/.test(baseName(path)))
+    .sort((a, b) => baseName(a).localeCompare(baseName(b)))
+    .pop();
+  if (!dataPath) throw new Error('O ZIP não tem o backup.json nem um la-bolaria-dados-….json: não é um backup do painel.');
   let backup;
   try {
-    backup = JSON.parse(new TextDecoder().decode(files['backup.json']));
+    backup = JSON.parse(new TextDecoder().decode(files[dataPath]));
   } catch {
-    throw new Error('O backup.json do ZIP não contém JSON válido.');
+    throw new Error(`O ${baseName(dataPath)} do ZIP não contém JSON válido.`);
+  }
+  const byName = new Map();
+  for (const [path, bytes] of Object.entries(files)) {
+    if (/\.(webp|jpg|png)$/.test(path) && bytes?.byteLength) byName.set(baseName(path), bytes);
   }
   const images = new Map();
   for (const key of new Set((backup?.tables?.products || []).map((product) => product.image_key).filter(Boolean))) {
-    const image = files[`images/${key}`];
+    const image = files[`images/${key}`] || byName.get(baseName(key));
     if (!image?.byteLength) throw new Error(`O ZIP não tem a foto ${key}. Use um backup completo.`);
     images.set(key, image);
   }

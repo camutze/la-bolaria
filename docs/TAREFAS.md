@@ -28,7 +28,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
   - descontos: criar um para um produto e outro para a loja toda; conferir a etiqueta, o preço riscado, a faixa "Ofertas de hoje" e o pedido no WhatsApp.
   - planilha do cardápio: baixar, abrir no Excel e no Google Planilhas, mudar um preço, salvar e importar de volta (no Google Planilhas, baixar como .xlsx ou .csv).
-  - Google Drive e Agenda: depende do item 4 (configurar na conta da La Bolaria).
+  - Google Drive e Agenda: o código está pronto (o backup no Drive foi refeito em 15/12/2026 para caber no plano grátis). Falta configurar o projeto "La Bolaria" no Google Cloud da conta `labolariahauer@gmail.com` (passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md): APIs do Drive e do Agenda, escopos, app publicado e o redirecionamento `https://la.bolaria.workers.dev/api/google/callback`), gravar `npx wrangler secret put GOOGLE_CLIENT_SECRET` e clicar em "Conectar Google" no painel. Depois, conferir "Fazer backup agora", a pasta no Drive, uma encomenda aprovada na Agenda (cancelada, o evento some) e, alguns dias depois, a pasta "fotos" e um `la-bolaria-dados-….json`.
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 
@@ -130,25 +130,6 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
    - "Enviar para o motoboy" abre o `api.whatsapp.com/send` com cliente, telefone, endereço, rota e valor.
 3. **Entregas do dia por motoboy:** a loja arrasta a lista para definir a ordem (`orders.route_position`). "Rota completa" é um link grátis do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
 4. **Testes:** cadastro, seletor na aprovação (motoboy inativo é recusado), ordem da rota e backup.
-
-### 4. Google Drive e Agenda na conta da La Bolaria (P)
-
-**Objetivo:** ligar o backup no Drive e os eventos das encomendas **direto na conta Google da La Bolaria**, e não na conta pessoal de quem programa. O código já está no ar (commit `3d31d18`), desligado até existir o secret `GOOGLE_CLIENT_SECRET`.
-
-**Conta:** decidido o caminho A em 14/12/2026: a conta da La Bolaria (`labolariahauer@gmail.com`) é a conta do painel (`ADMIN_GOOGLE_EMAIL` no `wrangler.toml`), e só ela conecta o Google (`handleGoogleCallback` em `cloudflare/google.mjs` recusa outro `sub`). Nenhum código muda. Como o banco novo começa sem vínculo, o primeiro login dela no painel já cria o vínculo (o backup não leva o vínculo).
-
-**Refazer o backup no Drive antes de ligar:** `runDriveBackup` (`cloudflare/drive-backup.mjs`) monta o ZIP no Worker, e isso estoura os 10 ms de CPU do plano grátis (medido em 14/12/2026: cerca de 100 ms para 100 fotos; foi por isso que o "Exportar banco" passou a montar o ZIP no navegador). Caminho sugerido:
-- **"Fazer backup agora":** o navegador monta o ZIP (reaproveite `exportBackup` em `public/script/admin/backup.js`), pede ao Worker um access token curto (só `drive.file`) e envia direto ao Drive, sem passar pelo Worker;
-- **Automático (Cron):** sem ZIP. Envia só o `backup.json` (versionado, os 2 mais recentes) e copia para a subpasta "fotos" só as fotos novas (as chaves do R2 nunca mudam de conteúdo). Repasse o corpo do R2 direto ao `fetch` do Drive, sem ler os bytes em JS. Atenção ao limite de 50 subrequisições por execução do plano grátis: envie no máximo ~40 fotos por dia e o resto nas próximas;
-- para restaurar, o painel aceitaria, além do ZIP, o `backup.json` mais a pasta de fotos baixada do Drive.
-
-**Passos** (passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), feitos na conta da La Bolaria)
-1. Google Cloud: o ideal é o projeto ficar na conta da La Bolaria. Hoje o ID do cliente (`GOOGLE_CLIENT_ID`) é de um projeto da conta pessoal; criar um projeto novo muda o ID e afeta também o login do painel (passo 4 do IMPLANTACAO). Alternativa: adicionar a conta da La Bolaria como proprietária do projeto atual (IAM).
-2. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://<domínio>/api/google/callback` nos URIs de redirecionamento.
-3. Quem tiver o terminal grava a chave: `npx wrangler secret put GOOGLE_CLIENT_SECRET` (nunca no código, na documentação ou no chat).
-4. No painel, "Conectar Google" com a conta da La Bolaria, marcando todas as caixas.
-5. Conferir: "Fazer backup agora", a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).
-6. Atualizar o AGENTS ("Google Drive e Agenda") com a conta usada e apagar este item.
 
 ### 5. Fechamento de caixa no Google Drive (P)
 

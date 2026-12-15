@@ -1047,6 +1047,68 @@ test('backup ZIP is built in the browser from the data route and the cached /med
   assert.throws(() => context.readBackupZipFile(new Uint8Array([1, 2, 3])), /Não foi possível abrir o ZIP/);
 });
 
+test('backup import also reads the Drive folder downloaded as ZIP: newest data file and photos by name', () => {
+  const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null } });
+  const fflate = vm.runInContext('fflate', context);
+  const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+  const data = (version) => ({ format: 'la-bolaria-d1-backup', version, tables: { products: [{ image_key: 'products/aaaa.webp' }] } });
+  const folder = 'La Bolaria · Backups/';
+  const zip = fflate.zipSync({
+    [`${folder}la-bolaria-dados-2026-12-14-0300.json`]: encode(data(4)),
+    [`${folder}la-bolaria-dados-2026-12-17-0300.json`]: encode(data(5)),
+    [`${folder}la-bolaria-backup-2026-12-10-1000.zip`]: new Uint8Array([80, 75, 3, 4]),
+    [`${folder}fotos/aaaa.webp`]: new TextEncoder().encode('foto-a'),
+  });
+  const read = context.readBackupZipFile(zip);
+  assert.equal(read.backup.version, 5, 'usa o arquivo de dados mais recente');
+  assert.equal(new TextDecoder().decode(read.images.get('products/aaaa.webp')), 'foto-a');
+
+  const missingPhoto = fflate.zipSync({ [`${folder}la-bolaria-dados-2026-12-17-0300.json`]: encode(data(5)) });
+  assert.throws(() => context.readBackupZipFile(missingPhoto), /não tem a foto products\/aaaa\.webp/);
+  assert.throws(() => context.readBackupZipFile(fflate.zipSync({ 'outro.txt': new Uint8Array([1]) })), /não tem o backup\.json/);
+});
+
+test('"backup now" builds the ZIP in the browser and sends it straight to the Drive session opened by the Worker', async () => {
+  const puts = [];
+  let driveFails = false;
+  const context = loadAdminScripts({
+    document: { addEventListener() {}, querySelector: () => null },
+    fetch: async (url, init = {}) => {
+      if (url.startsWith('/media/')) return new Response('foto');
+      assert.equal(url, 'https://upload.example/sessao');
+      puts.push(init);
+      return driveFails ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ id: 'arquivo-novo-123' }));
+    },
+  });
+  context.adminUrl = (path) => path;
+  const feedback = [];
+  context.showFeedback = (message) => feedback.push(message);
+  context.renderGoogleCard = () => {};
+  const calls = [];
+  context.adminRequest = async (path, options = {}) => {
+    calls.push({ path, body: options.body && JSON.parse(options.body) });
+    if (path === '/api/admin/backup/data') return { backup: { format: 'la-bolaria-d1-backup', tables: {} }, imageKeys: ['products/aaaa.webp'] };
+    if (path === '/api/admin/google/backup/start') return { uploadUrl: 'https://upload.example/sessao', name: 'b.zip' };
+    if (path === '/api/admin/google/backup/finish') return { name: 'b.zip', size: 10, trashed: ['velho.zip'], status: { connected: true } };
+    if (path === '/api/admin/google') return { connected: true };
+    throw new Error(`rota inesperada ${path}`);
+  };
+  const button = { disabled: false, textContent: '' };
+  await context.backupToDriveNow(button);
+  assert.equal(puts.length, 1);
+  assert.equal(puts[0].method, 'PUT');
+  assert.equal(puts[0].headers.Authorization, undefined, 'o navegador não recebe o token do Google');
+  const start = calls.find((call) => call.path === '/api/admin/google/backup/start');
+  assert.equal(start.body.size, puts[0].body.byteLength);
+  assert.deepEqual(calls.find((call) => call.path === '/api/admin/google/backup/finish').body, { fileId: 'arquivo-novo-123' });
+  assert.match(feedback.at(-1), /Backup enviado ao Drive: b\.zip \(dados e 1 fotos.*1 antigo/);
+
+  driveFails = true;
+  calls.length = 0;
+  await assert.rejects(context.backupToDriveNow(button), /não recebeu o arquivo \(500\)/);
+  assert.match(calls.find((call) => call.path === '/api/admin/google/backup/finish').body.error, /não recebeu/);
+});
+
 test('backup restore sends each photo, then the data with the photo map; a failure discards the sent photos', async () => {
   const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null } });
   context.showFeedback = () => {};

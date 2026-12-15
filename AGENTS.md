@@ -74,7 +74,11 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Google Drive e Agenda** (desde 14/12/2026, opcional; configuração no passo 11 do [IMPLANTACAO.md](./docs/IMPLANTACAO.md)):
   - Conecta-se uma vez em "Lojas e backup", **só com a conta Google vinculada ao painel**. Escopos `drive.file` (só os arquivos que o site cria) e `calendar.events`.
   - **Agenda:** aprovar uma encomenda (pedido com data) cria o evento na agenda principal; cancelar o apaga. Pode ser desligado no painel. Uma falha não desfaz a decisão: fica em `orders.calendar_sync_error`, e o cartão do pedido mostra "Agenda falhou · tentar de novo". O link manual "Adicionar ao Google Agenda" continua quando não há evento.
-  - **Backup no Drive:** o mesmo ZIP do "Exportar banco", na pasta "La Bolaria · Backups", nos dias da semana escolhidos (padrão: segunda e quinta), às 3h. Ficam os **2 mais recentes**; os antigos vão para a lixeira do Drive. "Fazer backup agora" envia na hora.
+  - **Backup no Drive** (refeito em 15/12/2026 para caber no plano grátis), na pasta "La Bolaria · Backups":
+    - "Fazer backup agora": o navegador monta o mesmo ZIP do "Exportar banco" e o envia direto ao Drive;
+    - automático, às 3h: nos dias escolhidos (padrão: segunda e quinta), os dados em `la-bolaria-dados-<data>-<hora>.json`; todo dia, as fotos que faltam na subpasta "fotos", no máximo 15 por vez;
+    - ficam os **2 mais recentes** de cada tipo (ZIP e dados); os antigos vão para a lixeira do Drive. As fotos não giram;
+    - para restaurar um automático, baixa-se a pasta inteira no Drive (ele gera um ZIP) e importa-se esse ZIP no painel: a importação pega o `la-bolaria-dados-….json` mais recente e acha as fotos pelo nome do arquivo.
 - **Planilha do cardápio** (desde 14/12/2026), na aba Cardápio, "📊 Preços pela planilha":
   - "Baixar planilha" gera um .xlsx com Categoria, Produto, Tamanho, Preço, Disponível e "Código (não altere)" (`produto` ou `produto|tamanho`), mais a aba "Como usar". Produto com tamanhos tem a linha "Todos os tamanhos", que só liga ou desliga o produto inteiro.
   - "Importar planilha" aceita .xlsx ou .csv (`;`, `,` ou tabulação). Casa pelo código; sem ele, pelo nome do produto e do tamanho (sem acento nem caixa). Linhas que não batem com o cardápio, repetidas ou com valor inválido são **ignoradas** e listadas. Só muda preço e disponibilidade; produtos novos continuam sendo cadastrados no painel.
@@ -145,10 +149,11 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Google** ([cloudflare/google.mjs](./cloudflare/google.mjs) e [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs), migration 0017):
   - `POST /api/admin/google/connect` devolve o endereço do OAuth (`access_type=offline`, `prompt=consent`) com um `state` assinado (HMAC do `SESSION_SECRET`, 10 minutos, com o `sub` da conta vinculada). `GET /api/google/callback` (público) troca o código, recusa outra conta (`sub` do `id_token`) e volta para `/pages/admin?google=<status>#lojas`;
   - o refresh token fica em `google_connection` (uma linha, `id = 1`) **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`; nunca vai ao navegador nem ao backup. Trocar o `SESSION_SECRET` exige conectar de novo. `invalid_grant` grava `token_error`, e o painel pede "Conectar de novo";
-  - `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup` e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
+  - `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup/start {size}` e `…/backup/finish {fileId}` (ou `{error}`) e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
   - a Agenda sincroniza em `ctx.waitUntil` depois de aprovar ou cancelar (`syncOrderCalendar`): o `ctx` do `fetch` passa por `handleAdmin` para os handlers;
-  - o backup monta o ZIP com `collectBackup` (o mesmo do download) e o guarda na memória antes de enviar (limite de 90 MB; o Worker tem 128 MB). O envio usa o upload "resumable" do Drive; os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu;
-  - **pendência:** o backup no Drive ainda monta o ZIP no Worker e vai estourar os 10 ms de CPU do plano grátis (ver a seção Backup). Precisa ser refeito antes de ser ligado; o plano está no item 4 do [TAREFAS.md](./docs/TAREFAS.md).
+  - o Worker **nunca monta ZIP** (10 ms de CPU no plano grátis). "Fazer backup agora": `start` abre o upload "resumable" do Drive com o cabeçalho `Origin` do painel (o Google libera o CORS da sessão) e devolve só o endereço da sessão, nunca o token; o navegador monta o ZIP (`buildBackupZip`, em `backup.js`) e envia com `PUT`; `finish` confere que o arquivo é um ZIP da pasta, apaga os ZIPs antigos e registra o backup;
+  - o Cron (`runScheduledBackup`) usa `collectBackup(env, { checkImages: false })`. Cada foto gasta 2 subrequisições: com `DRIVE_PHOTOS_PER_RUN = 15`, uma execução fica abaixo de 45 (o limite do plano grátis é 50; há teste). Não suba esse número sem refazer a conta;
+  - os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu.
 - **Fechar caixa**, em duas etapas:
   1. `POST /api/admin/orders/close` marca todos os pedidos decididos com o mesmo `closed_at` e os devolve.
   2. O painel gera a planilha e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
@@ -210,7 +215,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code.
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel).
-- [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (envio, rotação dos 2 mais recentes e Cron).
+- [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (sessão de envio para o navegador, dados e fotos no Cron, rotação dos 2 mais recentes).
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.

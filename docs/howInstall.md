@@ -184,7 +184,7 @@ Não guarde esse valor em lugar nenhum. Se ele for trocado, todos saem do painel
 
 ### 4.7 Google Drive e Agenda (passo 11, pode ficar para depois)
 
-É opcional: sem isso, o site funciona igual. Antes de ligar, leia o item 4 do [TAREFAS.md](./TAREFAS.md). O backup automático no Drive precisa ser refeito para caber no limite do plano grátis.
+É opcional: sem isso, o site funciona igual.
 
 ## 5. No dia a dia
 
