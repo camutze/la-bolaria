@@ -13,12 +13,11 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 
 ## Aguardando (sem desenvolvimento)
 
-- [ ] **Publicar na Cloudflare da La Bolaria** (o site está fora do ar desde 14/12/2026). No computador da Cléia, siga o [howInstall.md](./howInstall.md); os detalhes estão no [IMPLANTACAO.md](./IMPLANTACAO.md). Na conta da La Bolaria:
-  - preencha no `wrangler.toml` o `account_id`, o `database_id` e o domínio no `ALLOWED_ORIGINS` (e em `routes`);
-  - aplique as migrations 0001 a 0017 no banco novo (`npm run db:migrate:remote`) antes do primeiro deploy;
-  - crie o `SESSION_SECRET` e, no Google Cloud, acrescente o domínio novo nas "Origens JavaScript autorizadas" do ID do cliente (o `ADMIN_GOOGLE_EMAIL` já é `labolariahauer@gmail.com`; o `GOOGLE_CLIENT_ID` ainda é de um projeto da conta pessoal: decida se fica e, se a tela de consentimento estiver em "Teste", acrescente a conta da La Bolaria como usuária de teste);
-  - importe `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup";
-  - confira o passo 9 do IMPLANTACAO e atualize o domínio no AGENTS e no README.
+- [ ] **Terminar a publicação na La Bolaria.** Desde 15/12/2026 o site está no ar em `https://link-tree-cleia.labolariahauer.workers.dev` (D1, R2, migrations 0001 a 0017 e `SESSION_SECRET` prontos). Falta:
+  - no Google Cloud, acrescentar `https://link-tree-cleia.labolariahauer.workers.dev` às "Origens JavaScript autorizadas" do ID do cliente (o `GOOGLE_CLIENT_ID` ainda é de um projeto da conta pessoal: decida se fica; se a tela de consentimento estiver em "Teste", acrescente `labolariahauer@gmail.com` como usuária de teste);
+  - primeiro login no painel com `labolariahauer@gmail.com`;
+  - importar `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup";
+  - conferir no navegador o resto do passo 9 do IMPLANTACAO (Linktree, pedido de teste, PDF).
 - [ ] Primeiro "Fechar caixa" com a limpeza: conferir a planilha (.xlsx) no Excel e se o banco ficou só com os pendentes (ela inclui os 8 pedidos fechados antes da mudança).
 - [ ] Domínio próprio: aguardando a Cléia comprar. Ele entra na publicação acima.
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
