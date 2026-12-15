@@ -4,6 +4,11 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { decryptToken, encryptToken, readConnectState } from '../cloudflare/google.mjs';
+import {
+  createPublicCode, progressError, shortReceiptExpiresAt, validPublicCode,
+} from '../cloudflare/order-tracking.mjs';
+import { addDays as addScheduleDays, brasiliaToday as brasiliaTodayDate } from '../cloudflare/schedule.mjs';
+import { validUnitSlug } from '../cloudflare/units.mjs';
 
 class MockDatabase {
   constructor(recentLoginAttempts = 0) {
@@ -105,6 +110,16 @@ class MockDatabase {
               }),
           };
         }
+        if (query.includes('FROM orders') && query.includes("orders.progress <> 'delivered'")) {
+          // Em andamento: aprovados, sem fechamento, não entregues, de hoje ou sem data.
+          return {
+            results: database.orders
+              .filter((order) => order.status === 'approved' && !order.closed_at && order.progress !== 'delivered'
+                && (!order.scheduled_date || order.scheduled_date <= values[0]))
+              .sort((left, right) => left.created_at - right.created_at || left.id.localeCompare(right.id))
+              .map((order) => ({ ...order, ...database.unitColumns(order) })),
+          };
+        }
         if (query.includes('FROM orders') && query.includes('JOIN units')) {
           const history = query.includes("orders.status IN ('approved'");
           return {
@@ -142,14 +157,17 @@ class MockDatabase {
           const unit = order && database.units.find((item) => item.id === order.unit_id);
           return order && unit ? { ...order, unit_name: unit.name, unit_schedule_config: unit.schedule_config } : null;
         }
+        if (query.includes('FROM orders JOIN units') && query.includes('WHERE orders.public_code = ?')) {
+          const order = database.orders.find((item) => item.public_code && item.public_code === values[0]);
+          return order ? { ...order, ...database.unitColumns(order) } : null;
+        }
+        if (query.includes('FROM orders WHERE public_code = ?')) {
+          const order = database.orders.find((item) => item.public_code && item.public_code === values[0]);
+          return order ? { id: order.id } : null;
+        }
         if (query.includes('FROM orders WHERE id = ?')) {
           const order = database.orders.find((item) => item.id === values[0]);
-          return order ? {
-            id: order.id,
-            fulfillment: order.fulfillment,
-            status: order.status,
-            subtotal_cents: order.subtotal_cents,
-          } : null;
+          return order ? { ...order } : null;
         }
         if (query.includes('INSERT INTO units')) {
           if (database.units.some((unit) => unit.slug === values[2])) return null;
@@ -244,7 +262,7 @@ class MockDatabase {
         if (query.startsWith('INSERT INTO orders')) {
           // Pedido agendado: INSERT … SELECT … WHERE (contagem da faixa) < capacidade.
           // Pedido com cupom: … AND EXISTS (cupom ativo, na validade, com uso livre).
-          let extra = values.slice(15);
+          let extra = values.slice(16);
           if (query.includes('scheduled_slot = ?\n')) {
             const [unitId, date, slot, capacity] = extra;
             extra = extra.slice(4);
@@ -278,7 +296,34 @@ class MockDatabase {
             scheduled_slot: values[12] ?? null,
             coupon_code: values[13] ?? null,
             discount_cents: values[14] ?? 0,
+            public_code: values[15] ?? null,
+            progress: null,
+            progress_updated_at: null,
+            progress_auto: 0,
           });
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith("UPDATE orders SET progress = 'delivered', progress_auto = 1")) {
+          // Baixa automática: SET progress_updated_at = progress_updated_at + prazo, WHERE … <= agora − prazo.
+          const [deadline, cutoff] = values;
+          let changes = 0;
+          for (const order of database.orders) {
+            if (order.status === 'approved' && ['out_for_delivery', 'ready_for_pickup'].includes(order.progress)
+              && order.progress_updated_at <= cutoff) {
+              order.progress = 'delivered';
+              order.progress_auto = 1;
+              order.progress_updated_at += deadline;
+              changes += 1;
+            }
+          }
+          return { meta: { changes } };
+        }
+        if (query.startsWith('UPDATE orders SET progress = ?, progress_updated_at = ?, progress_auto = 0')) {
+          const [progress, updatedAt, orderId, statusUpdatedAt, currentProgress] = values;
+          const order = database.orders.find((item) => item.id === orderId && item.status === 'approved'
+            && item.status_updated_at === statusUpdatedAt && (item.progress ?? '') === currentProgress);
+          if (!order) return { meta: { changes: 0 } };
+          Object.assign(order, { progress, progress_updated_at: updatedAt, progress_auto: 0 });
           return { meta: { changes: 1 } };
         }
         if (query.startsWith('DELETE FROM orders') && query.includes('WHERE closed_at = ?')) {
@@ -382,6 +427,16 @@ class MockDatabase {
         }
         return { meta: { changes: 1 } };
       },
+    };
+  }
+
+  unitColumns(order) {
+    const unit = this.units.find((item) => item.id === order.unit_id);
+    return {
+      unit_name: unit?.name || '',
+      unit_whatsapp: unit?.whatsapp || '',
+      unit_slug: unit?.slug || '',
+      unit_schedule_config: unit?.schedule_config,
     };
   }
 
@@ -1227,7 +1282,7 @@ test('admin can export and replace validated database backups', async () => {
   const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 5);
+  assert.equal(exportedBackup.version, 6);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1451,7 +1506,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 5);
+  assert.equal(exported.backup.version, 6);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2542,7 +2597,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 5);
+  assert.equal(backup.version, 6);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -2556,7 +2611,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   const ordersInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO orders'));
-  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents\) SELECT/);
+  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code\) SELECT/);
   assert.equal(JSON.parse(ordersInsert.boundValues[0])[0].scheduled_slot, '09-12');
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
     /COALESCE\(json_extract\(value, '\$\.schedule_config'\), '\{\}'\)/);
@@ -2811,7 +2866,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 5);
+  assert.equal(backup.version, 6);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -2966,7 +3021,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 5);
+  assert.equal(backup.version, 6);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
@@ -3366,4 +3421,329 @@ test('google: "backup now" opens a Drive session for the browser, then checks th
   }
   // A rota antiga, que montava o ZIP no Worker, não existe mais.
   assert.equal((await api('/api/admin/google/backup', {})).status, 404);
+});
+
+// ---------- Acompanhamento do pedido (TAREFAS, item 4, fase 2) ----------
+
+test('tracking rules: short code, progress steps and the short PDF validity', () => {
+  const codes = new Set(Array.from({ length: 500 }, () => createPublicCode()));
+  assert.equal(codes.size, 500);
+  for (const code of codes) assert.match(code, /^[0-9A-Za-z]{10}$/);
+  assert.equal(validPublicCode('aB3dE5gH9k'), true);
+  for (const bad of ['aB3dE5gH9', 'aB3dE5gH9kk', 'aB3dE5gH9-', '', null, 12]) assert.equal(validPublicCode(bad), false);
+
+  assert.equal(progressError('delivery', null, 'preparing'), '');
+  assert.equal(progressError('delivery', null, 'out_for_delivery'), '', 'pode pular etapas');
+  assert.equal(progressError('delivery', 'out_for_delivery', 'delivered'), '');
+  assert.match(progressError('delivery', 'out_for_delivery', 'preparing'), /já passou/);
+  assert.match(progressError('delivery', 'delivered', 'delivered'), /já passou/);
+  assert.match(progressError('delivery', null, 'ready_for_pickup'), /não vale/);
+  assert.match(progressError('pickup', null, 'out_for_delivery'), /não vale/);
+  assert.equal(progressError('pickup', 'preparing', 'ready_for_pickup'), '');
+  assert.match(progressError('pickup', null, 'qualquer'), /não vale/);
+
+  const day = 24 * 60 * 60 * 1000;
+  const approvedAt = Date.parse('2026-12-15T15:00:00-03:00');
+  assert.equal(shortReceiptExpiresAt({ status_updated_at: approvedAt }), approvedAt + 7 * day);
+  // Encomenda para daqui a 20 dias: vale até 7 dias depois do fim do dia marcado.
+  assert.equal(
+    shortReceiptExpiresAt({ status_updated_at: approvedAt, scheduled_date: '2027-01-04' }),
+    Date.parse('2027-01-04T23:59:59.999-03:00') + 7 * day,
+  );
+});
+
+function trackingEnv() {
+  const env = createEnv();
+  env.DB.units.push({
+    id: 'store-1', name: 'Hauer', slug: 'hauer', whatsapp: '5541999990000', schedule_config: OPEN_WEEKDAYS_CONFIG,
+    position: 0, location_url: '', instagram_url: '', delivery99_url: '', ifood_url: '', yooga_url: '', facebook_url: '',
+  });
+  env.DB.products.push({ id: 'cake-1', name: 'Bolo', price_cents: 2500, available: 1 });
+  return env;
+}
+
+const trackingFetch = (env, path, init = {}) => worker.fetch(
+  new Request(`https://api.example.workers.dev${path}`, { ...init, headers: { Origin: origin, ...init.headers } }),
+  env,
+);
+
+async function trackedOrder(env, body = {}) {
+  const response = await postOrder(env, { items: [{ productId: 'cake-1', quantity: 2 }], ...body });
+  assert.equal(response.status, 201);
+  return response.json();
+}
+
+async function approveOrder(env, token, order, body = {}) {
+  const response = await trackingFetch(env, `/api/admin/orders/${order.id}/approve`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 200);
+}
+
+function setProgress(env, token, orderId, progress) {
+  return trackingFetch(env, `/api/admin/orders/${orderId}/progress`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ progress }),
+  });
+}
+
+test('a new order gets a unique short code, and /a/<code> leads the store to the approval in the panel', async () => {
+  const env = trackingEnv();
+  const order = await trackedOrder(env);
+  assert.match(order.publicCode, /^[0-9A-Za-z]{10}$/);
+  assert.equal(env.DB.orders[0].public_code, order.publicCode);
+
+  const approval = await trackingFetch(env, `/a/${order.publicCode}`, { redirect: 'manual' });
+  assert.equal(approval.status, 302);
+  assert.equal(approval.headers.get('Location'), `https://api.example.workers.dev/pages/admin?aprovar=${order.id}`);
+  // Código errado: só abre o painel, sem pedido.
+  for (const bad of ['ZZZZZZZZZZ', 'curto']) {
+    const response = await trackingFetch(env, `/a/${bad}`, { redirect: 'manual' });
+    assert.equal(response.headers.get('Location'), 'https://api.example.workers.dev/pages/admin');
+  }
+  // /p/<código> serve a página de acompanhamento, que consulta a API.
+  assert.equal(await (await trackingFetch(env, `/p/${order.publicCode}`)).text(), 'asset:/pages/pedido');
+});
+
+test('the public tracking API shows the order without the address, phone, notes or full name', async () => {
+  const env = trackingEnv();
+  const order = await trackedOrder(env, {
+    customerName: 'Ana Maria Souza', fulfillment: 'delivery', address: 'Rua Secreta, 10', notes: 'Portão azul',
+  });
+  const response = await trackingFetch(env, `/api/orders/by-code/${order.publicCode}`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('Cache-Control'), /no-store/);
+  const body = await response.json();
+  assert.equal(body.customerFirstName, 'Ana');
+  assert.equal(body.status, 'pending');
+  assert.equal(body.progress, null);
+  assert.equal(body.number, order.number);
+  assert.equal(body.subtotalCents, 5000);
+  assert.deepEqual(body.items, [{ quantity: 2, name: 'Bolo', lineTotalCents: 5000 }]);
+  assert.deepEqual(body.unit, { name: 'Hauer', whatsapp: '5541999990000', slug: 'hauer' });
+  const text = JSON.stringify(body);
+  for (const secret of ['Rua Secreta', 'Portão azul', 'Souza', '41999991234', order.id]) {
+    assert.equal(text.includes(secret), false, `não pode vazar: ${secret}`);
+  }
+});
+
+test('wrong tracking codes are rate limited, but right ones never count', async () => {
+  const env = trackingEnv();
+  const order = await trackedOrder(env);
+  const before = env.DB.orderRateLimits.length;
+  for (let index = 0; index < 40; index += 1) {
+    assert.equal((await trackingFetch(env, `/api/orders/by-code/${order.publicCode}`)).status, 200);
+  }
+  assert.equal(env.DB.orderRateLimits.length, before, 'consulta certa não grava nada');
+  for (let index = 0; index < 30; index += 1) {
+    assert.equal((await trackingFetch(env, '/api/orders/by-code/ZZZZZZZZZZ')).status, 404);
+  }
+  assert.equal((await trackingFetch(env, '/api/orders/by-code/ZZZZZZZZZZ')).status, 429);
+  assert.equal((await trackingFetch(env, `/api/orders/by-code/${order.publicCode}`)).status, 429, 'bloqueado também para o certo');
+  // Pedido apagado no fechamento de caixa: 404.
+  const other = trackingEnv();
+  const gone = await trackedOrder(other);
+  other.DB.orders.length = 0;
+  assert.equal((await trackingFetch(other, `/api/orders/by-code/${gone.publicCode}`)).status, 404);
+});
+
+test('the store moves an approved order through the steps, never back, and the right ones per type', async () => {
+  const env = trackingEnv();
+  const token = await login(env);
+  const delivery = await trackedOrder(env, { fulfillment: 'delivery', address: 'Rua A, 1' });
+  const pickup = await trackedOrder(env);
+
+  // Pendente não muda de etapa.
+  assert.equal((await setProgress(env, token, delivery.id, 'preparing')).status, 409);
+  await approveOrder(env, token, delivery, { deliveryFeeCents: 500 });
+  await approveOrder(env, token, pickup);
+
+  assert.equal((await setProgress(env, token, delivery.id, 'ready_for_pickup')).status, 400);
+  assert.equal((await setProgress(env, token, delivery.id, 'nada')).status, 400);
+  assert.equal((await setProgress(env, token, pickup.id, 'out_for_delivery')).status, 400);
+
+  const preparing = await setProgress(env, token, delivery.id, 'preparing');
+  assert.equal(preparing.status, 200);
+  assert.equal((await preparing.json()).progress, 'preparing');
+  assert.equal((await setProgress(env, token, delivery.id, 'preparing')).status, 409, 'não repete');
+  assert.equal((await setProgress(env, token, delivery.id, 'out_for_delivery')).status, 200);
+  assert.equal((await setProgress(env, token, delivery.id, 'preparing')).status, 409, 'não volta');
+  assert.equal((await setProgress(env, token, delivery.id, 'delivered')).status, 200);
+  const record = env.DB.orders.find((order) => order.id === delivery.id);
+  assert.equal(record.progress, 'delivered');
+  assert.equal(record.progress_auto, 0);
+
+  assert.equal((await setProgress(env, token, pickup.id, 'ready_for_pickup')).status, 200, 'pode pular "Em preparo"');
+
+  // A lista do painel traz a etapa e o código; "Em andamento" tira o entregue.
+  const active = await (await trackingFetch(env, '/api/admin/orders?view=active', {
+    headers: { Authorization: `Bearer ${token}` },
+  })).json();
+  assert.deepEqual(active.orders.map((order) => order.id), [pickup.id]);
+  assert.equal(active.orders[0].progress, 'ready_for_pickup');
+  assert.equal(active.orders[0].publicCode, pickup.publicCode);
+  assert.equal(active.orders[0].progressAuto, false);
+  assert.equal(active.autoCompleteMs, 4 * 60 * 60 * 1000);
+
+  // Cancelar depois de uma etapa continua possível; depois disso, nada muda.
+  const cancel = await trackingFetch(env, `/api/admin/orders/${pickup.id}/cancel`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(cancel.status, 200);
+  assert.equal((await setProgress(env, token, pickup.id, 'delivered')).status, 409);
+  const publicView = await (await trackingFetch(env, `/api/orders/by-code/${pickup.publicCode}`)).json();
+  assert.equal(publicView.status, 'cancelled');
+  assert.equal(publicView.progress, null);
+});
+
+test('"Em andamento" lists approved orders of today or without date, never future ones nor closed ones', async () => {
+  const env = trackingEnv();
+  const token = await login(env);
+  const today = brasiliaTodayDate().date;
+  const now = Date.now();
+  env.DB.orders.push(
+    { ...makeOrderRecord({ id: 'asap', status: 'approved', fulfillment: 'pickup', createdAt: now - 3000 }), progress: null },
+    { ...makeOrderRecord({ id: 'today', status: 'approved', fulfillment: 'pickup', createdAt: now - 2000 }), scheduled_date: today, scheduled_slot: '09-12' },
+    { ...makeOrderRecord({ id: 'future', status: 'approved', fulfillment: 'pickup', createdAt: now - 1000 }), scheduled_date: addScheduleDays(today, 3), scheduled_slot: '09-12' },
+    { ...makeOrderRecord({ id: 'closed', status: 'approved', fulfillment: 'pickup', createdAt: now }), closed_at: now },
+    { ...makeOrderRecord({ id: 'pending', status: 'pending', fulfillment: 'pickup', createdAt: now }) },
+  );
+  const active = await (await trackingFetch(env, '/api/admin/orders?view=active', {
+    headers: { Authorization: `Bearer ${token}` },
+  })).json();
+  assert.deepEqual(active.orders.map((order) => order.id), ['asap', 'today']);
+});
+
+test('after 4 hours out for delivery or ready for pickup, the order is marked delivered automatically', async () => {
+  const env = trackingEnv();
+  const token = await login(env);
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const base = (id, fulfillment, progress, progressAt, status = 'approved') => ({
+    ...makeOrderRecord({ id, status, fulfillment, createdAt: now - 6 * hour }),
+    public_code: id.padEnd(10, 'x').slice(0, 10).replace(/[^0-9A-Za-z]/g, 'x'),
+    progress, progress_updated_at: progressAt, progress_auto: 0,
+  });
+  env.DB.orders.push(
+    base('outlate', 'delivery', 'out_for_delivery', now - 4 * hour - 1000),
+    base('outrecent', 'delivery', 'out_for_delivery', now - 3 * hour),
+    base('readylate', 'pickup', 'ready_for_pickup', now - 5 * hour),
+    base('preplate', 'pickup', 'preparing', now - 9 * hour),
+    base('cancelled', 'delivery', 'out_for_delivery', now - 9 * hour, 'cancelled'),
+  );
+  // Abrir o painel dispara a baixa.
+  await trackingFetch(env, '/api/admin/orders?view=active', { headers: { Authorization: `Bearer ${token}` } });
+  const byId = Object.fromEntries(env.DB.orders.map((order) => [order.id, order]));
+  assert.equal(byId.outlate.progress, 'delivered');
+  assert.equal(byId.outlate.progress_auto, 1);
+  // A hora gravada é o fim do prazo (saída + 4 h), não a hora da consulta.
+  assert.equal(byId.outlate.progress_updated_at, now - 4 * hour - 1000 + 4 * hour);
+  assert.equal(byId.readylate.progress, 'delivered');
+  assert.equal(byId.readylate.progress_auto, 1);
+  assert.equal(byId.outrecent.progress, 'out_for_delivery', 'antes das 4 h, nada muda');
+  assert.equal(byId.preplate.progress, 'preparing', '"Em preparo" espera a loja');
+  assert.equal(byId.cancelled.progress, 'out_for_delivery', 'cancelado não muda');
+
+  // A página pública também dá baixa e mostra que foi automática.
+  byId.outrecent.progress_updated_at = now - 5 * hour;
+  const view = await (await trackingFetch(env, `/api/orders/by-code/${byId.outrecent.public_code}`)).json();
+  assert.equal(view.progress, 'delivered');
+  assert.equal(view.progressAuto, true);
+
+  // O Cron das 3h também dá baixa.
+  byId.outrecent.progress = 'out_for_delivery';
+  byId.outrecent.progress_auto = 0;
+  byId.outrecent.progress_updated_at = now - 5 * hour;
+  const waits = [];
+  await worker.scheduled({ scheduledTime: now }, env, { waitUntil: (promise) => waits.push(promise) });
+  await Promise.all(waits);
+  assert.equal(byId.outrecent.progress, 'delivered');
+});
+
+test('the short PDF link works for approved orders, with the right signature, until it expires', async () => {
+  const env = trackingEnv();
+  const token = await login(env);
+  const order = await trackedOrder(env);
+  await approveOrder(env, token, order);
+
+  const link = await (await trackingFetch(env, `/api/admin/orders/${order.id}/receipt-link`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  })).json();
+  const url = new URL(link.url);
+  assert.match(url.pathname, new RegExp(`^/r/${order.publicCode}\\.[A-Za-z0-9_-]{16}$`));
+  assert.equal(url.search, '');
+  assert.ok(link.url.length < 70, `link curto: ${link.url}`);
+
+  const pdf = await trackingFetch(env, url.pathname);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get('Content-Type'), 'application/pdf');
+  assert.match(pdf.headers.get('Cache-Control'), /no-store/);
+
+  const signatureText = url.pathname.split('.')[1];
+  const wrong = signatureText.slice(0, -1) + (signatureText.endsWith('A') ? 'B' : 'A');
+  assert.equal((await trackingFetch(env, `/r/${order.publicCode}.${wrong}`)).status, 404);
+  assert.equal((await trackingFetch(env, `/r/ZZZZZZZZZZ.${signatureText}`)).status, 404);
+  assert.equal((await trackingFetch(env, `/r/${order.publicCode}`)).status, 404);
+
+  // Vencido: 7 dias depois da aprovação.
+  const record = env.DB.orders[0];
+  const approvedAt = record.status_updated_at;
+  record.status_updated_at = approvedAt - 8 * 24 * 60 * 60 * 1000;
+  assert.equal((await trackingFetch(env, url.pathname)).status, 410);
+  record.status_updated_at = approvedAt;
+
+  // Cancelado: o PDF deixa de abrir.
+  await trackingFetch(env, `/api/admin/orders/${order.id}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await trackingFetch(env, url.pathname)).status, 410);
+});
+
+test('orders from before the short links keep the long PDF link', async () => {
+  const env = trackingEnv();
+  const token = await login(env);
+  env.DB.orders.push(makeOrderRecord({ id: crypto.randomUUID(), status: 'approved', fulfillment: 'pickup' }));
+  const link = await (await trackingFetch(env, `/api/admin/orders/${env.DB.orders[0].id}/receipt-link`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  })).json();
+  assert.match(link.url, /\/api\/order-receipts\/[a-f0-9-]{36}\.pdf\?token=/);
+  assert.equal((await trackingFetch(env, new URL(link.url).pathname + new URL(link.url).search)).status, 200);
+});
+
+test('the slugs p, a and r are reserved for the short links', () => {
+  for (const slug of ['p', 'a', 'r']) assert.equal(validUnitSlug(slug), false, slug);
+  assert.equal(validUnitSlug('pa'), true);
+});
+
+test('backup v6 keeps the order step and short code, and rejects repeated or invalid ones', async () => {
+  const env = trackingEnv();
+  const token = await login(env);
+  const order = await trackedOrder(env);
+  await approveOrder(env, token, order);
+  await setProgress(env, token, order.id, 'ready_for_pickup');
+  env.DB.products.length = 0; // o produto de teste não tem todos os campos do backup
+
+  const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
+  const exported = await exportResponse.json();
+  assert.equal(exportResponse.status, 200, JSON.stringify(exported));
+  assert.equal(exported.backup.version, 6);
+  const row = exported.backup.tables.orders[0];
+  assert.equal(row.public_code, order.publicCode);
+  assert.equal(row.progress, 'ready_for_pickup');
+
+  const apply = (backup) => trackingFetch(env, '/api/admin/backup/import/apply', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backup, images: {} }),
+  });
+  const withOrders = (orders) => ({ ...exported.backup, tables: { ...exported.backup.tables, orders } });
+  assert.equal((await apply(withOrders([{ ...row, id: 'b', public_code: row.public_code }, row]))).status, 400, 'código repetido');
+  assert.equal((await apply(withOrders([{ ...row, public_code: 'curto' }]))).status, 400);
+  assert.equal((await apply(withOrders([{ ...row, progress: 'out_for_delivery' }]))).status, 400, 'etapa de entrega em retirada');
+  assert.equal((await apply(withOrders([{ ...row, status: 'pending' }]))).status, 400, 'etapa sem aprovação');
+  assert.equal((await apply(withOrders([{ ...row, progress_auto: 2 }]))).status, 400);
+  assert.equal((await apply(exported.backup)).status, 200);
+  const sql = env.DB.batchQueries.find((query) => query.startsWith('INSERT INTO orders'));
+  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code\) SELECT/);
 });

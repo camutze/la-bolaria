@@ -19,6 +19,19 @@ import {
 } from './coupons.mjs';
 import { syncOrderCalendar } from './google.mjs';
 import { createOrderReceiptPdf, formatOrderNumber } from './order-receipt.mjs';
+import {
+  completeStaleProgress,
+  createPublicCode,
+  DELIVERY_AUTO_COMPLETE_MS,
+  PROGRESS_STEPS,
+  progressError,
+  publicOrderView,
+  receiptSignature,
+  shortReceiptExpiresAt,
+  shortReceiptPath,
+  validPublicCode,
+  validReceiptSignature,
+} from './order-tracking.mjs';
 import { bestPromotion, loadCurrentPromotions } from './promotions.mjs';
 import {
   addDays,
@@ -84,6 +97,7 @@ async function checkOrderRateLimit(request, env, url, {
   scope = '',
   limit = ORDER_REQUEST_LIMIT,
   message = 'Muitas tentativas de pedido. Aguarde 15 minutos e tente novamente.',
+  record = true,
 } = {}) {
   const secret = sessionSecret(env, url);
   if (!secret || (!isLocalDevelopment(url) && secret.length < 32)) {
@@ -102,10 +116,14 @@ async function checkOrderRateLimit(request, env, url, {
     'SELECT COUNT(*) AS count FROM order_rate_limits WHERE ip_hash = ? AND attempted_at > ?',
   ).bind(ipHash, now - ORDER_REQUEST_WINDOW_SECONDS).first();
   if (recent?.count >= limit) return { error: message, status: 429 };
-  await env.DB.prepare('INSERT INTO order_rate_limits (ip_hash, attempted_at) VALUES (?, ?)')
-    .bind(ipHash, now)
-    .run();
+  if (record) await recordRateLimitAttempt(env, ipHash);
   return { ipHash };
+}
+
+async function recordRateLimitAttempt(env, ipHash) {
+  await env.DB.prepare('INSERT INTO order_rate_limits (ip_hash, attempted_at) VALUES (?, ?)')
+    .bind(ipHash, Math.floor(Date.now() / 1000))
+    .run();
 }
 
 async function readOrderBody(request) {
@@ -425,11 +443,14 @@ export async function handleCreateOrder(request, env, origin, url) {
     scheduledDate: schedule?.date ?? null,
     scheduledSlot: schedule?.slot.id ?? null,
     scheduledLabel: schedule?.label ?? '',
+    // Links curtos /p/ (acompanhar) e /a/ (aprovar). Com 62^10 combinações, uma colisão no UNIQUE
+    // é tão improvável que não há nova tentativa.
+    publicCode: createPublicCode(),
   };
   const columns = `INSERT INTO orders (
       id, unit_id, customer_name, customer_phone, items, notes, fulfillment,
       delivery_address, subtotal_cents, status, payment_status, created_at, status_updated_at,
-      scheduled_date, scheduled_slot, coupon_code, discount_cents
+      scheduled_date, scheduled_slot, coupon_code, discount_cents, public_code
     )`;
   const values = [
     order.id,
@@ -447,8 +468,9 @@ export async function handleCreateOrder(request, env, origin, url) {
     order.scheduledSlot,
     order.couponCode,
     order.discountCents,
+    order.publicCode,
   ];
-  const placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?";
+  const placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?";
   // Contar e gravar na mesma instrução: dois pedidos simultâneos não estouram a faixa nem o cupom.
   const conditions = [];
   const conditionValues = [];
@@ -495,6 +517,26 @@ export async function handleOrderReceipt(env, url, origin, orderId) {
      FROM orders JOIN units ON units.id = orders.unit_id
      WHERE orders.id = ?`,
   ).bind(orderId).first();
+  return receiptPdfResponse(order, origin);
+}
+
+/** PDF curto: /r/<código>.<assinatura>. Vale até 7 dias depois da aprovação ou da data agendada. */
+export async function handleShortReceipt(env, url, origin, publicCode, signatureText) {
+  const order = await env.DB.prepare(
+    `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config
+     FROM orders JOIN units ON units.id = orders.unit_id
+     WHERE orders.public_code = ?`,
+  ).bind(publicCode).first();
+  if (!order || !await validReceiptSignature(order.id, sessionSecret(env, url), signatureText)) {
+    return responseJson({ error: 'O link do PDF é inválido.' }, 404, origin, NO_STORE);
+  }
+  if (order.status === 'approved' && shortReceiptExpiresAt(order) <= Date.now()) {
+    return responseJson({ error: 'Este link do PDF expirou.' }, 410, origin, NO_STORE);
+  }
+  return receiptPdfResponse(order, origin);
+}
+
+function receiptPdfResponse(order, origin) {
   if (!order || order.status !== 'approved') {
     return responseJson({ error: 'O PDF não está mais disponível para este pedido.' }, 410, origin, NO_STORE);
   }
@@ -522,7 +564,54 @@ export async function handleOrderReceipt(env, url, origin, orderId) {
   return new Response(createOrderReceiptPdf({ ...order, items, scheduled_label }), { status: 200, headers });
 }
 
-/** Rotas administrativas de pedidos. Retorna null quando a rota não é deste módulo. */
+const TRACKING_MISS_LIMIT = 30;
+
+/**
+ * GET /api/orders/by-code/<código>: o que a página /p/<código> mostra (ver publicOrderView).
+ * Só os códigos errados contam no limite de tentativas; uma consulta certa não grava nada.
+ */
+export async function handleOrderTracking(request, env, url, origin, publicCode) {
+  const throttle = await checkOrderRateLimit(request, env, url, {
+    scope: 'track:',
+    limit: TRACKING_MISS_LIMIT,
+    message: 'Muitas consultas com códigos errados. Aguarde 15 minutos e tente novamente.',
+    record: false,
+  });
+  if (throttle.error) return responseJson({ error: throttle.error }, throttle.status, origin, NO_STORE);
+  const order = validPublicCode(publicCode)
+    ? await (async () => {
+      await completeStaleProgress(env);
+      return env.DB.prepare(
+        `SELECT orders.*, units.name AS unit_name, units.whatsapp AS unit_whatsapp, units.slug AS unit_slug,
+                units.schedule_config AS unit_schedule_config
+         FROM orders JOIN units ON units.id = orders.unit_id
+         WHERE orders.public_code = ?`,
+      ).bind(publicCode).first();
+    })()
+    : null;
+  if (!order) {
+    await recordRateLimitAttempt(env, throttle.ipHash);
+    return responseJson({ error: 'Pedido não encontrado. Ele pode já ter sido concluído.' }, 404, origin, NO_STORE);
+  }
+  const label = order.scheduled_date
+    ? scheduledLabel(normalizeScheduleConfig(order.unit_schedule_config), order.scheduled_date, order.scheduled_slot)
+    : '';
+  return responseJson(publicOrderView(order, { scheduledLabel: label }), 200, origin, {
+    ...NO_STORE,
+    'X-Robots-Tag': 'noindex, nofollow',
+  });
+}
+
+/** /a/<código>: o link curto "Para a loja aprovar" leva ao painel com o pedido (o painel exige login). */
+export async function approvalRedirectUrl(env, url, publicCode) {
+  const target = new URL('/pages/admin', url.origin);
+  if (validPublicCode(publicCode)) {
+    const order = await env.DB.prepare('SELECT id FROM orders WHERE public_code = ?').bind(publicCode).first();
+    if (order) target.searchParams.set('aprovar', order.id);
+  }
+  return target;
+}
+
 /** Linha de `orders` (com `unit_name`) no formato que o painel usa. */
 function orderForAdmin(order) {
   let items;
@@ -559,12 +648,17 @@ function orderForAdmin(order) {
       : '',
     calendarEventId: order.calendar_event_id ?? null,
     calendarSyncError: order.calendar_sync_error ?? null,
+    publicCode: order.public_code ?? null,
+    progress: order.progress ?? null,
+    progressUpdatedAt: order.progress_updated_at ?? null,
+    progressAuto: Boolean(order.progress_auto),
   };
 }
 
 export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) {
   if (url.pathname === '/api/admin/orders' && request.method === 'GET') {
     const view = url.searchParams.get('view') || 'pending';
+    await completeStaleProgress(env);
     const select = `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config
            FROM orders JOIN units ON units.id = orders.unit_id`;
     let statement;
@@ -582,12 +676,21 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
            WHERE orders.status IN ('pending', 'approved') AND orders.scheduled_date >= ?
            ORDER BY orders.scheduled_date, orders.scheduled_slot, orders.created_at LIMIT 200`)
         .bind(brasiliaToday().date);
+    } else if (view === 'active') {
+      // Em andamento: aprovados de hoje (ou sem data) ainda não entregues nem retirados.
+      statement = env.DB.prepare(`${select}
+           WHERE orders.status = 'approved' AND orders.closed_at IS NULL
+             AND (orders.progress IS NULL OR orders.progress <> 'delivered')
+             AND (orders.scheduled_date IS NULL OR orders.scheduled_date <= ?)
+           ORDER BY orders.created_at, orders.id LIMIT 200`)
+        .bind(brasiliaToday().date);
     } else {
-      return responseJson({ error: 'Selecione a lista de pedidos pendentes, agendados ou do histórico.' }, 400, origin);
+      return responseJson({ error: 'Selecione a lista de pedidos pendentes, em andamento, agendados ou do histórico.' }, 400, origin);
     }
     const result = await statement.all();
     return responseJson({
       orders: (result.results || []).map(orderForAdmin),
+      autoCompleteMs: DELIVERY_AUTO_COMPLETE_MS,
     }, 200, origin);
   }
 
@@ -599,6 +702,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   // "Agendados" até o dia, e só fecham num fechamento desse dia em diante.
   if (url.pathname === '/api/admin/orders/close' && request.method === 'POST') {
     const closedAt = Date.now();
+    await completeStaleProgress(env, closedAt);
     await env.DB.prepare(
       `UPDATE orders SET closed_at = ?
        WHERE status IN ('approved', 'rejected', 'cancelled')
@@ -640,18 +744,61 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   const orderReceiptLinkMatch = url.pathname.match(/^\/api\/admin\/orders\/([a-f0-9-]{36})\/receipt-link$/i);
   if (orderReceiptLinkMatch && request.method === 'POST') {
     const orderId = orderReceiptLinkMatch[1];
-    const order = await env.DB.prepare('SELECT status FROM orders WHERE id = ?').bind(orderId).first();
+    const order = await env.DB.prepare(
+      'SELECT id, status, public_code, status_updated_at, created_at, scheduled_date FROM orders WHERE id = ?',
+    ).bind(orderId).first();
     if (!order) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
     if (order.status !== 'approved') {
       return responseJson({ error: 'O PDF só pode ser gerado para pedidos aprovados.' }, 409, origin);
     }
-    const { token, expiresAt } = await createOrderReceiptToken(orderId, secret);
-    const receiptUrl = new URL(`/api/order-receipts/${orderId}.pdf`, url.origin);
-    receiptUrl.searchParams.set('token', token);
+    let receiptUrl;
+    let expiresAt;
+    if (order.public_code) {
+      // Link curto (/r/<código>.<assinatura>), sempre o mesmo para o pedido.
+      receiptUrl = new URL(shortReceiptPath(order.public_code, await receiptSignature(orderId, secret)), url.origin);
+      expiresAt = shortReceiptExpiresAt(order);
+    } else {
+      // Pedido de antes dos links curtos: token longo, como antes.
+      const token = await createOrderReceiptToken(orderId, secret);
+      receiptUrl = new URL(`/api/order-receipts/${orderId}.pdf`, url.origin);
+      receiptUrl.searchParams.set('token', token.token);
+      expiresAt = token.expiresAt;
+    }
     return responseJson({ url: receiptUrl.toString(), expiresAt }, 201, origin, {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
     });
+  }
+
+  // Etapa do pedido aprovado (Em preparo, Saiu para entrega, Pronto para retirar, Entregue/Retirado).
+  const orderProgressMatch = url.pathname.match(/^\/api\/admin\/orders\/([a-f0-9-]{36})\/progress$/i);
+  if (orderProgressMatch && request.method === 'POST') {
+    const orderId = orderProgressMatch[1];
+    const body = await readJson(request);
+    const next = body?.progress;
+    await completeStaleProgress(env);
+    const current = await env.DB.prepare(
+      'SELECT id, fulfillment, status, status_updated_at, progress FROM orders WHERE id = ?',
+    ).bind(orderId).first();
+    if (!current) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
+    if (current.status !== 'approved') {
+      return responseJson({ error: 'Só pedidos aprovados mudam de etapa.' }, 409, origin);
+    }
+    const error = progressError(current.fulfillment, current.progress, next);
+    if (error) {
+      // Etapa que não existe para este pedido: 400. Etapa que já passou: 409.
+      return responseJson({ error }, PROGRESS_STEPS[current.fulfillment]?.includes(next) ? 409 : 400, origin);
+    }
+    const updatedAt = Date.now();
+    // Só grava se ninguém cancelou nem mudou a etapa desde a leitura.
+    const result = await env.DB.prepare(
+      `UPDATE orders SET progress = ?, progress_updated_at = ?, progress_auto = 0
+       WHERE id = ? AND status = 'approved' AND status_updated_at = ? AND COALESCE(progress, '') = ?`,
+    ).bind(next, updatedAt, orderId, current.status_updated_at, current.progress ?? '').run();
+    if (!result.meta?.changes) {
+      return responseJson({ error: 'O pedido foi alterado por outra ação. Atualize a lista antes de continuar.' }, 409, origin);
+    }
+    return responseJson({ ok: true, progress: next, progressUpdatedAt: updatedAt, progressAuto: false }, 200, origin);
   }
 
   const orderActionMatch = url.pathname.match(/^\/api\/admin\/orders\/([a-f0-9-]{36})\/(approve|reject|cancel)$/i);

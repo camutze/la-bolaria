@@ -15,6 +15,7 @@ import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validUnitSlug } from './units.mjs';
 import { normalizeCouponCode } from './coupons.mjs';
+import { validProgress, validPublicCode } from './order-tracking.mjs';
 
 const MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024;
 
@@ -38,8 +39,8 @@ const IMAGE_SIGNATURES = {
 // Em backups v1 a v3 não há cupons: a restauração deixa a tabela vazia e os pedidos sem desconto.
 // Versão 5 (desde a migration 0016) traz a tabela `promotions` (descontos automáticos). Antes dela,
 // a restauração deixa a tabela vazia.
-const BACKUP_VERSION = 5;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5]);
+const BACKUP_VERSION = 6;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -174,6 +175,7 @@ function validBackupRows(backup) {
   }
 
   const orderIds = new Set();
+  const publicCodes = new Set();
   for (const order of orders) {
     let items;
     try { items = JSON.parse(order?.items); } catch {
@@ -233,6 +235,17 @@ function validBackupRows(backup) {
         && order.delivery_address)) {
       return 'O subtotal ou a modalidade de um pedido do backup é inconsistente.';
     }
+    // Versão 6: etapa do pedido e código curto (os dois opcionais; códigos não se repetem).
+    const hasCode = order.public_code !== undefined && order.public_code !== null;
+    if ((hasCode && (!validPublicCode(order.public_code) || publicCodes.has(order.public_code)))
+      || !validProgress(order.progress, order.fulfillment)
+      || (order.progress != null && order.status !== 'approved')
+      || (order.progress_updated_at != null
+        && (!Number.isSafeInteger(order.progress_updated_at) || order.progress_updated_at < 0))
+      || (order.progress_auto != null && ![0, 1].includes(order.progress_auto))) {
+      return 'A etapa ou o código de um ou mais pedidos do backup é inválido.';
+    }
+    if (hasCode) publicCodes.add(order.public_code);
     orderIds.add(order.id);
   }
 
@@ -352,7 +365,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
     env.DB.prepare(
-      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0) FROM json_each(?)',
+      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0), json_extract(value, \'$.progress\'), json_extract(value, \'$.progress_updated_at\'), COALESCE(json_extract(value, \'$.progress_auto\'), 0), json_extract(value, \'$.public_code\') FROM json_each(?)',
     ).bind(JSON.stringify(orders)),
     env.DB.prepare(
       'INSERT INTO coupons (id, code, description, discount_type, discount_value, min_subtotal_cents, max_uses, expires_at, unit_id, active, used_count, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.code\'), COALESCE(json_extract(value, \'$.description\'), \'\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0), json_extract(value, \'$.max_uses\'), json_extract(value, \'$.expires_at\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.active\'), COALESCE(json_extract(value, \'$.used_count\'), 0), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',

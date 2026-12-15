@@ -14,8 +14,10 @@ import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
 import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import {
-  handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin, handleUnitAgenda,
+  approvalRedirectUrl, handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin,
+  handleOrderTracking, handleShortReceipt, handleUnitAgenda,
 } from './orders.mjs';
+import { completeStaleProgress } from './order-tracking.mjs';
 import { handlePromotionsAdmin } from './promotions.mjs';
 import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
@@ -59,7 +61,10 @@ async function storeNotFound(env, url) {
 
 export default {
   // Cron do wrangler.toml: backup no Google Drive nos dias escolhidos no painel (se conectado).
+  // Também dá baixa nos pedidos parados há 4 h em "Saiu para entrega" ou "Pronto para retirar".
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(completeStaleProgress(env, controller.scheduledTime)
+      .catch((error) => console.error('Stale order progress failed', error)));
     ctx.waitUntil(runScheduledBackup(env, controller.scheduledTime));
   },
 
@@ -96,6 +101,11 @@ export default {
       if (orderReceiptMatch && request.method === 'GET') {
         return await handleOrderReceipt(env, url, origin, orderReceiptMatch[1]);
       }
+      // Acompanhamento do pedido (página /p/<código>). O código é conferido em handleOrderTracking.
+      const orderTrackingMatch = url.pathname.match(/^\/api\/orders\/by-code\/([^/]{1,40})$/);
+      if (orderTrackingMatch && request.method === 'GET') {
+        return await handleOrderTracking(request, env, url, origin, orderTrackingMatch[1]);
+      }
 
       if (url.pathname === '/api/auth/google/config' && request.method === 'GET') {
         if (!env.GOOGLE_CLIENT_ID || !isValidEmail(env.ADMIN_GOOGLE_EMAIL)) {
@@ -124,6 +134,21 @@ export default {
           if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
           // Caminho sem `.html`: com `.html` o serviço de páginas redireciona e a barra mostraria /pages/stores.
           return env.ASSETS.fetch(new Request(new URL('/pages/stores', url), request));
+        }
+
+        // Links curtos do pedido: /p/ acompanhar, /a/ aprovar (painel), /r/ PDF.
+        const shortLinkMatch = url.pathname.match(/^\/([par])\/([^/]{1,60})$/);
+        if (shortLinkMatch) {
+          const [, kind, value] = shortLinkMatch;
+          if (kind === 'p') {
+            if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+            // A página lê o código do endereço e consulta /api/orders/by-code/<código>.
+            return env.ASSETS.fetch(new Request(new URL('/pages/pedido', url), request));
+          }
+          if (kind === 'a') return Response.redirect(await approvalRedirectUrl(env, url, value), 302);
+          const receipt = value.match(/^([0-9A-Za-z]{10})\.([A-Za-z0-9_-]{16})$/);
+          if (!receipt) return responseJson({ error: 'O link do PDF é inválido.' }, 404, origin);
+          return await handleShortReceipt(env, url, origin, receipt[1], receipt[2]);
         }
 
         // Política de privacidade (o Google Cloud pede o link na tela de consentimento).
