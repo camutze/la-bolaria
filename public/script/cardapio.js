@@ -1340,10 +1340,79 @@ function renderBag() {
   refreshIcons();
 }
 
-function orderApprovalUrl(orderId) {
+/** Link "Vendedor, clique para aprovar": curto (/a/<código>) ou, sem código, o endereço do painel. */
+function orderApprovalUrl(order) {
+  if (order.publicCode) return new URL(`/a/${order.publicCode}`, window.location.origin).href;
   const url = new URL('/pages/admin', window.location.origin);
-  url.searchParams.set('aprovar', orderId);
+  url.searchParams.set('aprovar', order.id);
   return url.href;
+}
+
+/** Página de acompanhamento do cliente (/p/<código>). */
+function orderTrackingUrl(order) {
+  return order.publicCode ? new URL(`/p/${order.publicCode}`, window.location.origin).href : '';
+}
+
+/* ---------- Pedidos feitos neste aparelho (faixa "Acompanhe seu pedido") ---------- */
+// Os últimos 10 pedidos, valendo para todas as lojas. Só o código, o número e a loja: nada de
+// endereço nem telefone. A faixa mostra o pedido mais recente desta loja feito nas últimas 12 h.
+const ORDERS_STORAGE_KEY = 'labolaria-pedidos';
+const TRACKING_BANNER_MS = 12 * 60 * 60 * 1000;
+
+function loadSavedOrders() {
+  try {
+    const list = JSON.parse(localStorage.getItem(ORDERS_STORAGE_KEY) || '[]');
+    return Array.isArray(list)
+      ? list.filter((item) => item && /^[0-9A-Za-z]{10}$/.test(item.code) && Number.isFinite(item.createdAt))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedOrders(list) {
+  try {
+    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list.slice(0, 10)));
+  } catch {
+    // Sem armazenamento: o link continua na mensagem do WhatsApp.
+  }
+}
+
+function rememberOrder(order) {
+  if (!order.publicCode) return;
+  const unit = unidadeAtiva();
+  const entry = {
+    code: order.publicCode,
+    number: order.number || '',
+    unitId: unit.id,
+    unitName: unit.nome || '',
+    unitWhatsapp: unit.whatsapp || '',
+    createdAt: order.createdAt || Date.now(),
+  };
+  writeSavedOrders([entry, ...loadSavedOrders().filter((item) => item.code !== entry.code)]);
+}
+
+/** Pedido desta loja que a faixa deve mostrar (o mais recente, das últimas 12 h, não dispensado). */
+function trackingBannerOrder(now = Date.now()) {
+  return loadSavedOrders().find((item) => item.unitId === state.unidadeId && !item.dismissed
+    && now - item.createdAt < TRACKING_BANNER_MS) || null;
+}
+
+function renderTrackingBanner() {
+  const banner = $('#order-tracking-banner');
+  if (!banner) return;
+  const order = trackingBannerOrder();
+  banner.classList.toggle('hidden', !order);
+  if (!order) return;
+  const link = $('#order-tracking-link');
+  link.href = `/p/${order.code}`;
+  $('#order-tracking-number').textContent = order.number ? ` nº ${order.number}` : '';
+}
+
+function dismissTrackingBanner() {
+  const order = trackingBannerOrder();
+  if (order) writeSavedOrders(loadSavedOrders().map((item) => (item.code === order.code ? { ...item, dismissed: true } : item)));
+  renderTrackingBanner();
 }
 
 function buildWhatsAppUrl(order) {
@@ -1386,9 +1455,10 @@ function buildWhatsAppUrl(order) {
     '',
     `💚 *La Bolaria ${unit.nome} agradece!*`,
     '',
+    ...(orderTrackingUrl(order) ? [`📦 *Acompanhe o pedido:* ${orderTrackingUrl(order)}`, ''] : []),
     '──────────',
     '✅ *Vendedor, clique para aprovar:*',
-    orderApprovalUrl(order.id),
+    orderApprovalUrl(order),
     // Última linha, a que fica visível ao lado do botão de enviar no WhatsApp: lembra o cliente de enviar.
     '',
     '',
@@ -1827,6 +1897,8 @@ async function submitOrder() {
     }
     if (!response.ok) throw new Error(order.error || 'Não foi possível registrar o pedido.');
     orderSaved = true;
+    rememberOrder(order);
+    renderTrackingBanner();
     saveCustomer({
       name: customerName,
       phone: formatPhoneInput(customerPhone),
@@ -1893,6 +1965,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderBag();
   bindEvents();
   captureCouponLink();
+  renderTrackingBanner();
+  $('#order-tracking-dismiss')?.addEventListener('click', dismissTrackingBanner);
 
   if (state.categoria !== 'todos') {
     centerChip(state.categoria, false);

@@ -2009,7 +2009,7 @@ test('an order without WhatsApp is not sent, and a registered order remembers th
 
   // Os dados só são guardados depois que o Worker registrou o pedido.
   const source = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
-  assert.match(source, /orderSaved = true;\n\s+saveCustomer\(\{/);
+  assert.match(source, /orderSaved = true;\n\s+rememberOrder\(order\);\n\s+renderTrackingBanner\(\);\n\s+saveCustomer\(\{/);
 });
 
 test('T18: the order carries the schedule, the message shows it and a sold-out slot clears the choice', async () => {
@@ -3011,4 +3011,107 @@ test('the short PDF link is accepted, even for an order scheduled weeks ahead', 
     context.adminRequest = async () => bad;
     await assert.rejects(context.requestReceiptLink(order.id), /link de PDF inválido/, bad.url);
   }
+});
+
+// ---------- Acompanhamento do pedido: cliente (página /p/ e cardápio) ----------
+
+test('the tracking page reads the code from /p/<code> and follows the steps of each kind of order', () => {
+  const html = readFileSync(new URL('../public/pages/pedido.html', import.meta.url), 'utf8');
+  assert.match(html, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.match(html, /<script src="\/script\/pedido\.js\?v=\d+"><\/script>/);
+  assert.match(html, /<img class="logo" src="\/src\/logo\.png"/);
+  assert.doesNotMatch(html, /<(script|link)[^>]+tailwind/i);
+  const script = readFileSync(new URL('../public/script/pedido.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(script, /innerHTML/, 'dados do pedido entram só como texto');
+
+  const context = loadScript('../public/script/pedido.js', {
+    Intl,
+    window: { location: { pathname: '/p/aB3dE5gH9k' } },
+    document: { readyState: 'loading', addEventListener() {} },
+  });
+  const page = context.window.LaBolariaPedido;
+  assert.equal(page.codeFromPath('/p/aB3dE5gH9k'), 'aB3dE5gH9k');
+  for (const bad of ['/p/curto', '/p/aB3dE5gH9k/x', '/pages/pedido', '/p/aB3dE5gH9-']) assert.equal(page.codeFromPath(bad), '');
+
+  const order = (fields) => ({ status: 'approved', progress: null, fulfillment: 'delivery', scheduledLabel: '', ...fields });
+  assert.deepEqual([...page.timelineSteps(order({})).map((step) => step.label)],
+    ['Pedido recebido', 'Aprovado pela loja', 'Em preparo', 'Saiu para entrega', 'Entregue']);
+  assert.deepEqual([...page.timelineSteps(order({ fulfillment: 'pickup' })).map((step) => step.label)].slice(3),
+    ['Pronto para retirar', 'Retirado']);
+  assert.equal(page.currentStepIndex(order({ status: 'pending' })), 0);
+  assert.equal(page.currentStepIndex(order({})), 1);
+  assert.equal(page.currentStepIndex(order({ progress: 'preparing' })), 2);
+  assert.equal(page.currentStepIndex(order({ fulfillment: 'pickup', progress: 'ready_for_pickup' })), 3);
+  assert.equal(page.currentStepIndex(order({ progress: 'delivered' })), 4);
+
+  assert.match(page.headline(order({ status: 'pending' })), /Recebemos o seu pedido/);
+  assert.match(page.headline(order({ progress: 'out_for_delivery' })), /saiu para entrega/);
+  assert.match(page.headline(order({ fulfillment: 'pickup', progress: 'delivered' })), /Pedido retirado/);
+  assert.match(page.headline(order({ scheduledLabel: 'sáb 19/12 · 9h–12h' })), /aprovado e está agendado/);
+  assert.match(page.headline(order({ status: 'rejected' })), /não pôde aceitar/);
+  assert.equal(page.isFinished(order({ progress: 'out_for_delivery' })), false);
+  assert.equal(page.isFinished(order({ progress: 'delivered' })), true);
+  assert.equal(page.isFinished(order({ status: 'cancelled' })), true);
+
+  assert.match(page.whatsappUrl('5541999990000', '1512143210'), /^https:\/\/api\.whatsapp\.com\/send\?phone=5541999990000&text=.*1512143210/);
+  assert.equal(page.whatsappUrl('<script>', '1'), '');
+});
+
+test('the menu message carries the short approval and tracking links, and the device remembers the order', () => {
+  const stored = {};
+  const elements = {
+    'order-tracking-banner': { classList: fakeClassList() },
+    'order-tracking-link': { href: '#' },
+    'order-tracking-number': { textContent: '' },
+  };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    URL,
+    localStorage: {
+      getItem: (key) => stored[key] ?? null,
+      setItem: (key, value) => { stored[key] = String(value); },
+      removeItem: (key) => { delete stored[key]; },
+    },
+    window: { location: { search: '?unidade=store-1', origin: 'https://la.bolaria.workers.dev' } },
+    document: { addEventListener() {}, querySelector: (selector) => elements[selector.slice(1)] ?? null },
+  });
+  vm.runInContext("unidades = [{ id: 'store-1', nome: 'Hauer', whatsapp: '5541999990000' }]; state.unidadeId = 'store-1';", context);
+  const order = {
+    id: '12345678-abcd', publicCode: 'aB3dE5gH9k', number: '1512143210', customerName: 'Ana', customerPhone: '41999991234',
+    items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 5000 }], fulfillment: 'pickup', subtotalCents: 5000, notes: '',
+    createdAt: Date.now(),
+  };
+  const message = new URL(context.buildWhatsAppUrl(order)).searchParams.get('text');
+  assert.match(message, /📦 \*Acompanhe o pedido:\* https:\/\/la\.bolaria\.workers\.dev\/p\/aB3dE5gH9k\n/);
+  assert.match(message, /Vendedor, clique para aprovar:\*\nhttps:\/\/la\.bolaria\.workers\.dev\/a\/aB3dE5gH9k\n/);
+  // Pedido sem código (Worker antigo): o link longo de antes, sem acompanhamento.
+  const old = new URL(context.buildWhatsAppUrl({ ...order, publicCode: undefined })).searchParams.get('text');
+  assert.match(old, /\/pages\/admin\?aprovar=12345678-abcd/);
+  assert.doesNotMatch(old, /Acompanhe/);
+
+  // Faixa "Acompanhe seu pedido": o pedido mais recente desta loja, das últimas 12 h.
+  context.renderTrackingBanner();
+  assert.equal(elements['order-tracking-banner'].classList.contains('hidden'), true);
+  context.rememberOrder(order);
+  context.renderTrackingBanner();
+  assert.equal(elements['order-tracking-banner'].classList.contains('hidden'), false);
+  assert.equal(elements['order-tracking-link'].href, '/p/aB3dE5gH9k');
+  assert.equal(elements['order-tracking-number'].textContent, ' nº 1512143210');
+  const saved = JSON.parse(stored['labolaria-pedidos']);
+  assert.deepEqual(Object.keys(saved[0]).sort(), ['code', 'createdAt', 'number', 'unitId', 'unitName', 'unitWhatsapp']);
+  assert.equal(JSON.stringify(saved).includes('41999991234'), false, 'o telefone do cliente não vai para a lista');
+
+  context.dismissTrackingBanner();
+  assert.equal(elements['order-tracking-banner'].classList.contains('hidden'), true);
+  // Pedido antigo (mais de 12 h) ou de outra loja não aparece; a lista guarda só 10.
+  stored['labolaria-pedidos'] = JSON.stringify([{ code: 'aB3dE5gH9k', unitId: 'store-1', createdAt: Date.now() - 13 * 60 * 60 * 1000 }]);
+  context.renderTrackingBanner();
+  assert.equal(elements['order-tracking-banner'].classList.contains('hidden'), true);
+  stored['labolaria-pedidos'] = '[]';
+  for (let index = 0; index < 12; index += 1) {
+    context.rememberOrder({ ...order, publicCode: `aB3dE5gH${String(index).padStart(2, '0')}` });
+  }
+  assert.equal(JSON.parse(stored['labolaria-pedidos']).length, 10);
+  stored['labolaria-pedidos'] = 'não é JSON';
+  assert.deepEqual([...context.loadSavedOrders()], []);
 });

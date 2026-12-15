@@ -108,6 +108,12 @@
   </section>
 
   <main class="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-4 md:px-8">
+    <!-- Último pedido desta loja feito neste aparelho nas últimas 12 h (cardapio.js: renderTrackingBanner). -->
+    <section id="order-tracking-banner" class="hidden mb-4 flex items-center gap-3 rounded-2xl bg-bolaria-sageLight px-4 py-3 text-bolaria-oliveDark shadow-sm" aria-label="Acompanhe seu pedido">
+      <span aria-hidden="true" class="text-2xl">📦</span>
+      <a id="order-tracking-link" href="#" class="flex-1 text-sm font-semibold underline-offset-2 hover:underline">Acompanhe seu pedido<span id="order-tracking-number"></span> →</a>
+      <button type="button" id="order-tracking-dismiss" class="rounded-full px-2 py-1 text-lg leading-none text-bolaria-forest/60 hover:bg-white hover:text-bolaria-oliveDark" aria-label="Fechar o aviso do pedido">×</button>
+    </section>
     <!-- Loja fechada hoje: aparece antes de qualquer produto (preenchido por renderClosedState) -->
     <section id="unit-closed-banner" class="closed-banner hidden" aria-labelledby="unit-closed-title">
       <span class="closed-banner__icon" aria-hidden="true"><i data-lucide="calendar-clock" class="h-7 w-7"></i></span>
@@ -416,6 +422,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/cardapio.js?v=36"></script>
+  <script src="../script/cardapio.js?v=37"></script>
 </body>
 </html>
