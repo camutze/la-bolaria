@@ -601,6 +601,12 @@ test('root serves the generic template and only created slugs resolve as stores'
   assert.equal(await page.text(), 'shared Linktree template');
   assert.deepEqual(assetPaths, ['/pages/stores', '/linktree']);
 
+  // /privacidade é a política de privacidade, nunca uma loja.
+  const privacy = await worker.fetch(new Request('https://api.example.workers.dev/privacidade'), env);
+  assert.equal(privacy.status, 200);
+  assert.equal(assetPaths.at(-1), '/pages/privacidade');
+  assetPaths.pop();
+
   const noPresetStore = await worker.fetch(new Request('https://api.example.workers.dev/hauer'), env);
   assert.equal(noPresetStore.status, 404);
 

@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de privacidade · La Bolaria</title>
+  <meta name="description" content="Como o site da La Bolaria Curitiba usa, guarda e protege os dados de quem faz pedidos e de quem administra as lojas." />
+  <meta name="theme-color" content="#96B08A" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- Política de privacidade, servida pelo Worker em /privacidade (o Google Cloud pede o link na tela
+       de consentimento do login e da conexão com Drive e Agenda). CSS próprio, sem Tailwind, nas cores
+       da página "Loja não encontrada". Ao mudar o que o site guarda, atualize o texto e a data. -->
+  <style>
+    :root {
+      --sage: #96b08a;
+      --sage-light: #e6ede2;
+      --forest: #3d5237;
+      --olive: #688048;
+      --olive-dark: #3b4b26;
+      --cream: #fafbf8;
+      --cream-warm: #f5eac8;
+      --gold: #e3b45a;
+      --gold-text: #6b4f1d;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    html, body { margin: 0; }
+    body {
+      min-height: 100vh;
+      padding: 2rem 1.1rem 2.5rem;
+      background:
+        radial-gradient(circle at 10% 4%, rgba(150, 176, 138, 0.35), transparent 34%),
+        radial-gradient(circle at 92% 60%, rgba(227, 180, 90, 0.16), transparent 38%),
+        var(--cream);
+      color: var(--forest);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { width: 100%; max-width: 46rem; margin: 0 auto; }
+    header { text-align: center; animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .logo {
+      display: block;
+      width: 5rem;
+      height: 5rem;
+      margin: 0 auto;
+      border-radius: 9999px;
+      box-shadow: 0 0 0 4px #fff, 0 10px 24px -10px rgba(61, 82, 55, 0.5);
+    }
+    .eyebrow {
+      display: inline-block;
+      margin: 1.2rem 0 0;
+      padding: 0.35rem 0.85rem;
+      border-radius: 9999px;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0.7rem 0 0;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(2rem, 7vw, 2.75rem);
+      font-weight: 600;
+      line-height: 1.15;
+      color: var(--olive-dark);
+    }
+    .updated { margin: 0.5rem 0 0; font-size: 0.85rem; color: rgba(61, 82, 55, 0.65); }
+    .summary {
+      margin: 1.75rem 0 0;
+      padding: 1.25rem 1.4rem;
+      border-radius: 1.5rem;
+      background: linear-gradient(135deg, var(--sage-light), #fff);
+      outline: 1px solid rgba(150, 176, 138, 0.35);
+      text-align: left;
+    }
+    .summary p { margin: 0; }
+    .summary ul { display: grid; gap: 0.45rem; margin: 0.8rem 0 0; padding: 0; list-style: none; }
+    .summary li { display: flex; gap: 0.6rem; }
+    .summary li::before { content: '✓'; flex: none; color: var(--olive); font-weight: 700; }
+    nav.toc {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem;
+      margin: 1.5rem 0 0;
+    }
+    nav.toc a {
+      padding: 0.35rem 0.85rem;
+      border: 1px solid rgba(61, 82, 55, 0.2);
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--forest);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    nav.toc a:hover, nav.toc a:focus-visible { background: var(--sage-light); border-color: var(--sage); outline: none; }
+    main {
+      margin: 1.75rem 0 0;
+      padding: 0.5rem 1.4rem 1.5rem;
+      border-radius: 2rem;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 24px 60px -30px rgba(61, 82, 55, 0.45);
+      outline: 1px solid rgba(150, 176, 138, 0.25);
+      animation: rise 0.7s 0.08s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    section { padding: 1.4rem 0 0.2rem; border-bottom: 1px solid rgba(150, 176, 138, 0.22); scroll-margin-top: 1rem; }
+    section:last-child { border-bottom: 0; }
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      margin: 0;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: var(--olive-dark);
+    }
+    h2 .num {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 1.9rem;
+      height: 1.9rem;
+      border-radius: 0.7rem;
+      background: var(--cream-warm);
+      color: var(--gold-text);
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    h3 { margin: 1rem 0 0; font-size: 1rem; color: var(--olive-dark); }
+    p, li { font-size: 0.95rem; }
+    section p { margin: 0.7rem 0; }
+    section ul { margin: 0.6rem 0; padding-left: 1.2rem; }
+    section li { margin: 0.3rem 0; }
+    section li::marker { color: var(--sage); }
+    strong { color: var(--olive-dark); }
+    a { color: var(--olive); font-weight: 600; }
+    a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 0.25rem; }
+    .note {
+      margin: 0.9rem 0;
+      padding: 0.85rem 1rem;
+      border-left: 4px solid var(--gold);
+      border-radius: 0 1rem 1rem 0;
+      background: #fdf8ea;
+      font-size: 0.9rem;
+    }
+    .contact {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      margin: 0.9rem 0 0.6rem;
+      padding: 0.9rem 1.1rem;
+      border: 1px solid rgba(150, 176, 138, 0.4);
+      border-radius: 1.25rem;
+      background: var(--cream);
+      text-decoration: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .contact:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -20px rgba(61, 82, 55, 0.6); }
+    .contact .icon {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 0.8rem;
+      background: var(--olive);
+      color: #fff;
+    }
+    .contact .icon svg { width: 1.2rem; height: 1.2rem; }
+    .contact span { display: flex; flex-direction: column; color: var(--forest); font-weight: 400; line-height: 1.4; }
+    .contact b { color: var(--olive-dark); }
+    footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 2rem 0 0;
+      font-size: 0.8rem;
+      color: rgba(61, 82, 55, 0.6);
+      text-align: center;
+    }
+    footer p { margin: 0; }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.6rem 1.2rem;
+      border-radius: 9999px;
+      background: var(--olive);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 10px 24px -14px rgba(59, 75, 38, 0.9);
+    }
+    .back:hover { background: var(--olive-dark); }
+    .tagline { font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-size: 0.95rem; }
+    @media (min-width: 40rem) {
+      body { padding-top: 3rem; }
+      main { padding: 0.75rem 2.5rem 2rem; }
+      .summary { padding: 1.5rem 1.75rem; }
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      header, main { animation: none; }
+      .contact { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <img src="/src/logo.png" alt="La Bolaria" class="logo" width="80" height="80" />
+      <p class="eyebrow">La Bolaria Curitiba</p>
+      <h1>Política de privacidade</h1>
+      <p class="updated">Atualizada em 15 de dezembro de 2026</p>
+
+      <div class="summary">
+        <p><strong>Em poucas palavras:</strong></p>
+        <ul>
+          <li>Usamos seus dados só para preparar e entregar o seu pedido.</li>
+          <li>Não vendemos, não alugamos e não usamos seus dados para anúncios.</li>
+          <li>O site não usa cookies de rastreamento nem ferramentas de análise.</li>
+          <li>Você pode pedir para ver, corrigir ou apagar seus dados quando quiser.</li>
+        </ul>
+      </div>
+
+      <nav class="toc" aria-label="Seções">
+        <a href="#quem-somos">Quem somos</a>
+        <a href="#pedidos">Pedidos</a>
+        <a href="#navegador">No seu aparelho</a>
+        <a href="#google">Google</a>
+        <a href="#guarda">Guarda e segurança</a>
+        <a href="#direitos">Seus direitos</a>
+        <a href="#contato">Contato</a>
+      </nav>
+    </header>
+
+    <main>
+      <section id="quem-somos">
+        <h2><span class="num">1</span>Quem somos</h2>
+        <p>Este site reúne o Linktree, o cardápio e o sistema de pedidos das lojas franqueadas da <strong>La Bolaria em Curitiba (PR)</strong>. Quem decide como os dados são usados é a franqueada responsável pelas lojas, a quem esta política se refere como "nós".</p>
+        <p>Esta política segue a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, a LGPD).</p>
+      </section>
+
+      <section id="pedidos">
+        <h2><span class="num">2</span>Dados dos pedidos</h2>
+        <p>Quando você monta um pedido no cardápio, pedimos:</p>
+        <ul>
+          <li><strong>nome</strong>, para saber de quem é o pedido;</li>
+          <li><strong>WhatsApp</strong>, para confirmar o pedido, combinar o frete e avisar sobre a entrega ou a retirada;</li>
+          <li><strong>endereço</strong>, só quando o pedido é para entrega;</li>
+          <li>os <strong>produtos</strong>, a forma de pagamento, as observações, o cupom e, nas encomendas, a data escolhida.</li>
+        </ul>
+        <p>Usamos esses dados só para atender o pedido: conferir, aprovar, preparar, entregar e fechar o caixa do dia. A base legal é a execução do pedido que você mesmo fez (art. 7º, V, da LGPD).</p>
+        <p>O pedido também segue para a loja pelo <strong>WhatsApp</strong>, num envio que você mesmo confirma no seu aparelho. A partir daí, a conversa segue as regras de privacidade do próprio WhatsApp.</p>
+        <p>Não pedimos CPF, documentos nem dados de cartão: o pagamento é combinado diretamente com a loja.</p>
+      </section>
+
+      <section id="navegador">
+        <h2><span class="num">3</span>O que fica no seu aparelho</h2>
+        <p>Para a sacola não se perder se você fechar a página, o site guarda no próprio navegador (no "armazenamento local", que não é enviado a ninguém) os produtos escolhidos e o cupom aplicado. Nome, telefone e endereço não ficam guardados nele.</p>
+        <p>Você pode apagar tudo limpando os dados do site no navegador. O site <strong>não usa cookies de publicidade nem ferramentas de análise</strong> de visitas.</p>
+      </section>
+
+      <section id="google">
+        <h2><span class="num">4</span>Conta Google da loja</h2>
+        <p>O painel de administração é usado só pela equipe da loja, que entra com a <strong>conta Google da La Bolaria</strong>. Do login, o site recebe apenas o e-mail e o identificador da conta, usados para confirmar que é a pessoa autorizada.</p>
+        <p>Se a loja conectar o Google Drive e o Google Agenda no painel, o site pede somente estas permissões:</p>
+        <ul>
+          <li><strong>Google Drive (apenas os arquivos criados pelo site):</strong> guarda cópias de segurança dos dados da loja numa pasta própria, "La Bolaria · Backups". O site não vê nem mexe em nenhum outro arquivo do Drive;</li>
+          <li><strong>Google Agenda (eventos):</strong> cria na agenda da loja um lembrete para cada encomenda aprovada e o apaga se a encomenda for cancelada.</li>
+        </ul>
+        <p class="note">O uso das informações recebidas das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Política de dados do usuário dos serviços de API do Google</a>, incluindo os requisitos de uso limitado. Esses dados servem só para as funções acima: não são vendidos, não são usados para publicidade e não são repassados a terceiros.</p>
+        <p>A conexão pode ser desfeita a qualquer momento pelo botão "Desconectar" no painel ou em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</p>
+      </section>
+
+      <section id="guarda">
+        <h2><span class="num">5</span>Por quanto tempo e onde guardamos</h2>
+        <ul>
+          <li>Os pedidos ficam no sistema <strong>até o fechamento de caixa</strong>. Nesse momento, a loja baixa uma planilha com os pedidos fechados, que passa a ser o registro dela, e os pedidos são apagados do site.</li>
+          <li>As cópias de segurança guardam os dados da loja, inclusive os pedidos em aberto. Ficam só as mais recentes, e as antigas são descartadas.</li>
+          <li>Os dados ficam em servidores da <strong>Cloudflare</strong>, que hospeda o site, e, nas cópias de segurança, no <strong>Google Drive</strong> da loja. As conexões são sempre protegidas (HTTPS).</li>
+        </ul>
+        <h3>Com quem compartilhamos</h3>
+        <p>Só com quem precisa para o pedido acontecer: a equipe da loja e, nas entregas, quem leva o pedido (nome, telefone e endereço). Podemos também atender a uma ordem judicial ou a uma obrigação legal.</p>
+      </section>
+
+      <section id="direitos">
+        <h2><span class="num">6</span>Seus direitos</h2>
+        <p>Pela LGPD, você pode, a qualquer momento:</p>
+        <ul>
+          <li>saber se temos dados seus e receber uma cópia deles;</li>
+          <li>corrigir dados incompletos ou errados;</li>
+          <li>pedir que apaguemos os seus dados, salvo os que a lei mandar guardar;</li>
+          <li>tirar dúvidas sobre como usamos as suas informações.</li>
+        </ul>
+        <p>Respondemos em até 15 dias. Se não ficar satisfeito, você também pode procurar a Autoridade Nacional de Proteção de Dados (ANPD).</p>
+      </section>
+
+      <section id="contato">
+        <h2><span class="num">7</span>Fale com a gente</h2>
+        <p>Para qualquer pedido sobre os seus dados, escreva para:</p>
+        <a class="contact" href="mailto:labolariahauer@gmail.com?subject=Privacidade%20-%20site%20La%20Bolaria">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 7 9 6 9-6"/></svg></span>
+          <span><b>labolariahauer@gmail.com</b>Assunto: Privacidade</span>
+        </a>
+        <p>Se esta política mudar, a nova versão aparece nesta página, com a data atualizada no topo.</p>
+      </section>
+    </main>
+
+    <footer>
+      <a href="/" class="back">← Voltar para a La Bolaria</a>
+      <p class="tagline">Feito com carinho e tradição mineira ♥</p>
+      <p>© <span id="year">2026</span> La Bolaria · Curitiba/PR</p>
+    </footer>
+  </div>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

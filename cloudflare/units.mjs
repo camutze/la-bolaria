@@ -4,7 +4,7 @@ import { isHttpsUrl, readJson, responseJson } from './http.mjs';
 import { normalizeScheduleConfig, validateScheduleConfig } from './schedule.mjs';
 
 export const RESERVED_UNIT_SLUGS = new Set([
-  'api', 'assets', 'cardapio', 'css', 'favicon', 'index', 'linktree', 'media', 'pages', 'script', 'src',
+  'api', 'assets', 'cardapio', 'css', 'favicon', 'index', 'linktree', 'media', 'pages', 'privacidade', 'script', 'src',
 ]);
 
 export function validUnitSlug(value) {

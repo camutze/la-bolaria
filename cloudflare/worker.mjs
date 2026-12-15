@@ -126,6 +126,12 @@ export default {
           return env.ASSETS.fetch(new Request(new URL('/pages/stores', url), request));
         }
 
+        // Política de privacidade (o Google Cloud pede o link na tela de consentimento).
+        if (url.pathname === '/privacidade') {
+          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+          return env.ASSETS.fetch(new Request(new URL('/pages/privacidade', url), request));
+        }
+
         const storeMatch = url.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
         if (storeMatch) {
           const [, slug] = storeMatch;

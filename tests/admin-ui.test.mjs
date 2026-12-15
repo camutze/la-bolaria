@@ -2731,6 +2731,21 @@ test('google card: setup hint, connect button and the connected Drive and Agenda
   assert.equal(context.googleWeekdaysLabel([]), 'Backup automático desligado.');
 });
 
+test('the privacy policy covers orders, the browser storage and the limited use of the Google data, linked from the home page', () => {
+  const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
+  const page = read('pages/privacidade.html');
+  assert.match(page, /<title>Política de privacidade · La Bolaria<\/title>/);
+  for (const id of ['quem-somos', 'pedidos', 'navegador', 'google', 'guarda', 'direitos', 'contato']) {
+    assert.match(page, new RegExp(`<section id="${id}">`), id);
+    assert.match(page, new RegExp(`href="#${id}"`), id);
+  }
+  assert.match(page, /api-services-user-data-policy/);
+  assert.match(page, /requisitos de uso limitado/);
+  assert.match(page, /mailto:labolariahauer@gmail\.com/);
+  assert.doesNotMatch(page, /<(script|link)[^>]+tailwind/i);
+  assert.match(read('pages/stores.html'), /<a href="\/privacidade"[^>]*>Privacidade<\/a>/);
+});
+
 test('the developer signature opens the developer page with LinkedIn, Instagram and e-mail', () => {
   const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
   for (const page of ['linktree.html', 'pages/cardapio.html']) {
