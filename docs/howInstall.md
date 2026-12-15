@@ -146,11 +146,9 @@ Com domínio próprio, acrescente também o bloco `routes` do passo 5 do IMPLANT
 
 O painel só aceita o login da conta do `ADMIN_GOOGLE_EMAIL` (`wrangler.toml`). Hoje são estes:
 - `GOOGLE_CLIENT_ID`: um ID de um projeto Google Cloud da conta pessoal de quem programa;
-- `ADMIN_GOOGLE_EMAIL`: `camutze@gmail.com`.
+- `ADMIN_GOOGLE_EMAIL`: `labolariahauer@gmail.com` (a conta da La Bolaria, desde 14/12/2026).
 
-**Decida com quem programa** se continua assim ou se passa para a conta Google da Cléia. Para passar:
-- crie um ID do cliente novo na conta dela (passo 4 do IMPLANTACAO);
-- troque os dois valores no `wrangler.toml`.
+Se a tela de consentimento do projeto no Google Cloud estiver em "Teste", acrescente `labolariahauer@gmail.com` como usuário de teste, ou o login dela é recusado. Para o projeto também ficar na conta da La Bolaria, crie um ID do cliente novo nela (passo 4 do IMPLANTACAO) e troque o `GOOGLE_CLIENT_ID` no `wrangler.toml`.
 
 De qualquer jeito, o endereço do site precisa entrar em **Origens JavaScript autorizadas** do ID do cliente. Só o dono do projeto no Google Cloud consegue fazer isso.
 

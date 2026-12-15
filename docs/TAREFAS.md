@@ -16,7 +16,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] **Publicar na Cloudflare da La Bolaria** (o site está fora do ar desde 14/12/2026). No computador da Cléia, siga o [howInstall.md](./howInstall.md); os detalhes estão no [IMPLANTACAO.md](./IMPLANTACAO.md). Na conta da La Bolaria:
   - preencha no `wrangler.toml` o `account_id`, o `database_id` e o domínio no `ALLOWED_ORIGINS` (e em `routes`);
   - aplique as migrations 0001 a 0017 no banco novo (`npm run db:migrate:remote`) antes do primeiro deploy;
-  - crie o `SESSION_SECRET` e, no Google Cloud, acrescente o domínio novo nas "Origens JavaScript autorizadas" do ID do cliente (o `GOOGLE_CLIENT_ID` e o `ADMIN_GOOGLE_EMAIL` ainda são os da conta pessoal: decida se ficam);
+  - crie o `SESSION_SECRET` e, no Google Cloud, acrescente o domínio novo nas "Origens JavaScript autorizadas" do ID do cliente (o `ADMIN_GOOGLE_EMAIL` já é `labolariahauer@gmail.com`; o `GOOGLE_CLIENT_ID` ainda é de um projeto da conta pessoal: decida se fica e, se a tela de consentimento estiver em "Teste", acrescente a conta da La Bolaria como usuária de teste);
   - importe `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup";
   - confira o passo 9 do IMPLANTACAO e atualize o domínio no AGENTS e no README.
 - [ ] Primeiro "Fechar caixa" com a limpeza: conferir a planilha (.xlsx) no Excel e se o banco ficou só com os pendentes (ela inclui os 8 pedidos fechados antes da mudança).
@@ -136,9 +136,7 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 
 **Objetivo:** ligar o backup no Drive e os eventos das encomendas **direto na conta Google da La Bolaria**, e não na conta pessoal de quem programa. O código já está no ar (commit `3d31d18`), desligado até existir o secret `GOOGLE_CLIENT_SECRET`.
 
-**Atenção antes de começar:** hoje só a conta vinculada ao painel (`ADMIN_GOOGLE_EMAIL`, hoje `camutze@gmail.com`) pode conectar o Google (`handleGoogleCallback` em `cloudflare/google.mjs` recusa outro `sub`). É preciso decidir um destes caminhos:
-- **A. A conta da La Bolaria vira a conta do painel.** Troque o `ADMIN_GOOGLE_EMAIL` no `wrangler.toml`, publique e refaça o vínculo (ver "Este painel já está vinculado a outra conta Google" em Problemas comuns do [IMPLANTACAO.md](./IMPLANTACAO.md)). Nenhum código muda, mas quem programa deixa de entrar com a conta pessoal.
-- **B. O painel continua com a conta atual, e o Google conecta a da La Bolaria.** Pequena mudança: uma variável `GOOGLE_INTEGRATION_EMAIL` no `[vars]`; o callback aceita a conta com esse e-mail (conferir `email` e `email_verified` do `id_token`) no lugar do `sub` do painel. Ajuste o teste "google: connecting needs the client secret…" e o texto do cartão ("Conecte a mesma conta Google do login").
+**Conta:** decidido o caminho A em 14/12/2026: a conta da La Bolaria (`labolariahauer@gmail.com`) é a conta do painel (`ADMIN_GOOGLE_EMAIL` no `wrangler.toml`), e só ela conecta o Google (`handleGoogleCallback` em `cloudflare/google.mjs` recusa outro `sub`). Nenhum código muda. Como o banco novo começa sem vínculo, o primeiro login dela no painel já cria o vínculo (o backup não leva o vínculo).
 
 **Refazer o backup no Drive antes de ligar:** `runDriveBackup` (`cloudflare/drive-backup.mjs`) monta o ZIP no Worker, e isso estoura os 10 ms de CPU do plano grátis (medido em 14/12/2026: cerca de 100 ms para 100 fotos; foi por isso que o "Exportar banco" passou a montar o ZIP no navegador). Caminho sugerido:
 - **"Fazer backup agora":** o navegador monta o ZIP (reaproveite `exportBackup` em `public/script/admin/backup.js`), pede ao Worker um access token curto (só `drive.file`) e envia direto ao Drive, sem passar pelo Worker;
@@ -146,13 +144,12 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 - para restaurar, o painel aceitaria, além do ZIP, o `backup.json` mais a pasta de fotos baixada do Drive.
 
 **Passos** (passo 11 do [IMPLANTACAO.md](./IMPLANTACAO.md), feitos na conta da La Bolaria)
-1. Decidir entre A e B (pergunte ao usuário).
-2. Google Cloud: o ideal é o projeto ficar na conta da La Bolaria. Hoje o ID do cliente (`GOOGLE_CLIENT_ID`) é de um projeto da conta pessoal; criar um projeto novo muda o ID e afeta também o login do painel (passo 4 do IMPLANTACAO). Alternativa: adicionar a conta da La Bolaria como proprietária do projeto atual (IAM).
-3. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://<domínio>/api/google/callback` nos URIs de redirecionamento.
-4. Quem tiver o terminal grava a chave: `npx wrangler secret put GOOGLE_CLIENT_SECRET` (nunca no código, na documentação ou no chat).
-5. No painel, "Conectar Google" com a conta da La Bolaria, marcando todas as caixas.
-6. Conferir: "Fazer backup agora", a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).
-7. Atualizar o AGENTS ("Google Drive e Agenda") com a conta usada e apagar este item.
+1. Google Cloud: o ideal é o projeto ficar na conta da La Bolaria. Hoje o ID do cliente (`GOOGLE_CLIENT_ID`) é de um projeto da conta pessoal; criar um projeto novo muda o ID e afeta também o login do painel (passo 4 do IMPLANTACAO). Alternativa: adicionar a conta da La Bolaria como proprietária do projeto atual (IAM).
+2. Ativar a Google Drive API e a Google Calendar API, adicionar os escopos `drive.file` e `calendar.events`, **publicar o app** (em "Teste", a conexão cai a cada 7 dias) e incluir `https://<domínio>/api/google/callback` nos URIs de redirecionamento.
+3. Quem tiver o terminal grava a chave: `npx wrangler secret put GOOGLE_CLIENT_SECRET` (nunca no código, na documentação ou no chat).
+4. No painel, "Conectar Google" com a conta da La Bolaria, marcando todas as caixas.
+5. Conferir: "Fazer backup agora", a pasta "La Bolaria · Backups" no Drive e uma encomenda de teste aprovada aparecendo na Agenda (depois cancelada, o evento some).
+6. Atualizar o AGENTS ("Google Drive e Agenda") com a conta usada e apagar este item.
 
 ### 5. Fechamento de caixa no Google Drive (P)
 
