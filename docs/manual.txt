@@ -1,0 +1,567 @@
+================================================================
+        MANUAL DO SISTEMA · LA BOLARIA
+        Cardápio online, pedidos e painel da loja
+        Versão de 15/12/2026
+================================================================
+
+Este manual explica como usar o site da La Bolaria no dia a dia:
+receber e aprovar pedidos, acompanhar entregas, cuidar do
+cardápio, criar cupons e promoções, configurar as lojas e
+fazer o fechamento de caixa.
+
+Endereço do site:   https://la.bolaria.workers.dev
+Painel da loja:     https://la.bolaria.workers.dev/pages/admin
+                    (ou o botão "Área do franqueado", com o
+                    cadeado, no rodapé de qualquer página)
+
+
+----------------------------------------------------------------
+SUMÁRIO
+----------------------------------------------------------------
+
+ 1. Como o site funciona (visão geral)
+ 2. Entrar no painel
+ 3. Pedidos: o dia a dia
+ 4. Acompanhamento do pedido (etapas e baixa)
+ 5. Encomendas (pedidos agendados)
+ 6. Fechar caixa
+ 7. Cardápio: produtos, tamanhos, fotos e categorias
+ 8. Preços pela planilha
+ 9. Cupons de desconto
+10. Descontos automáticos (promoções)
+11. Lojas: links, botões, funcionamento e agenda
+12. Google Drive e Google Agenda
+13. Backup do banco de dados
+14. O que o cliente vê
+15. Problemas comuns e o que fazer
+16. Cuidados importantes
+
+
+================================================================
+1. COMO O SITE FUNCIONA
+================================================================
+
+O site tem quatro partes:
+
+- PÁGINA INICIAL ( / ): apresenta a La Bolaria Curitiba e lista
+  as lojas cadastradas.
+
+- LINKTREE DA LOJA ( /nome-da-loja ): a página de links de cada
+  loja (WhatsApp, Instagram, iFood, cardápio e botões extras).
+  É o link que vai na bio do Instagram.
+
+- CARDÁPIO ( /pages/cardapio?unidade=... ): onde o cliente
+  escolhe os produtos, monta a sacola e envia o pedido. O pedido
+  é registrado no sistema e o cliente manda a mensagem pelo
+  WhatsApp da loja.
+
+- PAINEL ( /pages/admin ): só para a loja. É onde se aprovam os
+  pedidos e se cuida de tudo o que aparece no site.
+
+Importante:
+- Todas as lojas usam o MESMO cardápio: categorias, produtos,
+  preços e disponibilidade valem para todas.
+- Cada loja tem os SEUS links, WhatsApp, dias de funcionamento,
+  agenda de encomendas e pedidos.
+- O site não faz pagamento online. O pagamento é combinado com o
+  cliente, como sempre.
+
+
+================================================================
+2. ENTRAR NO PAINEL
+================================================================
+
+1. Abra https://la.bolaria.workers.dev/pages/admin
+2. Aparece o cartão "Seja bem-vinda, Cléia Kochem".
+3. Clique no botão do Google e entre com a conta Google da loja
+   (a mesma que foi vinculada ao painel). Nenhuma outra conta
+   consegue entrar.
+
+- A sessão dura 12 horas. Depois disso, é só entrar de novo.
+- Para sair, clique em "Sair", no topo.
+- Depois de 20 minutos sem mexer, o painel mostra a tela de
+  boas-vindas. Mexa o mouse ou toque na tela para continuar. Nada
+  é perdido.
+- A frase de boas-vindas e o nome podem ser trocados em
+  "Lojas e backup" > "Boas-vindas do painel".
+
+O painel tem quatro abas:
+  Pedidos · Cardápio · Cupons · Lojas e backup
+
+
+================================================================
+3. PEDIDOS: O DIA A DIA
+================================================================
+
+3.1 Como o pedido chega
+-----------------------
+1. O cliente monta a sacola no cardápio e clica para enviar.
+2. O pedido é registrado no sistema como PENDENTE.
+3. O WhatsApp do cliente abre com a mensagem do pedido para a
+   loja. Nessa mensagem vem o link "Para a loja aprovar".
+
+O WhatsApp do cliente é obrigatório em todo pedido.
+
+3.2 As listas da aba Pedidos
+----------------------------
+- PENDENTES: pedidos esperando a decisão da loja.
+- EM ANDAMENTO: pedidos aprovados de hoje que ainda não foram
+  entregues ou retirados. É a lista de trabalho do dia.
+- AGENDADOS: encomendas de hoje em diante, na ordem da agenda.
+- HISTÓRICO: todos os pedidos já decididos. O seletor "Mostrar"
+  filtra por Aprovados, Cancelados ou Rejeitados.
+
+Use "Atualizar pedidos" para buscar os pedidos novos.
+
+3.3 Aprovar um pedido
+---------------------
+Há dois jeitos:
+a) Clicar no link "Para a loja aprovar" que veio na mensagem do
+   cliente (precisa estar logada no painel); ou
+b) Abrir a lista Pendentes no painel.
+
+- RETIRADA: clique em "Aprovar".
+- ENTREGA: informe o valor do frete e clique em "Aprovar", ou use
+  "🚚 Aprovar com frete grátis".
+
+A distância de referência de 7 km é só uma orientação para a
+loja conferir. O sistema não calcula distância nem recusa
+pedidos sozinho.
+
+Depois de aprovar, aparece a MENSAGEM DE APROVAÇÃO para o
+cliente, já com o link de acompanhamento do pedido:
+- "Revisar no WhatsApp" abre o WhatsApp com a mensagem pronta;
+- "Copiar mensagem" copia o texto para mandar de outro jeito.
+
+O pedido aprovado vai para a lista "Em andamento".
+
+3.4 Rejeitar ou cancelar
+------------------------
+- "Rejeitar": para pedidos pendentes que a loja não vai atender.
+- "Cancelar pedido": para um pedido que já foi aprovado.
+
+As duas decisões NÃO podem ser desfeitas. O sistema pede
+confirmação antes. Rejeitar ou cancelar libera a vaga da agenda
+e o uso do cupom, se houver.
+
+3.5 PDF do pedido (impressora térmica)
+--------------------------------------
+Nos pedidos aprovados há o botão "Gerar PDF e link". Ele cria um
+PDF no tamanho da bobina de 80 mm, com os itens, os valores e,
+na entrega, um QR code com a rota até o endereço do cliente
+(bom para o motoboy).
+
+- "Abrir PDF" mostra o arquivo para imprimir.
+- "Copiar link" copia o endereço do PDF para mandar a alguém.
+- O link vale por 7 dias depois da aprovação (ou da data da
+  encomenda). Se o pedido for cancelado, o link para de
+  funcionar.
+
+
+================================================================
+4. ACOMPANHAMENTO DO PEDIDO (ETAPAS E BAIXA)
+================================================================
+
+Cada pedido tem um link curto de acompanhamento para o cliente,
+no formato  https://la.bolaria.workers.dev/p/XXXXXXXXXX
+Ele vai na mensagem do pedido e na mensagem de aprovação.
+
+4.1 As etapas
+-------------
+ENTREGA:   Recebido > Aprovado > Em preparo > Saiu para entrega
+           > Entregue
+RETIRADA:  Recebido > Aprovado > Em preparo > Pronto para
+           retirar > Retirado
+
+Na lista "Em andamento", cada pedido mostra o botão da próxima
+etapa:
+  👩‍🍳 Iniciar preparo
+  🛵 Saiu para entrega   (ou 🛍️ Pronto para retirar)
+  ✅ Entregue            (ou ✅ Retirado)
+
+- Dá para pular etapas (por exemplo, ir direto para "Saiu para
+  entrega"), mas não dá para voltar.
+- Depois de mudar a etapa, aparece "📲 Avisar cliente", que abre
+  o WhatsApp com a mensagem pronta e o link de acompanhamento.
+  O envio é manual: confira e toque em enviar.
+- A página do cliente se atualiza sozinha a cada minuto.
+
+4.2 Baixa automática (4 horas)
+------------------------------
+Depois de "Saiu para entrega" ou "Pronto para retirar", o pedido
+mostra quanto tempo falta para a baixa automática, por exemplo:
+  "Saiu há 1h20 · baixa automática em 2h40"
+
+- Se ninguém clicar em "Entregue" ou "Retirado", o sistema dá
+  baixa sozinho 4 horas depois. O pedido aparece como
+  "Entregue (baixa automática)" ou "Retirado (baixa automática)".
+- O ideal é clicar no botão assim que o pedido for entregue ou
+  retirado: o cliente vê na hora que o pedido foi concluído.
+- Quando o pedido é concluído, ele sai de "Em andamento" e fica
+  no Histórico até o fechamento de caixa.
+
+
+================================================================
+5. ENCOMENDAS (PEDIDOS AGENDADOS)
+================================================================
+
+Com a agenda de encomendas ligada, o cliente escolhe no cardápio
+entre "O quanto antes" e "Agendar" (dia e faixa de horário com
+vaga).
+
+- Produtos marcados como "Sob encomenda" só podem ser pedidos
+  com agendamento.
+- A antecedência exigida é a maior entre a da loja e a do
+  produto.
+- Cada faixa de horário tem um limite de pedidos por dia. Quando
+  enche, ela some do cardápio.
+- As encomendas aparecem na lista "Agendados".
+- Aprovar uma encomenda segue o mesmo caminho da seção 3.3.
+- Com o Google Agenda conectado (seção 12), a encomenda aprovada
+  vira um evento na agenda. Sem ele, o pedido mostra o link
+  "📅 Adicionar ao Google Agenda".
+
+Como configurar: seção 11.3.
+
+
+================================================================
+6. FECHAR CAIXA
+================================================================
+
+No fim do dia (ou quando quiser), na aba Pedidos:
+
+1. Clique em "Fechar caixa".
+2. Informe o nome de quem está fechando o caixa (o painel lembra
+   neste computador).
+3. O painel baixa uma planilha do Excel (.xlsx) com:
+   - RESUMO: contagens, subtotal, economia com promoções, cupons,
+     frete, total aprovado e ticket médio;
+   - PEDIDOS: um pedido por linha, com a etapa;
+   - ITENS: um produto por linha;
+   - PRODUTOS: quanto saiu de cada produto e tamanho.
+4. Depois de baixar a planilha, os pedidos fechados são APAGADOS
+   do sistema. A planilha passa a ser o registro deles.
+
+GUARDE A PLANILHA. Ela é o único registro dos pedidos fechados.
+
+O que fica de fora do fechamento:
+- pedidos pendentes (ainda sem decisão);
+- encomendas aprovadas para depois de hoje (elas entram no caixa
+  do dia delas).
+
+Pedidos em "Saiu para entrega" ou "Pronto para retirar" fecham
+como concluídos, mesmo antes da baixa.
+
+Depois do fechamento, o link de acompanhamento desses pedidos
+mostra "Este pedido já foi concluído".
+
+
+================================================================
+7. CARDÁPIO: PRODUTOS, TAMANHOS, FOTOS E CATEGORIAS
+================================================================
+
+Aba "Cardápio". Tudo o que muda aqui vale para TODAS as lojas.
+O cardápio público pode levar até 1 minuto para mostrar a
+mudança.
+
+7.1 Categorias
+--------------
+Em "Categorias", use "Adicionar categoria". Cada categoria tem
+um ícone e uma cor, usados nos produtos sem foto.
+
+7.2 Novo produto
+----------------
+1. Clique em "Adicionar produto".
+2. Preencha nome, categoria, descrição e preço.
+3. Foto (opcional): JPG, PNG ou WebP de até 5 MB. O painel
+   converte sozinho. "Remover foto" tira a foto.
+4. Marque "Sob encomenda" se o cliente precisar escolher data e
+   horário. Dá para informar uma antecedência própria do produto
+   (em branco, usa a da loja).
+5. Clique em "Salvar produto".
+
+7.3 Tamanhos
+------------
+- "+ Adicionar tamanho" cria tamanhos com preço e disponibilidade
+  próprios (até 10 por produto).
+- "Usar Baby, Médio e Grande" cria os três de uma vez.
+- No cardápio, o tamanho "Médio" já vem marcado quando está
+  disponível.
+- O preço "a partir de" mostrado é o do menor tamanho.
+
+7.4 Disponibilidade
+-------------------
+Produto ou tamanho "Indisponível" continua cadastrado, mas o
+cliente não consegue pedir. Use para quando acabar no dia.
+
+7.5 Buscar
+----------
+Use "Pesquisar produtos" e "Filtrar por categoria" para achar um
+produto rapidamente.
+
+
+================================================================
+8. PREÇOS PELA PLANILHA
+================================================================
+
+Para mudar muitos preços de uma vez, na aba Cardápio, em
+"📊 Preços pela planilha":
+
+1. Clique em "📤 Baixar planilha". Vem um .xlsx com Categoria,
+   Produto, Tamanho, Preço, Disponível e "Código (não altere)".
+2. Abra no Excel e mude só as colunas PREÇO e DISPONÍVEL.
+   Não mexa na coluna de código.
+3. Volte ao painel e use "Importar planilha" (aceita .xlsx ou
+   .csv).
+4. O painel mostra a revisão "de > para" de cada mudança. Nada
+   muda antes de você clicar em OK.
+5. Preço que muda 30% ou mais (ou vai a R$ 0,00) pede ainda que
+   você digite APLICAR, para evitar erros de digitação.
+
+- Linhas que não batem com o cardápio são ignoradas e listadas
+  em "Ver linhas ignoradas".
+- A planilha NÃO cria produtos novos. Produtos novos são
+  cadastrados no painel (seção 7.2).
+- Na linha "Todos os tamanhos", só a coluna Disponível vale: ela
+  liga ou desliga o produto inteiro.
+
+
+================================================================
+9. CUPONS DE DESCONTO
+================================================================
+
+Aba "Cupons" > "🎟️ Cupons com código".
+
+9.1 Criar um cupom
+------------------
+1. Código: letras maiúsculas, números, "-" e "_", de 3 a 24
+   caracteres. "🎲 Gerar" cria um código aleatório. O código não
+   pode ser trocado depois.
+2. Descrição: só para você lembrar (ex.: "Inauguração").
+3. Desconto: "% do pedido" (1 a 100) ou "R$ fixo".
+4. Pedido mínimo (opcional).
+5. Loja: uma loja ou "Todas as lojas".
+6. Expira por: data e hora, número de usos, os dois ou nenhum.
+7. Confira a prévia e clique em "Criar cupom".
+
+9.2 Como o cupom conta
+----------------------
+- O desconto vale só sobre os produtos, nunca sobre o frete.
+- Pedido pendente RESERVA um uso. Aprovar conta o uso. Rejeitar
+  libera a reserva. Cancelar um pedido aprovado devolve o uso.
+- A lista mostra o status (ativo, pausado, expirado ou esgotado)
+  e a barra de usos.
+
+9.3 Ações na lista
+------------------
+Copiar o código, "🔗 Link", editar, pausar, reativar e excluir.
+
+O "🔗 Link" gera um endereço do cardápio que já aplica o cupom
+sozinho, quando o cliente coloca produtos na sacola. Ótimo para
+divulgar no Instagram e no WhatsApp.
+
+Excluir um cupom não muda os pedidos que já o usaram.
+
+
+================================================================
+10. DESCONTOS AUTOMÁTICOS (PROMOÇÕES)
+================================================================
+
+Aba "Cupons" > "🏷️ Descontos automáticos". Não precisam de
+código: valem sozinhos no cardápio.
+
+1. Desconto: "% do preço" ou "R$ por item".
+2. Aplica em: "🏪 Loja toda" ou "🧁 Produtos escolhidos" (use
+   "Buscar produto" para marcar).
+3. Loja: uma loja ou todas.
+4. Quando vale:
+   - "🚀 Começa" (vazio = agora) e "⏳ Termina em" (opcional);
+   - "📅 Dias da semana" (ex.: só às terças). Todos marcados =
+     todos os dias.
+5. Confira "Assim aparece no cardápio" e clique em
+   "Criar desconto".
+
+No cardápio o cliente vê a faixa "Ofertas de hoje", o filtro
+"Promoções", a etiqueta na foto e o preço riscado.
+
+Regras:
+- Se dois descontos valem para o mesmo item, fica o MAIOR (eles
+  não somam).
+- O cupom é aplicado depois, sobre o valor já com a promoção.
+- O frete nunca tem desconto.
+- Status na lista: no ar, agendado, fora do dia, pausado ou
+  encerrado.
+
+
+================================================================
+11. LOJAS: LINKS, BOTÕES, FUNCIONAMENTO E AGENDA
+================================================================
+
+Aba "Lojas e backup".
+
+11.1 Criar uma loja
+-------------------
+1. "Nome da loja".
+2. "Endereço do link": letras minúsculas, números e hífens
+   (ex.: sao-jose). O Linktree fica em
+   https://la.bolaria.workers.dev/sao-jose
+3. "Criar loja".
+
+11.2 Dados de cada loja
+-----------------------
+- WhatsApp da loja (para onde vão os pedidos).
+- Links do Linktree (Instagram, iFood e outros). Botão sem link
+  não aparece para o cliente.
+- "Botões personalizados": até 20 por loja. O link precisa
+  começar com https://.
+- Endereço de origem da entrega: usado no link de rota.
+- "Ver cardápio" abre o cardápio público da loja.
+- Clique em "Salvar alterações".
+
+11.3 Funcionamento e agenda de encomendas
+-----------------------------------------
+Em cada loja, abra "📅 Funcionamento e agenda de encomendas":
+
+- DIAS DE FUNCIONAMENTO: desmarque os dias em que a loja não
+  abre. Isso vale para todos os pedidos, mesmo com a agenda
+  desligada. Em dia fechado, o cardápio avisa "Hoje não abrimos".
+- DATAS BLOQUEADAS: feriados e folgas ("Adicionar").
+- "Aceitar pedidos agendados pelo cardápio": liga a agenda de
+  encomendas.
+- "Antecedência mínima (horas)" e "Dias à frente na agenda".
+- FAIXAS DE HORÁRIO: até 8, cada uma com o limite de pedidos por
+  dia ("+ Adicionar faixa").
+- Clique em "Salvar agenda".
+
+Remover uma faixa ou bloquear uma data NÃO cancela encomendas já
+marcadas. Confira a lista "Agendados" e fale com o cliente.
+
+11.4 Apagar uma loja
+--------------------
+"Apagar loja" apaga a loja, TODOS os pedidos dela e os cupons e
+descontos só dela. O painel pede para digitar o nome da loja e
+confirmar de novo. Faça um backup antes (seção 13).
+
+
+================================================================
+12. GOOGLE DRIVE E GOOGLE AGENDA
+================================================================
+
+Em "Lojas e backup" > "Google Drive e Agenda" (opcional):
+
+1. Clique em "🔗 Conectar Google" e entre com a MESMA conta
+   Google do painel.
+2. Autorize o acesso. O site só mexe nos arquivos que ele mesmo
+   cria no Drive e nos eventos da agenda.
+
+Depois de conectado:
+- 📅 GOOGLE AGENDA: encomendas aprovadas viram eventos; cancelar
+  o pedido apaga o evento. Se falhar, o pedido mostra
+  "⚠️ Agenda falhou · tentar de novo". Dá para desligar.
+- 📁 BACKUP NO DRIVE, na pasta "La Bolaria · Backups":
+  - "Fazer backup agora" envia o backup completo com fotos;
+  - backup automático às 3h nos dias escolhidos em
+    "Dias do backup automático" (padrão: segunda e quinta);
+  - ficam só os 2 backups mais recentes de cada tipo;
+  - "Abrir pasta" abre a pasta no Drive.
+
+Se aparecer "Conectar de novo", a conexão expirou: é só conectar
+outra vez.
+
+
+================================================================
+13. BACKUP DO BANCO DE DADOS
+================================================================
+
+Em "Lojas e backup" > "Backup do banco de dados":
+
+- "Exportar banco": baixa um ZIP com todos os dados e as fotos
+  (até 150 MB). Faça antes de mudanças grandes, como apagar uma
+  loja ou importar dados.
+- "Importar e substituir dados": restaura um backup. ATENÇÃO:
+  SUBSTITUI TUDO o que está no sistema (cardápio, lojas,
+  pedidos, cupons e descontos).
+
+Para restaurar um backup automático do Drive: baixe a pasta
+inteira do Drive (o Google gera um ZIP) e importe esse ZIP.
+
+O backup tem dados pessoais dos clientes (nome, telefone,
+endereço). Guarde em lugar seguro e não compartilhe.
+
+
+================================================================
+14. O QUE O CLIENTE VÊ
+================================================================
+
+- O cardápio da loja, com busca, categorias, fotos, tamanhos e
+  promoções.
+- A sacola, onde ele informa nome, WhatsApp, entrega ou
+  retirada, endereço, observações e cupom, e escolhe "O quanto
+  antes" ou "Agendar".
+- Depois do primeiro pedido, o aparelho dele lembra nome,
+  WhatsApp e endereço. "Não é você? Limpar" apaga esses dados.
+- A página de acompanhamento ( /p/... ), com as etapas do
+  pedido, os itens, o total e o botão "Falar com a loja". Ela
+  não mostra endereço, telefone nem sobrenome.
+- No cardápio, a faixa "📦 Acompanhe seu pedido" com o último
+  pedido feito nas últimas 12 horas.
+
+
+================================================================
+15. PROBLEMAS COMUNS E O QUE FAZER
+================================================================
+
+"Mudei o produto e o cardápio não mudou."
+  Espere até 1 minuto e recarregue a página do cardápio.
+
+"O pedido do cliente não aparece."
+  Clique em "Atualizar pedidos". Se não aparecer, o cliente
+  pode não ter concluído o envio: peça para tentar de novo.
+
+"O cliente diz que o total mudou."
+  Uma promoção pode ter começado ou acabado naquele minuto. Vale
+  o valor registrado no pedido.
+
+"O link de aprovação pede login."
+  Entre com a conta Google da loja e o pedido abre em seguida.
+
+"O link do PDF não abre."
+  Ele vence 7 dias depois da aprovação, ou o pedido foi
+  cancelado. Use "Gerar novo link do PDF".
+
+"O cliente diz que o link de acompanhamento não funciona."
+  Se o caixa já foi fechado, o pedido foi apagado e a página
+  mostra "Este pedido já foi concluído". É o esperado.
+
+"Hoje a loja não abre."
+  Desmarque o dia em "Dias de funcionamento" ou bloqueie a data
+  (seção 11.3).
+
+"Agenda falhou."
+  Clique em "Agenda falhou · tentar de novo". Se continuar,
+  confira se o Google está conectado (seção 12).
+
+"O painel voltou para a tela de entrada."
+  A sessão de 12 horas acabou. Entre de novo com o Google.
+
+
+================================================================
+16. CUIDADOS IMPORTANTES
+================================================================
+
+- Aprovar, rejeitar e cancelar são sempre decisões da loja. O
+  sistema nunca decide sozinho. A única exceção é a baixa
+  automática de 4 horas, depois que o pedido já saiu ou está
+  pronto.
+- Rejeitar e cancelar não têm volta.
+- Fechar caixa apaga os pedidos fechados do sistema: guarde a
+  planilha.
+- Importar um backup substitui tudo.
+- Apagar uma loja apaga todos os pedidos dela.
+- Faça backups com frequência (ou ligue o backup no Drive).
+- Não compartilhe backups nem planilhas: eles têm dados pessoais
+  dos clientes.
+
+================================================================
+Desenvolvido por Camutze Solutions
+================================================================
