@@ -662,11 +662,10 @@ test('root serves the generic template and only created slugs resolve as stores'
   assert.equal(assetPaths.at(-1), '/pages/privacidade');
   assetPaths.pop();
 
-  // /ajuda é a central de ajuda do painel, nunca uma loja.
+  // /ajuda leva à aba Ajuda do painel (com login), nunca a uma loja.
   const help = await worker.fetch(new Request('https://api.example.workers.dev/ajuda'), env);
-  assert.equal(help.status, 200);
-  assert.equal(assetPaths.at(-1), '/pages/ajuda');
-  assetPaths.pop();
+  assert.equal(help.status, 302);
+  assert.equal(help.headers.get('location'), 'https://api.example.workers.dev/pages/admin#ajuda');
   assert.equal(validUnitSlug('ajuda'), false);
 
   const noPresetStore = await worker.fetch(new Request('https://api.example.workers.dev/hauer'), env);
@@ -3513,6 +3512,11 @@ test('a new order gets a unique short code, and /a/<code> leads the store to the
   }
   // /p/<código> serve a página de acompanhamento, que consulta a API.
   assert.equal(await (await trackingFetch(env, `/p/${order.publicCode}`)).text(), 'asset:/pages/pedido');
+  // A prévia do WhatsApp recebe o endereço completo da imagem.
+  env.ASSETS = { async fetch() { return new Response('<meta property="og:image" content="/src/logo.png" />', { headers: { 'Content-Type': 'text/html' } }); } };
+  const preview = await trackingFetch(env, `/p/${order.publicCode}`);
+  assert.equal(await preview.text(), '<meta property="og:image" content="https://api.example.workers.dev/src/logo.png" />');
+  assert.equal(preview.headers.get('Content-Type'), 'text/html');
 });
 
 test('the public tracking API shows the order without the address, phone, notes or full name', async () => {

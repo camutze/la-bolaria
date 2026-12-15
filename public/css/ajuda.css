@@ -1,0 +1,197 @@
+/* Aba Ajuda do painel (admin.html, data-admin-tab="ajuda"). Tudo dentro de .help, para não
+   mexer no resto do painel. O Tailwind (preflight) zera listas e títulos: por isso eles são
+   redefinidos aqui. */
+.help {
+  --sage: #96b08a;
+  --sage-light: #e6ede2;
+  --forest: #3d5237;
+  --olive: #688048;
+  --olive-dark: #3b4b26;
+  --cream: #fafbf8;
+  --cream-warm: #f5eac8;
+  --gold: #e3b45a;
+  --gold-text: #6b4f1d;
+  --muted: rgba(61, 82, 55, 0.7);
+  max-width: 46rem;
+  margin: 1.5rem auto 0;
+  color: var(--forest);
+  line-height: 1.55;
+}
+.help [hidden] { display: none !important; }
+.help-lead { margin: 0; color: rgba(61, 82, 55, 0.85); text-align: center; }
+
+/* Busca: presa logo abaixo das abas do painel quando a página rola. */
+.help .search-sentinel { height: 1px; margin-top: 0.75rem; }
+.help .search-bar {
+  position: sticky;
+  top: 3.75rem;
+  z-index: 20;
+  margin: 0 -1rem;
+  padding: 0.6rem 1rem;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+.help .search-bar[data-stuck] {
+  background: rgba(250, 251, 248, 0.92);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 24px -22px rgba(61, 82, 55, 0.6);
+}
+.help .search {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.5rem 0 1.1rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 14px 34px -22px rgba(61, 82, 55, 0.6);
+  outline: 1px solid rgba(150, 176, 138, 0.45);
+}
+.help .search:focus-within { outline: 3px solid var(--gold); }
+.help .search svg { flex: none; width: 1.15rem; height: 1.15rem; color: var(--olive); }
+.help .search input {
+  flex: 1;
+  min-width: 0;
+  height: 3.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--forest);
+  font: inherit;
+  font-size: 1rem;
+}
+.help .search input:focus { outline: none; box-shadow: none; }
+.help .search input::-webkit-search-cancel-button { display: none; }
+.help .clear,
+.help .help-link {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--sage-light);
+  color: var(--olive-dark);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.help .clear { flex: none; }
+.help .help-link {
+  min-height: 0;
+  padding: 0.05rem 0.55rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.help .help-link:hover, .help .clear:hover { background: #d7e3d0; }
+.help .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+.help .chip {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid rgba(150, 176, 138, 0.6);
+  border-radius: 9999px;
+  background: #fff;
+  color: var(--forest);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.help .chip:hover { background: var(--sage-light); }
+.help .chip[aria-pressed="true"] { border-color: var(--olive-dark); background: var(--olive-dark); color: #fff; }
+.help .chip:focus-visible, .help .clear:focus-visible, .help .help-link:focus-visible, .help summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.help .status { min-height: 1.4rem; margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--muted); text-align: center; }
+
+/* Listas */
+.help section { margin: 1.75rem 0 0; scroll-margin-top: 8rem; }
+.help h2 {
+  margin: 0 0 0.75rem;
+  color: var(--olive-dark);
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+.help .item {
+  margin: 0 0 0.6rem;
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 16px 40px -32px rgba(61, 82, 55, 0.55);
+  outline: 1px solid rgba(150, 176, 138, 0.25);
+  scroll-margin-top: 8.5rem;
+}
+.help .item[open] { outline-color: rgba(150, 176, 138, 0.6); }
+.help summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.95rem 1.1rem;
+  border-radius: 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.help summary::-webkit-details-marker { display: none; }
+.help summary::after {
+  content: '+';
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-left: auto;
+  border-radius: 9999px;
+  background: var(--sage-light);
+  color: var(--olive-dark);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.help .item[open] summary::after { content: '−'; background: var(--olive-dark); color: #fff; }
+.help .icon { flex: none; font-size: 1.25rem; }
+.help .q { flex: 1; min-width: 0; }
+.help .tag {
+  flex: none;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  background: var(--cream-warm);
+  color: var(--gold-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.help .body { padding: 0 1.1rem 1.1rem; font-size: 0.95rem; color: rgba(61, 82, 55, 0.92); }
+.help .body p { margin: 0 0 0.6rem; }
+.help .body p:last-child { margin-bottom: 0; }
+.help .body ol, .help .body ul { margin: 0 0 0.6rem; padding-left: 1.35rem; }
+.help .body ol { list-style: decimal; }
+.help .body ul { list-style: disc; }
+.help .body li { margin: 0 0 0.35rem; }
+.help .body b { color: var(--olive-dark); }
+.help .btn {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 0.45rem;
+  background: var(--sage-light);
+  color: var(--olive-dark);
+  font-size: 0.88em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.help .note {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.85rem;
+  background: var(--cream-warm);
+  color: var(--gold-text);
+  font-size: 0.88rem;
+}
+.help mark { padding: 0 0.1em; border-radius: 0.25rem; background: rgba(227, 180, 90, 0.45); color: inherit; }
+.help .empty {
+  margin: 1.75rem 0 0;
+  padding: 1.5rem 1.25rem;
+  border-radius: 1.5rem;
+  background: #fff;
+  text-align: center;
+  outline: 1px solid rgba(150, 176, 138, 0.25);
+}
+.help .empty h2 { margin-bottom: 0.4rem; }
+.help .empty p { margin: 0; color: var(--muted); }
+@media (min-width: 768px) {
+  .help .search-bar { top: 4.25rem; margin: 0 -0.75rem; padding: 0.6rem 0.75rem; border-radius: 0 0 1.5rem 1.5rem; }
+}

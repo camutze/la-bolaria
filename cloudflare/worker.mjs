@@ -143,7 +143,11 @@ export default {
           if (kind === 'p') {
             if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
             // A página lê o código do endereço e consulta /api/orders/by-code/<código>.
-            return env.ASSETS.fetch(new Request(new URL('/pages/pedido', url), request));
+            const page = await env.ASSETS.fetch(new Request(new URL('/pages/pedido', url), request));
+            if (!page.ok) return page;
+            // Prévia do WhatsApp: a imagem do og:image precisa do endereço completo.
+            const html = (await page.text()).replaceAll('content="/', `content="${url.origin}/`);
+            return new Response(html, { status: page.status, headers: page.headers });
           }
           if (kind === 'a') return Response.redirect(await approvalRedirectUrl(env, url, value), 302);
           const receipt = value.match(/^([0-9A-Za-z]{10})\.([A-Za-z0-9_-]{16})$/);
@@ -151,11 +155,8 @@ export default {
           return await handleShortReceipt(env, url, origin, receipt[1], receipt[2]);
         }
 
-        // Central de ajuda do painel (tutorial e perguntas frequentes).
-        if (url.pathname === '/ajuda') {
-          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
-          return env.ASSETS.fetch(new Request(new URL('/pages/ajuda', url), request));
-        }
+        // A Ajuda é uma aba do painel (só com login); /ajuda leva até ela.
+        if (url.pathname === '/ajuda') return Response.redirect(new URL('/pages/admin#ajuda', url).href, 302);
 
         // Política de privacidade (o Google Cloud pede o link na tela de consentimento).
         if (url.pathname === '/privacidade') {
