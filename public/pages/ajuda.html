@@ -282,6 +282,11 @@
     .shot--phone .frame { max-width: 15.5rem; border: 7px solid #26331f; border-radius: 1.75rem; box-shadow: 0 22px 44px -26px rgba(38, 51, 31, 0.8); }
     /* Pedaço da tela (um cartão, um botão) */
     .shot--crop .frame { max-width: 24rem; border-radius: 1rem; outline: 1px solid rgba(150, 176, 138, 0.45); box-shadow: 0 18px 40px -28px rgba(61, 82, 55, 0.7); }
+    /* Pedaço largo do computador (um formulário inteiro) e pedaço alto e estreito (uma coluna) */
+    .shot--wide .frame { max-width: var(--shot-max, 46rem); border-radius: 1rem; outline: 1px solid rgba(150, 176, 138, 0.45); box-shadow: 0 18px 40px -28px rgba(61, 82, 55, 0.7); }
+    .shot--narrow .frame { max-width: 17rem; border-radius: 1rem; outline: 1px solid rgba(150, 176, 138, 0.45); box-shadow: 0 18px 40px -28px rgba(61, 82, 55, 0.7); }
+    /* Captura pequena numa pergunta frequente */
+    .body > .shot { margin: 0.85rem 0 0.6rem; }
     /* Tela do computador, com a barra do navegador */
     .shot--browser .frame { border-radius: 0.9rem; outline: 1px solid rgba(61, 82, 55, 0.18); box-shadow: 0 22px 48px -30px rgba(61, 82, 55, 0.75); }
     .shot--browser .frame::before {
@@ -463,6 +468,9 @@
         <div class="body">
           <p>Em <b>Lojas e backup</b>, abra a loja, depois <span class="btn">📅 Funcionamento e agenda de encomendas</span>. Desmarque o dia da semana em <b>Dias de funcionamento</b> ou bloqueie só aquela data em <b>Datas bloqueadas</b>, e clique em <span class="btn">Salvar agenda</span>.</p>
           <p>O cardápio passa a mostrar "Hoje não abrimos" e não aceita pedidos para agora. Isso vale mesmo com a agenda de encomendas desligada.</p>
+          <figure class="shot shot--phone">
+            <div class="frame"><div class="screen"><img src="/ajuda/cliente-fechado.webp?v=1" width="390" height="844" alt="Cardápio no celular com o aviso Hoje não abrimos" loading="lazy" decoding="async" /></div></div>
+          </figure>
           <p class="note">Bloquear uma data não cancela encomendas já marcadas. Confira a lista Agendados e fale com os clientes.</p>
         </div>
       </details>
@@ -501,7 +509,11 @@
       <details class="item" id="acabou-produto" data-topic="cardapio" data-keywords="acabou esgotou indisponivel tirar produto ocultar disponivel">
         <summary><span class="icon" aria-hidden="true">🚫</span><span class="q">Acabou um produto. Como tiro do cardápio?</span></summary>
         <div class="body">
-          <p>Na aba <b>Cardápio</b>, edite o produto e marque-o (ou só o tamanho) como <b>Indisponível</b>. Ele continua cadastrado, mas o cliente não consegue pedir. Quando voltar, marque como disponível de novo.</p>
+          <p>Na aba <b>Cardápio</b>, desligue a chave ao lado de <span class="btn">Editar</span>. O produto continua cadastrado, mas some do cardápio. Quando voltar, ligue a chave de novo.</p>
+          <figure class="shot shot--wide">
+            <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=1" width="656" height="173" alt="Produtos na lista do cardápio, com a chave de disponível ao lado de Editar" loading="lazy" decoding="async" /></div></div>
+          </figure>
+          <p>Para tirar só um tamanho (por exemplo, o Grande), clique em <span class="btn">Editar</span>, desmarque <b>Disponível</b> naquele tamanho e salve.</p>
         </div>
       </details>
 
@@ -530,6 +542,9 @@
         <summary><span class="icon" aria-hidden="true">🔗</span><span class="q">Tem um link que já aplica o cupom?</span></summary>
         <div class="body">
           <p>Sim. Na lista de cupons, clique em <span class="btn">🔗 Link</span>. O cliente que abrir esse link já fica com o cupom guardado, e ele é aplicado sozinho quando houver produtos na sacola. Ótimo para o Instagram e o WhatsApp.</p>
+          <figure class="shot shot--crop">
+            <div class="frame"><div class="screen"><img src="/ajuda/cupom-lista.webp?v=1" width="524" height="273" alt="Cupom na lista, com o botão Link entre Copiar e Editar" loading="lazy" decoding="async" /></div></div>
+          </figure>
         </div>
       </details>
 
@@ -618,7 +633,7 @@
                 <p class="note">💡 A saudação e o nome podem ser trocados em <b>Lojas e backup</b> &gt; <b>Boas-vindas do painel</b>.</p>
               </div>
               <figure class="shot shot--phone">
-                <div class="frame"><div class="screen"><img src="/ajuda/tela-de-espera.webp?v=1" width="390" height="844" alt="Tela de boas-vindas do painel, com o logo e a saudação" loading="lazy" decoding="async" /></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/tela-de-espera.webp?v=2" width="390" height="844" alt="Tela de boas-vindas do painel, com o logo e a saudação" loading="lazy" decoding="async" /></div></div>
               </figure>
             </li>
             <li class="wide">
@@ -633,7 +648,83 @@
                 </ol>
               </div>
               <figure class="shot shot--browser">
-                <div class="frame"><div class="screen"><img src="/ajuda/painel-abas.webp?v=1" width="1280" height="520" alt="Painel no computador, com as abas, as listas de pedidos e os botões do topo" loading="lazy" decoding="async" /><span class="pin" data-shot="painel-abas" data-pin="1" style="left: 7.3%; top: 35.2%" aria-hidden="true">1</span><span class="pin" data-shot="painel-abas" data-pin="2" style="left: 9.2%; top: 75.0%" aria-hidden="true">2</span><span class="pin" data-shot="painel-abas" data-pin="3" style="left: 70.7%; top: 54.8%" aria-hidden="true">3</span><span class="pin" data-shot="painel-abas" data-pin="4" style="left: 79.8%; top: 6.7%" aria-hidden="true">4</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/painel-abas.webp?v=2" width="1280" height="520" alt="Painel no computador, com as abas, as listas de pedidos e os botões do topo" loading="lazy" decoding="async" /><span class="pin" data-shot="painel-abas" data-pin="1" style="left: 7.3%; top: 35.2%" aria-hidden="true">1</span><span class="pin" data-shot="painel-abas" data-pin="2" style="left: 9.2%; top: 75.0%" aria-hidden="true">2</span><span class="pin" data-shot="painel-abas" data-pin="3" style="left: 70.7%; top: 54.8%" aria-hidden="true">3</span><span class="pin" data-shot="painel-abas" data-pin="4" style="left: 79.8%; top: 6.7%" aria-hidden="true">4</span></div></div>
+              </figure>
+            </li>
+          </ol>
+        </div>
+      </details>
+      <details class="item" id="tutorial-cliente" data-topic="pedidos cardapio" data-keywords="cliente ve linktree cardapio sacola pedido enviar whatsapp fechado hoje nao abrimos">
+        <summary><span class="icon" aria-hidden="true">📱</span><span class="q">O que o cliente vê</span><span class="tag">Cliente</span></summary>
+        <div class="body">
+          <ol class="guide">
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O Linktree da loja</h3>
+                <p>Cada loja tem o seu link (por exemplo, <b>la.bolaria.workers.dev/exemplo</b>), com os botões configurados em <b>Lojas e backup</b>. Botão sem link não aparece.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>O botão do <b>Cardápio</b> abre o cardápio já na loja certa.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-linktree.webp?v=1" width="390" height="844" alt="Linktree da loja no celular, com os botões do cardápio, localização, iFood e Instagram" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-linktree" data-pin="1" style="left: 4.6%; top: 36.6%" aria-hidden="true">1</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O cardápio</h3>
+                <p>O cliente vê todos os produtos com foto, preço e tamanhos. As promoções do dia aparecem em destaque.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><b>Ofertas de hoje</b>: os descontos automáticos que estão valendo.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>Busca por sabor ou ingrediente.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>Categorias, mais o filtro <b>Promoções</b> quando há desconto no ar.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-cardapio.webp?v=1" width="390" height="844" alt="Topo do cardápio no celular, com a faixa Ofertas de hoje, a busca e as categorias" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-cardapio" data-pin="1" style="left: 3.6%; top: 73.9%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-cardapio" data-pin="2" style="left: 3.6%; top: 88.3%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-cardapio" data-pin="3" style="left: 3.0%; top: 95.2%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>A sacola</h3>
+                <p>Ao tocar em adicionar, o produto vai para a sacola. Nela o cliente confere os itens e escolhe como e quando quer receber.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>Os itens, com o preço riscado quando há promoção.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Retirar na loja</b> ou <b>Entrega</b> (com o endereço).</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><b>O quanto antes</b> ou <b>Agendar</b>, quando a loja aceita encomendas.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-sacola.webp?v=1" width="390" height="844" alt="Sacola aberta no celular, com dois produtos e as opções de retirada, entrega e agendamento" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-sacola" data-pin="1" style="left: 4.6%; top: 30.8%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-sacola" data-pin="2" style="left: 4.6%; top: 58.1%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-sacola" data-pin="3" style="left: 4.6%; top: 68.1%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Enviar o pedido</h3>
+                <p>O cliente informa o nome e o WhatsApp (obrigatório). O celular guarda esses dados para o próximo pedido.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>WhatsApp com DDD.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Tem um cupom de desconto?</b> abre o campo do cupom.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Enviar pedido pelo WhatsApp</span> registra o pedido e abre a conversa com a loja, com a mensagem pronta.</span></li>
+                </ol>
+                <p class="note">💡 O pedido só chega à loja quando o cliente toca em enviar no WhatsApp. Ele já aparece em <b>Pendentes</b> no painel.</p>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-enviar.webp?v=1" width="390" height="844" alt="Fim da sacola no celular, com nome, WhatsApp, cupom, subtotal e o botão Enviar pedido pelo WhatsApp" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-enviar" data-pin="1" style="left: 4.6%; top: 64.1%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-enviar" data-pin="2" style="left: 4.6%; top: 69.2%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-enviar" data-pin="3" style="left: 4.6%; top: 96.9%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Quando a loja não abre</h3>
+                <p>Nos dias marcados como fechados (veja <a href="#tutorial-agenda">Funcionamento e agenda</a>), o cardápio avisa logo no topo e não aceita pedidos para agora.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>O selo <b>Fechado hoje</b> no topo.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>O aviso <b>Hoje não abrimos</b>.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>Com a agenda ligada, o cliente pode montar um pedido agendado; com ela desligada, aparece <b>Falar com a loja</b>.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--phone">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-fechado.webp?v=1" width="390" height="844" alt="Cardápio no celular num dia fechado, com o selo Fechado hoje e o aviso Hoje não abrimos" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-fechado" data-pin="1" style="left: 48.6%; top: 4.0%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-fechado" data-pin="2" style="left: 3.6%; top: 80.2%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-fechado" data-pin="3" style="left: 9.0%; top: 93.3%" aria-hidden="true">3</span></div></div>
               </figure>
             </li>
           </ol>
@@ -651,7 +742,7 @@
               </div>
                 <div class="chat">
                   <p class="chat-who">Mensagem do cliente para a loja</p>
-                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1512120654</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/lxTCGgBE1T</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/lxTCGgBE1T</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1512222822</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/GdrUx0GGWl</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/GdrUx0GGWl</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
                 </div>
             </li>
             <li>
@@ -666,7 +757,7 @@
                 </ol>
               </div>
               <figure class="shot shot--crop">
-                <div class="frame"><div class="screen"><img src="/ajuda/pedido-pendente.webp?v=1" width="338" height="660" alt="Cartão de um pedido pendente de entrega, com o campo do frete e os botões" loading="lazy" decoding="async" /><span class="pin" data-shot="pedido-pendente" data-pin="1" style="left: 7.4%; top: 77.6%" aria-hidden="true">1</span><span class="pin" data-shot="pedido-pendente" data-pin="2" style="left: 7.4%; top: 93.1%" aria-hidden="true">2</span><span class="pin" data-shot="pedido-pendente" data-pin="3" style="left: 7.4%; top: 85.4%" aria-hidden="true">3</span><span class="pin" data-shot="pedido-pendente" data-pin="4" style="left: 35.1%; top: 93.1%" aria-hidden="true">4</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/pedido-pendente.webp?v=2" width="338" height="660" alt="Cartão de um pedido pendente de entrega, com o campo do frete e os botões" loading="lazy" decoding="async" /><span class="pin" data-shot="pedido-pendente" data-pin="1" style="left: 7.4%; top: 77.6%" aria-hidden="true">1</span><span class="pin" data-shot="pedido-pendente" data-pin="2" style="left: 7.4%; top: 93.1%" aria-hidden="true">2</span><span class="pin" data-shot="pedido-pendente" data-pin="3" style="left: 7.4%; top: 85.4%" aria-hidden="true">3</span><span class="pin" data-shot="pedido-pendente" data-pin="4" style="left: 35.1%; top: 93.1%" aria-hidden="true">4</span></div></div>
               </figure>
             </li>
             <li>
@@ -680,11 +771,11 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Mensagem da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1512120654</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/lxTCGgBE1T</u><br><br>📄 PDF do pedido (link válido até 22/12/2026, 12:11:14):<br><u>https://la.bolaria.workers.dev/r/lxTCGgBE1T.fEfyZkAbJc-NZP4X</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1512222822</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/GdrUx0GGWl</u><br><br>📄 PDF do pedido (link válido até 22/12/2026, 22:32:37):<br><u>https://la.bolaria.workers.dev/r/GdrUx0GGWl.r-fbsHURnT7FFWue</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
-                <div class="frame"><div class="screen"><img src="/ajuda/mensagem-aprovacao.webp?v=1" width="300" height="608" alt="Mensagem de aprovação no painel, com os botões de WhatsApp, copiar e PDF" loading="lazy" decoding="async" /><span class="pin" data-shot="mensagem-aprovacao" data-pin="1" style="left: 6.0%; top: 84.6%" aria-hidden="true">1</span><span class="pin" data-shot="mensagem-aprovacao" data-pin="2" style="left: 6.0%; top: 77.2%" aria-hidden="true">2</span><span class="pin" data-shot="mensagem-aprovacao" data-pin="3" style="left: 10.3%; top: 58.3%" aria-hidden="true">3</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/mensagem-aprovacao.webp?v=2" width="300" height="608" alt="Mensagem de aprovação no painel, com os botões de WhatsApp, copiar e PDF" loading="lazy" decoding="async" /><span class="pin" data-shot="mensagem-aprovacao" data-pin="1" style="left: 6.0%; top: 84.6%" aria-hidden="true">1</span><span class="pin" data-shot="mensagem-aprovacao" data-pin="2" style="left: 6.0%; top: 77.2%" aria-hidden="true">2</span><span class="pin" data-shot="mensagem-aprovacao" data-pin="3" style="left: 10.3%; top: 58.3%" aria-hidden="true">3</span></div></div>
               </figure>
             </li>
             <li>
@@ -711,7 +802,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Aviso da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1512103554</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/a4hrC5cjaf</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1512205722</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/eAzYEfidq4</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -728,8 +819,51 @@
                 <p class="note">🔒 A página nunca mostra o endereço, o telefone nem o sobrenome do cliente. Depois do fechamento de caixa, ela avisa que o pedido foi concluído.</p>
               </div>
               <figure class="shot shot--phone">
-                <div class="frame"><div class="screen"><img src="/ajuda/cliente-acompanha.webp?v=1" width="390" height="844" alt="Página de acompanhamento do pedido no celular do cliente, com a linha do tempo das etapas" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-acompanha" data-pin="1" style="left: 8.7%; top: 56.5%" aria-hidden="true">1</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-acompanha.webp?v=2" width="390" height="844" alt="Página de acompanhamento do pedido no celular do cliente, com a linha do tempo das etapas" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-acompanha" data-pin="1" style="left: 8.7%; top: 56.5%" aria-hidden="true">1</span></div></div>
               </figure>
+            </li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="item" id="tutorial-encomendas" data-topic="encomendas pedidos" data-keywords="encomenda agendar agendado agendados data horario faixa google agenda lista">
+        <summary><span class="icon" aria-hidden="true">📅</span><span class="q">Encomendas (pedidos agendados)</span><span class="tag">Encomendas</span></summary>
+        <div class="body">
+          <ol class="guide">
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O cliente escolhe o dia e o horário</h3>
+                <p>Com a agenda da loja ligada, a sacola mostra a opção <b>Agendar</b>. Produto <b>sob encomenda</b> só pode ser pedido assim.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Agendar</span>.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>O dia: só aparecem os dias com vaga e respeitando a antecedência.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>A faixa de horário. Faixa cheia aparece como esgotada.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-agendar.webp?v=1" width="374" height="304" alt="Escolha do dia e da faixa de horário na sacola do cardápio" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-agendar" data-pin="1" style="left: 50.5%; top: 19.7%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-agendar" data-pin="2" style="left: 27.6%; top: 51.0%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-agendar" data-pin="3" style="left: 5.9%; top: 76.6%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>A encomenda no painel</h3>
+                <p>A encomenda chega em <b>Pendentes</b> como qualquer pedido e é aprovada do mesmo jeito. Depois de aprovada, fica na lista <b>Agendados</b>, organizada pela data marcada.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>A data e a faixa combinadas.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><span class="btn">📅 Adicionar ao Google Agenda</span>, quando o Google não está conectado.</span></li>
+                </ol>
+                <p class="note">💡 Com o Google conectado (veja <a href="#tutorial-google">Google Drive e Agenda</a>), o evento é criado sozinho ao aprovar e apagado se o pedido for cancelado.</p>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/agendados.webp?v=1" width="338" height="458" alt="Encomenda aprovada na lista Agendados, com a data marcada e o botão do Google Agenda" loading="lazy" decoding="async" /><span class="pin" data-shot="agendados" data-pin="1" style="left: 7.4%; top: 19.9%" aria-hidden="true">1</span><span class="pin" data-shot="agendados" data-pin="2" style="left: 7.4%; top: 62.4%" aria-hidden="true">2</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>No dia da encomenda</h3>
+                <p>No dia marcado, a encomenda aparece também em <b>Em andamento</b>, com os mesmos botões de etapa dos outros pedidos (veja <a href="#tutorial-pedido">Do pedido à entrega</a>).</p>
+                <p class="note">⚠️ Encomendas aprovadas para depois de hoje não entram no fechamento de caixa: elas fecham no caixa do dia delas.</p>
+              </div>
             </li>
           </ol>
         </div>
@@ -738,26 +872,64 @@
       <details class="item" id="tutorial-caixa" data-topic="caixa" data-keywords="fechar caixa passo a passo planilha">
         <summary><span class="icon" aria-hidden="true">💰</span><span class="q">Fechar o caixa</span><span class="tag">Caixa</span></summary>
         <div class="body">
-          <ol>
-            <li>Confira se não ficou pedido em <b>Pendentes</b> que deveria ter sido decidido.</li>
-            <li>Clique em <span class="btn">Fechar caixa</span>, na aba Pedidos.</li>
-            <li>Informe o nome de quem fecha (o painel lembra neste computador).</li>
-            <li>Salve a planilha que o painel baixa. Ela tem quatro abas: Resumo, Pedidos, Itens e Produtos.</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Confira os pendentes e feche</h3>
+                <p>No fim do dia, veja se não ficou nenhum pedido em <b>Pendentes</b> que precisava ser decidido. Depois, na aba <b>Pedidos</b>:</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Fechar caixa</span>. O painel pergunta o nome de quem fecha (e lembra neste computador).</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/fechar-caixa.webp?v=1" width="1112" height="198" alt="Topo da aba Pedidos, com os botões Atualizar pedidos e Fechar caixa" loading="lazy" decoding="async" /><span class="pin" data-shot="fechar-caixa" data-pin="1" style="left: 73.8%; top: 54.0%" aria-hidden="true">1</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Guarde a planilha</h3>
+                <p>O painel baixa uma planilha do Excel com quatro abas: <b>Resumo</b> (contagens e valores), <b>Pedidos</b>, <b>Itens</b> e <b>Produtos</b> (quanto saiu de cada um).</p>
+                <p class="note">⚠️ Os pedidos fechados são apagados do sistema depois do download: a planilha passa a ser o registro deles. Guarde-a numa pasta do computador ou do Drive.</p>
+                <p class="note">Pedidos pendentes e encomendas para depois de hoje nunca entram no fechamento.</p>
+              </div>
+            </li>
           </ol>
-          <p class="note">Os pedidos fechados são apagados do sistema depois do download. A planilha é o registro deles.</p>
         </div>
       </details>
 
-      <details class="item" id="tutorial-produto" data-topic="cardapio" data-keywords="produto novo cadastrar adicionar tamanho baby medio grande categoria">
+      <details class="item" id="tutorial-produto" data-topic="cardapio" data-keywords="produto novo cadastrar adicionar tamanho baby medio grande categoria foto editar">
         <summary><span class="icon" aria-hidden="true">🧁</span><span class="q">Cadastrar um produto</span><span class="tag">Cardápio</span></summary>
         <div class="body">
-          <ol>
-            <li>Na aba <b>Cardápio</b>, clique em <span class="btn">Adicionar produto</span>.</li>
-            <li>Preencha nome, categoria, descrição e preço. Se a categoria não existir, crie em <span class="btn">Adicionar categoria</span>.</li>
-            <li>Envie a foto (JPG, PNG ou WebP, até 5 MB).</li>
-            <li>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço) ou <span class="btn">Usar Baby, Médio e Grande</span>.</li>
-            <li>Marque <b>Sob encomenda</b> se o cliente precisar escolher data e horário.</li>
-            <li>Clique em <span class="btn">Salvar produto</span>. Em até 1 minuto ele aparece no cardápio de todas as lojas.</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>A lista de produtos</h3>
+                <p>Na aba <b>Cardápio</b> ficam todos os produtos, que valem para todas as lojas. Para um produto novo, clique em <span class="btn">Adicionar produto</span>.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Editar</span> abre o produto no formulário.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>A chave liga e desliga o produto no cardápio (por exemplo, quando acaba).</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=1" width="656" height="173" alt="Dois produtos na lista do cardápio, com os botões Editar e a chave de disponível" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-lista" data-pin="1" style="left: 70.6%; top: 26.6%" aria-hidden="true">1</span><span class="pin" data-shot="produto-lista" data-pin="2" style="left: 81.0%; top: 26.6%" aria-hidden="true">2</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Preencha o produto</h3>
+                <p>Preencha nome, categoria, descrição e preço. Se a categoria não existir, crie em <span class="btn">Adicionar categoria</span>, mais abaixo.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>O nome que o cliente vê.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço) ou <span class="btn">Usar Baby, Médio e Grande</span>. Com tamanhos, o campo Preço deixa de ser usado.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>A foto: JPG, PNG ou WebP de até 5 MB.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><b>Sob encomenda</b>: o cliente precisa escolher data e horário.</span></li>
+                  <li><span class="n" aria-hidden="true">5</span><span><span class="btn">Salvar produto</span>. Em até 1 minuto ele aparece no cardápio de todas as lojas.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--narrow">
+                <div class="frame"><div class="screen"><img src="/ajuda/produto-form.webp?v=1" width="372" height="1305" alt="Formulário do produto Bolo de Cenoura, com tamanhos, foto e o botão Salvar produto" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-form" data-pin="1" style="left: 5.8%; top: 8.7%" aria-hidden="true">1</span><span class="pin" data-shot="produto-form" data-pin="2" style="left: 9.3%; top: 48.2%" aria-hidden="true">2</span><span class="pin" data-shot="produto-form" data-pin="3" style="left: 5.8%; top: 68.3%" aria-hidden="true">3</span><span class="pin" data-shot="produto-form" data-pin="4" style="left: 9.3%; top: 90.6%" aria-hidden="true">4</span><span class="pin" data-shot="produto-form" data-pin="5" style="left: 5.8%; top: 96.2%" aria-hidden="true">5</span></div></div>
+              </figure>
+            </li>
           </ol>
         </div>
       </details>
@@ -765,68 +937,157 @@
       <details class="item" id="tutorial-planilha" data-topic="cardapio" data-keywords="planilha precos excel importar baixar reajuste">
         <summary><span class="icon" aria-hidden="true">📊</span><span class="q">Preços pela planilha</span><span class="tag">Cardápio</span></summary>
         <div class="body">
-          <ol>
-            <li>Na aba <b>Cardápio</b>, em <b>📊 Preços pela planilha</b>, clique em <span class="btn">📤 Baixar planilha</span>.</li>
-            <li>No Excel, mude só as colunas <b>Preço</b> e <b>Disponível</b>. Não mexa no "Código (não altere)".</li>
-            <li>Volte ao painel e clique em <span class="btn">Importar planilha</span>.</li>
-            <li>Confira a lista "de → para" e clique em OK. Se algum preço mudar 30% ou mais, o painel pede para digitar <b>APLICAR</b>.</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Baixe, mude e importe</h3>
+                <p>Na aba <b>Cardápio</b>, em <b>📊 Preços pela planilha</b>:</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">📤 Baixar planilha</span>. No Excel (ou no Google Planilhas), mude só as colunas <b>Preço</b> e <b>Disponível</b>. Não mexa no "Código (não altere)".</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><span class="btn">📥 Importar planilha</span> com o arquivo salvo (.xlsx ou .csv).</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>Confira a lista "de → para". Linhas que não batem com o cardápio são ignoradas e listadas.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><span class="btn">Aplicar</span>. Se algum preço mudar 30% ou mais, o painel pede para digitar <b>APLICAR</b>.</span></li>
+                </ol>
+                <p class="note">A planilha não cria produtos novos: eles continuam sendo cadastrados no painel.</p>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/planilha.webp?v=1" width="1100" height="559" alt="Preços pela planilha, com a conferência das mudanças antes de aplicar" loading="lazy" decoding="async" /><span class="pin" data-shot="planilha" data-pin="1" style="left: 67.5%; top: 11.8%" aria-hidden="true">1</span><span class="pin" data-shot="planilha" data-pin="2" style="left: 81.9%; top: 11.8%" aria-hidden="true">2</span><span class="pin" data-shot="planilha" data-pin="3" style="left: 5.5%; top: 58.9%" aria-hidden="true">3</span><span class="pin" data-shot="planilha" data-pin="4" style="left: 4.4%; top: 87.2%" aria-hidden="true">4</span></div></div>
+              </figure>
+            </li>
           </ol>
-          <p>Linhas que não batem com o cardápio são ignoradas e listadas. A planilha não cria produtos novos.</p>
         </div>
       </details>
 
-      <details class="item" id="tutorial-cupom" data-topic="cupons" data-keywords="cupom criar codigo desconto expirar usos minimo">
+      <details class="item" id="tutorial-cupom" data-topic="cupons" data-keywords="cupom criar codigo desconto expirar usos minimo link">
         <summary><span class="icon" aria-hidden="true">🎟️</span><span class="q">Criar um cupom</span><span class="tag">Cupons</span></summary>
         <div class="body">
-          <ol>
-            <li>Na aba <b>Cupons</b>, escolha <span class="btn">🎟️ Cupons com código</span>.</li>
-            <li>Digite o código (letras maiúsculas, números, - e _) ou use <span class="btn">🎲 Gerar</span>. O código não muda depois.</li>
-            <li>Escolha o desconto: <b>% do pedido</b> ou <b>R$ fixo</b>. Se quiser, um pedido mínimo.</li>
-            <li>Escolha a loja ou "Todas as lojas".</li>
-            <li>Em <b>Expira por</b>, marque data e hora, número de usos, os dois ou nenhum.</li>
-            <li>Confira a prévia e clique em <span class="btn">Criar cupom</span>.</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Preencha o cupom</h3>
+                <p>Na aba <b>Cupons</b>, escolha <span class="btn">🎟️ Cupons com código</span>.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>O código (letras maiúsculas, números, - e _) ou <span class="btn">🎲 Gerar</span>. O código não muda depois.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>O desconto: <b>% do pedido</b> ou <b>R$ fixo</b>. Se quiser, um pedido mínimo.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>A loja, ou "Todas as lojas".</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><b>Expira por</b>: data e hora, número de usos, os dois ou nenhum.</span></li>
+                  <li><span class="n" aria-hidden="true">5</span><span><span class="btn">Criar cupom</span>.</span></li>
+                  <li><span class="n" aria-hidden="true">6</span><span>A prévia mostra como o cupom vai ficar.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/cupom-form.webp?v=1" width="1096" height="605" alt="Formulário de novo cupom preenchido, com a prévia do tíquete" loading="lazy" decoding="async" /><span class="pin" data-shot="cupom-form" data-pin="1" style="left: 3.8%; top: 26.5%" aria-hidden="true">1</span><span class="pin" data-shot="cupom-form" data-pin="2" style="left: 4.2%; top: 39.8%" aria-hidden="true">2</span><span class="pin" data-shot="cupom-form" data-pin="3" style="left: 35.0%; top: 53.0%" aria-hidden="true">3</span><span class="pin" data-shot="cupom-form" data-pin="4" style="left: 5.0%; top: 65.4%" aria-hidden="true">4</span><span class="pin" data-shot="cupom-form" data-pin="5" style="left: 3.8%; top: 89.0%" aria-hidden="true">5</span><span class="pin" data-shot="cupom-form" data-pin="6" style="left: 68.1%; top: 34.4%" aria-hidden="true">6</span></div></div>
+              </figure>
+            </li>
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Divulgue e acompanhe</h3>
+                <p>Na lista, cada cupom mostra quantos usos já foram aprovados e quantos estão reservados por pedidos pendentes.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">📋 Copiar</span> copia o código.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><span class="btn">🔗 Link</span> copia um link do cardápio que já aplica o cupom. Ótimo para o Instagram.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">⏸️ Pausar</span> suspende o cupom sem apagar.</span></li>
+                </ol>
+                <p class="note">O desconto vale só sobre os produtos, nunca sobre o frete.</p>
+              </div>
+              <figure class="shot shot--wide" style="--shot-max: 34rem">
+                <div class="frame"><div class="screen"><img src="/ajuda/cupom-lista.webp?v=1" width="524" height="273" alt="Cupom BOLO10 na lista, com os botões Copiar, Link, Editar, Pausar e Excluir" loading="lazy" decoding="async" /><span class="pin" data-shot="cupom-lista" data-pin="1" style="left: 24.1%; top: 73.9%" aria-hidden="true">1</span><span class="pin" data-shot="cupom-lista" data-pin="2" style="left: 40.6%; top: 73.9%" aria-hidden="true">2</span><span class="pin" data-shot="cupom-lista" data-pin="3" style="left: 69.5%; top: 73.9%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
           </ol>
-          <p>Na lista dá para copiar, gerar o link, editar, pausar e excluir.</p>
         </div>
       </details>
 
       <details class="item" id="tutorial-promocao" data-topic="cupons cardapio" data-keywords="promocao desconto automatico oferta dia da semana terca produtos">
         <summary><span class="icon" aria-hidden="true">🏷️</span><span class="q">Criar uma promoção (desconto automático)</span><span class="tag">Cupons</span></summary>
         <div class="body">
-          <ol>
-            <li>Na aba <b>Cupons</b>, escolha <span class="btn">🏷️ Descontos automáticos</span>.</li>
-            <li>Escolha <b>% do preço</b> ou <b>R$ por item</b>.</li>
-            <li>Em <b>Aplica em</b>, escolha <span class="btn">🏪 Loja toda</span> ou <span class="btn">🧁 Produtos escolhidos</span> e marque os produtos.</li>
-            <li>Em <b>Quando vale</b>, defina começo, fim e os dias da semana (por exemplo, só às terças).</li>
-            <li>Confira "Assim aparece no cardápio" e clique em <span class="btn">Criar desconto</span>.</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Monte o desconto</h3>
+                <p>Na aba <b>Cupons</b>, escolha <span class="btn">🏷️ Descontos automáticos</span>. Dê um nome, que o cliente vê, e escolha a loja.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span>O desconto: <b>% do preço</b> ou <b>R$ por item</b>.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Aplica em</b>: <span class="btn">🏪 Loja toda</span> ou <span class="btn">🧁 Produtos escolhidos</span>.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>Busque e marque os produtos.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><b>Quando vale</b>: começo, fim e os dias da semana (por exemplo, só às terças).</span></li>
+                  <li><span class="n" aria-hidden="true">5</span><span><b>Assim aparece no cardápio</b>: a prévia do cartão e da faixa "Ofertas de hoje".</span></li>
+                  <li><span class="n" aria-hidden="true">6</span><span><span class="btn">Criar desconto</span>.</span></li>
+                </ol>
+                <p class="note">Se dois descontos valem para o mesmo produto, fica o maior. Um cupom, se o cliente tiver, entra depois.</p>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/promocao-form.webp?v=1" width="1096" height="862" alt="Formulário de desconto automático para o Pudim às terças, com a prévia no cardápio" loading="lazy" decoding="async" /><span class="pin" data-shot="promocao-form" data-pin="1" style="left: 24.8%; top: 30.2%" aria-hidden="true">1</span><span class="pin" data-shot="promocao-form" data-pin="2" style="left: 14.4%; top: 39.5%" aria-hidden="true">2</span><span class="pin" data-shot="promocao-form" data-pin="3" style="left: 4.9%; top: 56.3%" aria-hidden="true">3</span><span class="pin" data-shot="promocao-form" data-pin="4" style="left: 5.0%; top: 84.9%" aria-hidden="true">4</span><span class="pin" data-shot="promocao-form" data-pin="5" style="left: 68.1%; top: 41.6%" aria-hidden="true">5</span><span class="pin" data-shot="promocao-form" data-pin="6" style="left: 3.8%; top: 92.3%" aria-hidden="true">6</span></div></div>
+              </figure>
+            </li>
           </ol>
-          <p>No cardápio aparecem a faixa "Ofertas de hoje", o filtro "Promoções" e o preço riscado.</p>
         </div>
       </details>
 
       <details class="item" id="tutorial-loja" data-topic="lojas" data-keywords="loja nova criar whatsapp instagram ifood botoes links linktree">
         <summary><span class="icon" aria-hidden="true">🏪</span><span class="q">Criar e configurar uma loja</span><span class="tag">Lojas</span></summary>
         <div class="body">
-          <ol>
-            <li>Na aba <b>Lojas e backup</b>, preencha <b>Nome da loja</b> e <b>Endereço do link</b> (letras minúsculas, números e hífens, por exemplo <i>sao-jose</i>) e clique em <span class="btn">Criar loja</span>.</li>
-            <li>Preencha o WhatsApp da loja (para onde vão os pedidos) e os links (Instagram, iFood e outros). Botão sem link não aparece.</li>
-            <li>Se quiser, adicione até 20 <b>Botões personalizados</b> (o link começa com https://) e o endereço de origem das entregas.</li>
-            <li>Clique em <span class="btn">Salvar alterações</span> e confira em <span class="btn">Ver cardápio</span>.</li>
-            <li>Configure os dias de funcionamento (próximo passo a passo).</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Crie a loja</h3>
+                <p>Na aba <b>Lojas e backup</b>, em <b>Lojas</b>:</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><b>Nome da loja</b>.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Endereço do link</b>: letras minúsculas, números e hífens (por exemplo, <i>sao-jose</i>). Embaixo aparece o link completo.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Criar loja</span>.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/loja-criar.webp?v=1" width="1056" height="142" alt="Formulário para criar a loja São José, com o endereço do link" loading="lazy" decoding="async" /><span class="pin" data-shot="loja-criar" data-pin="1" style="left: 3.0%; top: 48.6%" aria-hidden="true">1</span><span class="pin" data-shot="loja-criar" data-pin="2" style="left: 63.7%; top: 48.6%" aria-hidden="true">2</span><span class="pin" data-shot="loja-criar" data-pin="3" style="left: 88.1%; top: 47.9%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Os botões do Linktree</h3>
+                <p>A loja ganha um cartão com os botões dela. Preencha o WhatsApp (para onde vão os pedidos) e os links. Botão sem link não aparece para o cliente.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Salvar alterações</span>. Ao lado, <span class="btn">Ver cardápio</span> abre o cardápio da loja.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>O WhatsApp da loja, com DDD.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Editar botão</span> (ou <span class="btn">Adicionar botão</span>) muda o link e o texto de cada botão.</span></li>
+                </ol>
+                <p class="note">Mais abaixo no cartão: o endereço de origem das entregas (usado na rota) e até 20 <b>Botões personalizados</b> (o link começa com https://).</p>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/loja-links.webp?v=1" width="500" height="414" alt="Cartão da loja Exemplo, com o WhatsApp, os links e o botão Salvar alterações" loading="lazy" decoding="async" /><span class="pin" data-shot="loja-links" data-pin="1" style="left: 67.8%; top: 8.2%" aria-hidden="true">1</span><span class="pin" data-shot="loja-links" data-pin="2" style="left: 12.8%; top: 28.3%" aria-hidden="true">2</span><span class="pin" data-shot="loja-links" data-pin="3" style="left: 76.8%; top: 88.2%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Dias de funcionamento</h3>
+                <p>Por fim, configure os dias em que a loja abre (próximo passo a passo).</p>
+              </div>
+            </li>
           </ol>
         </div>
       </details>
 
-      <details class="item" id="tutorial-agenda" data-topic="lojas encomendas" data-keywords="agenda funcionamento dias faixas horario vagas antecedencia encomendas ligar">
+      <details class="item" id="tutorial-agenda" data-topic="lojas encomendas" data-keywords="agenda funcionamento dias faixas horario vagas antecedencia encomendas ligar feriado folga">
         <summary><span class="icon" aria-hidden="true">📅</span><span class="q">Funcionamento e agenda de encomendas</span><span class="tag">Lojas</span></summary>
         <div class="body">
-          <ol>
-            <li>Em <b>Lojas e backup</b>, abra <span class="btn">📅 Funcionamento e agenda de encomendas</span> da loja.</li>
-            <li><b>Dias de funcionamento:</b> desmarque os dias em que a loja não abre.</li>
-            <li><b>Datas bloqueadas:</b> adicione feriados e folgas.</li>
-            <li>Para aceitar encomendas, marque <b>Aceitar pedidos agendados pelo cardápio</b> e defina a <b>Antecedência mínima (horas)</b> e os <b>Dias à frente na agenda</b>.</li>
-            <li><b>Faixas de horário:</b> até 8, cada uma com o limite de pedidos por dia (<span class="btn">+ Adicionar faixa</span>).</li>
-            <li>Clique em <span class="btn">Salvar agenda</span>.</li>
+          <ol class="guide">
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Abra a agenda da loja</h3>
+                <p>Em <b>Lojas e backup</b>, no cartão da loja, abra <span class="btn">📅 Funcionamento e agenda de encomendas</span>.</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><b>Aceitar pedidos agendados pelo cardápio</b> liga as encomendas. Defina a <b>Antecedência mínima (horas)</b> e os <b>Dias à frente na agenda</b>.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Dias de funcionamento</b>: desmarque os dias em que a loja não abre. Vale mesmo com a agenda desligada.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><b>Faixas de horário</b>: até 8, cada uma com o limite de pedidos por dia (<span class="btn">+ Adicionar faixa</span>).</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><b>Datas bloqueadas</b>: feriados e folgas.</span></li>
+                  <li><span class="n" aria-hidden="true">5</span><span><span class="btn">Salvar agenda</span>.</span></li>
+                </ol>
+                <p class="note">⚠️ Remover uma faixa ou bloquear uma data não cancela encomendas já marcadas. Confira a lista Agendados e fale com os clientes.</p>
+              </div>
+              <figure class="shot shot--narrow">
+                <div class="frame"><div class="screen"><img src="/ajuda/loja-agenda.webp?v=1" width="310" height="800" alt="Agenda da loja aberta, com os dias de funcionamento, as faixas de horário e as datas bloqueadas" loading="lazy" decoding="async" /><span class="pin" data-shot="loja-agenda" data-pin="1" style="left: 6.1%; top: 11.6%" aria-hidden="true">1</span><span class="pin" data-shot="loja-agenda" data-pin="2" style="left: 9.4%; top: 38.9%" aria-hidden="true">2</span><span class="pin" data-shot="loja-agenda" data-pin="3" style="left: 6.1%; top: 62.4%" aria-hidden="true">3</span><span class="pin" data-shot="loja-agenda" data-pin="4" style="left: 6.1%; top: 87.6%" aria-hidden="true">4</span><span class="pin" data-shot="loja-agenda" data-pin="5" style="left: 6.1%; top: 94.9%" aria-hidden="true">5</span></div></div>
+              </figure>
+            </li>
           </ol>
         </div>
       </details>
@@ -834,13 +1095,35 @@
       <details class="item" id="tutorial-google" data-topic="backup encomendas" data-keywords="google drive agenda conectar backup automatico pasta">
         <summary><span class="icon" aria-hidden="true">📁</span><span class="q">Google Drive e Agenda</span><span class="tag">Backup</span></summary>
         <div class="body">
-          <ol>
-            <li>Em <b>Lojas e backup</b> &gt; <b>Google Drive e Agenda</b>, clique em <span class="btn">🔗 Conectar Google</span>.</li>
-            <li>Entre com a <b>mesma conta Google do painel</b> e autorize. O site só mexe nos arquivos que ele mesmo cria e nos eventos da agenda.</li>
-            <li>Escolha os <b>Dias do backup automático</b> (padrão: segunda e quinta) e clique em <span class="btn">Salvar dias</span>.</li>
-            <li>Para um backup na hora, use <span class="btn">Fazer backup agora</span>. <span class="btn">Abrir pasta</span> mostra a pasta "La Bolaria · Backups" no Drive.</li>
+          <ol class="guide">
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Conecte a conta Google</h3>
+                <p>Em <b>Lojas e backup</b> &gt; <b>Google Drive e Agenda</b>:</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">🔗 Conectar Google</span>. Entre com a <b>mesma conta Google do painel</b> e autorize. O site só mexe nos arquivos que ele mesmo cria e nos eventos das encomendas.</span></li>
+                </ol>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/google-conectar.webp?v=1" width="1096" height="200" alt="Cartão Google Drive e Agenda, com o botão Conectar Google" loading="lazy" decoding="async" /><span class="pin" data-shot="google-conectar" data-pin="1" style="left: 79.6%; top: 68.0%" aria-hidden="true">1</span></div></div>
+              </figure>
+            </li>
+            <li class="wide">
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Agenda e backup no Drive</h3>
+                <p>Conectado, o cartão mostra a conta e as duas partes:</p>
+                <ol class="legend" aria-label="O que cada número mostra">
+                  <li><span class="n" aria-hidden="true">1</span><span><b>Google Agenda</b>: com a caixa marcada, aprovar uma encomenda cria o evento, e cancelar o apaga.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span><b>Dias do backup automático</b> (padrão: segunda e quinta). Depois, clique em <span class="btn">Salvar dias</span>.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Fazer backup agora</span> envia na hora o mesmo ZIP do "Exportar banco". <span class="btn">Abrir pasta</span> mostra a pasta "La Bolaria · Backups" no Drive.</span></li>
+                </ol>
+                <p class="note">Ficam só os 2 backups mais recentes de cada tipo. Se aparecer <b>Conectar de novo</b>, é só conectar outra vez.</p>
+              </div>
+              <figure class="shot shot--wide">
+                <div class="frame"><div class="screen"><img src="/ajuda/google-conectado.webp?v=1" width="1096" height="456" alt="Google conectado, com a opção do Google Agenda, os dias do backup e o botão Fazer backup agora" loading="lazy" decoding="async" /><span class="pin" data-shot="google-conectado" data-pin="1" style="left: 3.8%; top: 46.5%" aria-hidden="true">1</span><span class="pin" data-shot="google-conectado" data-pin="2" style="left: 57.2%; top: 63.6%" aria-hidden="true">2</span><span class="pin" data-shot="google-conectado" data-pin="3" style="left: 62.4%; top: 79.2%" aria-hidden="true">3</span></div></div>
+              </figure>
+            </li>
           </ol>
-          <p>Ficam só os 2 backups mais recentes de cada tipo. Se aparecer <b>Conectar de novo</b>, é só conectar outra vez.</p>
         </div>
       </details>
     </section>

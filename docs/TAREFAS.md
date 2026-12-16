@@ -36,40 +36,6 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Implementar
 
-### 8. Ajuda ilustrada (M a G)
-
-**Pedido (15/12/2026):** o manual do sistema com imagens, no estilo da página de Ajuda. **Decidido pelo usuário:** **dentro da própria Ajuda** (`/ajuda`, `public/pages/ajuda.html`), sem página nova e sem PDF; capturas de **celular e computador**; escrito para a **equipe das lojas** (Cléia e funcionárias), com linguagem simples e foco no dia a dia. O texto de partida é o [manual.txt](./manual.txt).
-
-**Desenho**
-- **Onde:** os cartões do "Passo a passo" da Ajuda ganham as capturas, passo a passo, dentro do `<details>`. As perguntas frequentes ganham, quando ajudar, uma captura pequena (por exemplo, onde fica o botão). A busca e os botões de assunto continuam iguais, porque o texto dos passos segue em HTML.
-- **Estilo:** o mesmo da Ajuda (variáveis `--sage`, `--olive-dark`, `--cream`, `--gold`; Playfair Display e Plus Jakarta Sans; cartões arredondados; CSS próprio, sem Tailwind).
-- **Passo ilustrado:** número do passo, texto e a captura (lado a lado no computador, um embaixo do outro no celular). Sobre a captura, marcadores dourados numerados (①②③) posicionados em % por HTML/CSS, **não desenhados na imagem**: trocar a captura não obriga a refazer as marcações, e o texto continua pesquisável e lido pelo leitor de tela. Caixas "💡 Dica" e "⚠️ Atenção" no estilo do `.note`.
-- **Celular e computador:** pedidos, andamento, aprovação pelo link e a visão do cliente (cardápio, sacola, página `/p/`) em moldura de celular; cardápio, planilha, cupons, promoções, lojas, agenda e backup em moldura de navegador. Molduras em CSS.
-- **Mensagens do WhatsApp:** não dá para capturar o app; viram um balão de conversa em HTML com o texto real gerado pelo sistema (sem a marca do WhatsApp).
-- **Leveza:** imagens WebP em `public/ajuda/`, `loading="lazy"` (dentro de um `<details>` fechado elas só baixam quando o cartão abre), `width`/`height` fixos para a página não pular. A Ajuda sem nenhum cartão aberto continua leve.
-
-**Capturas reproduzíveis** (para refazer quando o painel mudar, com um comando)
-1. **Ambiente local, nunca a produção:** `wrangler dev` com D1 e R2 locais (`.wrangler/`, já no `.gitignore`) e um `.dev.vars` local (já ignorado) com um `SESSION_SECRET` só de teste.
-2. **Dados fictícios:** `scripts/ajuda/seed.mjs` aplica as migrations no banco local, importa o `docs/cardapio-com-fotos.zip` pelas mesmas rotas do painel (`backup/import/image` e `apply`) e cria uma loja "La Bolaria Exemplo", cupons, uma promoção e pedidos em todos os estados (pendente, em preparo, saiu para entrega, encomenda, cancelado) com clientes inventados ("Ana Exemplo", WhatsApp `(41) 90000-0000`). **Nenhum dado real**: o repositório é público.
-3. **Sessão sem Google:** o script gera o token de sessão com o mesmo formato do `cloudflare/auth.mjs`, assinado com o `SESSION_SECRET` local, e o grava no `localStorage` antes de abrir o painel.
-4. **Captura:** `scripts/ajuda/capture.mjs` abre o Chromium pelo DevTools Protocol (WebSocket nativo do Node 24, sem dependências novas), com uma lista de cenas: endereço, tamanho da tela (390×844 ou 1280×800), ações e o recorte (um seletor, a tela ou um retângulo). O Chromium grava WebP direto. Os horários dos pedidos são espalhados no banco local ("feito há 4 min", "saiu há 38 min"); os números mudam a cada rodada, e tudo bem.
-5. `npm run ajuda:capture` roda tudo; as imagens geradas são commitadas.
-
-**Passo a passo ilustrado** (os 10 cartões de hoje, mais 3 novos)
-- Novos: "Primeiros passos" (entrar, as abas, a tela de espera), "O que o cliente vê" (Linktree, cardápio, sacola, página de acompanhamento, "Hoje não abrimos") e "Encomendas" (lista Agendados e Google Agenda).
-- Existentes: do pedido à entrega (aprovar, frete, rejeitar, mensagem, PDF, etapas, "Avisar cliente", baixa automática), fechar o caixa (e as 4 abas da planilha), cadastrar produto, preços pela planilha, cupom, promoção, criar a loja, funcionamento e agenda, Google Drive e Agenda.
-
-**Ordem de execução** (um commit por etapa; o deploy no fim de cada uma é liberado nesta fase)
-1. ~~**Ambiente de captura**~~ e 2. ~~**Piloto**~~ ("Primeiros passos" e "Do pedido à entrega"): feitos em 15/12/2026. **Aguardando o usuário aprovar o visual** antes de seguir.
-3. **Demais cartões**, e as capturas pequenas nas perguntas frequentes.
-4. **Fechamento:** AGENTS (pasta `public/ajuda/`, scripts e a regra "mudou o painel? rode `npm run ajuda:capture` e revise o texto da Ajuda e o manual.txt"); apagar este item.
-
-**Testes:** toda imagem citada existe e tem `width`, `height` e `alt`; os marcadores têm posição entre 0% e 100%; nenhuma imagem passa de 400 KB; os testes da Ajuda de hoje continuam valendo (ids únicos, assuntos, busca).
-
-**Cuidados**
-- Não use capturas da produção nem dados de clientes reais.
-- O texto segue o painel: ao mudar um botão, atualize a Ajuda (texto e capturas) e o manual.txt.
-
 ### 1. Rotatividade dos itens (M)
 
 **Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.

@@ -14,9 +14,62 @@ const PHONE = { width: 390, height: 844, scale: 2, mobile: true };
 const DESKTOP = { width: 1280, height: 800, scale: 1.5, mobile: false };
 
 // Cenas. setup(page, ctx) prepara a tela; clip é um seletor (o recorte é o elemento, com `pad` de
-// folga), 'viewport' ou um retângulo; pins são os marcadores, na borda esquerda do elemento indicado.
-function scenes({ base, token, info }) {
+// folga), 'viewport', um retângulo ou uma função (page) => retângulo; pins são os marcadores, na
+// borda esquerda do elemento indicado. teardown(page, ctx), opcional, desfaz o que a cena mudou.
+export function scenes({ base, token, info }) {
   const { orders, unitId } = info;
+  // API do painel, direto do Node (para preparar uma cena sem clicar em tudo).
+  const api = async (path, { method = 'GET', body } = {}) => {
+    const response = await fetch(new URL(path, base), {
+      method,
+      headers: { Authorization: `Bearer ${token}`, Origin: base, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${data.error || ''}`);
+    return data;
+  };
+  // Retângulo que vai do topo de um elemento ao fim de outro (largura do primeiro).
+  const span = (fromSelector, toSelector, pad = 0) => async (page) => {
+    const from = await page.rect(fromSelector);
+    const to = await page.rect(toSelector);
+    if (!from || !to) throw new Error(`recorte não encontrado (${from ? toSelector : fromSelector})`);
+    return { x: from.x - pad, y: from.y - pad, width: from.width + pad * 2, height: to.y + to.height - from.y + pad * 2 };
+  };
+  const openTab = async (page, tab) => {
+    await page.goto(`${base}/pages/privacidade`, { settle: 100 });
+    await page.evaluate(`localStorage.setItem('labolaria-admin-token', ${JSON.stringify(token)}); true`);
+    await page.goto(`${base}/pages/admin#${tab}`);
+    await page.waitFor('#admin-panel:not(.hidden)');
+    await page.evaluate('typeof hideStandby === "function" && hideStandby(); true');
+    await page.sleep(1200);
+  };
+  const scrollTo = (page, selector, offset = 80) => page.evaluate(`(() => {
+    document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'start' });
+    scrollBy(0, -${offset});
+    return true;
+  })()`);
+  // Na tela, o endereço local vira o de produção (como no texto das mensagens).
+  const showPublicOrigin = (page) => page.evaluate(`(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeValue.includes(location.origin)) node.nodeValue = node.nodeValue.split(location.origin).join('https://la.bolaria.workers.dev');
+    }
+    return true;
+  })()`);
+  const menuUrl = `${base}/pages/cardapio?unidade=${unitId}`;
+  // Sacola de exemplo no cardápio: um bolo em promoção e uma broa, já com o nome e o WhatsApp.
+  const fillBag = (page) => page.evaluate(`(() => {
+    const find = (name) => bolos.find((bolo) => bolo.nome === name);
+    const key = (bolo) => bolo.tamanhos?.length ? bolo.id + '|' + (bolo.tamanhos.find((size) => size.nome === 'Médio') || bolo.tamanhos[0]).id : bolo.id;
+    state.sacola = { [key(find('Bolo de Cenoura'))]: 1, [key(find('Broa Mineira (Milho, Coco e Queijo)'))]: 2 };
+    saveBag();
+    renderBag();
+    openBag();
+    document.querySelector('#customer-name').value = 'Ana Exemplo';
+    document.querySelector('#customer-phone').value = '(41) 90000-0001';
+    return true;
+  })()`);
   const row = (order) => `[data-order-row="${order.id}"]`;
   const openPanel = async (page, view = 'pending', { aprovar } = {}) => {
     // Outra página do mesmo site para gravar o login: ir de /pages/admin para /pages/admin#pedidos
@@ -170,6 +223,428 @@ function scenes({ base, token, info }) {
       clip: 'viewport',
       pins: [{ n: 1, selector: '.step--current .dot' }],
     },
+    // ── O que o cliente vê ───────────────────────────────────────────
+    {
+      name: 'cliente-linktree',
+      device: PHONE,
+      async setup(page) {
+        await page.goto(`${base}/exemplo`, { settle: 1500 });
+        await page.waitFor('#links a');
+      },
+      clip: 'viewport',
+      pins: [{ n: 1, selector: '#links a[href*="cardapio"]' }],
+    },
+    {
+      name: 'cliente-cardapio',
+      device: PHONE,
+      async setup(page) {
+        await page.goto(menuUrl, { settle: 1500 });
+        await page.waitFor('#grid article');
+        await page.sleep(800);
+      },
+      clip: 'viewport',
+      pins: [
+        { n: 1, selector: '#promo-strip' },
+        { n: 2, selector: '#search' },
+        { n: 3, selector: '#chips' },
+      ],
+    },
+    {
+      name: 'cliente-sacola',
+      device: PHONE,
+      async setup(page) {
+        await page.goto(menuUrl, { settle: 1000 });
+        await page.waitFor('#grid article');
+        await fillBag(page);
+        await page.sleep(900);
+      },
+      clip: 'viewport',
+      pins: [
+        { n: 1, selector: '#bag-list > :first-child' },
+        { n: 2, selector: '#bag-fulfillment' },
+        { n: 3, selector: '#bag-when' },
+      ],
+    },
+    {
+      name: 'cliente-enviar',
+      device: PHONE,
+      async setup(page) {
+        await page.goto(menuUrl, { settle: 1000 });
+        await page.waitFor('#grid article');
+        await fillBag(page);
+        await page.sleep(700);
+        await page.evaluate(`document.querySelector('#bag-send').scrollIntoView({ block: 'end' }); true`);
+        await page.sleep(300);
+      },
+      clip: 'viewport',
+      pins: [
+        { n: 1, selector: '#customer-phone' },
+        { n: 2, selector: '#coupon-entry' },
+        { n: 3, selector: '#bag-send' },
+      ],
+    },
+    {
+      // Fecha a loja hoje (só no banco local), mostra o aviso do cardápio e volta a agenda ao normal.
+      name: 'cliente-fechado',
+      device: PHONE,
+      async setup(page, ctx) {
+        const { agenda } = await api(`/api/admin/units/${unitId}/agenda`);
+        ctx.savedAgenda = agenda;
+        const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })).getDay();
+        await api(`/api/admin/units/${unitId}/agenda`, { method: 'PUT', body: { ...agenda, closedWeekdays: [today] } });
+        // Sacola vazia: a barra "itens no pedido" cobriria o aviso.
+        await page.goto(`${base}/pages/privacidade`, { settle: 100 });
+        await page.evaluate('localStorage.clear(); true');
+        await page.goto(menuUrl, { settle: 1500 });
+        await page.waitFor('#unit-closed-banner:not(.hidden)');
+        await page.evaluate(`document.querySelector('#unit-closed-banner').scrollIntoView({ block: 'end' }); scrollBy(0, 24); true`);
+        await page.sleep(800);
+      },
+      async teardown(page, ctx) {
+        await api(`/api/admin/units/${unitId}/agenda`, { method: 'PUT', body: ctx.savedAgenda });
+      },
+      clip: 'viewport',
+      pins: [
+        { n: 1, selector: '#unit-closed-badge' },
+        { n: 2, selector: '#unit-closed-banner' },
+        { n: 3, selector: '#unit-closed-action' },
+      ],
+    },
+
+    // ── Encomendas ───────────────────────────────────────────────────
+    {
+      name: 'cliente-agendar',
+      device: PHONE,
+      async setup(page) {
+        // Torta sob encomenda? Não precisa: o cliente escolhe "Agendar" e a agenda abre.
+        await page.goto(menuUrl, { settle: 1000 });
+        await page.waitFor('#grid article');
+        await fillBag(page);
+        await page.evaluate(`(() => {
+          const radio = document.querySelector('#bag-when input[value="scheduled"]');
+          radio.checked = true;
+          radio.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        })()`);
+        await page.waitFor('[data-schedule-day]');
+        await page.evaluate(`document.querySelectorAll('[data-schedule-day]')[1].click(); true`);
+        await page.waitFor('[data-schedule-slot]:not([disabled])');
+        await page.evaluate(`document.querySelector('[data-schedule-slot]:not([disabled])').click(); true`);
+        await page.sleep(500);
+        await page.evaluate(`document.querySelector('#bag-when').scrollIntoView({ block: 'center' }); true`);
+        await page.sleep(300);
+      },
+      clip: span('#bag-when', '#bag-schedule', 12),
+      pins: [
+        { n: 1, selector: '#bag-when label:nth-of-type(2)' },
+        { n: 2, selector: '[data-schedule-day][aria-checked="true"]' },
+        { n: 3, selector: '[data-schedule-slot][aria-checked="true"]' },
+      ],
+    },
+    {
+      name: 'agendados',
+      device: PHONE,
+      async setup(page) {
+        await openPanel(page, 'scheduled');
+        await page.waitFor(row(orders.scheduled));
+        await scrollTo(page, row(orders.scheduled));
+        await page.sleep(400);
+      },
+      clip: row(orders.scheduled),
+      pad: 10,
+      pins: [
+        { n: 1, selector: `${row(orders.scheduled)} .bg-bolaria-creamWarm` },
+        { n: 2, selector: `${row(orders.scheduled)} a[href*="calendar.google.com"]` },
+      ],
+    },
+
+    // ── Fechar o caixa ───────────────────────────────────────────────
+    {
+      name: 'fechar-caixa',
+      device: DESKTOP,
+      async setup(page) { await openPanel(page); },
+      clip: span('section[aria-labelledby="orders-heading"]', '#order-filters', 12),
+      pins: [{ n: 1, selector: '#close-register' }],
+    },
+
+    // ── Cardápio ─────────────────────────────────────────────────────
+    {
+      name: 'produto-lista',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cardapio');
+        await page.waitFor('[data-product-row]');
+      },
+      clip: span('#product-list [data-product-row]:nth-child(1)', '#product-list [data-product-row]:nth-child(2)', 6),
+      pins: [
+        { n: 1, selector: '#product-list [data-product-row]:nth-child(1) [data-edit-product]' },
+        { n: 2, selector: '#product-list [data-product-row]:nth-child(1) [data-toggle-availability]' },
+      ],
+    },
+    {
+      name: 'produto-form',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cardapio');
+        await page.waitFor('[data-product-row]');
+        await page.evaluate(`(() => {
+          const product = adminState.products.find((item) => item.nome === 'Bolo de Cenoura');
+          document.querySelector('[data-edit-product="' + product.id + '"]').click();
+          return true;
+        })()`);
+        await page.sleep(600);
+        // Abaixo da barra de abas, que fica presa no topo.
+        await scrollTo(page, '#product-form-title', 140);
+        await page.sleep(300);
+      },
+      clip: async (page) => {
+        const box = await page.rect('#product-form');
+        const title = await page.rect('#product-form-title');
+        return { x: box.x - 24, y: title.y - 20, width: box.width + 48, height: box.y + box.height - title.y + 44 };
+      },
+      pins: [
+        { n: 1, selector: '#product-form [name="nome"]' },
+        { n: 2, selector: '#size-rows' },
+        { n: 3, selector: '#product-form [name="image"]' },
+        { n: 4, selector: '#product-form [name="sobEncomenda"]' },
+        { n: 5, selector: '#product-form button:not([type])' },
+      ],
+    },
+    {
+      // Simula a importação de uma planilha com três mudanças (nada é aplicado).
+      name: 'planilha',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cardapio');
+        await page.waitFor('[data-product-row]');
+        await page.evaluate(`(() => {
+          const csv = ['Produto;Tamanho;Preço;Disponível',
+            'Bolo de Cenoura;Médio;28,00;Sim',
+            'Bolo de Cenoura;Grande;40,00;Sim',
+            'Bolo de Morango;;30,00;Sim',
+            'Torta Banoffee;;120,00;Não'].join('\\n');
+          return importMenuSheet(new File([csv], 'cardapio-precos.csv', { type: 'text/csv' })).then(() => true);
+        })()`);
+        await page.waitFor('[data-menu-sheet-apply]');
+        await scrollTo(page, '.menu-sheet', 20);
+        await page.sleep(500);
+      },
+      clip: '.menu-sheet',
+      pad: 6,
+      pins: [
+        { n: 1, selector: '#menu-sheet-download' },
+        { n: 2, selector: 'label:has(#menu-sheet-file)' },
+        { n: 3, selector: '#menu-sheet-review table' },
+        { n: 4, selector: '[data-menu-sheet-apply]' },
+      ],
+    },
+
+    // ── Cupons e promoções ───────────────────────────────────────────
+    {
+      name: 'cupom-form',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cupons');
+        await page.evaluate(`(() => {
+          const form = document.querySelector('#coupon-form');
+          form.querySelector('[name="code"]').value = 'PRIMEIRA';
+          form.querySelector('[name="description"]').value = 'Clientes do Instagram';
+          form.querySelector('[name="discountValue"]').value = '15';
+          form.querySelector('[name="expiresByUses"]').checked = true;
+          form.querySelector('[name="maxUses"]').disabled = false;
+          form.querySelector('[name="maxUses"]').value = '50';
+          form.dispatchEvent(new Event('input', { bubbles: true }));
+          updateCouponForm(form);
+          return true;
+        })()`);
+        await scrollTo(page, '#coupon-form-heading', 30);
+        await page.sleep(400);
+      },
+      clip: 'section[aria-labelledby="coupon-form-heading"]',
+      pad: 4,
+      pins: [
+        { n: 1, selector: '#coupon-form [name="code"]' },
+        { n: 2, selector: '#coupon-form [name="discountType"][value="percent"] + span, #coupon-form label:has([name="discountType"])' },
+        { n: 3, selector: '#coupon-form [name="unitId"]' },
+        { n: 4, selector: '#coupon-form [name="expiresByDate"]' },
+        { n: 5, selector: '#coupon-submit' },
+        { n: 6, selector: '#coupon-preview' },
+      ],
+    },
+    {
+      name: 'cupom-lista',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cupons');
+        await page.waitFor('#coupon-list [data-coupon]');
+        await scrollTo(page, '#coupon-list', 40);
+        await page.sleep(400);
+      },
+      clip: '#coupon-list [data-coupon]',
+      pad: 6,
+      pins: [
+        { n: 1, selector: '#coupon-list [data-coupon-copy]' },
+        { n: 2, selector: '#coupon-list [data-coupon-link]' },
+        { n: 3, selector: '#coupon-list [data-coupon-toggle]' },
+      ],
+    },
+    {
+      name: 'promocao-form',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cupons');
+        await page.evaluate(`(() => {
+          document.querySelector('[data-discount-view="descontos"]').click();
+          const form = document.querySelector('#promotion-form');
+          form.querySelector('[name="name"]').value = 'Terça do Pudim';
+          form.querySelector('[name="discountValue"]').value = '20';
+          const scope = form.querySelector('[name="scope"][value="products"]');
+          scope.checked = true;
+          scope.dispatchEvent(new Event('change', { bubbles: true }));
+          for (const day of form.querySelectorAll('[name="weekdays"]')) day.checked = day.value === '2';
+          const search = document.querySelector('#promotion-product-search');
+          search.value = 'pudim';
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        })()`);
+        await page.sleep(300);
+        await page.evaluate(`(() => {
+          const box = document.querySelector('#promotion-product-list input[type="checkbox"]');
+          box.checked = true;
+          box.dispatchEvent(new Event('change', { bubbles: true }));
+          const form = document.querySelector('#promotion-form');
+          form.dispatchEvent(new Event('input', { bubbles: true }));
+          updatePromotionForm(form);
+          return true;
+        })()`);
+        await scrollTo(page, '#promotion-form-heading', 30);
+        await page.sleep(400);
+      },
+      clip: 'section[aria-labelledby="promotion-form-heading"]',
+      pad: 4,
+      pins: [
+        { n: 1, selector: '#promotion-form [name="discountValue"]' },
+        { n: 2, selector: '#promotion-form [name="scope"][value="products"] + span' },
+        { n: 3, selector: '#promotion-product-list' },
+        { n: 4, selector: '#promotion-form [name="weekdays"][value="0"] + span, #promotion-form label:has([name="weekdays"])' },
+        { n: 5, selector: '#promotion-preview' },
+        { n: 6, selector: '#promotion-submit' },
+      ],
+    },
+
+    // ── Lojas ────────────────────────────────────────────────────────
+    {
+      name: 'loja-criar',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'lojas');
+        await page.evaluate(`(() => {
+          const form = document.querySelector('#create-unit-form');
+          form.querySelector('[name="nome"]').value = 'São José';
+          const slug = form.querySelector('[name="slug"]');
+          slug.value = 'sao-jose';
+          slug.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        })()`);
+        await showPublicOrigin(page);
+        await scrollTo(page, '#create-unit-form', 120);
+        await page.sleep(300);
+      },
+      clip: '#create-unit-form',
+      pad: 8,
+      pins: [
+        { n: 1, selector: '#create-unit-form [name="nome"]' },
+        { n: 2, selector: '#create-unit-form [name="slug"]' },
+        { n: 3, selector: '#create-unit-form [type="submit"]' },
+      ],
+    },
+    {
+      name: 'loja-links',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'lojas');
+        await page.waitFor('[data-unit-form]');
+        await showPublicOrigin(page);
+        await scrollTo(page, '[data-unit-form]', 120);
+        await page.sleep(300);
+      },
+      clip: async (page) => {
+        const form = await page.rect('[data-unit-form]');
+        const ifood = await page.rect('[data-unit-form] [name="ifoodUrl"]');
+        return { x: form.x - 10, y: form.y - 10, width: form.width + 20, height: ifood.y + ifood.height - form.y + 30 };
+      },
+      pins: [
+        { n: 1, selector: '[data-unit-form] [type="submit"]' },
+        { n: 2, selector: '[data-unit-form] [name="whatsapp"]' },
+        { n: 3, selector: '[data-unit-form] [data-edit-link="ifoodUrl"]' },
+      ],
+    },
+    {
+      name: 'loja-agenda',
+      device: PHONE,
+      async setup(page) {
+        await openTab(page, 'lojas');
+        await page.waitFor('[data-unit-agenda]');
+        await page.evaluate(`(() => {
+          const details = document.querySelector('[data-unit-agenda]');
+          details.open = true;
+          details.dispatchEvent(new Event('toggle'));
+          return true;
+        })()`);
+        await page.waitFor('[data-unit-agenda-form] [name="enabled"]');
+        await scrollTo(page, '[data-unit-agenda]', 20);
+        await page.sleep(400);
+      },
+      clip: '[data-unit-agenda]',
+      pad: 8,
+      pins: [
+        { n: 1, selector: '[data-unit-agenda-form] [name="enabled"]' },
+        { n: 2, selector: '[data-unit-agenda-form] [data-open-weekday="0"]' },
+        { n: 3, selector: '[data-unit-agenda-form] [data-agenda-slots]' },
+        { n: 4, selector: '[data-unit-agenda-form] [data-blocked-date-input]' },
+        { n: 5, selector: '[data-unit-agenda-form] [type="submit"]' },
+      ],
+    },
+    {
+      // O Google não é conectado no ambiente local: o cartão é desenhado com um estado de exemplo.
+      name: 'google-conectar',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'lojas');
+        await page.evaluate(`adminState.google = { configured: true, connected: false }; renderGoogleCard(); true`);
+        await scrollTo(page, '#google-heading', 40);
+        await page.sleep(300);
+      },
+      clip: 'section[aria-labelledby="google-heading"]',
+      pad: 4,
+      pins: [{ n: 1, selector: '#google-card [data-google-connect]' }],
+    },
+    {
+      name: 'google-conectado',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'lojas');
+        await page.evaluate(`(() => {
+          adminState.google = {
+            configured: true, connected: true, email: 'loja.exemplo@gmail.com', drive: true, calendar: true,
+            calendarEnabled: true, driveWeekdays: [1, 4], driveFolderUrl: 'https://drive.google.com/',
+            lastBackupAt: Date.now() - 26 * 3600000, lastBackupName: 'la-bolaria-dados-exemplo.json',
+          };
+          renderGoogleCard();
+          return true;
+        })()`);
+        await scrollTo(page, '#google-heading', 40);
+        await page.sleep(300);
+      },
+      clip: 'section[aria-labelledby="google-heading"]',
+      pad: 4,
+      pins: [
+        { n: 1, selector: '#google-card [data-google-calendar]' },
+        { n: 2, selector: '#google-card [data-google-day="1"] + span' },
+        { n: 3, selector: '#google-card [data-google-backup-now]' },
+      ],
+    },
+
     {
       // Não é captura: gera o texto real da mensagem do cliente com a função do cardápio.
       name: null,
@@ -224,12 +699,17 @@ export async function capture({ base, token, info, only = [] }) {
         const state = await page.evaluate(`typeof adminState === 'object' ? JSON.stringify({ view: adminState.orderView, orders: adminState.orders.map((order) => [order.id.slice(0, 8), order.status, order.progress]) }) : location.href`).catch(() => '');
         throw new Error(`Cena ${scene.name}: ${error.message}\n${state}\nTela: .wrangler/ajuda-state/shots/erro-${scene.name || 'texto'}.webp`);
       }
-      if (!scene.name || skip) continue;
+      if (!scene.name || skip) {
+        if (scene.teardown) await scene.teardown(page, ctx);
+        continue;
+      }
 
       let clip;
       if (scene.clip === 'viewport') {
         const scroll = await page.evaluate('({ x: scrollX, y: scrollY })');
         clip = { x: scroll.x, y: scroll.y, width: scene.device.width, height: scene.device.height };
+      } else if (typeof scene.clip === 'function') {
+        clip = await scene.clip(page);
       } else if (typeof scene.clip === 'string') {
         const box = await page.rect(scene.clip);
         if (!box) throw new Error(`Cena ${scene.name}: recorte não encontrado (${scene.clip})`);
@@ -254,6 +734,7 @@ export async function capture({ base, token, info, only = [] }) {
       writeFileSync(new URL(`${scene.name}.webp`, DRAFT), image);
       results[scene.name] = { width: clip.width, height: clip.height, pins };
       console.log(`  ✓ ${scene.name} (${clip.width}×${clip.height}, ${Math.round(image.length / 1024)} KB)`);
+      if (scene.teardown) await scene.teardown(page, ctx);
     }
   } finally {
     await browser.close();

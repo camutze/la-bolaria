@@ -293,6 +293,9 @@ um ícone e uma cor, usados nos produtos sem foto.
 -------------------
 Produto ou tamanho "Indisponível" continua cadastrado, mas o
 cliente não consegue pedir. Use para quando acabar no dia.
+- Produto inteiro: desligue a chave ao lado de "Editar", na lista.
+- Só um tamanho: "Editar", desmarque "Disponível" no tamanho e
+  salve.
 
 7.5 Buscar
 ----------

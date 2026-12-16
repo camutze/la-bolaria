@@ -32,7 +32,11 @@ export async function launchBrowser({ port = 9333 } = {}) {
     `--user-data-dir=${profile}`,
     `--remote-debugging-port=${port}`,
     'about:blank',
-  ], { stdio: 'ignore' });
+  ], {
+    stdio: 'ignore',
+    // Textos do próprio navegador (por exemplo, "Escolher arquivo") em português.
+    env: { ...process.env, LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR:pt' },
+  });
 
   let version;
   for (let attempt = 0; attempt < 60 && !version; attempt += 1) {
@@ -112,6 +116,8 @@ async function connectPage(url) {
 
   await send('Page.enable');
   await send('Runtime.enable');
+  // Datas e números do navegador no formato brasileiro (campos de data em dd/mm/aaaa).
+  await send('Emulation.setLocaleOverride', { locale: 'pt-BR' }).catch(() => {});
 
   const page = {
     promptText: '',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 function loadScript(file, globals = {}) {
@@ -2911,6 +2911,17 @@ test('the illustrated help steps use existing, light images with valid markers a
     assert.ok(!seen.has(`${shot}:${number}`), `${shot}:${number} repetido`);
     seen.add(`${shot}:${number}`);
     for (const value of [Number(left), Number(top)]) assert.ok(value >= 0 && value <= 100, `${shot}:${number}`);
+  }
+  // Toda imagem publicada em public/ajuda/ aparece na página (nada de captura esquecida).
+  for (const file of readdirSync(new URL('../public/ajuda/', import.meta.url))) {
+    assert.ok(shots.has(file.replace(/\.webp$/, '')), `${file} não é usada na Ajuda`);
+  }
+  // Em cada passo, um item da legenda para cada marcador da captura.
+  for (const step of page.split('<div class="step-text">').slice(1)) {
+    const title = /<\/span>([^<]+)<\/h3>/.exec(step)?.[1];
+    const legend = (step.match(/<span class="n" aria-hidden="true">/g) || []).length;
+    const markers = (step.match(/class="pin"/g) || []).length;
+    if (markers) assert.equal(legend, markers, `passo "${title}": ${legend} itens na legenda e ${markers} marcadores`);
   }
   // Balões preenchidos pelo `npm run ajuda:capture`, com dados fictícios e o endereço público.
   const bubbles = [...page.matchAll(/<div class="bubble-text" data-message="([a-z-]+)">([\s\S]*?)<\/div>/g)];
