@@ -38,12 +38,13 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 | # | Item | Tamanho | Por que nesta posição |
 |---|---|---|---|
 | 1 | Aviso de inauguração (16/01) | P | Tem data: precisa estar no ar bem antes de 16/01/2027 e sair depois. |
-| 2 | Rotatividade dos itens | M | Precisa existir antes do primeiro fechamento real; cada fechamento sem ela perde histórico. |
+| 2 | Mais vendidos (rotatividade) | M | Precisa existir antes da inauguração: venda anterior à tabela não entra na contagem. |
 | 3 | Lançar pedido pelo painel | M | Útil desde o primeiro dia de loja aberta, mas a loja sobrevive sem ele no começo. |
 | 4 | Pix (Itaú) | P a G | Depende de decisões do usuário e da liberação da API no Itaú (conta PJ). |
 | 5–6 | WhatsApp automático | M | Depende da Meta (coexistência, template aprovado) e de conferir o preço. |
-| 7–10 | Demais futuros | — | Sem pressa; cada um tem perguntas abertas. |
-| 11–12 | Sonho | G | Precisam de conversa antes de virar plano. |
+| 8 | Motoboys: despacho, itinerário e app | G, em fases | Viável e gratuito; falta decidir de onde vêm as coordenadas e as perguntas do item. |
+| 7, 9–10 | Demais futuros | — | Sem pressa; cada um tem perguntas abertas. |
+| 11 | Sonho | G | Precisa de conversa antes de virar plano. |
 
 Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diante, só com o aval do usuário.
 
@@ -61,13 +62,21 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
 
 **Defina com o usuário:** o texto exato (sugestão: "🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar."), quais lojas e páginas, e se a faixa tem um link (por exemplo, o endereço no Maps).
 
-### 2. Rotatividade dos itens (M)
+### 2. Mais vendidos: página de rotatividade dos produtos (M)
 
-**Objetivo:** ver quanto sai de cada produto e tamanho, por período e por loja, com ranking e itens parados.
+**Pedido do usuário (16/12/2026):** uma página no painel que mostre os bolos e produtos que mais venderam, filtrados por dia, mês e ano, com a opção de **zerar a contagem**, tudo guardado no backup.
 
-**Por que agora:** a loja começa a fechar caixa de verdade com a inauguração (16/01/2027). Cada fechamento antes desta tabela é histórico perdido.
+**Por que agora:** a loja começa a vender de verdade com a inauguração (16/01/2027). Venda que acontece antes desta tabela existir não entra na contagem.
 
-**Problema:** o "Fechar caixa" **apaga** os pedidos (`POST /api/admin/orders/purge`, em `cloudflare/orders.mjs`). Sem uma tabela própria, não sobra dado para calcular. Quanto antes ela existir, mais histórico fica. O que já foi fechado só existe nas planilhas do fechamento.
+**Decisão técnica (minha, a revisar se o usuário discordar): contar na aprovação, não no fechamento.** O plano antigo somava no "Fechar caixa", mas aí o ranking só mudaria depois de cada fechamento. Contando na aprovação, a página fica sempre atualizada; cancelar um pedido aprovado desconta. A conta entra no mesmo `env.DB.batch` que a aprovação e o cancelamento já usam para os cupons, condicionada ao `status_updated_at` do pedido: nunca conta duas vezes, e o "Fechar caixa" (que apaga os pedidos) não mexe na contagem.
+
+**Como fica para a loja**
+- Aba nova no painel: **"📈 Mais vendidos"** (`#vendas`).
+- Filtros: **Dia** (escolhe a data), **Mês** (mês e ano), **Ano**, ou um período livre; e a loja (todas ou uma).
+- Ranking: posição, produto, quantidade e quanto rendeu (R$), do mais vendido para o menos. Produto com tamanhos mostra o total e abre os tamanhos (Baby, Médio, Grande…).
+- No fim, **"Parados no período"**: produtos disponíveis que não venderam nada.
+- "Baixar planilha" (.xlsx), reaproveitando o `buildXlsx`.
+- **"Zerar contagem"**: apaga a contagem (de todas as lojas ou só da loja escolhida), depois de digitar ZERAR e de uma sugestão de fazer backup antes. Grava a data do zeramento, e a página mostra "Contando desde 16/01/2027".
 
 **Passos**
 1. **Migration** (próximo número livre):
@@ -79,19 +88,15 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
      PRIMARY KEY (sale_date, unit_id, product_id, size)
    );
    ```
-   `sale_date` = `scheduled_date` ou, sem ele, a data de `created_at` em Brasília (`brasiliaToday`). O nome fica guardado porque o produto pode ser apagado depois.
-2. **Gravação no fechamento:** em `POST /api/admin/orders/close`, depois do `UPDATE … closed_at`, some os itens (`orders.items`, JSON) dos pedidos **aprovados** desse `closed_at`. Grave com `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents`, num `env.DB.batch`.
-   - Para nunca contar em dobro (um purge que falha devolve os pedidos ao próximo fechamento), crie `orders.sales_counted INTEGER NOT NULL DEFAULT 0`: some só os pedidos com 0 e marque 1 no mesmo `batch`.
-3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve, por produto e tamanho, a quantidade, a receita e a média por dia, mais a lista de produtos disponíveis sem venda no período.
-4. **Painel:** uma seção "Rotatividade" na aba Pedidos (ou uma aba nova, "Relatórios"), com período (7, 30 ou 90 dias, ou personalizado), loja, a tabela ordenável e "Baixar planilha" (.xlsx), que reaproveita o `buildXlsx` de `public/script/admin/sheets.js`.
-5. **Backup:** inclua `product_sales` na próxima versão do formato (hoje é a 6; o item 3 também sobe a versão: quem vier primeiro usa a 7).
-6. **Testes:**
-   - o fechamento soma corretamente, só os aprovados, com tamanhos separados, sem contar em dobro com `sales_counted`;
-   - encomenda futura não entra;
-   - o relatório filtra por período e por loja;
-   - o mock reconhece as queries.
+   `sale_date` = `scheduled_date` ou, sem ele, a data da aprovação em Brasília (`brasiliaToday`). O nome fica guardado porque o produto pode ser apagado ou renomeado depois. A data do zeramento vai em `admin_settings` (`sales_reset_at` e `sales_reset_unit`). Sem `unit_id` com `REFERENCES`: apagar uma loja apaga a contagem dela junto (no mesmo passo que já apaga os pedidos).
+2. **Contagem** (`cloudflare/orders.mjs`): na aprovação, `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents` para cada item (`orders.items`, JSON; receita = preço pago × quantidade, já com promoção, sem frete; o desconto do cupom fica de fora porque incide no pedido inteiro). No cancelamento de um aprovado, a mesma conta com sinal trocado. Rejeitar não mexe (o pedido nunca foi aprovado). O item 3 (lançar pedido aprovado pelo painel) usa a mesma função.
+3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve o ranking (por produto, com os tamanhos), os parados e a data do zeramento; `POST /api/admin/reports/sales/reset {unit?}` zera.
+4. **Painel:** `public/script/admin/sales.js` (antes do `main.js`) e a aba no `admin.html`.
+5. **Backup:** `product_sales` e as duas chaves do zeramento na próxima versão do formato (hoje é a 6; o item 3 também sobe a versão: quem vier primeiro usa a 7). A importação aceita as versões antigas sem elas.
+6. **Testes:** aprovar soma (com tamanhos separados e promoção), cancelar um aprovado desconta, rejeitar não conta, aprovar duas vezes não conta em dobro, encomenda conta na data agendada; filtros de dia, mês, ano e loja; parados; zerar tudo e zerar uma loja; backup de ida e volta; o mock reconhece as queries.
+7. **Documentação:** AGENTS, Ajuda (passo a passo com captura) e `docs/manual.txt`.
 
-**Pergunta aberta:** contar no dia do pedido ou no dia da entrega? Padrão: na data agendada e, sem ela, no dia do pedido.
+**Defina com o usuário:** "Zerar contagem" apaga tudo da loja (proposta) ou só o período filtrado? A receita deve descontar os cupons (exigiria repartir o desconto entre os itens)?
 
 ### 3. Lançar pedido pelo painel (M)
 
@@ -184,28 +189,50 @@ O acompanhamento do pedido (página `/p/<código>`, etapas no painel, baixa auto
 Cupons, o link que já aplica o cupom e os descontos automáticos já estão no projeto. Ideias para depois, com o aval do usuário:
 - **Um uso por cliente:** limitar pelo WhatsApp do pedido (`orders.customer_phone` + `coupon_code`, só pendentes e aprovados), para cupons como "primeira compra". Exige WhatsApp quando o cupom tiver essa regra.
 - **Cupom só para produtos ou categorias:** `coupons.category_ids` (JSON); o desconto incide só sobre esses itens.
-- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 2 (Rotatividade) ou de somar no próprio `coupons`.
+- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 2 (Mais vendidos) ou de somar no próprio `coupons`.
 - **Frete grátis como cupom:** novo `discount_type = 'free_delivery'`, aplicado na aprovação da entrega.
 - **Leve 3, pague 2 / combos:** um tipo de desconto por quantidade (`min_quantity`), calculado no `getOrderProducts`.
 - **Descontos por categoria:** além de produtos e loja toda, escolher categorias inteiras (`category_ids`).
 
-### 8. Motoboys: cadastro e entregas (G)
+### 8. Motoboys: cadastro, despacho em lote, itinerário e aplicativo (G, em fases)
 
-**Objetivo:** a loja cadastra os motoboys, escolhe um ao aprovar cada entrega e manda os dados para ele pelo WhatsApp, de graça. O aplicativo do próprio motoboy está em Sonho (item 11).
+**Ideia do usuário (16/12/2026):** cadastrar os motoboys; **despachar vários pedidos para um mesmo motoboy**; ele recebe o **itinerário em ordem, do mais perto ao mais longe**; depois, um **aplicativo de celular com login só dele**. (Junta o antigo "Motoboys: cadastro e entregas" e o "Aplicativo do motoboy".)
 
-**Perguntas antes de codar**
+**Viabilidade (estudo de 16/12/2026): viável e sem custo**, com uma ressalva: o endereço do cliente hoje é **texto livre**, e para ordenar por distância é preciso transformá-lo em coordenadas (latitude e longitude).
+
+| Parte | Viável? | Como, de graça |
+|---|---|---|
+| Cadastro e despacho em lote | Sim | Tabelas novas no D1 e uma tela no painel. |
+| Mandar o itinerário ao motoboy | Sim | Mensagem pronta pelo `api.whatsapp.com/send` (como o "Avisar cliente") com as paradas em ordem e um link do Google Maps com a rota inteira (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a\|b\|c`, gratuito, sem chave; até cerca de 9 paradas por link). |
+| Ordem do mais perto ao mais longe | Sim, com coordenadas | Veja abaixo. A ordem é por distância em linha reta (não por ruas): calcular por ruas exige um serviço de rotas, e os do Google são pagos (fora das regras). Em bairro de Curitiba a linha reta acerta quase sempre; a loja pode arrastar para corrigir. |
+| Aplicativo com login só dele | Sim | Página instalável no celular (PWA), sem loja de aplicativos: a Play Store cobra US$ 25 uma vez, e a App Store, US$ 99 por ano; a PWA não cobra nada e funciona nos dois. |
+
+**De onde vêm as coordenadas** (a decisão mais importante)
+- **(a) O cliente compartilha a localização no cardápio** (botão "📍 Usar minha localização", na entrega, opcional): o mais preciso e gratuito (`navigator.geolocation`). Muda a política de privacidade (guarda latitude e longitude do pedido).
+- **(b) O Worker converte o endereço** com o Nominatim (OpenStreetMap), gratuito, mas com regras de uso (no máximo 1 consulta por segundo, identificação do site, guardar o resultado). Endereço escrito errado dá ponto errado ou nenhum, e o servidor pode recusar consultas vindas da Cloudflare: **testar antes de prometer**.
+- **(c) A loja corrige na mão:** arrastando a ordem na lista do despacho.
+- **Recomendação:** (a) quando o cliente aceitar, (b) quando não, e (c) sempre disponível. Sem coordenadas, o pedido vai para o fim da lista com o aviso "sem localização".
+
+**Ordem do itinerário:** começa na loja (`units.delivery_origin_address`, que já existe; a loja precisa das coordenadas dela uma vez) e vai sempre para a parada **mais próxima da anterior** (vizinho mais próximo, fórmula de Haversine). Isso dá uma rota melhor do que ordenar só pela distância até a loja e cabe com folga nos 10 ms de CPU do plano grátis.
+
+**Fases**
+1. **Cadastro e despacho (M).**
+   - Migration: `couriers` (`id`, `name`, `whatsapp`, `active`, `unit_id` opcional, `position`), `dispatches` (`id`, `courier_id`, `unit_id`, `created_at`, `status`) e, em `orders`, `dispatch_id` e `route_position`.
+   - Painel, aba **"🛵 Entregas"**: cadastro de motoboys; lista das entregas aprovadas ainda não despachadas; marcar várias, escolher o motoboy e "Despachar". O despacho passa esses pedidos para "Saiu para entrega" (a etapa que já existe, com o `/p/` do cliente atualizando sozinho) e abre a mensagem pronta para o motoboy.
+   - Nome do motoboy no cartão do pedido, no PDF e na planilha do fechamento. Backup com tudo.
+2. **Itinerário em ordem (M).** Coordenadas (a, b e c acima), a ordem automática e o link de rota completo, quebrado em mais de um link acima de 9 paradas.
+3. **Aplicativo do motoboy (G).**
+   - `/pages/motoboy`, instalável (manifest e ícone), com login **só do motoboy**: o painel gera um código de 6 dígitos para cada um; ele entra com o WhatsApp e o código. Token com escopo `courier` (modelo: `cloudflare/auth.mjs`), que recebe 401 em `/api/admin/*`; limite de tentativas como o `order_rate_limits`; o código pode ser trocado ou bloqueado pelo painel.
+   - Ele vê **só os despachos dele, de hoje**: paradas em ordem, cliente, telefone, endereço, valor a cobrar, "Rota" de cada parada e a rota completa, e marca "Entregue" (grava a etapa `delivered`, que o `/p/` do cliente já mostra).
+   - Depois, se quiser: o ponto (entrada e saída) do antigo "Aplicativo do motoboy".
+
+**Privacidade:** o motoboy vê nome, telefone e endereço só dos pedidos despachados para ele, e só no dia. A política de privacidade passa a citar o motoboy e, com a opção (a), a localização do pedido.
+
+**Defina com o usuário**
 - O motoboy é de uma loja ou atende todas?
-- Há taxa por entrega no fechamento ou no CSV?
-
-**Passos**
-1. **Migration:** `couriers` (`id`, `name`, `whatsapp`, `active`, `unit_id` opcional, `position`), mais `orders.courier_id` (`REFERENCES couriers ON DELETE SET NULL`) e `orders.route_position`. O backup inclui tudo.
-2. **Painel:**
-   - aba **Motoboys**: cadastrar, editar, ativar ou desativar e apagar;
-   - na aprovação de entrega, inclusive pelo link de aprovação, um seletor "Motoboy" (ativos, mais "Definir depois"); o Worker confere se ele existe e está ativo;
-   - nome no cartão e no PDF;
-   - "Enviar para o motoboy" abre o `api.whatsapp.com/send` com cliente, telefone, endereço, rota e valor.
-3. **Entregas do dia por motoboy:** a loja arrasta a lista para definir a ordem (`orders.route_position`). "Rota completa" é um link grátis do Maps com até cerca de 9 paradas (`/maps/dir/?api=1&origin=…&destination=…&waypoints=a|b|c`).
-4. **Testes:** cadastro, seletor na aprovação (motoboy inativo é recusado), ordem da rota e backup.
+- Há taxa por entrega para pagar o motoboy (e ela entra no fechamento)?
+- Pode pedir a localização ao cliente no cardápio (opção a)?
+- O ponto (entrada e saída) ainda interessa? Como controle interno ou como registro oficial (com regras trabalhistas)?
 
 ### 9. Fluxo de trabalho com agentes (P, processo; ideia técnica do usuário)
 
@@ -238,21 +265,7 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 
 ## Sonho
 
-### 11. Aplicativo do motoboy, com ponto e rota (G)
-
-**Ideia:** o motoboy instala uma página no celular (PWA, em `/pages/motoboy`), entra, vê as entregas dele na ordem da rota, marca "entregue" e **registra o ponto** (entrada e saída). Depende do item 8.
-
-**Defina antes de planejar**
-- Como ele entra? Sugestão: o painel gera um código de 6 dígitos por motoboy, e ele entra com WhatsApp e código, sem Google.
-- O ponto precisa de relatório de horas? Vale como registro oficial (com regras trabalhistas) ou só como controle interno?
-- "Rota organizada": a ordem definida pela loja basta? A otimização automática exige um serviço de rotas, e as APIs do Google são pagas (fora das regras).
-
-**Esboço técnico**
-- Migration: `couriers.access_code_hash`, `orders.delivered_at` e `courier_shifts` (`id`, `courier_id`, `started_at`, `ended_at`).
-- `POST /api/courier/login` com limite de tentativas (como `order_rate_limits`) e um token com escopo `courier` que recebe 401 em `/api/admin/*`. Use `cloudflare/auth.mjs` como modelo.
-- A página tem "Bater ponto", "Minhas entregas de hoje" (cliente, endereço, valor, "Rota" e "Entregue") e "Rota completa". Mais `public/script/courier.js`, `manifest.webmanifest` e o ícone.
-
-### 12. Cadastro de clientes com aprovação (ideia do fre, a definir)
+### 11. Cadastro de clientes com aprovação (ideia do fre, a definir)
 
 **Ideia:** o cliente se cadastra (nome, WhatsApp, endereço) e a loja aprova o cadastro.
 
