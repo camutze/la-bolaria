@@ -83,12 +83,14 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
     - automático, às 3h: nos dias escolhidos (padrão: segunda e quinta), os dados em `la-bolaria-dados-<data>-<hora>.json`; todo dia, as fotos que faltam na subpasta "fotos", no máximo 15 por vez;
     - ficam os **2 mais recentes** de cada tipo (ZIP e dados); os antigos vão para a lixeira do Drive. As fotos não giram;
     - para restaurar um automático, baixa-se a pasta inteira no Drive (ele gera um ZIP) e importa-se esse ZIP no painel: a importação pega o `la-bolaria-dados-….json` mais recente e acha as fotos pelo nome do arquivo.
+  - **Fechamento de caixa no Drive** (desde 16/12/2026): cada "Fechar caixa" salva também a planilha em `Fechamento caixa/<ano>/<mês>/fechamento_caixa_<dia>_<hora><minuto>.xlsx` (ex.: `Fechamento caixa › 2026 › 12 - dezembro › fechamento_caixa_16_1432.xlsx`, data de Brasília), na raiz do Drive. Essas planilhas não giram. Um fechamento no mesmo minuto ganha `_2`, `_3`…
+- **Conexão Google em produção** (16/12/2026): conta `labolariahauer@gmail.com`, cliente OAuth "Painel" (`654111692373-db36…`, projeto `la-bolaria-517803`). A chave secreta foi trocada em 16/12/2026 (a anterior dava `invalid_client`); o Google aceita no máximo duas chaves por cliente, contando as desativadas.
 - **Planilha do cardápio** (desde 14/12/2026), na aba Cardápio, "📊 Preços pela planilha":
   - "Baixar planilha" gera um .xlsx com Categoria, Produto, Tamanho, Preço, Disponível e "Código (não altere)" (`produto` ou `produto|tamanho`), mais a aba "Como usar". Produto com tamanhos tem a linha "Todos os tamanhos", que só liga ou desliga o produto inteiro.
   - "Importar planilha" aceita .xlsx ou .csv (`;`, `,` ou tabulação). Casa pelo código; sem ele, pelo nome do produto e do tamanho (sem acento nem caixa). Linhas que não batem com o cardápio, repetidas ou com valor inválido são **ignoradas** e listadas. Só muda preço e disponibilidade; produtos novos continuam sendo cadastrados no painel.
   - Nada muda antes da revisão "de → para" e do "OK". Preço que muda 30% ou mais (ou vai a R$ 0,00) pede ainda que se digite APLICAR.
   - `POST /api/admin/catalog/prices {changes:[{productId, variantId?, priceCents?, available?}]}` (até 2000) aplica tudo num `batch`; produto ou tamanho que sumiu dá 409 e nada é aplicado. O preço "a partir de" do produto segue o menor tamanho.
-- **Fechar caixa:** o painel baixa uma planilha do Excel (.xlsx) e **depois apaga do banco** os pedidos fechados; a planilha passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
+- **Fechar caixa:** o painel baixa uma planilha do Excel (.xlsx), salva uma cópia no Google Drive (se conectado) e **depois apaga do banco** os pedidos fechados; a planilha passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
 - **Apagar loja:** apaga também todos os pedidos dela e os cupons e descontos só daquela loja. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
 
@@ -164,9 +166,9 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - "Fechar caixa": "Saiu para entrega" e "Pronto para retirar" fecham como concluídos, mesmo antes das 4 h (decisão do usuário). A planilha tem a coluna "Etapa".
 - **Fechar caixa**, em duas etapas:
   1. `POST /api/admin/orders/close` marca todos os pedidos decididos com o mesmo `closed_at` e os devolve.
-  2. O painel gera a planilha e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
+  2. O painel gera a planilha, baixa, envia a mesma planilha ao Drive (`POST /api/admin/orders/close/drive?closedAt=<ms>`, corpo .xlsx até 5 MB; ver "Google Drive e Agenda") e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
 
-  Se a limpeza falhar, os pedidos entram de novo no próximo fechamento.
+  Se a limpeza falhar, os pedidos entram de novo no próximo fechamento. Uma falha no Drive **não** impede a limpeza (a planilha já foi baixada): o aviso sai como erro e manda guardar o arquivo. Sem o Google conectado, a rota responde `{ saved: false }` e o aviso não fala do Drive.
 
   A planilha (`closingWorkbookSheets` em `orders.js`, gravada por `buildXlsx` em `sheets.js`) tem 4 abas:
   - **Resumo:** "La Bolaria — <loja> — Fechamento de caixa", a pessoa do caixa (perguntada e lembrada no `localStorage`; não vai para o D1), as contagens e os valores dos aprovados (subtotal, economia com promoções, cupons, frete, total e ticket médio);
@@ -207,13 +209,14 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - Formato atual: versão 6 (com cupons, o desconto dos pedidos, os descontos automáticos e, desde a 0018, a etapa e o código público dos pedidos, conferidos na importação); também importa as versões 1 a 5.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
-**Google Drive e Agenda** ([cloudflare/google.mjs](./cloudflare/google.mjs) e [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs), migration 0017)
+**Google Drive e Agenda** ([cloudflare/google.mjs](./cloudflare/google.mjs), [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs) e [cloudflare/drive-closing.mjs](./cloudflare/drive-closing.mjs), migration 0017)
 - `POST /api/admin/google/connect` devolve o endereço do OAuth (`access_type=offline`, `prompt=consent`) com um `state` assinado (HMAC do `SESSION_SECRET`, 10 minutos, com o `sub` da conta vinculada). `GET /api/google/callback` (público) troca o código, recusa outra conta (`sub` do `id_token`) e volta para `/pages/admin?google=<status>#lojas`;
 - o refresh token fica em `google_connection` (uma linha, `id = 1`) **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`; nunca vai ao navegador nem ao backup. Trocar o `SESSION_SECRET` exige conectar de novo. `invalid_grant` grava `token_error`, e o painel pede "Conectar de novo";
 - `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup/start {size}` e `…/backup/finish {fileId}` (ou `{error}`) e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
 - a Agenda sincroniza em `ctx.waitUntil` depois de aprovar ou cancelar (`syncOrderCalendar`): o `ctx` do `fetch` passa por `handleAdmin` para os handlers;
 - o Worker **nunca monta ZIP** (10 ms de CPU no plano grátis). "Fazer backup agora": `start` abre o upload "resumable" do Drive com o cabeçalho `Origin` do painel (o Google libera o CORS da sessão) e devolve só o endereço da sessão, nunca o token; o navegador monta o ZIP (`buildBackupZip`, em `backup.js`) e envia com `PUT`; `finish` confere que o arquivo é um ZIP da pasta, apaga os ZIPs antigos e registra o backup;
 - o Cron (`runScheduledBackup`) usa `collectBackup(env, { checkImages: false })`. Cada foto gasta 2 subrequisições: com `DRIVE_PHOTOS_PER_RUN = 15`, uma execução fica abaixo de 45 (o limite do plano grátis é 50; há teste). Não suba esse número sem refazer a conta;
+- fechamento de caixa ([cloudflare/drive-closing.mjs](./cloudflare/drive-closing.mjs)): o próprio Worker recebe a planilha (pequena) e a envia; a cada vez procura, entre os arquivos do site, `Fechamento caixa` na raiz (`'root' in parents`), o ano e o mês, e cria o que faltar (uma pasta feita à mão com o mesmo nome não é vista, por causa do `drive.file`). O nome livre é escolhido listando a pasta do mês inteira (o `name contains` do Drive separa palavras de um jeito imprevisível com `_`). No máximo cerca de 10 subrequisições;
 - os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu.
 
 **Painel**
@@ -232,7 +235,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code. [cloudflare/order-tracking.mjs](./cloudflare/order-tracking.mjs): regras do acompanhamento (código público, etapas, baixa automática, assinatura do PDF curto, o que a API pública mostra).
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
 - [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel).
-- [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (sessão de envio para o navegador, dados e fotos no Cron, rotação dos 2 mais recentes).
+- [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (sessão de envio para o navegador, dados e fotos no Cron, rotação dos 2 mais recentes). [cloudflare/drive-closing.mjs](./cloudflare/drive-closing.mjs): planilha do fechamento de caixa no Drive (pastas por ano e mês).
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
 - [public/pages/stores.html](./public/pages/stores.html) e [public/script/stores.js](./public/script/stores.js): página inicial institucional (lojas franqueadas de Curitiba e lista de lojas), sem login.

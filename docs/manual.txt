@@ -239,7 +239,14 @@ No fim do dia (ou quando quiser), na aba Pedidos:
    - PEDIDOS: um pedido por linha, com a etapa;
    - ITENS: um produto por linha;
    - PRODUTOS: quanto saiu de cada produto e tamanho.
-4. Depois de baixar a planilha, os pedidos fechados são APAGADOS
+4. Com o Google conectado (Lojas e backup), uma cópia da planilha
+   vai também para o Google Drive, na pasta "Fechamento caixa",
+   separada por ano e mês. Exemplo:
+   Fechamento caixa > 2026 > 12 - dezembro >
+   fechamento_caixa_16_1432.xlsx (dia 16, às 14h32).
+   Se o envio falhar, o aviso diz, e o arquivo baixado continua
+   valendo.
+5. Depois de baixar a planilha, os pedidos fechados são APAGADOS
    do sistema. A planilha passa a ser o registro deles.
 
 GUARDE A PLANILHA. Ela é o único registro dos pedidos fechados.
