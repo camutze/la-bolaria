@@ -33,20 +33,31 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
 
-## Ordem sugerida (planejamento de 16/12/2026)
+## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-| # | Item | Tamanho | Por que nesta posição |
-|---|---|---|---|
-| 1 | Aviso de inauguração (16/01) | P | Tem data: precisa estar no ar bem antes de 16/01/2027 e sair depois. |
-| 2 | Mais vendidos (rotatividade) | M | Precisa existir antes da inauguração: venda anterior à tabela não entra na contagem. |
-| 3 | Lançar pedido pelo painel | M | Útil desde o primeiro dia de loja aberta, mas a loja sobrevive sem ele no começo. |
-| 4 | Pix (Itaú) | P a G | Depende de decisões do usuário e da liberação da API no Itaú (conta PJ). |
-| 5–6 | WhatsApp automático | M | Depende da Meta (coexistência, template aprovado) e de conferir o preço. |
-| 8 | Motoboys: despacho, itinerário e app | G, em fases | Viável e gratuito; falta decidir de onde vêm as coordenadas e as perguntas do item. |
-| 7, 9–10 | Demais futuros | — | Sem pressa; cada um tem perguntas abertas. |
-| 11 | Sonho | G | Precisa de conversa antes de virar plano. |
+| # | Item | Tamanho | Depende de | Por que nesta posição |
+|---|---|---|---|---|
+| 1 | Aviso de inauguração (16/01) | P | — | Tem data: no ar bem antes de 16/01/2027, some depois. |
+| 2 | Frete fixo por loja | P | — | Pequeno e muda a sacola antes da inauguração; os itens 5 e 6 usam o valor. |
+| 3 | Cardápio por loja | M | — | Muda o que cada loja vende; os itens 4 e 5 filtram por ele. |
+| 4 | Mais vendidos | M | 3 | Precisa estar no ar antes da inauguração: venda anterior à tabela não conta. |
+| 5 | Lançar pedido pelo painel | M | 2, 3 | Útil desde o primeiro dia; reaproveita o frete e o cardápio da loja. |
+| 6 | Pix (Itaú) | P a G | 2 | Depende de decisões do usuário e da API liberada no Itaú (conta PJ). |
+| 7–8 | WhatsApp automático | M | — | Depende da Meta (coexistência, template) e de conferir o preço. |
+| 10 | Motoboys: despacho, itinerário e app | G, em fases | 2 | Viável e gratuito; faltam as perguntas do item. |
+| 9, 11–12 | Demais futuros | — | — | Sem pressa; cada um tem perguntas abertas. |
+| 13 | Sonho | G | — | Precisa de conversa antes de virar plano. |
 
-Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diante, só com o aval do usuário.
+Os itens 1 a 5 são de **Implementar** (sem custo, sem terceiros): somam cerca de 4 a 5 dias de trabalho e cabem antes de 16/01/2027. Do 6 em diante, só com o aval do usuário.
+
+**Como executar cada item** (o mesmo ciclo para todos)
+1. **Fechar as perguntas** do item com o usuário (cada plano termina com "Defina com o usuário").
+2. **Plano final aqui**, com arquivos, funções, testes e a migration (se houver).
+3. **Implementar num branch**, com TDD (`npm test` verde a cada passo) e um commit por parte.
+4. **Revisar** o diff contra o plano e as "Regras de trabalho" do AGENTS.
+5. **Publicar** na ordem do AGENTS (migration que adiciona coluna antes do deploy; backup do D1 antes), conferir em produção e **apagar o item daqui**, atualizando AGENTS, Ajuda e manual.
+
+O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do item 11: implementado pelo `executor` em Sonnet e revisado no Opus.
 
 ## Implementar
 
@@ -62,7 +73,57 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
 
 **Defina com o usuário:** o texto exato (sugestão: "🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar."), quais lojas e páginas, e se a faixa tem um link (por exemplo, o endereço no Maps).
 
-### 2. Mais vendidos: página de rotatividade dos produtos (M)
+### 2. Frete fixo por loja (P)
+
+**Pedido do usuário (16/12/2026):** frete com preço fixo por loja, que o cliente vê **depois de digitar o endereço**, e que a loja muda no painel. Hoje o cardápio diz "Frete: a combinar com a loja" e a loja digita o frete ao aprovar cada entrega.
+
+**Como fica**
+- **Painel, "Lojas e backup":** cada loja ganha o campo **"Frete fixo (R$)"**. Vazio = "a combinar", como hoje (nada muda para quem não preencher); R$ 0,00 = "Frete grátis".
+- **Cardápio, sacola, entrega:** com o endereço vazio, nada aparece. Depois que o cliente digita o endereço (pelo menos 8 caracteres e um número), surge a linha **"🚚 Frete: R$ 8,00"** e o total passa a somá-lo. A mensagem do WhatsApp mostra o valor no lugar de "a combinar".
+- **Worker:** o pedido é gravado com o frete **da loja** (nunca o valor que veio do navegador), e o total é recalculado. Se a loja mudou o frete no último minuto (cache de 60 s do cardápio), vale o do Worker, e o cardápio avisa que o total mudou, como já faz com os preços.
+- **Aprovação:** com frete fixo, o campo do frete já vem preenchido; um clique aprova.
+- **Sem mudança:** cupom e promoção nunca descontam o frete; a referência de 7 km continua só como orientação.
+
+**Passos**
+1. **Migration** (próximo número livre): `units.delivery_fee_cents INTEGER` (nulo = a combinar). Backup na próxima versão do formato (aceitando as antigas sem o campo).
+2. **Worker:** `cloudflare/units.mjs` (validar de 0 a R$ 500,00, salvar), `cloudflare/catalog.mjs` (o `/api/menu` leva `deliveryFeeCents` de cada loja), `cloudflare/orders.mjs` (gravar o frete na criação e preencher a aprovação).
+3. **Cardápio** (`public/script/cardapio.js`): mostrar a linha do frete só com endereço, somar no total e na mensagem.
+4. **Painel:** campo na loja e o frete já preenchido na aprovação.
+5. **Testes:** frete gravado pelo Worker mesmo com outro valor vindo do navegador; loja sem frete fixo continua "a combinar"; frete grátis; a linha só aparece com endereço; total e mensagem; backup.
+6. **Documentação:** AGENTS ("Pedidos"), Ajuda, manual e o texto da sacola.
+
+**Defina com o usuário**
+- Na aprovação, a loja ainda pode **mudar** o frete daquele pedido (endereço muito longe, por exemplo)? Proposta: sim, o campo vem preenchido e editável.
+- Frete grátis a partir de um valor de pedido (por exemplo, acima de R$ 100)? Proposta: depois, se quiser.
+
+### 3. Cardápio por loja: cada produto escolhe em quais lojas aparece (M)
+
+**Pedido do usuário (16/12/2026):** o cardápio separado por loja. Ao cadastrar um produto, escolher em quais lojas ele aparece, e ter botões para filtrar por loja. **Muda uma decisão do AGENTS** ("todas as lojas compartilham categorias, produtos, preços e disponibilidade"): atualizar a seção "Decisões de produto".
+
+**Formas de fazer**
+- **(a) Visibilidade por loja — recomendada.** O produto marca as lojas em que aparece (ou "todas"); preço, tamanhos, foto e disponibilidade continuam únicos. Uma tabela nova e poucas mudanças.
+- **(b) Um cardápio inteiro por loja (produtos duplicados).** Cada loja com o próprio cadastro. Descartada: duplica fotos e preços, que divergem com o tempo, e complica promoções, planilha de preços e backup.
+- **(c) Visibilidade e também preço ou "esgotado" por loja.** Flexível, mas cada tela passa a ter "qual loja?". Fica como fase 2, só se o usuário precisar.
+
+**Como fica (opção a)**
+- **Formulário do produto:** "Aparece em: (•) Todas as lojas ( ) Só nestas: ☐ Hauer ☐ …". Loja nova recebe sozinha os produtos marcados "Todas".
+- **Lista de produtos no painel:** botões de filtro **"Todas | Hauer | …"** (lembrados no aparelho), e um selo com as lojas em cada produto. Produto que não aparece em nenhuma loja ganha o aviso "não aparece em nenhuma loja".
+- **Cardápio da loja:** mostra só os produtos dela; categoria sem produto naquela loja some; a faixa "Ofertas de hoje" também.
+
+**Passos**
+1. **Migration** (próximo número livre): `products.all_units INTEGER NOT NULL DEFAULT 1` e `product_units (product_id, unit_id, PRIMARY KEY (product_id, unit_id))`, com `ON DELETE CASCADE` nos dois lados. Ao publicar, todos os produtos atuais ficam em todas as lojas: nada muda até alguém marcar.
+2. **Worker:** `/api/menu` leva `unitIds` só nos produtos restritos, e o cardápio filtra pela loja aberta. Assim o cache continua um só para todas as lojas (o produto escondido aparece no JSON, mas não é segredo). `getOrderProducts` recusa produto que não está na loja do pedido ("Este produto não está no cardápio desta loja."). Salvar e listar produtos com as lojas; apagar uma loja limpa o `product_units` (o painel avisa dos produtos que ficarem sem loja).
+3. **Painel** (`public/script/admin/catalog.js`): escolha das lojas no formulário, filtro e selo na lista. A planilha de preços ganha a coluna "Lojas", só para leitura.
+4. **Cardápio** (`public/script/cardapio.js`): filtrar produtos, categorias e promoções pela loja.
+5. **Backup:** `all_units` e `product_units` na próxima versão do formato.
+6. **Testes:** produto só numa loja não aparece na outra e é recusado no pedido dela; "Todas" vale para loja nova; categoria vazia some; filtro do painel; backup; o mock reconhece as queries.
+7. **Documentação:** AGENTS (decisão de produto nova), Ajuda (com captura), manual.
+
+**Defina com o usuário**
+- O preço é o mesmo em todas as lojas? E o "esgotado"? (Se não, entra a fase 2, opção c.)
+- Quantas lojas devem existir no começo? Com uma só, o item muda pouco para o cliente e pode ir depois do 4.
+
+### 4. Mais vendidos: página de rotatividade dos produtos (M)
 
 **Pedido do usuário (16/12/2026):** uma página no painel que mostre os bolos e produtos que mais venderam, filtrados por dia, mês e ano, com a opção de **zerar a contagem**, tudo guardado no backup.
 
@@ -74,7 +135,7 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
 - Aba nova no painel: **"📈 Mais vendidos"** (`#vendas`).
 - Filtros: **Dia** (escolhe a data), **Mês** (mês e ano), **Ano**, ou um período livre; e a loja (todas ou uma).
 - Ranking: posição, produto, quantidade e quanto rendeu (R$), do mais vendido para o menos. Produto com tamanhos mostra o total e abre os tamanhos (Baby, Médio, Grande…).
-- No fim, **"Parados no período"**: produtos disponíveis que não venderam nada.
+- No fim, **"Parados no período"**: produtos disponíveis **naquela loja** (item 3) que não venderam nada.
 - "Baixar planilha" (.xlsx), reaproveitando o `buildXlsx`.
 - **"Zerar contagem"**: apaga a contagem (de todas as lojas ou só da loja escolhida), depois de digitar ZERAR e de uma sugestão de fazer backup antes. Grava a data do zeramento, e a página mostra "Contando desde 16/01/2027".
 
@@ -89,21 +150,22 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
    );
    ```
    `sale_date` = `scheduled_date` ou, sem ele, a data da aprovação em Brasília (`brasiliaToday`). O nome fica guardado porque o produto pode ser apagado ou renomeado depois. A data do zeramento vai em `admin_settings` (`sales_reset_at` e `sales_reset_unit`). Sem `unit_id` com `REFERENCES`: apagar uma loja apaga a contagem dela junto (no mesmo passo que já apaga os pedidos).
-2. **Contagem** (`cloudflare/orders.mjs`): na aprovação, `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents` para cada item (`orders.items`, JSON; receita = preço pago × quantidade, já com promoção, sem frete; o desconto do cupom fica de fora porque incide no pedido inteiro). No cancelamento de um aprovado, a mesma conta com sinal trocado. Rejeitar não mexe (o pedido nunca foi aprovado). O item 3 (lançar pedido aprovado pelo painel) usa a mesma função.
+2. **Contagem** (`cloudflare/orders.mjs`): na aprovação, `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents` para cada item (`orders.items`, JSON; receita = preço pago × quantidade, já com promoção, sem frete; o desconto do cupom fica de fora porque incide no pedido inteiro). No cancelamento de um aprovado, a mesma conta com sinal trocado. Rejeitar não mexe (o pedido nunca foi aprovado). O item 5 (lançar pedido aprovado pelo painel) usa a mesma função.
 3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve o ranking (por produto, com os tamanhos), os parados e a data do zeramento; `POST /api/admin/reports/sales/reset {unit?}` zera.
 4. **Painel:** `public/script/admin/sales.js` (antes do `main.js`) e a aba no `admin.html`.
-5. **Backup:** `product_sales` e as duas chaves do zeramento na próxima versão do formato (hoje é a 6; o item 3 também sobe a versão: quem vier primeiro usa a 7). A importação aceita as versões antigas sem elas.
+5. **Backup:** `product_sales` e as duas chaves do zeramento na próxima versão do formato (hoje é a 6; os itens 2, 3 e 5 também sobem a versão: cada um usa a próxima livre). A importação aceita as versões antigas sem elas.
 6. **Testes:** aprovar soma (com tamanhos separados e promoção), cancelar um aprovado desconta, rejeitar não conta, aprovar duas vezes não conta em dobro, encomenda conta na data agendada; filtros de dia, mês, ano e loja; parados; zerar tudo e zerar uma loja; backup de ida e volta; o mock reconhece as queries.
 7. **Documentação:** AGENTS, Ajuda (passo a passo com captura) e `docs/manual.txt`.
 
 **Defina com o usuário:** "Zerar contagem" apaga tudo da loja (proposta) ou só o período filtrado? A receita deve descontar os cupons (exigiria repartir o desconto entre os itens)?
 
-### 3. Lançar pedido pelo painel (M)
+### 5. Lançar pedido pelo painel (M)
 
 **Ideia do usuário (16/12/2026):** com o painel aberto, um botão para lançar no sistema um pedido que chegou por outro caminho (telefone, Instagram, balcão), principalmente encomendas agendadas. Hoje só o cliente cria pedido, pelo cardápio.
 
 **Propostas a confirmar com o usuário antes de codar**
 - **Nasce aprovado:** quem lança é a própria loja, então lançar já é a decisão humana. Entrega pede o frete no formulário (valor ou "frete grátis"), como na aprovação. Alternativa: nascer pendente e seguir o fluxo de sempre.
+- **Frete e produtos da loja:** o frete vem preenchido com o frete fixo da loja (item 2) e a busca mostra só os produtos daquela loja (item 3).
 - **Mesmas regras do cardápio:** preço do catálogo, promoções, cupom opcional, dias de funcionamento, antecedência, vagas da agenda (no mesmo `INSERT` condicional) e WhatsApp obrigatório. A loja **não** passa por cima de vaga lotada nem de dia fechado (se precisar, é outro item).
 - **Origem do pedido:** migration (próximo número livre) com `orders.source TEXT NOT NULL DEFAULT 'site'` (`site` ou `painel`), mostrada como selo "Lançado no painel" no cartão e numa coluna da planilha do fechamento. O backup passa a levar a coluna (próxima versão do formato, aceitando as antigas sem ela).
 
@@ -115,7 +177,7 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
 
 ## Futuros
 
-### 4. Pagamento por Pix (Itaú) (P a G, a definir)
+### 6. Pagamento por Pix (Itaú) (P a G, a definir)
 
 **Ideia do usuário (16/12/2026):** receber por Pix, na conta do Itaú que a irmã dele usa. **Reabre** o "Pagamento online" dos Descartados e do AGENTS ("Fora do escopo"); atualize os dois quando o usuário decidir.
 
@@ -134,11 +196,11 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
 **Defina com o usuário antes de planejar**
 - ~~A conta do Itaú é PJ ou PF?~~ **PJ, no Itaú** (respondido em 16/12/2026): o caminho (b) é possível, depois de liberar a API de Pix com o banco.
 - Basta a loja conferir o Pix e marcar "Pago" (caminho a), ou a confirmação precisa ser automática (caminho b)?
-- O Pix é cobrado na hora do pedido (antes da aprovação) ou depois da aprovação, já com o frete? Hoje o frete só é definido ao aprovar a entrega, então o natural é **depois da aprovação**.
+- O Pix é cobrado na hora do pedido (antes da aprovação) ou depois da aprovação, já com o frete? Com o frete fixo (item 2), o total já é conhecido quando o cliente faz o pedido, então dá para cobrar na hora; mas a loja ainda pode recusar o pedido, e aí o Pix teria de ser devolvido. O mais simples continua sendo **depois da aprovação**.
 - Uma chave Pix por loja ou uma só?
 - Dados novos: a chave Pix é pública (vai na tela do cliente); nenhum dado bancário do cliente é guardado.
 
-### 5. Integração com o WhatsApp Business: só a confirmação do pedido (M, gratuita dentro da janela de 24 h)
+### 7. Integração com o WhatsApp Business: só a confirmação do pedido (M, gratuita dentro da janela de 24 h)
 
 **Hoje** (gratuito, sem API):
 - o pedido do cliente sai pelo `api.whatsapp.com/send` com o link "Vendedor, clique para aprovar";
@@ -178,23 +240,23 @@ Os itens 1 a 3 são de **Implementar** (sem custo, sem terceiros). Do 4 em diant
 - Quais mensagens valem o custo?
 - Aprovar por um botão no WhatsApp? Isso mexe na regra de "decisão humana explícita"; só com o aval do usuário.
 
-### 6. Mensagem automática do andamento do pedido (P, depende do item 5)
+### 8. Mensagem automática do andamento do pedido (P, depende do item 7)
 
 > Fora do escopo gratuito pedido em 16/12/2026: "Saiu para entrega" costuma sair dentro da janela de 24 h, mas só entra se o usuário quiser e se continuar grátis.
 
-O acompanhamento do pedido (página `/p/<código>`, etapas no painel, baixa automática em 4 h) está pronto desde 15/12/2026; ver AGENTS, "Acompanhamento do pedido". Falta o disparo automático: com o item 5 (WhatsApp Cloud API) pronto, "Saiu para entrega" (e, se valer o custo, as outras etapas) dispara um template, por exemplo `pedido_saiu_entrega`, com o link de acompanhamento. Hoje o painel abre o `api.whatsapp.com/send` com a mensagem pronta ("📲 Avisar cliente"), e o envio é manual.
+O acompanhamento do pedido (página `/p/<código>`, etapas no painel, baixa automática em 4 h) está pronto desde 15/12/2026; ver AGENTS, "Acompanhamento do pedido". Falta o disparo automático: com o item 7 (WhatsApp Cloud API) pronto, "Saiu para entrega" (e, se valer o custo, as outras etapas) dispara um template, por exemplo `pedido_saiu_entrega`, com o link de acompanhamento. Hoje o painel abre o `api.whatsapp.com/send` com a mensagem pronta ("📲 Avisar cliente"), e o envio é manual.
 
-### 7. Cupons e descontos: próximos passos (P a M)
+### 9. Cupons e descontos: próximos passos (P a M)
 
 Cupons, o link que já aplica o cupom e os descontos automáticos já estão no projeto. Ideias para depois, com o aval do usuário:
 - **Um uso por cliente:** limitar pelo WhatsApp do pedido (`orders.customer_phone` + `coupon_code`, só pendentes e aprovados), para cupons como "primeira compra". Exige WhatsApp quando o cupom tiver essa regra.
 - **Cupom só para produtos ou categorias:** `coupons.category_ids` (JSON); o desconto incide só sobre esses itens.
-- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 2 (Mais vendidos) ou de somar no próprio `coupons`.
-- **Frete grátis como cupom:** novo `discount_type = 'free_delivery'`, aplicado na aprovação da entrega.
+- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 4 (Mais vendidos) ou de somar no próprio `coupons`.
+- **Frete grátis como cupom:** novo `discount_type = 'free_delivery'`; com o frete fixo (item 2), já dá para mostrar na sacola.
 - **Leve 3, pague 2 / combos:** um tipo de desconto por quantidade (`min_quantity`), calculado no `getOrderProducts`.
 - **Descontos por categoria:** além de produtos e loja toda, escolher categorias inteiras (`category_ids`).
 
-### 8. Motoboys: cadastro, despacho em lote, itinerário e aplicativo (G, em fases)
+### 10. Motoboys: cadastro, despacho em lote, itinerário e aplicativo (G, em fases)
 
 **Ideia do usuário (16/12/2026):** cadastrar os motoboys; **despachar vários pedidos para um mesmo motoboy**; ele recebe o **itinerário em ordem, do mais perto ao mais longe**; depois, um **aplicativo de celular com login só dele**. (Junta o antigo "Motoboys: cadastro e entregas" e o "Aplicativo do motoboy".)
 
@@ -217,7 +279,7 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 
 **Fases**
 1. **Cadastro e despacho (M).**
-   - Migration: `couriers` (`id`, `name`, `whatsapp`, `active`, `unit_id` opcional, `position`), `dispatches` (`id`, `courier_id`, `unit_id`, `created_at`, `status`) e, em `orders`, `dispatch_id` e `route_position`.
+   - Migration: `couriers` (`id`, `name`, `whatsapp`, `active`, `unit_id` obrigatório, `position`), `dispatches` (`id`, `courier_id`, `unit_id`, `created_at`, `status`) e, em `orders`, `dispatch_id` e `route_position`.
    - Painel, aba **"🛵 Entregas"**: cadastro de motoboys; lista das entregas aprovadas ainda não despachadas; marcar várias, escolher o motoboy e "Despachar". O despacho passa esses pedidos para "Saiu para entrega" (a etapa que já existe, com o `/p/` do cliente atualizando sozinho) e abre a mensagem pronta para o motoboy.
    - Nome do motoboy no cartão do pedido, no PDF e na planilha do fechamento. Backup com tudo.
 2. **Itinerário em ordem (M).** Coordenadas (a, b e c acima), a ordem automática e o link de rota completo, quebrado em mais de um link acima de 9 paradas.
@@ -229,12 +291,12 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 **Privacidade:** o motoboy vê nome, telefone e endereço só dos pedidos despachados para ele, e só no dia. A política de privacidade passa a citar o motoboy e, com a opção (a), a localização do pedido.
 
 **Defina com o usuário**
-- O motoboy é de uma loja ou atende todas?
+- ~~O motoboy é de uma loja ou atende todas?~~ **Vinculado a uma loja** (respondido em 16/12/2026): `couriers.unit_id` obrigatório, e o despacho só junta pedidos da loja dele.
 - Há taxa por entrega para pagar o motoboy (e ela entra no fechamento)?
 - Pode pedir a localização ao cliente no cardápio (opção a)?
 - O ponto (entrada e saída) ainda interessa? Como controle interno ou como registro oficial (com regras trabalhistas)?
 
-### 9. Fluxo de trabalho com agentes (P, processo; ideia técnica do usuário)
+### 11. Fluxo de trabalho com agentes (P, processo; ideia técnica do usuário)
 
 **Ideia (16/12/2026, sugestões de um veterano):** usar o modelo caro só onde ele faz diferença e o barato no resto: grafo das ideias ("trail"), `AGENTS.md` que leve o agente a usar o modelo barato, tickets (issues), separar planejamento e execução, subir um protótipo na fase de planejamento, mandar a execução para o Sonnet, um agente de pesquisa e subagentes específicos. O usuário pediu uma análise de como decidir isso.
 
@@ -245,14 +307,14 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
   - `pesquisador` (Haiku): só leitura; acha código, testes e trechos da documentação e devolve o resumo.
   - `revisor` (Opus): revisa o diff do item contra o plano e as regras do AGENTS antes do deploy.
   - A sessão principal (Opus) conversa com o usuário, escreve o plano aqui e publica.
-- **Como decidir sem achismo:** fazer os próximos dois itens (por exemplo, o 2 e o 3) com o `executor` em Sonnet e comparar com um item feito só no Opus: custo, tempo, quantas correções o `revisor` pediu e se os testes pegaram tudo. Se o Sonnet precisar de muita correção, o plano é que está curto, não o modelo.
-- **Protótipo no planejamento:** vale para telas (por exemplo, o formulário do item 3): uma página estática, fora do `public/` ou numa rota de teste, antes do plano final.
+- **Como decidir sem achismo:** fazer os próximos dois itens (por exemplo, o 2 e o 4) com o `executor` em Sonnet e comparar com um item feito só no Opus: custo, tempo, quantas correções o `revisor` pediu e se os testes pegaram tudo. Se o Sonnet precisar de muita correção, o plano é que está curto, não o modelo.
+- **Protótipo no planejamento:** vale para telas (por exemplo, o formulário do item 5): uma página estática, fora do `public/` ou numa rota de teste, antes do plano final.
 
 **Defina com o usuário**
 - O que é o "trail para criar grafo"? (Uma ferramenta específica? Um mapa das ideias e das dependências entre os itens daqui?)
 - Os subagentes entram no repositório (`.claude/agents/`, públicos) ou ficam só no computador do desenvolvedor (`~/.claude/agents/`)?
 
-### 10. Navegador de depuração para o agente (P)
+### 12. Navegador de depuração para o agente (P)
 
 **Ideia:** um jeito fixo e seguro de o agente (Claude Code) acompanhar e clicar no painel logado, como foi feito em 16/12/2026 para conectar o Google.
 
@@ -265,14 +327,14 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 
 ## Sonho
 
-### 11. Cadastro de clientes com aprovação (ideia do fre, a definir)
+### 13. Cadastro de clientes com aprovação (ideia do fre, a definir)
 
 **Ideia:** o cliente se cadastra (nome, WhatsApp, endereço) e a loja aprova o cadastro.
 
 **Defina com o usuário antes de planejar**
 - Para que serve a aprovação? Por exemplo: liberar a entrega, a compra fiada ou o pedido sem confirmação.
 - O pedido continua possível sem cadastro?
-- Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver o item 5) ou conta Google.
+- Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver o item 7) ou conta Google.
 - Há dados pessoais novos guardados? Se sim, o backup e a política de privacidade mudam.
 
 ## Descartados (não reabrir sem pedido do usuário)
@@ -280,4 +342,4 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 - Extras do cardápio impresso.
 - QR Codes dinâmicos com aba no painel (planejado e descartado pelo usuário em 16/12/2026).
 - Limpeza de fotos órfãs no R2.
-- Pagamento online e chaves pagas do Google Maps. (O Pix foi reaberto pelo usuário em 16/12/2026: ver o item 4.)
+- Pagamento online e chaves pagas do Google Maps. (O Pix foi reaberto pelo usuário em 16/12/2026: ver o item 6.)
