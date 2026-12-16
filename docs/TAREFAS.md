@@ -38,7 +38,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 | # | Item | Tamanho | Por que nesta posição |
 |---|---|---|---|
 | 1 | Aviso de inauguração (16/01) | P | Tem data: precisa estar no ar bem antes de 16/01/2027 e sair depois. |
-| 2 | QR Codes dinâmicos | M | Os adesivos de avaliação da Hauer precisam ser impressos antes da inauguração. |
+| 2 | QR Codes dinâmicos | M | A funcionalidade vem antes dos adesivos de avaliação da Hauer, que serão impressos depois dela. |
 | 3 | Rotatividade dos itens | M | Precisa existir antes do primeiro fechamento real; cada fechamento sem ela perde histórico. |
 | 4 | Lançar pedido pelo painel | M | Útil desde o primeiro dia de loja aberta, mas a loja sobrevive sem ele no começo. |
 | 5 | Pix (Itaú) | P a G | Depende de decisões do usuário e da liberação da API no Itaú (conta PJ). |
@@ -76,7 +76,7 @@ Os itens 1 a 4 são de **Implementar** (sem custo, sem terceiros). Do 5 em diant
 - O padrão das abas do painel (endereço próprio `#qrcodes`, avisos por `showFeedback`, carga pelos scripts comuns) e do backup.
 
 **Melhorias sugeridas sobre a ideia original**
-- **Endereço curto:** `/q/hauer` em vez de `/qrcode/hauer`. Endereço curto gera um QR menos denso, que lê melhor em adesivo pequeno ou embalagem. (Confirmar com o usuário.)
+- **Endereço curto:** `/q/hauer` em vez de `/qrcode/hauer` (decidido em 16/12/2026). Endereço curto gera um QR menos denso, que lê melhor em adesivo pequeno ou embalagem.
 - **⚠️ Domínio próprio:** o QR impresso leva o domínio dentro. Se os adesivos forem impressos com `la.bolaria.workers.dev` e depois a loja passar para o domínio próprio, o `workers.dev` **tem de continuar no ar para sempre** (`workers_dev = true` no `wrangler.toml`; nunca desligar). O ideal é comprar o domínio antes de imprimir. Registrar no AGENTS como regra.
 - **Destinos internos como caminho** (`/hauer`, `/pages/cardapio?unidade=…`), não como endereço completo: continuam valendo quando o domínio mudar.
 - **O slug não muda depois de criado** (como o código do cupom): ele está impresso.
@@ -84,6 +84,7 @@ Os itens 1 a 4 são de **Implementar** (sem custo, sem terceiros). Do 5 em diant
 - **Atalhos de destino:** "Avaliação no Google" (cola-se o link "Pedir avaliações" do Perfil da Empresa no Google, com a dica na tela), "Linktree da loja", "Cardápio da loja", "Cardápio com cupom" (escolhe o cupom) e "Link livre" (só `https://`).
 - **Estatísticas sem dados pessoais:** só contagem por dia (nada de IP ou aparelho), então a política de privacidade não muda. Robôs de prévia (WhatsApp, Facebook, Google, Telegram e afins, pelo `User-Agent`) e requisições `HEAD` não contam.
 - **QR robusto para impressão:** correção de erro nível Q (aguenta arranhão e sujeira), margem de 4 módulos, PNG de 1024 px e SVG para gráfica, com o slug no nome do arquivo (`qrcode-hauer.png`). Botão "Testar" abre o link.
+- **O visual do adesivo não é do sistema** (decidido em 16/12/2026): quem desenha o QR (cores, logo, moldura) é um designer. O painel só entrega o QR em preto e branco, em PNG e SVG, para ele trabalhar em cima.
 
 **Passos**
 1. **Migration** (próximo número livre):
@@ -111,10 +112,10 @@ Os itens 1 a 4 são de **Implementar** (sem custo, sem terceiros). Do 5 em diant
 4. **Testes:** redirecionamento (ativo, pausado, inexistente, destino interno e externo), `no-store`, contagem por dia em Brasília, robôs e `HEAD` sem contar, validação de slug e destino, slug que não muda, sem sessão → 401, backup; no painel, o SVG e o PNG gerados e o formulário.
 5. **Documentação:** AGENTS (incluindo a regra do `workers.dev`), Ajuda (passo a passo com captura: criar o QR de avaliação da Hauer) e `docs/manual.txt`.
 
-**Defina com o usuário antes de codar**
-- `/q/<slug>` (recomendado) ou `/qrcode/<slug>`?
-- Os adesivos vão ser impressos antes ou depois do domínio próprio? (Ver o aviso acima.)
-- Precisa de logo no meio do QR ou cor da marca? (Dá, com nível H, mas o QR fica maior; sugestão: preto e branco agora, logo depois.)
+**Decidido com o usuário (16/12/2026)**
+- Endereço `/q/<slug>`.
+- Primeiro a funcionalidade; os adesivos são impressos depois, com o QR exportado pelo painel e a arte feita por um designer. Logo e cor no QR ficam fora do sistema.
+- Antes de imprimir, decidir o domínio (ver o aviso acima): impressos com `workers.dev`, eles dependem de o `workers_dev = true` nunca ser desligado.
 
 ### 3. Rotatividade dos itens (M)
 
