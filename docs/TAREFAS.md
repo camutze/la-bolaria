@@ -35,7 +35,14 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I1, I2, I3 (rápidos), I4, I5 e I6 (precisam de uma resposta do usuário, anotada no item).
+Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I1, I2, I3, I6 (rápidos), I4 e I5.
+
+**Pausa em 16/12/2026: ponto de retomada.** Último deploy `895013d9` (commit `2c7dadd`), tudo commitado; migrations até a 0024 aplicadas. Esperando o usuário:
+- **I1:** nada; pode começar.
+- **I2:** confirmar que, no celular, o cabeçalho e a barra "itens no pedido" voltam ao rolar para cima e só a lupa fica embaixo (recomendado: sim).
+- **I3:** o link "Pedir avaliações" do Perfil da Empresa da Hauer no Google (sem ele, o botão fica pronto, mas oculto).
+- **I6:** confirmar que o cartão de login continua "Seja bem-vinda, Cléia Kochem", fixo (recomendado: sim).
+- **I4 e I5:** nada a responder antes; mostrar capturas ou esboço para aprovar antes de publicar.
 
 | # | Item | Tamanho | Depende de | Observação |
 |---|---|---|---|---|
