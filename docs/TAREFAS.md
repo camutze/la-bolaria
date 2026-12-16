@@ -37,14 +37,14 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 | # | Item | Tamanho | Depende de | Por que nesta posição |
 |---|---|---|---|---|
-| 1 | Aviso de inauguração (16/01) | P | — | Tem data: no ar bem antes de 16/01/2027, some depois. |
-| 2 | Frete fixo por loja | P | — | Pequeno e muda a sacola antes da inauguração; os itens 5 e 6 usam o valor. |
-| 3 | Cardápio por loja | M | — | Muda o que cada loja vende; os itens 4 e 5 filtram por ele. |
-| 4 | Mais vendidos | M | 3 | Precisa estar no ar antes da inauguração: venda anterior à tabela não conta. |
-| 5 | Lançar pedido pelo painel | M | 2, 3 | Útil desde o primeiro dia; reaproveita o frete e o cardápio da loja. |
-| 6 | Pix (Itaú) | P a G | 2 | Depende de decisões do usuário e da API liberada no Itaú (conta PJ). |
+| 1 | Frete fixo por loja | P | — | Pequeno, tudo decidido; muda a sacola antes da inauguração; os itens 4 e 6 usam o valor. |
+| 2 | Cardápio por loja | M | — | Muda o que cada loja vende; os itens 3 e 4 filtram por ele. |
+| 3 | Mais vendidos | M | 2 | Precisa estar no ar antes da inauguração: venda anterior à tabela não conta. |
+| 4 | Lançar pedido pelo painel | M | 1, 2 | Útil desde o primeiro dia; reaproveita o frete e o cardápio da loja. |
+| 5 | Aviso de inauguração (16/01) | P | — | Prioridade baixa (decisão do usuário em 16/12/2026), mas tem data: precisa entrar antes de 16/01/2027. |
+| 6 | Pix (Itaú) | P a G | 1 | Depende de decisões do usuário e da API liberada no Itaú (conta PJ). |
 | 7–8 | WhatsApp automático | M | — | Depende da Meta (coexistência, template) e de conferir o preço. |
-| 10 | Motoboys: despacho, itinerário e app | G, em fases | 2 | Viável e gratuito; faltam as perguntas do item. |
+| 10 | Motoboys: despacho, itinerário e app | G, em fases | 1 | Viável e gratuito; faltam as perguntas do item. |
 | 9, 11–12 | Demais futuros | — | — | Sem pressa; cada um tem perguntas abertas. |
 | 13 | Sonho | G | — | Precisa de conversa antes de virar plano. |
 
@@ -57,23 +57,11 @@ Os itens 1 a 5 são de **Implementar** (sem custo, sem terceiros): somam cerca d
 4. **Revisar** o diff contra o plano e as "Regras de trabalho" do AGENTS.
 5. **Publicar** na ordem do AGENTS (migration que adiciona coluna antes do deploy; backup do D1 antes), conferir em produção e **apagar o item daqui**, atualizando AGENTS, Ajuda e manual.
 
-O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do item 11: implementado pelo `executor` em Sonnet e revisado no Opus.
+O item 1 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do item 11: implementado pelo `executor` em Sonnet e revisado no Opus.
 
 ## Implementar
 
-### 1. Aviso de inauguração em 16/01/2027 (P)
-
-**Ideia do usuário (16/12/2026):** um aviso da inauguração no dia 16 de janeiro, num lugar fácil de apagar depois, direto no código.
-
-**Proposta**
-- **Um arquivo só:** `public/script/aviso.js`, com uma constante no topo (`texto`, `lojas` — os slugs em que aparece, ou todas — e `ate`, a data em que some). O script insere uma faixa fina no topo da página, com o próprio CSS (sem tocar no `style.css`), e não faz nada depois de `ate` (fim do dia em Brasília, como o `isUnitOpenToday`).
-- **Onde:** página inicial (`/`), Linktree e cardápio, com uma linha `<script src="/script/aviso.js?v=1" defer></script>` em cada HTML.
-- **Para apagar:** remover o arquivo e as linhas que o carregam (`grep -rn "aviso.js" public/`). Mesmo esquecido, ele some sozinho depois da data.
-- **Testes** (`tests/admin-ui.test.mjs`, em `vm`): aparece antes da data e na loja certa; não aparece depois da data nem em outra loja; o texto entra por `textContent`.
-
-**Defina com o usuário:** o texto exato (sugestão: "🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar."), quais lojas e páginas, e se a faixa tem um link (por exemplo, o endereço no Maps).
-
-### 2. Frete fixo por loja (P)
+### 1. Frete fixo por loja (P)
 
 **Pedido do usuário (16/12/2026):** frete com preço fixo por loja, que o cliente vê **depois de digitar o endereço**, e que a loja muda no painel. Hoje o cardápio diz "Frete: a combinar com a loja" e a loja digita o frete ao aprovar cada entrega.
 
@@ -97,7 +85,7 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 - Na aprovação, o frete não é editável: vale o fixo da loja. (Se um dia precisar, um campo "ajustar frete" na aprovação é uma mudança pequena.)
 - Frete grátis a partir de um valor de pedido: não pedido; fica para depois, se quiser.
 
-### 3. Cardápio por loja: cada produto escolhe em quais lojas aparece (M)
+### 2. Cardápio por loja: cada produto escolhe em quais lojas aparece (M)
 
 **Pedido do usuário (16/12/2026):** o cardápio separado por loja. Ao cadastrar um produto, escolher em quais lojas ele aparece, e ter botões para filtrar por loja. **Muda uma decisão do AGENTS** ("todas as lojas compartilham categorias, produtos, preços e disponibilidade"): atualizar a seção "Decisões de produto".
 
@@ -127,7 +115,7 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 - Cupons e descontos continuam escolhendo a loja ou valendo para todas.
 - Fica em aberto só o "esgotado" por loja (fase 2, opção c), se um dia for preciso.
 
-### 4. Mais vendidos: página de rotatividade dos produtos (M)
+### 3. Mais vendidos: página de rotatividade dos produtos (M)
 
 **Pedido do usuário (16/12/2026):** uma página no painel que mostre os bolos e produtos que mais venderam, filtrados por dia, mês e ano, com a opção de **zerar a contagem**, tudo guardado no backup.
 
@@ -139,7 +127,7 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 - Aba nova no painel: **"📈 Mais vendidos"** (`#vendas`).
 - Filtros: **Dia** (escolhe a data), **Mês** (mês e ano), **Ano**, ou um período livre; e a loja (todas ou uma).
 - Ranking: posição, produto, quantidade e quanto rendeu (R$), do mais vendido para o menos. Produto com tamanhos mostra o total e abre os tamanhos (Baby, Médio, Grande…).
-- No fim, **"Parados no período"**: produtos disponíveis **naquela loja** (item 3) que não venderam nada.
+- No fim, **"Parados no período"**: produtos disponíveis **naquela loja** (item 2) que não venderam nada.
 - "Baixar planilha" (.xlsx), reaproveitando o `buildXlsx`.
 - **"Zerar contagem"**: apaga a contagem (de todas as lojas ou só da loja escolhida), depois de digitar ZERAR e de uma sugestão de fazer backup antes. Grava a data do zeramento, e a página mostra "Contando desde 16/01/2027".
 
@@ -154,22 +142,22 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
    );
    ```
    `sale_date` = `scheduled_date` ou, sem ele, a data da aprovação em Brasília (`brasiliaToday`). O nome fica guardado porque o produto pode ser apagado ou renomeado depois. A data do zeramento vai em `admin_settings` (`sales_reset_at` e `sales_reset_unit`). Sem `unit_id` com `REFERENCES`: apagar uma loja apaga a contagem dela junto (no mesmo passo que já apaga os pedidos).
-2. **Contagem** (`cloudflare/orders.mjs`): na aprovação, `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents` para cada item (`orders.items`, JSON; receita = preço pago × quantidade, já com promoção, sem frete; o desconto do cupom fica de fora porque incide no pedido inteiro). No cancelamento de um aprovado, a mesma conta com sinal trocado. Rejeitar não mexe (o pedido nunca foi aprovado). O item 5 (lançar pedido aprovado pelo painel) usa a mesma função.
+2. **Contagem** (`cloudflare/orders.mjs`): na aprovação, `INSERT … ON CONFLICT DO UPDATE SET quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents` para cada item (`orders.items`, JSON; receita = preço pago × quantidade, já com promoção, sem frete; o desconto do cupom fica de fora porque incide no pedido inteiro). No cancelamento de um aprovado, a mesma conta com sinal trocado. Rejeitar não mexe (o pedido nunca foi aprovado). O item 4 (lançar pedido aprovado pelo painel) usa a mesma função.
 3. **API:** `GET /api/admin/reports/sales?from=AAAA-MM-DD&to=AAAA-MM-DD&unit=<id>` devolve o ranking (por produto, com os tamanhos), os parados e a data do zeramento; `POST /api/admin/reports/sales/reset {unit?}` zera.
 4. **Painel:** `public/script/admin/sales.js` (antes do `main.js`) e a aba no `admin.html`.
-5. **Backup:** `product_sales` e as duas chaves do zeramento na próxima versão do formato (hoje é a 6; os itens 2, 3 e 5 também sobem a versão: cada um usa a próxima livre). A importação aceita as versões antigas sem elas.
+5. **Backup:** `product_sales` e as duas chaves do zeramento na próxima versão do formato (hoje é a 6; os itens 1, 2 e 4 também sobem a versão: cada um usa a próxima livre). A importação aceita as versões antigas sem elas.
 6. **Testes:** aprovar soma (com tamanhos separados e promoção), cancelar um aprovado desconta, rejeitar não conta, aprovar duas vezes não conta em dobro, encomenda conta na data agendada; filtros de dia, mês, ano e loja; parados; zerar tudo e zerar uma loja; backup de ida e volta; o mock reconhece as queries.
 7. **Documentação:** AGENTS, Ajuda (passo a passo com captura) e `docs/manual.txt`.
 
 **Defina com o usuário:** "Zerar contagem" apaga tudo da loja (proposta) ou só o período filtrado? A receita deve descontar os cupons (exigiria repartir o desconto entre os itens)?
 
-### 5. Lançar pedido pelo painel (M)
+### 4. Lançar pedido pelo painel (M)
 
 **Ideia do usuário (16/12/2026):** com o painel aberto, um botão para lançar no sistema um pedido que chegou por outro caminho (telefone, Instagram, balcão), principalmente encomendas agendadas. Hoje só o cliente cria pedido, pelo cardápio.
 
 **Propostas a confirmar com o usuário antes de codar**
 - **Nasce aprovado:** quem lança é a própria loja, então lançar já é a decisão humana. Entrega pede o frete no formulário (valor ou "frete grátis"), como na aprovação. Alternativa: nascer pendente e seguir o fluxo de sempre.
-- **Frete e produtos da loja:** o frete vem preenchido com o frete fixo da loja (item 2) e a busca mostra só os produtos daquela loja (item 3).
+- **Frete e produtos da loja:** o frete vem preenchido com o frete fixo da loja (item 1) e a busca mostra só os produtos daquela loja (item 2).
 - **Mesmas regras do cardápio:** preço do catálogo, promoções, cupom opcional, dias de funcionamento, antecedência, vagas da agenda (no mesmo `INSERT` condicional) e WhatsApp obrigatório. A loja **não** passa por cima de vaga lotada nem de dia fechado (se precisar, é outro item).
 - **Origem do pedido:** migration (próximo número livre) com `orders.source TEXT NOT NULL DEFAULT 'site'` (`site` ou `painel`), mostrada como selo "Lançado no painel" no cartão e numa coluna da planilha do fechamento. O backup passa a levar a coluna (próxima versão do formato, aceitando as antigas sem ela).
 
@@ -178,6 +166,18 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 2. **Painel** (aba Pedidos): botão "➕ Lançar pedido" abre um formulário com loja, cliente, WhatsApp, retirada ou entrega (endereço e frete), itens (busca de produto, tamanho e quantidade, com o preço já com promoção), "O quanto antes" ou "Agendar" (dias e faixas do `GET /api/units/<id>/agenda`), cupom e observações, mais o resumo com o total. Depois de lançar, oferece "📲 Enviar confirmação" com a mensagem de aprovação e o link `/p/`.
 3. **Testes:** a rota recusa sem sessão, recalcula os preços, respeita vaga, antecedência e dia fechado, conta o cupom, grava `source = 'painel'`; o mock reconhece as queries novas; o formulário monta o corpo certo.
 4. **Documentação:** AGENTS, Ajuda (passo a passo novo, com captura) e `docs/manual.txt`.
+
+### 5. Aviso de inauguração em 16/01/2027 (P)
+
+**Ideia do usuário (16/12/2026):** um aviso da inauguração no dia 16 de janeiro, num lugar fácil de apagar depois, direto no código.
+
+**Proposta**
+- **Um arquivo só:** `public/script/aviso.js`, com uma constante no topo (`texto`, `lojas` — os slugs em que aparece, ou todas — e `ate`, a data em que some). O script insere uma faixa fina no topo da página, com o próprio CSS (sem tocar no `style.css`), e não faz nada depois de `ate` (fim do dia em Brasília, como o `isUnitOpenToday`).
+- **Onde:** página inicial (`/`), Linktree e cardápio, com uma linha `<script src="/script/aviso.js?v=1" defer></script>` em cada HTML.
+- **Para apagar:** remover o arquivo e as linhas que o carregam (`grep -rn "aviso.js" public/`). Mesmo esquecido, ele some sozinho depois da data.
+- **Testes** (`tests/admin-ui.test.mjs`, em `vm`): aparece antes da data e na loja certa; não aparece depois da data nem em outra loja; o texto entra por `textContent`.
+
+**Defina com o usuário:** o texto exato (sugestão: "🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar."), quais lojas e páginas, e se a faixa tem um link (por exemplo, o endereço no Maps).
 
 ## Futuros
 
@@ -200,7 +200,7 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 **Defina com o usuário antes de planejar**
 - ~~A conta do Itaú é PJ ou PF?~~ **PJ, no Itaú** (respondido em 16/12/2026): o caminho (b) é possível, depois de liberar a API de Pix com o banco.
 - Basta a loja conferir o Pix e marcar "Pago" (caminho a), ou a confirmação precisa ser automática (caminho b)?
-- O Pix é cobrado na hora do pedido (antes da aprovação) ou depois da aprovação, já com o frete? Com o frete fixo (item 2), o total já é conhecido quando o cliente faz o pedido, então dá para cobrar na hora; mas a loja ainda pode recusar o pedido, e aí o Pix teria de ser devolvido. O mais simples continua sendo **depois da aprovação**.
+- O Pix é cobrado na hora do pedido (antes da aprovação) ou depois da aprovação, já com o frete? Com o frete fixo (item 1), o total já é conhecido quando o cliente faz o pedido, então dá para cobrar na hora; mas a loja ainda pode recusar o pedido, e aí o Pix teria de ser devolvido. O mais simples continua sendo **depois da aprovação**.
 - Uma chave Pix por loja ou uma só?
 - Dados novos: a chave Pix é pública (vai na tela do cliente); nenhum dado bancário do cliente é guardado.
 
@@ -255,8 +255,8 @@ O acompanhamento do pedido (página `/p/<código>`, etapas no painel, baixa auto
 Cupons, o link que já aplica o cupom e os descontos automáticos já estão no projeto. Ideias para depois, com o aval do usuário:
 - **Um uso por cliente:** limitar pelo WhatsApp do pedido (`orders.customer_phone` + `coupon_code`, só pendentes e aprovados), para cupons como "primeira compra". Exige WhatsApp quando o cupom tiver essa regra.
 - **Cupom só para produtos ou categorias:** `coupons.category_ids` (JSON); o desconto incide só sobre esses itens.
-- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 4 (Mais vendidos) ou de somar no próprio `coupons`.
-- **Frete grátis como cupom:** novo `discount_type = 'free_delivery'`; com o frete fixo (item 2), já dá para mostrar na sacola.
+- **Relatório:** quanto cada cupom gerou em pedidos e em desconto. Como o fechamento apaga os pedidos, depende da tabela do item 3 (Mais vendidos) ou de somar no próprio `coupons`.
+- **Frete grátis como cupom:** novo `discount_type = 'free_delivery'`; com o frete fixo (item 1), já dá para mostrar na sacola.
 - **Leve 3, pague 2 / combos:** um tipo de desconto por quantidade (`min_quantity`), calculado no `getOrderProducts`.
 - **Descontos por categoria:** além de produtos e loja toda, escolher categorias inteiras (`category_ids`).
 
@@ -311,8 +311,8 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
   - `pesquisador` (Haiku): só leitura; acha código, testes e trechos da documentação e devolve o resumo.
   - `revisor` (Opus): revisa o diff do item contra o plano e as regras do AGENTS antes do deploy.
   - A sessão principal (Opus) conversa com o usuário, escreve o plano aqui e publica.
-- **Como decidir sem achismo:** fazer os próximos dois itens (por exemplo, o 2 e o 4) com o `executor` em Sonnet e comparar com um item feito só no Opus: custo, tempo, quantas correções o `revisor` pediu e se os testes pegaram tudo. Se o Sonnet precisar de muita correção, o plano é que está curto, não o modelo.
-- **Protótipo no planejamento:** vale para telas (por exemplo, o formulário do item 5): uma página estática, fora do `public/` ou numa rota de teste, antes do plano final.
+- **Como decidir sem achismo:** fazer os próximos dois itens (por exemplo, o 1 e o 3) com o `executor` em Sonnet e comparar com um item feito só no Opus: custo, tempo, quantas correções o `revisor` pediu e se os testes pegaram tudo. Se o Sonnet precisar de muita correção, o plano é que está curto, não o modelo.
+- **Protótipo no planejamento:** vale para telas (por exemplo, o formulário do item 4): uma página estática, fora do `public/` ou numa rota de teste, antes do plano final.
 
 **Defina com o usuário**
 - O que é o "trail para criar grafo"? (Uma ferramenta específica? Um mapa das ideias e das dependências entre os itens daqui?)
