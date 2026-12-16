@@ -16,6 +16,13 @@ export function validUnitSlug(value) {
     && !RESERVED_UNIT_SLUGS.has(value);
 }
 
+/** Frete fixo da loja: até R$ 500,00. */
+export const MAX_DELIVERY_FEE_CENTS = 50000;
+
+export function validDeliveryFee(value) {
+  return value === null || (Number.isSafeInteger(value) && value >= 0 && value <= MAX_DELIVERY_FEE_CENTS);
+}
+
 export function validateCustomLinks(value) {
   if (!Array.isArray(value) || value.length > 20) {
     return 'Cada loja pode ter até 20 botões personalizados.';
@@ -34,7 +41,7 @@ export function validateCustomLinks(value) {
 export async function handleUnitsAdmin(request, env, url, origin) {
   if (url.pathname === '/api/admin/units' && request.method === 'GET') {
     const result = await env.DB.prepare(
-      'SELECT id, delivery_origin_address FROM units ORDER BY position, name',
+      'SELECT id, delivery_origin_address, delivery_fee_cents FROM units ORDER BY position, name',
     ).all();
     return responseJson({ units: result.results || [] }, 200, origin);
   }
@@ -119,14 +126,21 @@ export async function handleUnitsAdmin(request, env, url, origin) {
       }
       deliveryOriginAddress = body.deliveryOriginAddress.trim();
     }
+    // Frete fixo: ausente = não muda; null = "a combinar"; centavos de 0 a R$ 500,00.
+    const changeDeliveryFee = body.deliveryFeeCents !== undefined;
+    if (changeDeliveryFee && !validDeliveryFee(body.deliveryFeeCents)) {
+      return responseJson({ error: 'O frete fixo deve ficar entre R$ 0,00 e R$ 500,00 (vazio = a combinar).' }, 400, origin);
+    }
     const result = await env.DB.prepare(
-      'UPDATE units SET whatsapp = ?, location_url = COALESCE(?, location_url), instagram_url = COALESCE(?, instagram_url), delivery99_url = COALESCE(?, delivery99_url), ifood_url = COALESCE(?, ifood_url), yooga_url = COALESCE(?, yooga_url), facebook_url = COALESCE(?, facebook_url), custom_links = COALESCE(?, custom_links), delivery_origin_address = COALESCE(?, delivery_origin_address) WHERE id = ?',
+      'UPDATE units SET whatsapp = ?, location_url = COALESCE(?, location_url), instagram_url = COALESCE(?, instagram_url), delivery99_url = COALESCE(?, delivery99_url), ifood_url = COALESCE(?, ifood_url), yooga_url = COALESCE(?, yooga_url), facebook_url = COALESCE(?, facebook_url), custom_links = COALESCE(?, custom_links), delivery_origin_address = COALESCE(?, delivery_origin_address), delivery_fee_cents = CASE WHEN ? = 1 THEN ? ELSE delivery_fee_cents END WHERE id = ?',
     )
       .bind(
         whatsapp,
         ...urlValues,
         customLinksJson,
         deliveryOriginAddress,
+        changeDeliveryFee ? 1 : 0,
+        changeDeliveryFee ? body.deliveryFeeCents : null,
         unitMatch[1],
       )
       .run();

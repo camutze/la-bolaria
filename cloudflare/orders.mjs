@@ -350,7 +350,7 @@ export async function handleCreateOrder(request, env, origin, url) {
   const itemError = validateOrderItems(body.items);
   if (itemError) return responseJson({ error: itemError }, 400, origin);
   const unit = await env.DB.prepare(
-    'SELECT id, name, whatsapp, delivery_origin_address, schedule_config FROM units WHERE id = ?',
+    'SELECT id, name, whatsapp, delivery_origin_address, delivery_fee_cents, schedule_config FROM units WHERE id = ?',
   ).bind(body.unitId).first();
   if (!unit) return responseJson({ error: 'Loja não encontrada.' }, 404, origin);
   if (!unit.whatsapp) {
@@ -430,6 +430,8 @@ export async function handleCreateOrder(request, env, origin, url) {
     fulfillment: body.fulfillment,
     deliveryAddress,
     routeUrl,
+    // Frete fixo da loja, gravado já no pedido (nunca o valor do navegador); null = a combinar.
+    deliveryFeeCents: body.fulfillment === 'delivery' ? unit.delivery_fee_cents ?? null : null,
     subtotalCents: catalog.subtotalCents,
     promotionSavingsCents: catalog.promotionSavingsCents,
     couponCode: coupon?.code ?? null,
@@ -450,7 +452,7 @@ export async function handleCreateOrder(request, env, origin, url) {
   const columns = `INSERT INTO orders (
       id, unit_id, customer_name, customer_phone, items, notes, fulfillment,
       delivery_address, subtotal_cents, status, payment_status, created_at, status_updated_at,
-      scheduled_date, scheduled_slot, coupon_code, discount_cents, public_code
+      scheduled_date, scheduled_slot, coupon_code, discount_cents, public_code, delivery_fee_cents
     )`;
   const values = [
     order.id,
@@ -469,8 +471,9 @@ export async function handleCreateOrder(request, env, origin, url) {
     order.couponCode,
     order.discountCents,
     order.publicCode,
+    order.deliveryFeeCents,
   ];
-  const placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?";
+  const placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?, ?";
   // Contar e gravar na mesma instrução: dois pedidos simultâneos não estouram a faixa nem o cupom.
   const conditions = [];
   const conditionValues = [];
@@ -805,7 +808,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   if (orderActionMatch && request.method === 'POST') {
     const [, orderId, rawAction] = orderActionMatch;
     const action = rawAction.toLowerCase();
-    const current = await env.DB.prepare('SELECT id, fulfillment, status, subtotal_cents FROM orders WHERE id = ?')
+    const current = await env.DB.prepare('SELECT id, fulfillment, status, subtotal_cents, delivery_fee_cents FROM orders WHERE id = ?')
       .bind(orderId).first();
     if (!current) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
 
@@ -817,7 +820,10 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
       }
       const body = await readJson(request);
       let deliveryFeeCents = null;
-      if (current.fulfillment === 'delivery') {
+      if (current.fulfillment === 'delivery' && current.delivery_fee_cents != null) {
+        // Frete fixo da loja, gravado quando o pedido foi feito: a aprovação não o altera.
+        deliveryFeeCents = current.delivery_fee_cents;
+      } else if (current.fulfillment === 'delivery') {
         if (!body || !Number.isSafeInteger(body.deliveryFeeCents) || body.deliveryFeeCents < 0
           || !Number.isSafeInteger(current.subtotal_cents + body.deliveryFeeCents)) {
           return responseJson({ error: 'Informe o frete combinado em centavos; use 0 se não houver cobrança.' }, 400, origin);

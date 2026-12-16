@@ -258,12 +258,13 @@ class MockDatabase {
           });
           if (values[7] !== null) unit.custom_links = values[7];
           if (values[8] !== null) unit.delivery_origin_address = values[8];
+          if (values[9] === 1) unit.delivery_fee_cents = values[10];
           return { meta: { changes: 1 } };
         }
         if (query.startsWith('INSERT INTO orders')) {
           // Pedido agendado: INSERT … SELECT … WHERE (contagem da faixa) < capacidade.
           // Pedido com cupom: … AND EXISTS (cupom ativo, na validade, com uso livre).
-          let extra = values.slice(16);
+          let extra = values.slice(17);
           if (query.includes('scheduled_slot = ?\n')) {
             const [unitId, date, slot, capacity] = extra;
             extra = extra.slice(4);
@@ -298,6 +299,7 @@ class MockDatabase {
             coupon_code: values[13] ?? null,
             discount_cents: values[14] ?? 0,
             public_code: values[15] ?? null,
+            delivery_fee_cents: values[16] ?? null,
             progress: null,
             progress_updated_at: null,
             progress_auto: 0,
@@ -884,7 +886,7 @@ test('delivery orders require an address and return a free Maps route link, with
   assert.equal(order.customerPhone, '5541999991234');
   assert.equal(order.deliveryAddress, 'Rua das Flores, Curitiba, 123, casa 2');
   assert.equal(order.status, 'pending');
-  assert.equal('deliveryFeeCents' in order, false);
+  assert.equal(order.deliveryFeeCents, null);
   assert.equal('routeDistanceMeters' in order, false);
   assert.equal(env.DB.orders.length, 1);
   assert.equal(env.DB.orders[0].delivery_address, order.deliveryAddress);
@@ -897,6 +899,16 @@ test('delivery orders require an address and return a free Maps route link, with
   assert.equal(route.searchParams.get('origin'), unit.delivery_origin_address);
   assert.equal(route.searchParams.get('destination'), order.deliveryAddress);
   assert.equal(route.searchParams.get('travelmode'), 'driving');
+
+  unit.delivery_fee_cents = 800;
+  const fixed = await submit({ address: 'Rua das Flores, 10' });
+  assert.equal(fixed.status, 201);
+  assert.equal((await fixed.json()).deliveryFeeCents, 800);
+  assert.equal(env.DB.orders.at(-1).delivery_fee_cents, 800);
+  const pickup = await submit({ fulfillment: 'pickup' });
+  assert.equal(pickup.status, 201);
+  assert.equal((await pickup.json()).deliveryFeeCents, null);
+  assert.equal(env.DB.orders.at(-1).delivery_fee_cents, null);
 });
 
 test('invalid phone numbers are rejected', async () => {
@@ -1100,6 +1112,13 @@ test('admin approval requires a human-specified delivery fee and stores the appr
   assert.equal(pickupOrder.delivery_fee_cents, null);
   assert.equal((await approve(freeDeliveryOrder.id, { deliveryFeeCents: 0 })).status, 200);
   assert.equal(freeDeliveryOrder.delivery_fee_cents, 0);
+
+  const fixedFeeOrder = { ...makeOrderRecord({ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }), delivery_fee_cents: 800 };
+  env.DB.orders.push(fixedFeeOrder);
+  const fixedApproved = await approve(fixedFeeOrder.id, { deliveryFeeCents: 100 });
+  assert.equal(fixedApproved.status, 200);
+  assert.equal(fixedFeeOrder.status, 'approved');
+  assert.equal(fixedFeeOrder.delivery_fee_cents, 800);
 });
 
 test('admin can reject pending orders and cancel active orders only', async () => {
@@ -1290,7 +1309,7 @@ test('admin can export and replace validated database backups', async () => {
   const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 6);
+  assert.equal(exportedBackup.version, 7);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1514,7 +1533,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 6);
+  assert.equal(exported.backup.version, 7);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -1609,8 +1628,27 @@ test('unit settings update WhatsApp and links while validating HTTPS URLs', asyn
     'https://facebook.com/agua.verde',
     JSON.stringify([{ title: 'Reservar', url: 'https://example.com/reservar', icon: 'calendar-days' }]),
     'Rua de origem, Curitiba',
+    0,
+    null,
     'store-1',
   ]);
+  const invalidFee = await update({ whatsapp: '', deliveryFeeCents: 50001 });
+  assert.equal(invalidFee.status, 400);
+  const fractionalFee = await update({ whatsapp: '', deliveryFeeCents: 1.5 });
+  assert.equal(fractionalFee.status, 400);
+  const fee = await update({ whatsapp: '', deliveryFeeCents: 800 });
+  assert.equal(fee.status, 200);
+  assert.equal(env.DB.units[0].delivery_fee_cents, 800);
+  const keepFee = await update({ whatsapp: '' });
+  assert.equal(keepFee.status, 200);
+  assert.equal(env.DB.units[0].delivery_fee_cents, 800);
+  const feeMenu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu', {
+    headers: { Origin: origin },
+  }), env)).json();
+  assert.equal(feeMenu.units[0].deliveryFeeCents, 800);
+  const clearFee = await update({ whatsapp: '', deliveryFeeCents: null });
+  assert.equal(clearFee.status, 200);
+  assert.equal(env.DB.units[0].delivery_fee_cents, null);
   const menu = await worker.fetch(new Request('https://api.example.workers.dev/api/menu', {
     headers: { Origin: origin },
   }), env);
@@ -2605,7 +2643,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 6);
+  assert.equal(backup.version, 7);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -2623,6 +2661,14 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   assert.equal(JSON.parse(ordersInsert.boundValues[0])[0].scheduled_slot, '09-12');
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
     /COALESCE\(json_extract\(value, '\$\.schedule_config'\), '\{\}'\)/);
+  assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
+    /delivery_fee_cents\) SELECT .*json_extract\(value, '\$\.delivery_fee_cents'\) FROM/);
+  for (const fee of [-1, 50001, 1.5, '800']) {
+    const badFee = { ...backup, tables: { ...backup.tables, units: [{ ...backup.tables.units[0], delivery_fee_cents: fee }] } };
+    assert.equal((await importBackup(badFee)).status, 400, `frete ${fee}`);
+  }
+  const goodFee = { ...backup, tables: { ...backup.tables, units: [{ ...backup.tables.units[0], delivery_fee_cents: 800 }] } };
+  assert.equal((await importBackup(goodFee)).status, 200);
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products')).query,
     /COALESCE\(json_extract\(value, '\$\.made_to_order'\), 0\)/);
 
@@ -2874,7 +2920,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 6);
+  assert.equal(backup.version, 7);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -3029,7 +3075,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 6);
+  assert.equal(backup.version, 7);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
@@ -3824,7 +3870,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 6);
+  assert.equal(exported.backup.version, 7);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');

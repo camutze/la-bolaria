@@ -518,9 +518,30 @@ function setupDeliveryOption() {
       if (!address.value) address.value = loadSavedCustomer()?.address || '';
       if (event) address.focus();
     }
+    renderCoupon(); // frete fixo: aparece ou some do total
   };
   fulfillment.addEventListener('change', updateDeliveryFields);
+  address.addEventListener('input', () => renderCoupon());
   updateDeliveryFields();
+}
+
+/* ---------- Frete fixo da loja ---------- */
+// Endereço que já parece completo: ao menos 8 caracteres e um número (rua e número).
+function deliveryAddressReady(value) {
+  const text = String(value || '').trim();
+  return text.length >= 8 && /\d/.test(text);
+}
+
+/** Frete fixo da loja, em centavos, quando já deve aparecer na sacola; null = a combinar ou ainda não. */
+function bagDeliveryFeeCents() {
+  const fee = unidadeAtiva()?.deliveryFeeCents;
+  if (!Number.isSafeInteger(fee) || fee < 0) return null;
+  if (selectedFulfillment() !== 'delivery') return null;
+  return deliveryAddressReady($('#delivery-address')?.value) ? fee : null;
+}
+
+function deliveryFeeLabel(feeCents) {
+  return feeCents === 0 ? 'Frete grátis' : formatCurrency(feeCents / 100);
 }
 
 /* ---------- Agendamento (encomendas) ---------- */
@@ -1189,12 +1210,25 @@ function renderCoupon() {
         <button type="button" data-coupon-remove class="coupon-applied__remove" aria-label="Remover o cupom ${escapeHtml(coupon.code)}">Remover</button>
       </div>` : '';
   }
+  const fee = subtotal > 0 ? bagDeliveryFeeCents() : null;
   $('#bag-discount-row')?.classList.toggle('hidden', !discount);
-  $('#bag-total-row')?.classList.toggle('hidden', !discount);
+  $('#bag-fee-row')?.classList.toggle('hidden', fee === null);
+  $('#bag-total-row')?.classList.toggle('hidden', !discount && fee === null);
   if (discount) {
     $('#bag-discount-label').textContent = `Cupom ${coupon.code}`;
     $('#bag-discount').textContent = `−${formatCurrency(discount / 100)}`;
-    $('#bag-total').textContent = formatCurrency((subtotal - discount) / 100);
+  }
+  if (fee !== null && $('#bag-fee')) $('#bag-fee').textContent = deliveryFeeLabel(fee);
+  if (discount || fee !== null) {
+    $('#bag-total-label').textContent = fee === null ? 'Total dos produtos' : 'Total';
+    $('#bag-total').textContent = formatCurrency((subtotal - discount + (fee || 0)) / 100);
+  }
+  const feeNote = $('#delivery-fee-note');
+  if (feeNote) {
+    const fixed = Number.isSafeInteger(unidadeAtiva()?.deliveryFeeCents);
+    feeNote.textContent = fixed
+      ? 'O frete aparece no total assim que você digitar o endereço. A equipe confere a rota; acima de 7 km, confirme a possibilidade de entrega.'
+      : 'Frete a combinar com a loja. A equipe confere a rota manualmente; acima de 7 km, confirme a possibilidade de entrega. O pedido não será recusado automaticamente.';
   }
 }
 
@@ -1446,7 +1480,12 @@ function buildWhatsAppUrl(order) {
       ? [
         '🛵 *Entrega*',
         `📍 ${order.deliveryAddress}`,
-        '🚚 Frete: a combinar com a loja.',
+        ...(Number.isSafeInteger(order.deliveryFeeCents)
+          ? [
+            `🚚 *Frete:* ${deliveryFeeLabel(order.deliveryFeeCents)}`,
+            `💵 *Total com frete:* ${formatCurrency((order.subtotalCents - (order.discountCents || 0) + order.deliveryFeeCents) / 100)}`,
+          ]
+          : ['🚚 Frete: a combinar com a loja.']),
         `🗺️ Rota: ${order.routeUrl}`,
         '⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.',
       ]

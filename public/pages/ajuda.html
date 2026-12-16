@@ -388,7 +388,7 @@
           <p>Pelo link <b>"Para a loja aprovar"</b>, que vem na mensagem do cliente no WhatsApp, ou pela lista <b>Pendentes</b> no painel.</p>
           <ul>
             <li><b>Retirada:</b> clique em <span class="btn">Aprovar</span>.</li>
-            <li><b>Entrega:</b> informe o frete e clique em <span class="btn">Aprovar</span>, ou use <span class="btn">🚚 Aprovar com frete grátis</span>.</li>
+            <li><b>Entrega:</b> informe o frete e clique em <span class="btn">Aprovar</span>, ou use <span class="btn">🚚 Aprovar com frete grátis</span>. Se a loja tem <a href="#frete">frete fixo</a>, o valor já vem no pedido: é só aprovar.</li>
           </ul>
           <p>Depois, mande ao cliente a mensagem de aprovação com <span class="btn">Revisar no WhatsApp</span>. Ela já leva o link para ele acompanhar o pedido.</p>
           <p class="note">O link de aprovação pede o login da conta Google da loja. Depois de entrar, o pedido abre ali mesmo.</p>
@@ -398,7 +398,11 @@
       <details class="item" id="frete" data-topic="pedidos" data-keywords="frete entrega taxa distancia km quilometro gratis valor">
         <summary><span class="icon" aria-hidden="true">🚚</span><span class="q">Como funciona o frete? O sistema calcula a distância?</span></summary>
         <div class="body">
-          <p>Não. A loja informa o frete ao aprovar cada entrega (pode ser R$ 0,00 ou <span class="btn">🚚 Aprovar com frete grátis</span>).</p>
+          <p>Não calcula distância. Há dois jeitos:</p>
+          <ul>
+            <li><b>Frete fixo:</b> em <b>Lojas e backup</b>, no cartão da loja, preencha <b>Frete fixo (R$)</b> (0 = grátis). O cliente vê o frete e o total na sacola assim que digita o endereço, e a aprovação não pede o frete.</li>
+            <li><b>Frete a combinar</b> (campo vazio): a loja informa o frete ao aprovar cada entrega (pode ser R$ 0,00 ou <span class="btn">🚚 Aprovar com frete grátis</span>).</li>
+          </ul>
           <p>A referência de 7 km aparece só como orientação para a loja conferir o endereço. O sistema nunca recusa um pedido sozinho por causa da distância.</p>
         </div>
       </details>
@@ -1052,7 +1056,7 @@
                   <li><span class="n" aria-hidden="true">2</span><span>O WhatsApp da loja, com DDD.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Editar botão</span> (ou <span class="btn">Adicionar botão</span>) muda o link e o texto de cada botão.</span></li>
                 </ol>
-                <p class="note">Mais abaixo no cartão: o endereço de origem das entregas (usado na rota) e até 20 <b>Botões personalizados</b> (o link começa com https://).</p>
+                <p class="note">Mais abaixo no cartão: o endereço de origem das entregas (usado na rota), o <b>Frete fixo (R$)</b> (vazio = a combinar; 0 = grátis) e até 20 <b>Botões personalizados</b> (o link começa com https://).</p>
               </div>
               <figure class="shot shot--crop">
                 <div class="frame"><div class="screen"><img src="/ajuda/loja-links.webp?v=1" width="500" height="414" alt="Cartão da loja Exemplo, com o WhatsApp, os links e o botão Salvar alterações" loading="lazy" decoding="async" /><span class="pin" data-shot="loja-links" data-pin="1" style="left: 67.8%; top: 8.2%" aria-hidden="true">1</span><span class="pin" data-shot="loja-links" data-pin="2" style="left: 12.8%; top: 28.3%" aria-hidden="true">2</span><span class="pin" data-shot="loja-links" data-pin="3" style="left: 76.8%; top: 88.2%" aria-hidden="true">3</span></div></div>

@@ -363,7 +363,7 @@
         <label for="delivery-address" class="block text-sm font-semibold text-bolaria-forest">Endereço de entrega
           <input id="delivery-address" type="text" autocomplete="street-address" maxlength="300" placeholder="Rua, número, complemento e bairro" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal" />
         </label>
-        <p class="text-sm text-bolaria-forest/75">Frete a combinar com a loja. A equipe confere a rota manualmente; acima de 7 km, confirme a possibilidade de entrega. O pedido não será recusado automaticamente.</p>
+        <p id="delivery-fee-note" class="text-sm text-bolaria-forest/75">Frete a combinar com a loja. A equipe confere a rota manualmente; acima de 7 km, confirme a possibilidade de entrega. O pedido não será recusado automaticamente.</p>
       </div>
       <div class="grid gap-2 sm:grid-cols-2">
         <label for="customer-name" class="block text-sm font-semibold text-bolaria-forest">Seu nome
@@ -399,8 +399,12 @@
           <dt id="bag-discount-label">Cupom</dt>
           <dd id="bag-discount">−R$ 0,00</dd>
         </div>
+        <div id="bag-fee-row" class="hidden flex items-center justify-between text-sm font-semibold">
+          <dt>🚚 Frete</dt>
+          <dd id="bag-fee" aria-live="polite">R$ 0,00</dd>
+        </div>
         <div id="bag-total-row" class="hidden flex items-center justify-between pt-1 text-lg font-bold">
-          <dt>Total dos produtos</dt>
+          <dt id="bag-total-label">Total dos produtos</dt>
           <dd id="bag-total" aria-live="polite">R$ 0,00</dd>
         </div>
       </dl>
@@ -422,6 +426,6 @@
     class="pointer-events-none fixed left-1/2 top-20 z-[60] -translate-x-1/2 translate-y-4 rounded-full bg-bolaria-oliveDark px-5 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition duration-300"></div>
 
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/cardapio.js?v=37"></script>
+  <script src="../script/cardapio.js?v=38"></script>
 </body>
 </html>

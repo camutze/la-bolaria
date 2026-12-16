@@ -132,6 +132,11 @@ function orderNumberLabel(order) {
   return order?.number || String(order?.id || '').slice(0, 8);
 }
 
+/** Pedido de entrega pendente que já veio com o frete fixo da loja: a aprovação não pede o frete. */
+function hasFixedDeliveryFee(order) {
+  return order.status === 'pending' && order.fulfillment === 'delivery' && Number.isSafeInteger(order.deliveryFeeCents);
+}
+
 /** Total do pedido: subtotal − cupom + frete (quando já combinado). */
 function orderTotalCents(order) {
   const fee = order.fulfillment === 'delivery' && order.deliveryFeeCents != null ? order.deliveryFeeCents : 0;
@@ -306,7 +311,9 @@ function renderOrders() {
         <span class="shrink-0">${formatAdminCurrency(item.lineTotalCents)}</span>
       </li>
     `).join('');
-    const deliveryFeeField = order.status === 'pending' && order.fulfillment === 'delivery'
+    const deliveryFeeField = hasFixedDeliveryFee(order)
+      ? `<p class="rounded-lg bg-bolaria-sageLight px-3 py-2 text-xs font-semibold">🚚 Frete fixo da loja: ${order.deliveryFeeCents === 0 ? 'grátis' : formatAdminCurrency(order.deliveryFeeCents)}</p>`
+      : order.status === 'pending' && order.fulfillment === 'delivery'
       ? `<label class="block text-xs font-semibold">Frete combinado (R$)
            <input data-delivery-fee type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ex.: 8.00" class="mt-1 w-full rounded-lg border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
          </label>
@@ -428,7 +435,7 @@ function clearApprovalLinkFromUrl() {
 }
 
 // Aprova pelo link da mensagem. Só roda depois do login Google: a sessão autenticada
-// é a decisão humana. Entrega ainda exige o frete combinado, então só abre o pedido.
+// é a decisão humana. Entrega sem frete fixo ainda exige o frete combinado, então só abre o pedido.
 async function handleApprovalLink() {
   const orderId = adminState.approvalLinkOrderId;
   if (!orderId) return;
@@ -449,7 +456,7 @@ async function handleApprovalLink() {
     return;
   }
   const number = orderNumberLabel(order);
-  if (order.fulfillment === 'delivery') {
+  if (order.fulfillment === 'delivery' && !hasFixedDeliveryFee(order)) {
     highlightOrder(orderId)?.querySelector('[data-delivery-fee]')?.focus();
     showFeedback(`Pedido ${number} é de entrega: informe o frete e toque em Aprovar, ou use “Aprovar com frete grátis”.`);
     return;
@@ -489,7 +496,9 @@ async function performOrderAction(button) {
 
   let body = {};
   if (action === 'approve') {
-    if (order.fulfillment === 'delivery' && button.dataset.freeDelivery === 'true') {
+    if (hasFixedDeliveryFee(order)) {
+      // Frete fixo da loja, já gravado no pedido: o Worker usa esse valor.
+    } else if (order.fulfillment === 'delivery' && button.dataset.freeDelivery === 'true') {
       body.deliveryFeeCents = 0;
     } else if (order.fulfillment === 'delivery') {
       const rawFee = button.closest('[data-order-row]').querySelector('[data-delivery-fee]').value.trim();
@@ -500,7 +509,9 @@ async function performOrderAction(button) {
       }
       body.deliveryFeeCents = Math.round(amount * 100);
     }
-    const feeConfirmation = order.fulfillment === 'delivery'
+    const feeConfirmation = hasFixedDeliveryFee(order)
+      ? (order.deliveryFeeCents === 0 ? ' Frete fixo da loja: grátis.' : ` Frete fixo da loja: ${formatAdminCurrency(order.deliveryFeeCents)}.`)
+      : order.fulfillment === 'delivery'
       ? (body.deliveryFeeCents === 0 ? ' O frete será grátis.' : ` O frete combinado será ${formatAdminCurrency(body.deliveryFeeCents)}.`)
       : '';
     if (!window.confirm(`Aprovar este pedido?${feeConfirmation}`)) return;

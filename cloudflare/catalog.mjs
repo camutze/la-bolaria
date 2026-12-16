@@ -124,7 +124,7 @@ export async function getMenu(env, apiOrigin) {
   const [categoryResult, productResult, unitResult, variantResult, promotions] = await Promise.all([
     env.DB.prepare('SELECT id, name, icon, color, description, position FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
-    env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, custom_links, delivery_origin_address, schedule_config FROM units ORDER BY position, name').all(),
+    env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, product_id, name, price_cents, available, position FROM product_variants ORDER BY position, name').all(),
     loadCurrentPromotions(env),
   ]);
@@ -159,6 +159,8 @@ export async function getMenu(env, apiOrigin) {
         facebookUrl: row.facebook_url,
         customLinks,
         deliveryEnabled: Boolean(row.delivery_origin_address?.trim()),
+        // Frete fixo em centavos; null = a combinar com a loja.
+        deliveryFeeCents: row.delivery_fee_cents ?? null,
         // Agenda de encomendas sem os limites de vagas.
         agenda: publicScheduleConfig(normalizeScheduleConfig(row.schedule_config)),
       };

@@ -187,6 +187,7 @@ async function refreshMenu() {
     return {
       ...unit,
       deliveryOriginAddress: delivery.delivery_origin_address || '',
+      deliveryFeeCents: Number.isSafeInteger(delivery.delivery_fee_cents) ? delivery.delivery_fee_cents : null,
     };
   });
   applyMenu(menu);

@@ -122,7 +122,8 @@ b) Abrir a lista Pendentes no painel.
 
 - RETIRADA: clique em "Aprovar".
 - ENTREGA: informe o valor do frete e clique em "Aprovar", ou use
-  "🚚 Aprovar com frete grátis".
+  "🚚 Aprovar com frete grátis". Se a loja tem frete fixo, o valor
+  já vem no pedido e é só clicar em "Aprovar".
 
 A distância de referência de 7 km é só uma orientação para a
 loja conferir. O sistema não calcula distância nem recusa
@@ -425,6 +426,9 @@ Aba "Lojas e backup".
 - "Botões personalizados": até 20 por loja. O link precisa
   começar com https://.
 - Endereço de origem da entrega: usado no link de rota.
+- Frete fixo (R$): vazio = a combinar pelo WhatsApp; 0 = grátis.
+  Preenchido, o cliente vê o frete e o total na sacola assim que
+  digita o endereço (com número), e a aprovação não pede o frete.
 - "Ver cardápio" abre o cardápio público da loja.
 - Clique em "Salvar alterações".
 

@@ -94,7 +94,16 @@ test('saving a store uses the submitted form from the delegated submit event', a
     facebookUrl: '',
     customLinks: [{ title: 'Reservar', url: 'https://example.test/reservar', icon: 'calendar-days' }],
     deliveryOriginAddress: 'Rua de origem, Curitiba',
+    deliveryFeeCents: null,
   });
+  assert.equal(context.parseDeliveryFeeInput(''), null);
+  assert.equal(context.parseDeliveryFeeInput('8'), 800);
+  assert.equal(context.parseDeliveryFeeInput('8,5'), 850);
+  assert.equal(context.parseDeliveryFeeInput('R$ 12.90'), 1290);
+  assert.equal(context.parseDeliveryFeeInput('0'), 0);
+  assert.throws(() => context.parseDeliveryFeeInput('-1'), /inválido/);
+  assert.throws(() => context.parseDeliveryFeeInput('oito'), /inválido/);
+  assert.throws(() => context.parseDeliveryFeeInput('600'), /R\$ 500,00/);
 });
 
 test('admin page signs in only with Google, on the welcome card', () => {
@@ -152,7 +161,7 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.match(message, /💵 \*Total: R\$\s*58,75\*/);
   assert.match(message, /Endereço de entrega: Rua das Flores, 123/);
 
-  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending' })}]`, context);
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending', deliveryFeeCents: null })}]`, context);
   const requests = [];
   const receiptExpiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
   context.adminRequest = async (...args) => {
@@ -184,7 +193,7 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.match(context.feedback, /PDF gerado.*mensagem de aprovação está no pedido/);
   assert.equal(button.disabled, false);
 
-  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending' })}]`, context);
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending', deliveryFeeCents: null })}]`, context);
   const invalidButton = {
     dataset: { orderId: order.id, orderAction: 'approve' },
     closest: () => ({ querySelector: () => ({ value: '8.755' }) }),
@@ -194,7 +203,7 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.equal(requests.length, 2);
 
   // "Aprovar com frete grátis" manda frete 0 sem ler o campo.
-  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending' })}]`, context);
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending', deliveryFeeCents: null })}]`, context);
   const freeButton = {
     dataset: { orderId: order.id, orderAction: 'approve', freeDelivery: 'true' },
     closest: () => ({ querySelector: () => ({ value: '' }) }),
@@ -207,7 +216,7 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   requests.length = 2;
 
   // Se o PDF falhar, a aprovação continua valendo e o aviso explica o que fazer.
-  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending' })}]`, context);
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending', deliveryFeeCents: null })}]`, context);
   context.adminRequest = async (path) => {
     if (path.endsWith('/receipt-link')) throw new Error('falha no servidor');
     return {};
@@ -302,7 +311,7 @@ test('delivery address becomes required only when delivery is selected', () => {
         for (const key of Object.keys(this.radios)) this.radios[key].checked = key === value;
       },
     },
-    'delivery-address': { required: true, value: 'old address', focus() { this.focused = true; } },
+    'delivery-address': { required: true, value: 'old address', focus() { this.focused = true; }, addEventListener() {} },
   };
   const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
@@ -512,6 +521,44 @@ test('WhatsApp order message includes manual freight note and route without requ
   assert.match(message, /🛒 \*Itens\*\n• 1x Bolo — R\$\s*15,00 cada/);
   assert.match(message, /🛵 \*Entrega\*\n📍 Rua de destino, 123/);
   assert.ok(message.endsWith('✅ *Vendedor, clique para aprovar:*\nhttps://cleia.example/pages/admin?aprovar=12345678-abcd\n\n\nClique em enviar ——>'));
+});
+
+test('fixed delivery fee: shows only after an address with a number, and goes into the WhatsApp message', () => {
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    URL,
+    window: { location: { search: '', origin: 'https://cleia.example' } },
+  });
+  vm.runInContext(
+    "unidades = [{ id: 'store-1', nome: 'Loja', whatsapp: '5541999991234', deliveryFeeCents: 800 }]; state.unidadeId = 'store-1'",
+    context,
+  );
+  assert.equal(context.deliveryAddressReady('Rua'), false);
+  assert.equal(context.deliveryAddressReady('Rua das Flores'), false);
+  assert.equal(context.deliveryAddressReady('Rua das Flores, 10'), true);
+  assert.equal(context.deliveryFeeLabel(0), 'Frete grátis');
+  assert.match(context.deliveryFeeLabel(800), /^R\$\s*8,00$/);
+  const message = new URL(context.buildWhatsAppUrl({
+    id: '12345678-abcd',
+    customerName: 'Cliente',
+    customerPhone: '41999991234',
+    items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 1500 }],
+    fulfillment: 'delivery',
+    deliveryAddress: 'Rua de destino, 123',
+    routeUrl: 'https://www.google.com/maps/dir/?api=1&destination=x',
+    subtotalCents: 1500,
+    discountCents: 300,
+    couponCode: 'BOLO',
+    deliveryFeeCents: 800,
+    notes: '',
+  })).searchParams.get('text');
+  assert.match(message, /🚚 \*Frete:\* R\$\s*8,00\n💵 \*Total com frete:\* R\$\s*20,00/);
+  assert.doesNotMatch(message, /a combinar/);
+  const free = new URL(context.buildWhatsAppUrl({
+    id: '12345678-abcd', customerName: 'Cliente', customerPhone: '', items: [], fulfillment: 'delivery',
+    deliveryAddress: 'Rua de destino, 123', routeUrl: 'https://x.example', subtotalCents: 1500, deliveryFeeCents: 0, notes: '',
+  })).searchParams.get('text');
+  assert.match(free, /🚚 \*Frete:\* Frete grátis/);
 });
 
 test('WhatsApp field accepts only digits and formats them as a Brazilian phone', () => {
@@ -1214,6 +1261,13 @@ test('approval link approves a pickup order only after the admin session is read
   assert.equal(requests.length, 2);
   assert.equal(rows.focused, true);
   assert.match(feedback.at(-1), /informe o frete.*frete grátis/);
+
+  // Com o frete fixo da loja já no pedido, o link aprova a entrega direto, sem frete no corpo.
+  vm.runInContext(`adminState.approvalLinkOrderId = '${orderId}'`, context);
+  pending = [{ id: orderId, number: '1212090807', fulfillment: 'delivery', deliveryFeeCents: 800, customerName: 'Ana', status: 'pending' }];
+  await context.handleApprovalLink();
+  assert.deepEqual(requests.slice(2, 3), [[`/api/admin/orders/${orderId}/approve`, 'POST', '{}']]);
+  assert.ok(feedback.some((message) => /aprovado pelo link/.test(message)));
 });
 
 test('selected size keeps its contrast on hover and the home logo links to the official site', () => {

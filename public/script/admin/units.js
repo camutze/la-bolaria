@@ -58,7 +58,10 @@ function renderUnitList() {
         `).join('')}
         <section class="rounded-xl border border-bolaria-sage/25 p-3">
           <h4 class="text-sm font-semibold">Entrega</h4>
-          <p class="mt-1 text-xs text-bolaria-forest/65">Informe o endereço de origem para oferecer entrega. O frete será combinado pelo WhatsApp; rotas acima de 7 km precisam de conferência manual e não são recusadas automaticamente.</p>
+          <p class="mt-1 text-xs text-bolaria-forest/65">Com o frete fixo preenchido, o cliente vê o valor na sacola assim que digita o endereço, e a aprovação não pede o frete. Vazio, o frete é combinado pelo WhatsApp. Rotas acima de 7 km precisam de conferência manual e não são recusadas automaticamente.</p>
+          <label class="mt-3 block text-xs font-semibold text-bolaria-forest" for="${escapeAdminHtml(unit.id)}-delivery-fee">Frete fixo (R$)
+            <input id="${escapeAdminHtml(unit.id)}-delivery-fee" data-delivery-fee-fixed type="text" inputmode="decimal" maxlength="7" value="${Number.isSafeInteger(unit.deliveryFeeCents) ? (unit.deliveryFeeCents / 100).toFixed(2).replace('.', ',') : ''}" placeholder="Vazio = a combinar · 0 = grátis" class="mt-1 w-full rounded-lg border border-bolaria-sage/30 bg-white px-2.5 py-2 text-sm font-normal" />
+          </label>
           <label class="mt-3 block text-xs font-semibold text-bolaria-forest" for="${escapeAdminHtml(unit.id)}-delivery-origin">Endereço de origem da loja
             <input id="${escapeAdminHtml(unit.id)}-delivery-origin" data-delivery-origin type="text" maxlength="300" autocomplete="street-address" value="${escapeAdminHtml(unit.deliveryOriginAddress || '')}" placeholder="Rua, número, bairro, cidade - UF" class="mt-1 w-full rounded-lg border border-bolaria-sage/30 bg-white px-2.5 py-2 text-sm font-normal" />
           </label>
@@ -91,6 +94,16 @@ function renderUnitList() {
   if (window.lucide) window.lucide.createIcons();
 }
 
+/** "8", "8,50" ou "8.50" → centavos; vazio → null (a combinar). Até R$ 500,00. */
+function parseDeliveryFeeInput(raw) {
+  const text = String(raw ?? '').trim().replace(/^R\$\s*/i, '');
+  if (!text) return null;
+  if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(text)) throw new Error('Frete fixo inválido. Use, por exemplo, 8,00; deixe vazio para combinar pelo WhatsApp.');
+  const cents = Math.round(Number(text.replace(',', '.')) * 100);
+  if (cents > 50000) throw new Error('O frete fixo deve ficar entre R$ 0,00 e R$ 500,00.');
+  return cents;
+}
+
 async function saveUnit(event) {
   event.preventDefault();
   const form = event.target;
@@ -107,6 +120,7 @@ async function saveUnit(event) {
   if (customLinks.length > 20) throw new Error('Cada loja pode ter até 20 botões personalizados.');
   const originAddress = form.querySelector('[data-delivery-origin]').value.trim();
   if (originAddress.length > 300) throw new Error('O endereço de origem deve ter até 300 caracteres.');
+  const deliveryFeeCents = parseDeliveryFeeInput(form.querySelector('[data-delivery-fee-fixed]')?.value);
   await adminRequest(`/api/admin/units/${encodeURIComponent(unitId)}`, {
     method: 'PUT',
     body: JSON.stringify({
@@ -119,6 +133,7 @@ async function saveUnit(event) {
       facebookUrl: adminFormValue(form, 'facebookUrl').trim(),
       customLinks,
       deliveryOriginAddress: originAddress,
+      deliveryFeeCents,
     }),
   });
   await refreshMenu();
