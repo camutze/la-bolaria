@@ -320,7 +320,7 @@ class MockDatabase {
         if (query.startsWith('INSERT INTO orders')) {
           // Pedido agendado: INSERT … SELECT … WHERE (contagem da faixa) < capacidade.
           // Pedido com cupom: … AND EXISTS (cupom ativo, na validade, com uso livre).
-          let extra = values.slice(17);
+          let extra = values.slice(18);
           if (query.includes('scheduled_slot = ?\n')) {
             const [unitId, date, slot, capacity] = extra;
             extra = extra.slice(4);
@@ -346,7 +346,7 @@ class MockDatabase {
             fulfillment: values[6],
             delivery_address: values[7],
             subtotal_cents: values[8],
-            status: 'pending',
+            status: query.includes("'approved', 'pending'") ? 'approved' : 'pending',
             payment_status: 'pending',
             created_at: values[9],
             status_updated_at: values[10],
@@ -356,6 +356,7 @@ class MockDatabase {
             discount_cents: values[14] ?? 0,
             public_code: values[15] ?? null,
             delivery_fee_cents: values[16] ?? null,
+            source: values[17] ?? 'site',
             progress: null,
             progress_updated_at: null,
             progress_auto: 0,
@@ -508,7 +509,8 @@ class MockDatabase {
     this.batchStatements = statements;
     this.batchQueries = statements.map((statement) => statement.query);
     // Decisões de pedido e contadores de cupom rodam de verdade, em ordem, como numa transação.
-    if (statements.some((statement) => statement.query.startsWith('UPDATE orders SET status ='))) {
+    if (statements.some((statement) => statement.query.startsWith('UPDATE orders SET status =')
+      || statement.query.startsWith('INSERT INTO orders'))) {
       const results = [];
       for (const statement of statements) results.push(await statement.run());
       return results;
@@ -2925,7 +2927,10 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   const ordersInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO orders'));
-  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code\) SELECT/);
+  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source\) SELECT/);
+  assert.match(ordersInsert.query, /COALESCE\(json_extract\(value, '\$\.source'\), 'site'\)/);
+  assert.equal((await importBackup(withOrder({ source: 'whatsapp' }))).status, 400);
+  assert.equal((await importBackup(withOrder({ source: 'painel' }))).status, 200);
   assert.equal(JSON.parse(ordersInsert.boundValues[0])[0].scheduled_slot, '09-12');
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
     /COALESCE\(json_extract\(value, '\$\.schedule_config'\), '\{\}'\)/);
@@ -4156,5 +4161,92 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   assert.equal((await apply(withOrders([{ ...row, progress_auto: 2 }]))).status, 400);
   assert.equal((await apply(exported.backup)).status, 200);
   const sql = env.DB.batchQueries.find((query) => query.startsWith('INSERT INTO orders'));
-  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code\) SELECT/);
+  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source\) SELECT/);
+});
+
+/* ---------- Lançar pedido pelo painel ---------- */
+test('panel orders: created approved with the same rules, counting coupon and best sellers, and need a session', async () => {
+  const env = couponEnv();
+  env.DB.units[0].delivery_fee_cents = 800;
+  env.DB.products.push({ id: 'only-2', name: 'Só na outra', price_cents: 1000, available: 1, all_units: 0 });
+  env.DB.productUnits.push({ product_id: 'only-2', unit_id: 'store-2' });
+  const coupon = addCoupon(env, { max_uses: 1 });
+  const token = await login(env);
+  const create = (body, headers = { Authorization: `Bearer ${token}` }) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({
+      unitId: 'store-1', customerName: 'Ana (telefone)', customerPhone: '41999990001', fulfillment: 'pickup',
+      items: [{ productId: 'cake-1', quantity: 2 }], ...body,
+    }),
+  }), env);
+
+  assert.equal((await create({}, {})).status, 401);
+  // Entrega pelo painel pede o frete (pode ser 0); retirada não aceita frete.
+  assert.equal((await create({ fulfillment: 'delivery', address: 'Rua A, 10' })).status, 400);
+  assert.equal((await create({ fulfillment: 'delivery', address: 'Rua A, 10', deliveryFeeCents: -1 })).status, 400);
+  assert.equal((await create({ deliveryFeeCents: 500 })).status, 400);
+  // Mesmas regras do cardápio: produto de outra loja e WhatsApp.
+  assert.equal((await create({ items: [{ productId: 'only-2', quantity: 1 }] })).status, 409);
+  assert.equal((await create({ customerPhone: '' })).status, 400);
+  assert.equal(env.DB.orders.length, 0);
+
+  const response = await create({ fulfillment: 'delivery', address: 'Rua A, 10', deliveryFeeCents: 0, couponCode: 'bolo10', subtotalCents: 1 });
+  assert.equal(response.status, 201);
+  const order = await response.json();
+  assert.equal(order.status, 'approved');
+  assert.equal(order.source, 'painel');
+  assert.equal(order.subtotalCents, 5000);
+  assert.equal(order.discountCents, 500);
+  assert.equal(order.deliveryFeeCents, 0, 'o frete informado vale, mesmo com frete fixo na loja');
+  const stored = env.DB.orders[0];
+  assert.equal(stored.status, 'approved');
+  assert.equal(stored.source, 'painel');
+  assert.equal(stored.status_updated_at, stored.created_at);
+  assert.equal(coupon.used_count, 1, 'o cupom conta na hora, como numa aprovação');
+  assert.deepEqual(env.DB.productSales.map((row) => [row.product_id, row.quantity, row.revenue_cents]), [['cake-1', 2, 5000]]);
+  // Cupom esgotado (1 uso) recusa o próximo lançamento.
+  const exhausted = await create({ couponCode: 'BOLO10' });
+  assert.equal(exhausted.status, 409);
+  assert.equal((await exhausted.json()).coupon, 'invalid');
+
+  // O cardápio continua criando pendente, com a origem "site".
+  const site = await worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unitId: 'store-1', customerName: 'Bia', customerPhone: '41999990002', fulfillment: 'pickup', items: [{ productId: 'cake-1', quantity: 1 }] }),
+  }), env);
+  assert.equal(site.status, 201);
+  const siteOrder = await site.json();
+  assert.equal(siteOrder.status, 'pending');
+  assert.equal(siteOrder.source, 'site');
+  assert.equal(env.DB.orders.at(-1).source, 'site');
+  assert.equal(env.DB.productSales[0].quantity, 2, 'pedido pendente não conta nos mais vendidos');
+});
+
+test('panel orders respect closed days and full agenda slots', async () => {
+  const env = couponEnv();
+  const today = brasiliaTodayDate().date;
+  const target = addScheduleDays(today, 3);
+  const slot = { id: '09-12', label: 'Manhã', start: '09', end: '12', capacity: 1 };
+  env.DB.units[0].schedule_config = JSON.stringify({
+    enabled: true, closedWeekdays: [0, 1, 2, 3, 4, 5, 6].filter((day) => day !== new Date(`${target}T12:00:00Z`).getUTCDay()),
+    blockedDates: [], leadTimeHours: 0, maxDaysAhead: 30, slots: [slot],
+  });
+  const token = await login(env);
+  const create = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'pickup',
+      items: [{ productId: 'cake-1', quantity: 1 }], ...body,
+    }),
+  }), env);
+  // Hoje fechado: "o quanto antes" não passa.
+  assert.equal((await create({})).status, 409);
+  const first = await create({ agendamento: { data: target, faixa: '09-12' } });
+  assert.equal(first.status, 201);
+  assert.equal((await first.json()).scheduledDate, target);
+  // A faixa tem 1 vaga: o segundo lançamento é recusado.
+  assert.equal((await create({ agendamento: { data: target, faixa: '09-12' } })).status, 409);
 });

@@ -338,7 +338,25 @@ export async function handleCreateOrder(request, env, origin, url) {
   if (throttle.error) return responseJson({ error: throttle.error }, throttle.status, origin);
   const parsed = await readOrderBody(request);
   if (parsed.error) return responseJson({ error: parsed.error }, parsed.status, origin);
-  const body = parsed.body;
+  const prepared = await prepareOrder(env, parsed.body);
+  if (prepared.error) return responseJson({ error: prepared.error, ...prepared.extra }, prepared.status, origin);
+  const created = await insertOrder(env, prepared);
+  if (created.error) return responseJson({ error: created.error, ...created.extra }, created.status, origin);
+  return responseJson(created.order, 201, origin);
+}
+
+/** Erro de validação do pedido: { error, status, extra }. */
+function orderError(error, status = 400, extra = {}) {
+  return { error, status, extra };
+}
+
+/**
+ * Valida o pedido (cliente pelo cardápio ou loja pelo painel) com as mesmas regras: preço do catálogo,
+ * promoções, cupom, produtos da loja, dias de funcionamento, antecedência e agenda. Pelo painel, a
+ * entrega leva o frete informado pela loja (body.deliveryFeeCents), que pode ser 0.
+ * Devolve { order, schedule, coupon } ou um orderError.
+ */
+async function prepareOrder(env, body, { panel = false } = {}) {
   const rawCustomerPhone = body?.customerPhone ?? '';
   const customerPhone = typeof rawCustomerPhone === 'string' && rawCustomerPhone.trim()
     ? normalizeCustomerPhone(rawCustomerPhone)
@@ -352,34 +370,34 @@ export async function handleCreateOrder(request, env, origin, url) {
     || !['pickup', 'delivery'].includes(body.fulfillment)
     || (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 1000))
     || (body.couponCode !== undefined && body.couponCode !== '' && !normalizeCouponCode(body.couponCode))) {
-    return responseJson({ error: 'Confira o nome, o WhatsApp e a modalidade do pedido.' }, 400, origin);
+    return orderError('Confira o nome, o WhatsApp e a modalidade do pedido.', 400);
   }
   // O WhatsApp é obrigatório em todo pedido (desde 15/12/2026): a loja avisa o cliente por ele.
   if (!customerPhone) {
-    return responseJson({ error: 'Informe o seu WhatsApp com DDD para registrar o pedido.' }, 400, origin);
+    return orderError('Informe o seu WhatsApp com DDD para registrar o pedido.', 400);
   }
   const itemError = validateOrderItems(body.items);
-  if (itemError) return responseJson({ error: itemError }, 400, origin);
+  if (itemError) return orderError(itemError, 400);
   const unit = await env.DB.prepare(
     'SELECT id, name, whatsapp, delivery_origin_address, delivery_fee_cents, schedule_config FROM units WHERE id = ?',
   ).bind(body.unitId).first();
-  if (!unit) return responseJson({ error: 'Loja não encontrada.' }, 404, origin);
+  if (!unit) return orderError('Loja não encontrada.', 404);
   if (!unit.whatsapp) {
-    return responseJson({ error: 'Esta loja ainda não cadastrou um WhatsApp para receber pedidos.' }, 409, origin);
+    return orderError('Esta loja ainda não cadastrou um WhatsApp para receber pedidos.', 409);
   }
 
   const catalog = await getOrderProducts(env, body.items, { unitId: unit.id });
-  if (catalog.error) return responseJson({ error: catalog.error }, 409, origin);
+  if (catalog.error) return orderError(catalog.error, 409);
   if (catalog.hasMadeToOrder && body.agendamento == null) {
-    return responseJson({ error: 'Este pedido tem item sob encomenda: escolha uma data.' }, 400, origin);
+    return orderError('Este pedido tem item sob encomenda: escolha uma data.', 400);
   }
   // Cupom: conferido aqui; o uso é reservado no INSERT (ver COUPON_RESERVATION_SQL).
   let coupon = null;
   if (body.couponCode) {
     const check = await checkCoupon(env, { code: body.couponCode, unitId: unit.id, subtotalCents: catalog.subtotalCents });
-    if (check.error) return responseJson({ error: check.error, coupon: 'invalid' }, check.status, origin);
+    if (check.error) return orderError(check.error, check.status, { coupon: 'invalid' });
     if (check.missingCents) {
-      return responseJson({ error: minimumMessage(check.missingCents, check.coupon), coupon: 'invalid' }, 409, origin);
+      return orderError(minimumMessage(check.missingCents, check.coupon), 409, { coupon: 'invalid' });
     }
     coupon = { code: check.coupon.code, discountCents: check.discountCents };
   }
@@ -390,14 +408,14 @@ export async function handleCreateOrder(request, env, origin, url) {
     const choice = body.agendamento;
     if (typeof choice !== 'object' || Array.isArray(choice)
       || typeof choice.data !== 'string' || typeof choice.faixa !== 'string') {
-      return responseJson({ error: 'Escolha a data e a faixa de horário do agendamento.' }, 400, origin);
+      return orderError('Escolha a data e a faixa de horário do agendamento.', 400);
     }
     const checked = validateScheduleChoice(scheduleConfig, {
       date: choice.data,
       slotId: choice.faixa,
       leadHours: requiredLeadHours(scheduleConfig, catalog.leadTimes),
     });
-    if (checked.error) return responseJson({ error: checked.error }, checked.status, origin);
+    if (checked.error) return orderError(checked.error, checked.status);
     schedule = {
       date: choice.data,
       slot: checked.slot,
@@ -407,7 +425,7 @@ export async function handleCreateOrder(request, env, origin, url) {
     const error = scheduleConfig.enabled
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
       : 'A loja está fechada hoje e não está aceitando agendamentos no momento.';
-    return responseJson({ error }, 409, origin);
+    return orderError(error, 409);
   }
   let deliveryAddress = '';
   let routeUrl = '';
@@ -415,18 +433,30 @@ export async function handleCreateOrder(request, env, origin, url) {
     if (typeof body.address !== 'string' || !body.address.trim() || body.address.trim().length > 300
       || (body.addressDetails !== undefined
         && (typeof body.addressDetails !== 'string' || body.addressDetails.length > 200))) {
-      return responseJson({ error: 'Informe o endereço de entrega e o complemento, se necessário.' }, 400, origin);
+      return orderError('Informe o endereço de entrega e o complemento, se necessário.', 400);
     }
     deliveryAddress = [body.address.trim(), body.addressDetails?.trim()].filter(Boolean).join(', ');
     if (deliveryAddress.length > 500) {
-      return responseJson({ error: 'O endereço completo deve ter até 500 caracteres.' }, 400, origin);
+      return orderError('O endereço completo deve ter até 500 caracteres.', 400);
     }
     // Sem origem cadastrada, o Maps traça a rota a partir da localização de quem abrir o link.
     const originAddress = typeof unit.delivery_origin_address === 'string' ? unit.delivery_origin_address.trim() : '';
     routeUrl = createDirectionsUrl(originAddress, deliveryAddress);
     if (routeUrl.length > 2048) {
-      return responseJson({ error: 'O endereço é longo demais para gerar o link da rota.' }, 400, origin);
+      return orderError('O endereço é longo demais para gerar o link da rota.', 400);
     }
+  }
+
+  let deliveryFeeCents = body.fulfillment === 'delivery' ? unit.delivery_fee_cents ?? null : null;
+  if (panel && body.fulfillment === 'delivery') {
+    // Pelo painel, a loja informa o frete (já vem preenchido com o frete fixo); 0 = grátis.
+    if (!Number.isSafeInteger(body.deliveryFeeCents) || body.deliveryFeeCents < 0
+      || !Number.isSafeInteger(catalog.subtotalCents + body.deliveryFeeCents)) {
+      return orderError('Informe o frete em centavos; use 0 para frete grátis.');
+    }
+    deliveryFeeCents = body.deliveryFeeCents;
+  } else if (panel && body.deliveryFeeCents !== undefined && body.deliveryFeeCents !== null) {
+    return orderError('Pedidos para retirada não aceitam valor de frete.');
   }
 
   const id = crypto.randomUUID();
@@ -441,8 +471,8 @@ export async function handleCreateOrder(request, env, origin, url) {
     fulfillment: body.fulfillment,
     deliveryAddress,
     routeUrl,
-    // Frete fixo da loja, gravado já no pedido (nunca o valor do navegador); null = a combinar.
-    deliveryFeeCents: body.fulfillment === 'delivery' ? unit.delivery_fee_cents ?? null : null,
+    // Cardápio: frete fixo da loja (nunca o valor do navegador); null = a combinar. Painel: o da loja.
+    deliveryFeeCents,
     subtotalCents: catalog.subtotalCents,
     promotionSavingsCents: catalog.promotionSavingsCents,
     couponCode: coupon?.code ?? null,
@@ -459,11 +489,24 @@ export async function handleCreateOrder(request, env, origin, url) {
     // Links curtos /p/ (acompanhar) e /a/ (aprovar). Com 62^10 combinações, uma colisão no UNIQUE
     // é tão improvável que não há nova tentativa.
     publicCode: createPublicCode(),
+    source: panel ? 'painel' : 'site',
   };
+  return { order, schedule, coupon };
+}
+
+/**
+ * Grava o pedido preparado. Pendente (cardápio) ou já aprovado (painel: lançar é a decisão humana);
+ * aprovado, a mesma transação conta o uso do cupom e soma os mais vendidos, como a aprovação.
+ * Devolve { order } ou um orderError.
+ */
+async function insertOrder(env, { order, schedule, coupon }, { approved = false } = {}) {
+  const status = approved ? 'approved' : 'pending';
+  order.status = status;
+  if (approved) order.statusUpdatedAt = order.createdAt;
   const columns = `INSERT INTO orders (
       id, unit_id, customer_name, customer_phone, items, notes, fulfillment,
       delivery_address, subtotal_cents, status, payment_status, created_at, status_updated_at,
-      scheduled_date, scheduled_slot, coupon_code, discount_cents, public_code, delivery_fee_cents
+      scheduled_date, scheduled_slot, coupon_code, discount_cents, public_code, delivery_fee_cents, source
     )`;
   const values = [
     order.id,
@@ -483,8 +526,9 @@ export async function handleCreateOrder(request, env, origin, url) {
     order.discountCents,
     order.publicCode,
     order.deliveryFeeCents,
+    order.source,
   ];
-  const placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?, ?, ?, ?, ?, ?, ?";
+  const placeholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, '${status}', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?`;
   // Contar e gravar na mesma instrução: dois pedidos simultâneos não estouram a faixa nem o cupom.
   const conditions = [];
   const conditionValues = [];
@@ -498,27 +542,42 @@ export async function handleCreateOrder(request, env, origin, url) {
     conditions.push(COUPON_RESERVATION_SQL);
     conditionValues.push(coupon.code, order.unitId, order.createdAt);
   }
-  if (!conditions.length) {
-    await env.DB.prepare(`${columns} VALUES (${placeholders})`).bind(...values).run();
-  } else {
-    const inserted = await env.DB.prepare(
+  const insert = conditions.length
+    ? env.DB.prepare(
       `${columns}
        SELECT ${placeholders}
        WHERE ${conditions.join('\n         AND ')}`,
-    ).bind(...values, ...conditionValues).run();
-    if (!inserted.meta?.changes) {
-      // Qual condição falhou? O cupom é conferido de novo; se ainda vale, foi a faixa.
-      if (coupon) {
-        const recheck = await checkCoupon(env, { code: coupon.code, unitId: order.unitId, subtotalCents: order.subtotalCents });
-        if (recheck.error || recheck.missingCents) {
-          return responseJson({ error: recheck.error || 'Este cupom acabou de esgotar.', coupon: 'invalid' }, 409, origin);
-        }
-        if (!schedule) return responseJson({ error: 'Este cupom acabou de esgotar.', coupon: 'invalid' }, 409, origin);
-      }
-      return responseJson({ error: 'Essa faixa acabou de esgotar. Escolha outro horário.' }, 409, origin);
-    }
+    ).bind(...values, ...conditionValues)
+    : env.DB.prepare(`${columns} VALUES (${placeholders})`).bind(...values);
+  let inserted;
+  if (approved) {
+    // Como na aprovação: o cupom e os mais vendidos só contam se o pedido entrou mesmo.
+    const approvedOrder = {
+      id: order.id, unit_id: order.unitId, items: JSON.stringify(order.items), scheduled_date: order.scheduledDate,
+    };
+    [inserted] = await env.DB.batch([
+      insert,
+      env.DB.prepare(
+        `UPDATE coupons SET used_count = used_count + 1
+         WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)`,
+      ).bind(order.id, order.createdAt),
+      ...countSaleStatements(env, approvedOrder, order.createdAt),
+    ]);
+  } else {
+    inserted = await insert.run();
   }
-  return responseJson(order, 201, origin);
+  if (conditions.length && !inserted.meta?.changes) {
+    // Qual condição falhou? O cupom é conferido de novo; se ainda vale, foi a faixa.
+    if (coupon) {
+      const recheck = await checkCoupon(env, { code: coupon.code, unitId: order.unitId, subtotalCents: order.subtotalCents });
+      if (recheck.error || recheck.missingCents) {
+        return orderError(recheck.error || 'Este cupom acabou de esgotar.', 409, { coupon: 'invalid' });
+      }
+      if (!schedule) return orderError('Este cupom acabou de esgotar.', 409, { coupon: 'invalid' });
+    }
+    return orderError('Essa faixa acabou de esgotar. Escolha outro horário.', 409);
+  }
+  return { order };
 }
 
 export async function handleOrderReceipt(env, url, origin, orderId) {
@@ -666,10 +725,25 @@ function orderForAdmin(order) {
     progress: order.progress ?? null,
     progressUpdatedAt: order.progress_updated_at ?? null,
     progressAuto: Boolean(order.progress_auto),
+    source: order.source || 'site',
   };
 }
 
 export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) {
+  // Lançar pedido pelo painel: mesmas regras do cardápio, sem limite de requisições, já aprovado.
+  if (url.pathname === '/api/admin/orders' && request.method === 'POST') {
+    const parsed = await readOrderBody(request);
+    if (parsed.error) return responseJson({ error: parsed.error }, parsed.status, origin);
+    const prepared = await prepareOrder(env, parsed.body, { panel: true });
+    if (prepared.error) return responseJson({ error: prepared.error, ...prepared.extra }, prepared.status, origin);
+    const created = await insertOrder(env, prepared, { approved: true });
+    if (created.error) return responseJson({ error: created.error, ...created.extra }, created.status, origin);
+    if (created.order.scheduledDate && ctx?.waitUntil) {
+      ctx.waitUntil(syncOrderCalendar(env, created.order.id).catch((error) => console.error('Calendar sync failed', error)));
+    }
+    return responseJson(created.order, 201, origin);
+  }
+
   if (url.pathname === '/api/admin/orders' && request.method === 'GET') {
     const view = url.searchParams.get('view') || 'pending';
     await completeStaleProgress(env);

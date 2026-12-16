@@ -388,6 +388,7 @@ function renderOrders() {
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             ${order.scheduledLabel ? `<span class="rounded-full bg-bolaria-creamWarm px-3 py-1 text-xs font-semibold text-bolaria-oliveDark">📅 ${escapeAdminHtml(order.scheduledLabel)}</span>` : ''}
+            ${order.source === 'painel' ? '<span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-bolaria-oliveDark ring-1 ring-bolaria-sage/40">✍️ Lançado no painel</span>' : ''}
             <span class="rounded-full ${awaitingCustomer(order) ? 'bg-bolaria-gold text-bolaria-oliveDark' : 'bg-bolaria-sageLight'} px-3 py-1 text-xs font-semibold">${escapeAdminHtml(orderProgressLabel(order))}</span>
           </div>
         </div>
@@ -773,6 +774,7 @@ function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.now() } =
       fee(order),
       orderTotalCents(order),
       order.notes || '',
+      order.source === 'painel' ? 'Lançado no painel' : 'Site',
     ];
   });
   const ordersSheet = {
@@ -785,6 +787,7 @@ function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.now() } =
       { header: 'Modalidade', width: 11 }, { header: 'Endereço', width: 30, type: 'wrap' }, { header: 'Itens', width: 42, type: 'wrap' },
       { header: 'Subtotal', width: 12, type: 'money' }, { header: 'Cupom', width: 12 }, { header: 'Desconto do cupom', width: 12, type: 'money' },
       { header: 'Frete', width: 10, type: 'money' }, { header: 'Total', width: 12, type: 'money' }, { header: 'Observações', width: 30, type: 'wrap' },
+      { header: 'Origem', width: 16 },
     ],
     rows: orderRows,
   };

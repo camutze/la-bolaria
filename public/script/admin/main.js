@@ -118,6 +118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupMenuSheet();
   setupGoogleCard();
   setupSalesTab();
+  setupManualOrder();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));

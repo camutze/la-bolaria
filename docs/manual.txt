@@ -136,6 +136,23 @@ cliente, já com o link de acompanhamento do pedido:
 
 O pedido aprovado vai para a lista "Em andamento".
 
+3.3.1 Lançar um pedido (telefone, Instagram, balcão)
+----------------------------------------------------
+1. Na aba Pedidos, clique em "➕ Lançar pedido".
+2. Escolha a loja, o nome e o WhatsApp do cliente.
+3. Adicione os itens (produto, tamanho e quantidade). Só aparecem
+   os produtos disponíveis daquela loja.
+4. Retirada ou entrega. Na entrega, informe o endereço e o frete
+   (vem preenchido com o frete fixo da loja; 0 = grátis).
+5. "O quanto antes" ou "Agendar" (dia e faixa com vaga).
+6. Cupom e observações, se houver.
+7. Clique em "Lançar pedido aprovado".
+
+O pedido já entra APROVADO, com as mesmas regras do cardápio
+(preços, promoções, cupom, dias de funcionamento e vagas). Ele
+aparece com o selo "✍️ Lançado no painel", e a mensagem de
+confirmação fica pronta no cartão para enviar pelo WhatsApp.
+
 3.4 Rejeitar ou cancelar
 ------------------------
 - "Rejeitar": para pedidos pendentes que a loja não vai atender.

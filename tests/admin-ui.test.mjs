@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'main'];
+const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -1479,7 +1479,8 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   // Data como data do Excel (número de série), WhatsApp formatado como texto, valores em reais.
   // A fórmula vira texto puro numa célula de string: a planilha não a executa.
   assert.deepEqual(ordersSheet[1], ['1212153045', 46368, '15:30', '', 'Hauer', '=HYPERLINK("x")', '(41) 99999-1234', 'Aprovado', 'Aprovado', 'Sim',
-    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'sem açúcar']);
+    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'sem açúcar', 'Site']);
+  assert.equal(ordersSheet[0].at(-1), 'Origem');
   assert.deepEqual(ordersSheet[2].slice(3, 14), ['20/12/2026 9h–12h', 'Hauer', 'Bia', '', 'Rejeitado', '', 'Não', 'Retirada', '', '1x Broa', 12]);
   assert.deepEqual([...itemsSheet.map((row) => row[4])], ['Produto', 'Bolo · Médio', 'Broa']);
   // Produtos: só os aprovados.
@@ -3442,4 +3443,58 @@ test('best sellers tab: periods, workbook and reset only after typing ZERAR', as
   await context.resetSalesCount();
   assert.match(prompts.at(-1), /TODAS as lojas[\s\S]*backup[\s\S]*ZERAR/);
   assert.deepEqual([requests[0][0], JSON.parse(requests[0][1].body)], ['/api/admin/reports/sales/reset', { unit: null }]);
+});
+
+test('manual order form builds the Worker body and merges repeated items', () => {
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: () => null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value); } }),
+    },
+  });
+  vm.runInContext(`adminState.units = [{ id: 'store-1', nome: 'Hauer', deliveryFeeCents: 800 }, { id: 'store-2', nome: 'Centro' }];
+    adminState.products = [
+      { id: 'cake', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 22, disponivel: true, tamanhos: [
+        { id: 'v-m', nome: 'Médio', preco: 26, disponivel: true }, { id: 'v-g', nome: 'Grande', preco: 36, disponivel: false }] },
+      { id: 'broa', nome: 'Broa', categoria: 'bolos', preco: 12, disponivel: true, tamanhos: [] },
+      { id: 'pamonha', nome: 'Pamonha', categoria: 'bolos', preco: 30, disponivel: true, tamanhos: [], lojas: ['store-2'] },
+      { id: 'off', nome: 'Acabou', categoria: 'bolos', preco: 10, disponivel: false, tamanhos: [] },
+    ];`, context);
+  context.renderManualItems = () => {};
+  assert.deepEqual([...context.manualOrderProducts('store-1').map((p) => p.id)], ['cake', 'broa']);
+  assert.deepEqual([...context.manualOrderProducts('store-2').map((p) => p.id)], ['cake', 'broa', 'pamonha']);
+
+  assert.throws(() => context.addManualItem('cake', undefined, 1), /tamanho/);
+  context.addManualItem('cake', 'v-m', 1);
+  context.addManualItem('cake', 'v-m', 2);
+  context.addManualItem('broa', undefined, 1);
+  assert.throws(() => context.addManualItem('broa', undefined, 0), /1 a 99/);
+  const items = vm.runInContext('adminState.manualOrder.items', context);
+  assert.deepEqual(JSON.parse(JSON.stringify(items.map((item) => [item.name, item.quantity, item.priceCents]))), [
+    ['Bolo de Cenoura · Médio', 3, 2600], ['Broa', 1, 1200],
+  ]);
+
+  const values = {
+    unitId: 'store-1', customerName: ' Ana ', customerPhone: '(41) 99999-0001', fulfillment: 'pickup', address: '', deliveryFee: '',
+    when: 'now', scheduleDate: '', scheduleSlot: '', couponCode: '', notes: '',
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(context.manualOrderBody(values, items))), {
+    unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'pickup',
+    items: [{ productId: 'cake', variantId: 'v-m', quantity: 3 }, { productId: 'broa', quantity: 1 }],
+  });
+  assert.throws(() => context.manualOrderBody({ ...values, customerPhone: '123' }, items), /WhatsApp/);
+  assert.throws(() => context.manualOrderBody(values, []), /ao menos um item/);
+  assert.throws(() => context.manualOrderBody({ ...values, fulfillment: 'delivery', address: 'Rua A, 10' }, items), /frete/);
+  assert.throws(() => context.manualOrderBody({ ...values, when: 'schedule' }, items), /dia e a faixa/);
+  const full = context.manualOrderBody({
+    ...values, fulfillment: 'delivery', address: 'Rua A, 10', deliveryFee: '0', when: 'schedule',
+    scheduleDate: '2027-01-20', scheduleSlot: '09-12', couponCode: 'bolo10', notes: ' sem açúcar ',
+  }, items);
+  assert.deepEqual(JSON.parse(JSON.stringify(full)), {
+    unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'delivery',
+    items: [{ productId: 'cake', variantId: 'v-m', quantity: 3 }, { productId: 'broa', quantity: 1 }],
+    address: 'Rua A, 10', deliveryFeeCents: 0, agendamento: { data: '2027-01-20', faixa: '09-12' },
+    couponCode: 'BOLO10', notes: 'sem açúcar',
+  });
 });
