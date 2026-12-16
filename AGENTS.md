@@ -23,7 +23,8 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `public/`: o site (HTML, `css/`, `script/`, `src/` com o logo, `pages/`, ícones);
   - `cloudflare/`: o Worker e as migrations;
   - `tests/`: os testes;
-  - `docs/`: [TAREFAS](./docs/TAREFAS.md), [IMPLANTACAO](./docs/IMPLANTACAO.md), [howInstall](./docs/howInstall.md) (instalação num computador novo), [ideias](./docs/ideias.md), `imagens/` e [cardapio.json](./docs/cardapio.json);
+  - `scripts/ajuda/`: as capturas de tela da Ajuda (`npm run ajuda:capture`; ver "Arquivos principais");
+  - `docs/`: [TAREFAS](./docs/TAREFAS.md) (o que falta), [IMPLANTACAO](./docs/IMPLANTACAO.md) (publicar numa conta nova), [howInstall](./docs/howInstall.md) (preparar um computador novo), [manual.txt](./docs/manual.txt) (manual da loja em texto, o mesmo conteúdo da Ajuda), [ideias](./docs/ideias.md) (caixa de entrada de ideias), `imagens/` (arte da marca, não usada pelo site) e [cardapio.json](./docs/cardapio.json);
   - `docs/cardapio.json` (desde 15/12/2026): só o cardápio (categorias, produtos com as descrições no estilo da marca, e tamanhos), no formato do backup versão 5 (a importação aceita), sem lojas, pedidos, cupons nem descontos. Importá-lo **substitui tudo**, inclusive as lojas;
   - `docs/cardapio-com-fotos.zip` (desde 15/12/2026): o mesmo cardápio, mais as 100 fotos, num ZIP que o painel importa ("Importar banco"). É a única exceção ao `*.zip` do `.gitignore`. Também substitui tudo: as lojas são cadastradas depois, no painel. Se mudar o cardápio, gere os dois de novo a partir de um backup e confira que não entram lojas, pedidos, cupons nem descontos;
   - backups (`.zip` e `.sql`) nunca ficam no repositório, que é **público**: o `.gitignore` recusa `*.zip`. Em 14/12/2026 um ZIP do painel foi commitado por engano em `docs/backup cardapio/` (commit `7927a27`) e depois retirado;
@@ -58,7 +59,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Hoje fechado: o cardápio mostra, antes de qualquer produto, o banner "Hoje não abrimos" (`#unit-closed-banner`) e o selo "Fechado hoje" no cabeçalho; a sacola repete o aviso e esconde "O quanto antes". Com a agenda ligada, o banner explica que só dá para agendar e o botão "Montar pedido agendado" desliza até o começo do cardápio (sem abrir a sacola); com a agenda desligada, não promete agendamento e oferece "Falar com a loja". Os três leem o mesmo estado (`unitAvailabilityState` em `public/script/cardapio.js`), reavaliado ao voltar à aba e a cada minuto. O Worker recusa com 409 o pedido imediato feito em dia fechado.
   - Loja que nunca salvou a agenda funciona todos os dias (padrão `closedWeekdays: []` desde 13/12/2026; antes era o domingo fechado).
 - **Pedidos agendados (encomendas):**
-  - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada. Em 12/12/2026 a HAUER foi ligada com a configuração padrão (domingo fechado). Em 13/12/2026 o `/api/menu` listava só a HAUER.
+  - Cada loja liga ou desliga a própria agenda no painel; o padrão é desligada.
   - O cliente escolhe "O quanto antes" ou "Agendar" (dia e faixa com vaga).
   - Produto "sob encomenda" obriga o agendamento. A antecedência exigida é a maior entre a da loja e a dos itens.
   - Google Agenda: com a conta Google conectada no painel, o evento é criado ao aprovar (ver "Google Drive e Agenda" abaixo); sem ela, fica o link gratuito "Adicionar ao Google Agenda".
@@ -74,7 +75,6 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Desconto em % ou em R$ por unidade, em cada tamanho. Se dois valem para o mesmo item, fica **o maior** (não somam). O cupom incide depois, sobre o subtotal já com a promoção. O frete nunca tem desconto.
   - No cardápio: faixa "Ofertas de hoje" (`#promo-strip`), filtro "Promoções" (categoria virtual `promocoes`, só quando há desconto no ar), etiqueta pendurada na foto (`.promo-tag`), preço riscado no cartão, nos tamanhos e na sacola, e a linha "Você já economiza …". A mensagem do WhatsApp risca o preço de tabela (`~R$ 25,00~`).
   - O Worker refaz a conta ao registrar o pedido; o item guarda `unitPriceCents` com desconto, `listPriceCents` e o nome da promoção (`promotion`). O subtotal do pedido já vem com o desconto.
-- **Apagar loja** também apaga os cupons e os descontos só daquela loja.
 - **Google Drive e Agenda** (desde 14/12/2026, opcional; configuração no passo 11 do [IMPLANTACAO.md](./docs/IMPLANTACAO.md)):
   - Conecta-se uma vez em "Lojas e backup", **só com a conta Google vinculada ao painel**. Escopos `drive.file` (só os arquivos que o site cria) e `calendar.events`.
   - **Agenda:** aprovar uma encomenda (pedido com data) cria o evento na agenda principal; cancelar o apaga. Pode ser desligado no painel. Uma falha não desfaz a decisão: fica em `orders.calendar_sync_error`, e o cartão do pedido mostra "Agenda falhou · tentar de novo". O link manual "Adicionar ao Google Agenda" continua quando não há evento.
@@ -89,18 +89,18 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Nada muda antes da revisão "de → para" e do "OK". Preço que muda 30% ou mais (ou vai a R$ 0,00) pede ainda que se digite APLICAR.
   - `POST /api/admin/catalog/prices {changes:[{productId, variantId?, priceCents?, available?}]}` (até 2000) aplica tudo num `batch`; produto ou tamanho que sumiu dá 409 e nada é aplicado. O preço "a partir de" do produto segue o menor tamanho.
 - **Fechar caixa:** o painel baixa uma planilha do Excel (.xlsx) e **depois apaga do banco** os pedidos fechados; a planilha passa a ser o registro deles. Pendentes nunca são tocados, nem encomendas aprovadas para depois de hoje (elas fecham no caixa do dia delas ou depois).
-- **Apagar loja:** apaga também todos os pedidos dela. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
+- **Apagar loja:** apaga também todos os pedidos dela e os cupons e descontos só daquela loja. Só acontece depois de digitar o nome e de uma segunda confirmação com a contagem de pedidos (`?pedidos=apagar`). Sugira um backup antes.
 - **Fora do escopo:** pagamento online.
 
 ## Arquitetura e estado
 
 **Infraestrutura**
-- **Conta Cloudflare da La Bolaria desde 15/12/2026** (`account_id` `1482d512…`, conta "Labolariahauer@gmail.com's Account"), no endereço gratuito `https://la.bolaria.workers.dev`, sem domínio próprio por enquanto. Banco D1 novo, com as migrations 0001 a 0018 e **vazio**: o backup da conta antiga (CAMUTZE, apagada em 14/12/2026) está em `~/backups-la-bolaria/migracao-saida-camutze-20261214/` e ainda precisa ser importado pelo painel.
+- **Conta Cloudflare da La Bolaria desde 15/12/2026** (`account_id` `1482d512…`, conta "Labolariahauer@gmail.com's Account"), no endereço gratuito `https://la.bolaria.workers.dev`, sem domínio próprio por enquanto. O que ainda falta nessa publicação (Google, importar os dados da conta antiga) está no [TAREFAS.md](./docs/TAREFAS.md).
 - Worker `la` (o nome vira a primeira parte do endereço `la.bolaria.workers.dev`; até 15/12/2026 era `link-tree-cleia`); D1 e R2 `la-bolaria-cardapio` (bindings em [wrangler.toml](./wrangler.toml)).
-- Migrations **0001 a 0018** (o banco novo recebe todas com `npm run db:migrate:remote`; a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`; a 0018, aplicada em 15/12/2026, cria `orders.progress`, `progress_updated_at`, `progress_auto` e `public_code`).
+- Migrations **0001 a 0018**, todas aplicadas na produção (conferido em 15/12/2026); a próxima é a 0019. Um banco novo recebe todas com `npm run db:migrate:remote`. Destaques: a 0014 cria o agendamento; a 0015 cria `coupons` e as colunas `orders.coupon_code` e `discount_cents`; a 0016 cria `promotions`; a 0017 cria `google_connection`; a 0018, aplicada em 15/12/2026, cria `orders.progress`, `progress_updated_at`, `progress_auto` e `public_code`).
 - Cron `0 6 * * *` (3h em Brasília) no `wrangler.toml`: `scheduled()` do Worker chama `runScheduledBackup` e `completeStaleProgress`.
 - Os arquivos estáticos não passam pelo Worker (`run_worker_first` com exclusões no `wrangler.toml`).
-- `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque a zona tem um Browser Cache TTL de 4 h que sobrescreveria um `max-age=0`.
+- `/api/menu` fica 60 s no cache de borda e chega ao navegador com `no-cache`, porque um Browser Cache TTL da zona (a conta antiga tinha um de 4 h) sobrescreveria um `max-age=0`.
 - Toda alteração administrativa no catálogo, nas lojas ou no backup invalida o cache do POP atual. Nos outros POPs a mudança pode levar até 60 s para aparecer.
 
 **Login e sessão**
@@ -162,14 +162,6 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - no cardápio, depois de registrar o pedido, a mensagem do WhatsApp leva o `/a/` e o `/p/`, e o aparelho guarda os últimos 10 pedidos em `labolaria-pedidos` (código, número, loja). A faixa "📦 Acompanhe seu pedido" (`#order-tracking-banner`) mostra o último pedido daquela loja nas últimas 12 h, sem consultar a API, e pode ser fechada;
   - no painel, a lista "Em andamento" tem os botões da próxima etapa, "Entregue" ou "Retirado" com o tempo até a baixa automática (atualizado a cada minuto) e "📲 Avisar cliente" com a mensagem pronta e o link `/p/` (envio manual). A mensagem de aprovação também leva o link. Agendados e Histórico mostram só o selo da etapa;
   - "Fechar caixa": "Saiu para entrega" e "Pronto para retirar" fecham como concluídos, mesmo antes das 4 h (decisão do usuário). A planilha tem a coluna "Etapa".
-- **Google** ([cloudflare/google.mjs](./cloudflare/google.mjs) e [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs), migration 0017):
-  - `POST /api/admin/google/connect` devolve o endereço do OAuth (`access_type=offline`, `prompt=consent`) com um `state` assinado (HMAC do `SESSION_SECRET`, 10 minutos, com o `sub` da conta vinculada). `GET /api/google/callback` (público) troca o código, recusa outra conta (`sub` do `id_token`) e volta para `/pages/admin?google=<status>#lojas`;
-  - o refresh token fica em `google_connection` (uma linha, `id = 1`) **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`; nunca vai ao navegador nem ao backup. Trocar o `SESSION_SECRET` exige conectar de novo. `invalid_grant` grava `token_error`, e o painel pede "Conectar de novo";
-  - `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup/start {size}` e `…/backup/finish {fileId}` (ou `{error}`) e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
-  - a Agenda sincroniza em `ctx.waitUntil` depois de aprovar ou cancelar (`syncOrderCalendar`): o `ctx` do `fetch` passa por `handleAdmin` para os handlers;
-  - o Worker **nunca monta ZIP** (10 ms de CPU no plano grátis). "Fazer backup agora": `start` abre o upload "resumable" do Drive com o cabeçalho `Origin` do painel (o Google libera o CORS da sessão) e devolve só o endereço da sessão, nunca o token; o navegador monta o ZIP (`buildBackupZip`, em `backup.js`) e envia com `PUT`; `finish` confere que o arquivo é um ZIP da pasta, apaga os ZIPs antigos e registra o backup;
-  - o Cron (`runScheduledBackup`) usa `collectBackup(env, { checkImages: false })`. Cada foto gasta 2 subrequisições: com `DRIVE_PHOTOS_PER_RUN = 15`, uma execução fica abaixo de 45 (o limite do plano grátis é 50; há teste). Não suba esse número sem refazer a conta;
-  - os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu.
 - **Fechar caixa**, em duas etapas:
   1. `POST /api/admin/orders/close` marca todos os pedidos decididos com o mesmo `closed_at` e os devolve.
   2. O painel gera a planilha e chama `POST /api/admin/orders/purge {closedAt}`, que apaga esses pedidos.
@@ -201,7 +193,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - excluir um cupom não mexe nos pedidos: eles guardam `coupon_code` e `discount_cents`.
 - **Descontos automáticos** ([cloudflare/promotions.mjs](./cloudflare/promotions.mjs), migration 0016):
   - `/api/menu` traz `promotions` (ativas e não encerradas, sem o campo `active`); o cardápio decide quais estão no ar (`promotionLive`, dia da semana em `America/Sao_Paulo`) e reavalia a cada minuto (`refreshPromotions`). Por causa do cache de 60 s, o preço do cardápio pode atrasar até 1 minuto; vale o do Worker (`getOrderProducts` chama `bestPromotion`), e o cardápio avisa se o valor mudou;
-  - a conta existe em dois lugares, `promotionUnitPrice` no Worker e no `cardapio.js`: mantenha iguais;
+  - a conta existe em dois lugares, `promotionUnitPrice` no Worker e no `cardapio.js` (como `couponDiscountCents`, do cupom): mantenha iguais. O teste "promotion and coupon math in the menu are the same as in the Worker" compara as duas versões;
   - `GET|POST /api/admin/promotions`, `PUT|DELETE /api/admin/promotions/<id>`; toda alteração invalida o cache do cardápio. A lista traz `status`: `live`, `scheduled`, `off-day`, `paused` ou `ended`;
   - produtos apagados podem ficar na lista do desconto (só deixam de valer); o painel os tira ao pausar ou reativar.
 - **WhatsApp:** links com mensagem usam `https://api.whatsapp.com/send?phone=…&text=…`. Não use `wa.me`: o redirecionamento dele troca emojis por "�".
@@ -214,6 +206,15 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - `GET /api/admin/backup/export` e `POST /api/admin/backup/import` (ZIP inteiro no Worker) continuam para os testes e scripts, mas **não funcionam em produção** no plano grátis. Não volte o painel para elas.
 - Formato atual: versão 6 (com cupons, o desconto dos pedidos, os descontos automáticos e, desde a 0018, a etapa e o código público dos pedidos, conferidos na importação); também importa as versões 1 a 5.
 - Contém dados pessoais de pedidos e deve ser protegido.
+
+**Google Drive e Agenda** ([cloudflare/google.mjs](./cloudflare/google.mjs) e [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs), migration 0017)
+- `POST /api/admin/google/connect` devolve o endereço do OAuth (`access_type=offline`, `prompt=consent`) com um `state` assinado (HMAC do `SESSION_SECRET`, 10 minutos, com o `sub` da conta vinculada). `GET /api/google/callback` (público) troca o código, recusa outra conta (`sub` do `id_token`) e volta para `/pages/admin?google=<status>#lojas`;
+- o refresh token fica em `google_connection` (uma linha, `id = 1`) **criptografado** com AES-GCM e chave HKDF do `SESSION_SECRET`; nunca vai ao navegador nem ao backup. Trocar o `SESSION_SECRET` exige conectar de novo. `invalid_grant` grava `token_error`, e o painel pede "Conectar de novo";
+- `GET|DELETE /api/admin/google` (status; desconectar revoga o token), `PUT /api/admin/google/settings {calendarEnabled, driveWeekdays}`, `POST /api/admin/google/backup/start {size}` e `…/backup/finish {fileId}` (ou `{error}`) e `POST /api/admin/orders/<id>/calendar` (tentar de novo);
+- a Agenda sincroniza em `ctx.waitUntil` depois de aprovar ou cancelar (`syncOrderCalendar`): o `ctx` do `fetch` passa por `handleAdmin` para os handlers;
+- o Worker **nunca monta ZIP** (10 ms de CPU no plano grátis). "Fazer backup agora": `start` abre o upload "resumable" do Drive com o cabeçalho `Origin` do painel (o Google libera o CORS da sessão) e devolve só o endereço da sessão, nunca o token; o navegador monta o ZIP (`buildBackupZip`, em `backup.js`) e envia com `PUT`; `finish` confere que o arquivo é um ZIP da pasta, apaga os ZIPs antigos e registra o backup;
+- o Cron (`runScheduledBackup`) usa `collectBackup(env, { checkImages: false })`. Cada foto gasta 2 subrequisições: com `DRIVE_PHOTOS_PER_RUN = 15`, uma execução fica abaixo de 45 (o limite do plano grátis é 50; há teste). Não suba esse número sem refazer a conta;
+- os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu.
 
 **Painel**
 - Uma página com quatro abas, cada uma com endereço próprio:
@@ -247,7 +248,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `google` (Drive e Agenda), `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera, `normalizeText` para buscas e `escapeAdminHtml`), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `google` (Drive e Agenda), `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

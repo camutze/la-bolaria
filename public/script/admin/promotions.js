@@ -180,8 +180,8 @@ function promotionPreviewHtml(draft, products = adminState.products) {
 function renderPromotionProductPicker() {
   const list = admin$('#promotion-product-list');
   if (!list) return;
-  const query = normalizeAdminSearch(adminState.promotionProductQuery);
-  const products = adminState.products.filter((product) => !query || normalizeAdminSearch(product.nome).includes(query));
+  const query = normalizeText(adminState.promotionProductQuery);
+  const products = adminState.products.filter((product) => !query || normalizeText(product.nome).includes(query));
   const groups = adminState.categories
     .map((category) => ({ category, items: products.filter((product) => product.categoria === category.id) }))
     .filter((group) => group.items.length);
@@ -202,10 +202,6 @@ function renderPromotionProductPicker() {
 function renderPromotionProductCount() {
   const count = adminState.promotionProductIds.size;
   admin$('#promotion-product-count').textContent = `${count} ${count === 1 ? 'produto escolhido' : 'produtos escolhidos'}`;
-}
-
-function normalizeAdminSearch(text) {
-  return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }
 
 /** Liga/desliga os campos dependentes e redesenha a prévia. */

@@ -2,7 +2,9 @@
 
 Passo a passo para publicar este projeto do zero numa conta da Cloudflare e num domínio. Para preparar um computador novo do zero, com cada ferramenta explicada, comece pelo [howInstall.md](./howInstall.md).
 
-**Situação em 14/12/2026:** o site saiu da conta Cloudflare pessoal (CAMUTZE). O Worker, o domínio `cleia.camutze.com`, o banco D1 e o bucket R2 foram apagados. O `wrangler.toml` está com `PREENCHER` no `account_id` e no `database_id`, para nenhum deploy cair na conta errada. Os dados foram guardados, fora do repositório, em `~/backups-la-bolaria/migracao-saida-camutze-20261214/`, no computador de quem programa:
+**Situação em 15/12/2026:** o site já foi publicado com este guia na conta Cloudflare da La Bolaria (`la.bolaria.workers.dev`); o `wrangler.toml` tem o `account_id` e o `database_id` dela. O que ainda falta está no [TAREFAS.md](./TAREFAS.md). Use este guia só para montar tudo de novo noutra conta ou levar o site para um domínio próprio (passo 5).
+
+Os dados da conta antiga (pessoal, apagada em 14/12/2026) estão fora do repositório, em `~/backups-la-bolaria/migracao-saida-camutze-20261214/`, no computador de quem programa:
 - `la-bolaria-backup-painel-2026-12-14.zip`: o ZIP do painel, com 1 loja, 11 categorias, 116 produtos, 165 tamanhos, 3 pedidos, 1 cupom, 2 descontos e 100 fotos. Importe no passo 8;
 - `d1-completo.sql`: o banco inteiro em SQL, para o caso de algo faltar no ZIP;
 - `r2/`: as 204 fotos que estavam no R2, inclusive as que nenhum produto usava.
@@ -41,7 +43,7 @@ npx wrangler login      # abre o navegador; entre na conta NOVA
 npx wrangler whoami     # confira o e-mail e o Account ID
 ```
 
-Troque o `account_id` do `wrangler.toml` (hoje `PREENCHER-…`) pelo da conta nova. O Account ID não é segredo, e deixá-lo fixo impede publicar na conta errada.
+Troque o `account_id` do `wrangler.toml` pelo da conta nova. O Account ID não é segredo, e deixá-lo fixo impede publicar na conta errada.
 
 ```toml
 account_id = "<Account ID mostrado no whoami>"
@@ -76,7 +78,7 @@ Se mudar os nomes, mude também:
 
 **Não mude** os campos `binding` (`DB` e `IMAGES`), porque o código usa esses nomes.
 
-Crie as tabelas no banco novo, com as migrations 0001 a 0017:
+Crie as tabelas no banco novo, com todas as migrations de `cloudflare/migrations/`:
 
 ```bash
 npm run db:migrate:remote

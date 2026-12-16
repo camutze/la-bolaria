@@ -54,7 +54,7 @@ npx wrangler dev       # servidor local em http://localhost:8787
 npm run deploy:worker  # publica; recusa se houver alteração sem commit
 ```
 
-O deploy só funciona depois de preencher a conta e o banco no `wrangler.toml` (hoje estão com `PREENCHER`).
+O `npm run deploy:worker` publica na conta da La Bolaria (configurada no `wrangler.toml`); é preciso ter entrado nela com `npx wrangler login`.
 
 Antes de mexer no projeto, leia o [AGENTS.md](./AGENTS.md). Ele traz as regras de publicação, as decisões de produto, a arquitetura e o mapa de arquivos.
 

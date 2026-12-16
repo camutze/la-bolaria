@@ -20,7 +20,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
   4. **Importar os dados antigos**, se ainda não foi feito: `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup" → "Importar e substituir dados". Depois, um "Fazer backup agora" para já ter os dados no Drive.
   5. **Conferir o resto do passo 9 do IMPLANTACAO:** página inicial, Linktree de cada loja (`/<slug>`), cardápio, um pedido de teste até o WhatsApp, aprovação com PDF e rejeição.
   6. **Dias seguintes:** ver se o Cron das 3h criou a pasta "fotos" (até 15 fotos por noite) e, numa segunda ou quinta, um `la-bolaria-dados-….json`. Depois disso, apagar este item e atualizar o AGENTS ("Google Drive e Agenda") com a conta usada.
-- [ ] Primeiro "Fechar caixa" com a limpeza: conferir a planilha (.xlsx) no Excel e se o banco ficou só com os pendentes (ela inclui os 8 pedidos fechados antes da mudança).
+- [ ] Primeiro "Fechar caixa" de verdade: conferir a planilha (.xlsx) no Excel e se o banco ficou só com os pendentes e as encomendas futuras.
 - [ ] Domínio próprio: aguardando a Cléia comprar. Ele entra na publicação acima.
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;

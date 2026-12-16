@@ -6,10 +6,6 @@ const MENU_SHEET_ALL_SIZES = 'Todos os tamanhos';
 // Mudança de preço a partir de 30% (ou para R$ 0,00) pede uma confirmação a mais.
 const MENU_SHEET_BIG_CHANGE = 0.3;
 
-function menuSheetNormalize(text) {
-  return String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
 function centsOf(price) {
   return Number.isFinite(price) ? Math.round(price * 100) : null;
 }
@@ -88,7 +84,7 @@ function parseSheetPrice(value) {
 
 /** Sim/Não (e variações) → boolean; null se vazio; undefined se não der para entender. */
 function parseSheetAvailable(value) {
-  const text = menuSheetNormalize(value);
+  const text = normalizeText(value);
   if (!text) return null;
   if (['sim', 's', 'yes', 'y', 'x', '1', 'true', 'verdadeiro', 'disponivel'].includes(text)) return true;
   if (['nao', 'n', 'no', '0', 'false', 'falso', 'indisponivel'].includes(text)) return false;
@@ -98,7 +94,7 @@ function parseSheetAvailable(value) {
 /** Acha a linha de cabeçalho e as colunas (pela palavra, em qualquer ordem). */
 function menuSheetColumns(rows) {
   for (let index = 0; index < Math.min(rows.length, 15); index += 1) {
-    const headers = rows[index].map(menuSheetNormalize);
+    const headers = rows[index].map(normalizeText);
     const find = (prefix) => headers.findIndex((header) => header.startsWith(prefix));
     const columns = {
       code: find('codigo'), product: find('produto'), size: find('tamanho'), price: find('preco'), available: find('disponivel'),
@@ -119,14 +115,14 @@ function menuSheetTarget(row, columns, products) {
     const size = (product.tamanhos || []).find((item) => item.id === sizeId);
     return size ? { product, size } : { reason: 'tamanho que não existe mais' };
   }
-  const name = columns.product >= 0 ? menuSheetNormalize(row[columns.product]) : '';
+  const name = columns.product >= 0 ? normalizeText(row[columns.product]) : '';
   if (!name) return { reason: 'sem código e sem nome do produto' };
-  const matches = products.filter((item) => menuSheetNormalize(item.nome) === name);
+  const matches = products.filter((item) => normalizeText(item.nome) === name);
   if (matches.length !== 1) return { reason: matches.length ? 'nome de produto repetido no cardápio (use o código)' : 'produto que não existe no cardápio' };
   const [product] = matches;
-  const sizeName = columns.size >= 0 ? menuSheetNormalize(row[columns.size]) : '';
-  if (!sizeName || sizeName === menuSheetNormalize(MENU_SHEET_ALL_SIZES)) return { product, size: null };
-  const size = (product.tamanhos || []).find((item) => menuSheetNormalize(item.nome) === sizeName);
+  const sizeName = columns.size >= 0 ? normalizeText(row[columns.size]) : '';
+  if (!sizeName || sizeName === normalizeText(MENU_SHEET_ALL_SIZES)) return { product, size: null };
+  const size = (product.tamanhos || []).find((item) => normalizeText(item.nome) === sizeName);
   return size ? { product, size } : { reason: 'tamanho que não existe neste produto' };
 }
 

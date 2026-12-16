@@ -5,9 +5,9 @@ Guia para quem vai preparar o computador da Cléia (Windows, Mac ou Linux) para 
 Quando terminar, o computador vai:
 - ter as ferramentas instaladas e o projeto baixado, com os testes passando;
 - abrir o site localmente, para testar;
-- publicar o site na conta Cloudflare da La Bolaria, com os dados de volta.
+- publicar as mudanças na conta Cloudflare da La Bolaria.
 
-Os detalhes da publicação estão no [IMPLANTACAO.md](./IMPLANTACAO.md). Este guia segue a mesma ordem e explica cada peça. Regras e arquitetura: [AGENTS.md](../AGENTS.md).
+Montar a publicação numa conta nova é com o [IMPLANTACAO.md](./IMPLANTACAO.md). Regras e arquitetura: [AGENTS.md](../AGENTS.md).
 
 > **Nunca** coloque no Git, no WhatsApp ou num e-mail os backups (`.zip` e `.sql`): eles têm nome, telefone e endereço de clientes. Também não coloque nenhuma senha ou chave secreta. O `.gitignore` já recusa arquivos `.zip`.
 
@@ -102,89 +102,18 @@ Para entrar no painel local (`/pages/admin`), crie na pasta do projeto um arquiv
 echo "SESSION_SECRET=$(openssl rand -base64 48)" > .dev.vars
 ```
 
-O login local só funciona se `http://localhost:8787` estiver nas "Origens JavaScript autorizadas" do ID do cliente no Google Cloud (passo 4.4).
+O login local só funciona se `http://localhost:8787` estiver nas "Origens JavaScript autorizadas" do ID do cliente no Google Cloud (passo 4 do IMPLANTACAO).
 
-## 4. Publicar na Cloudflare da La Bolaria
+## 4. Entrar na conta da Cloudflare
 
-Siga os passos do [IMPLANTACAO.md](./IMPLANTACAO.md). Abaixo, o que cada um faz, na mesma ordem.
-
-### 4.1 Entrar na conta (passo 2 do IMPLANTACAO)
+O site já está publicado na conta Cloudflare da La Bolaria, e o `wrangler.toml` já aponta para ela. Neste computador, basta entrar na conta uma vez:
 
 ```bash
 npx wrangler login     # abre o navegador: entre na conta Cloudflare da LA BOLARIA
-npx wrangler whoami    # confira o e-mail e copie o Account ID
+npx wrangler whoami    # confira o e-mail da conta
 ```
 
-No `wrangler.toml`, troque `PREENCHER-ACCOUNT-ID-DA-LA-BOLARIA` pelo Account ID. Ele não é segredo, e deixá-lo fixo no arquivo impede publicar na conta errada.
-
-### 4.2 Criar o banco e o espaço das fotos (passo 3)
-
-```bash
-npx wrangler d1 create la-bolaria-cardapio
-npx wrangler r2 bucket create la-bolaria-cardapio
-```
-
-O primeiro comando mostra um `database_id`: coloque-o no `wrangler.toml`, no lugar de `PREENCHER-COM-O-ID-DO-wrangler-d1-create`. Depois, crie as tabelas no banco da internet (migrations 0001 a 0017):
-
-```bash
-npm run db:migrate:remote
-```
-
-### 4.3 Domínio (passo 5)
-
-O domínio precisa estar **ativo** na conta Cloudflare da La Bolaria. Enquanto a Cléia não compra um domínio próprio, dá para usar o endereço grátis `<nome do Worker>.<subdomínio da conta>.workers.dev` (hoje `la.bolaria.workers.dev`), que o deploy mostra no fim.
-
-No `[vars]` do `wrangler.toml`, acrescente o endereço do site no começo do `ALLOWED_ORIGINS`, separado por vírgula. Sem isso, o cardápio responde "Origem não autorizada" ao enviar pedidos:
-
-```toml
-ALLOWED_ORIGINS = "https://<domínio>,http://localhost:8787,http://127.0.0.1:8787"
-```
-
-Com domínio próprio, acrescente também o bloco `routes` do passo 5 do IMPLANTACAO.
-
-### 4.4 Login do painel no Google (passo 4)
-
-O painel só aceita o login da conta do `ADMIN_GOOGLE_EMAIL` (`wrangler.toml`). Hoje são estes:
-- `GOOGLE_CLIENT_ID`: um ID de um projeto Google Cloud da conta pessoal de quem programa;
-- `ADMIN_GOOGLE_EMAIL`: `labolariahauer@gmail.com` (a conta da La Bolaria, desde 14/12/2026).
-
-Se a tela de consentimento do projeto no Google Cloud estiver em "Teste", acrescente `labolariahauer@gmail.com` como usuário de teste, ou o login dela é recusado. Para o projeto também ficar na conta da La Bolaria, crie um ID do cliente novo nela (passo 4 do IMPLANTACAO) e troque o `GOOGLE_CLIENT_ID` no `wrangler.toml`.
-
-De qualquer jeito, o endereço do site precisa entrar em **Origens JavaScript autorizadas** do ID do cliente. Só o dono do projeto no Google Cloud consegue fazer isso.
-
-### 4.5 Publicar e criar o segredo da sessão (passo 6)
-
-O deploy recusa publicar com mudanças sem commit. Por isso, primeiro faça o commit e o push:
-
-```bash
-npm test
-git add wrangler.toml
-git commit -m "Configuração da implantação na conta da La Bolaria"
-git push
-npm run deploy:worker
-```
-
-Depois do primeiro deploy, crie o segredo que assina o login e os links do PDF. O valor é gerado e enviado direto, sem aparecer na tela:
-
-```bash
-openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
-```
-
-Não guarde esse valor em lugar nenhum. Se ele for trocado, todos saem do painel e os links de PDF já enviados param de abrir.
-
-### 4.6 Primeiro acesso e dados (passos 7 e 8)
-
-1. Abra `https://<domínio>/pages/admin` e entre com a conta do `ADMIN_GOOGLE_EMAIL`. Esse primeiro login vincula a conta ao painel, e depois só ela entra.
-2. Traga os dados antigos:
-   - copie o arquivo `la-bolaria-backup-painel-2026-12-14.zip` do computador de quem programa (pasta `~/backups-la-bolaria/migracao-saida-camutze-20261214/`) **por pendrive** ou outro meio que não passe por serviço na internet;
-   - no painel, abra **Lojas e backup**, escolha o ZIP e clique em **Importar e substituir dados**;
-   - o ZIP volta com 1 loja, 11 categorias, 116 produtos, 3 pedidos, 1 cupom, 2 descontos e 100 fotos;
-   - não coloque o ZIP dentro da pasta do projeto. Depois da importação, guarde-o num lugar seguro.
-3. Faça a conferência do passo 9 do IMPLANTACAO: o Linktree de cada loja, um pedido de teste até o WhatsApp (rejeite-o depois no painel) e o PDF de um pedido aprovado.
-
-### 4.7 Google Drive e Agenda (passo 11, pode ficar para depois)
-
-É opcional: sem isso, o site funciona igual.
+Para montar tudo do zero noutra conta, ou levar o site para um domínio próprio, siga o [IMPLANTACAO.md](./IMPLANTACAO.md). O que ainda falta na publicação atual (Google Drive e Agenda, importar os dados antigos) está no [TAREFAS.md](./TAREFAS.md).
 
 ## 5. No dia a dia
 
@@ -214,11 +143,11 @@ Para a loja, o backup do dia a dia é o **Exportar banco** do painel (aba Lojas 
 | `node: command not found` ou `npm: command not found` | Feche e abra o terminal depois de instalar o Node.js. No Windows, use o Git Bash. |
 | `npm run deploy:worker` falha no Windows com "'test' não é reconhecido" | Falta o `npm config set script-shell` do passo 1. |
 | "Deploy recusado: há alterações sem commit" | Rode `git status`, faça commit e push do que mudou (ou `git restore <arquivo>` se a mudança não era para ficar) e publique de novo. |
-| Erro com `PREENCHER` ao publicar | O `account_id` ou o `database_id` do `wrangler.toml` ainda não foi trocado (passos 4.1 e 4.2). |
+| "You are not authenticated" ou conta errada ao publicar | Rode `npx wrangler login` e entre na conta da La Bolaria (passo 4). |
 | `git push` recusado (403) | A conta GitHub não é colaboradora do repositório (passo 2). |
-| "Origem não autorizada" ao enviar pedido | O endereço do site não está no `ALLOWED_ORIGINS` (passo 4.3). |
-| O botão do Google não aparece no painel | O endereço não está nas "Origens JavaScript autorizadas" do ID do cliente (passo 4.4). |
-| "Configure GOOGLE_CLIENT_ID, ADMIN_GOOGLE_EMAIL e um SESSION_SECRET forte" | Falta o `SESSION_SECRET` (passo 4.5) ou o `.dev.vars`, no teste local. |
+| "Origem não autorizada" ao enviar pedido | O endereço do site não está no `ALLOWED_ORIGINS` do `wrangler.toml` (passo 5 do IMPLANTACAO). |
+| O botão do Google não aparece no painel | O endereço não está nas "Origens JavaScript autorizadas" do ID do cliente (passo 4 do IMPLANTACAO). |
+| "Configure GOOGLE_CLIENT_ID, ADMIN_GOOGLE_EMAIL e um SESSION_SECRET forte" | No teste local, falta o `.dev.vars` (passo 3). Na internet, falta o `SESSION_SECRET` (passo 6 do IMPLANTACAO). |
 | "no such table" | Faltou `npm run db:migrate:remote` (ou o `--local`, no teste local). |
 
 Outros casos estão nos Problemas comuns do [IMPLANTACAO.md](./IMPLANTACAO.md#problemas-comuns).

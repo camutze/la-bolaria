@@ -3,18 +3,13 @@ function categoryName(id) {
   return adminState.categories.find((category) => category.id === id)?.nome || 'Categoria removida';
 }
 
-/** Texto sem acentos e em minúsculas, para a busca não depender de "médio" x "medio". */
-function normalizeSearchText(value) {
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
-
 /** Produtos que contêm todas as palavras pesquisadas (nome, descrição, etiquetas, categoria, tamanhos). */
 function filterProducts(products, query, categoryId) {
-  const words = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+  const words = normalizeText(query).split(/\s+/).filter(Boolean);
   return products.filter((product) => {
     if (categoryId && product.categoria !== categoryId) return false;
     if (!words.length) return true;
-    const haystack = normalizeSearchText([
+    const haystack = normalizeText([
       product.nome,
       product.descricao,
       ...(product.tags || []),

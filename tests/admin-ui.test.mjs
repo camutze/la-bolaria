@@ -2500,6 +2500,28 @@ test('coupon panel: rules, usage bar and form reading', () => {
   assert.match(context.generateCouponCode(() => 0), /^BOLARIA-[A-Z2-9]{4}$/);
 });
 
+// A conta do desconto existe no Worker (que decide o valor) e no cardápio (que mostra o valor antes do
+// pedido). As duas precisam dar o mesmo resultado; senão o cliente vê um total e paga outro.
+test('promotion and coupon math in the menu are the same as in the Worker', async () => {
+  const { promotionUnitPrice } = await import('../cloudflare/promotions.mjs');
+  const { couponDiscountCents } = await import('../cloudflare/coupons.mjs');
+  const context = loadScript('../public/script/cardapio.js', { URLSearchParams, window: { location: { search: '' } } });
+  const prices = [0, 1, 99, 1000, 1999, 2650, 12345, 100000];
+  const discounts = [
+    { discountType: 'percent', discountValue: 1 }, { discountType: 'percent', discountValue: 15 },
+    { discountType: 'percent', discountValue: 33 }, { discountType: 'percent', discountValue: 100 },
+    { discountType: 'fixed', discountValue: 1 }, { discountType: 'fixed', discountValue: 500 },
+    { discountType: 'fixed', discountValue: 200000 },
+  ];
+  for (const discount of discounts) {
+    for (const price of prices) {
+      const label = `${discount.discountType} ${discount.discountValue} sobre ${price}`;
+      assert.equal(context.promotionUnitPrice(discount, price), promotionUnitPrice(discount, price), `promoção: ${label}`);
+      assert.equal(context.couponDiscountCents({ ...discount, minSubtotalCents: 0 }, price), couponDiscountCents(discount, price), `cupom: ${label}`);
+    }
+  }
+});
+
 test('menu coupon math matches the Worker: minimum, cap and percent rounding', () => {
   const context = loadScript('../public/script/cardapio.js', { URLSearchParams, window: { location: { search: '' } } });
   const percent = { code: 'BOLO10', discountType: 'percent', discountValue: 10, minSubtotalCents: 5000 };

@@ -93,6 +93,11 @@ function showFeedback(message, isError = false) {
   feedbackTimer = globalThis.setTimeout?.(() => feedback.classList.add('hidden'), isError ? 12000 : 6000) ?? null;
 }
 
+/** Texto para comparar e buscar: sem acentos, em minúsculas, com os espaços simplificados ("Médio " = "medio"). */
+function normalizeText(value) {
+  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 function escapeAdminHtml(value) {
   const element = document.createElement('span');
   element.textContent = value ?? '';
