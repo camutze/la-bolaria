@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
+import { closingDrivePath, uniqueClosingName } from '../cloudflare/drive-closing.mjs';
 import { decryptToken, encryptToken, readConnectState } from '../cloudflare/google.mjs';
 import {
   createPublicCode, progressError, shortReceiptExpiresAt, validPublicCode,
@@ -3428,6 +3429,90 @@ test('google: "backup now" opens a Drive session for the browser, then checks th
   }
   // A rota antiga, que montava o ZIP no Worker, não existe mais.
   assert.equal((await api('/api/admin/google/backup', {})).status, 404);
+});
+
+/* ---------- Fechamento de caixa no Drive ---------- */
+
+const XLSX_TEST_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const fakeXlsx = () => new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+
+test('closing in the Drive: folder and file names follow the Brasília date', () => {
+  assert.deepEqual(closingDrivePath(Date.UTC(2026, 11, 16, 17, 32)), { year: '2026', month: '12 - dezembro', baseName: 'fechamento_caixa_16_1432' });
+  // 31/12 às 23h30 em Brasília já é 1º de janeiro em UTC.
+  assert.deepEqual(closingDrivePath(Date.UTC(2027, 0, 1, 2, 30)), { year: '2026', month: '12 - dezembro', baseName: 'fechamento_caixa_31_2330' });
+  assert.deepEqual(closingDrivePath(Date.UTC(2027, 0, 1, 3, 5)), { year: '2027', month: '01 - janeiro', baseName: 'fechamento_caixa_01_0005' });
+  assert.equal(uniqueClosingName([], 'fechamento_caixa_16_1432'), 'fechamento_caixa_16_1432.xlsx');
+  assert.equal(uniqueClosingName(['fechamento_caixa_16_1432.xlsx'], 'fechamento_caixa_16_1432'), 'fechamento_caixa_16_1432_2.xlsx');
+  assert.equal(uniqueClosingName(['fechamento_caixa_16_1432.xlsx', 'fechamento_caixa_16_1432_2.xlsx'], 'fechamento_caixa_16_1432'), 'fechamento_caixa_16_1432_3.xlsx');
+});
+
+test('closing in the Drive: the spreadsheet goes to Fechamento caixa / year / month, created once', async () => {
+  const env = await connectedGoogleEnv();
+  const token = await login(env);
+  const closedAt = Date.UTC(2026, 11, 16, 17, 32);
+  const send = (body, query = `closedAt=${closedAt}`, auth = true) => worker.fetch(new Request(`https://cleia.example/api/admin/orders/close/drive?${query}`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': XLSX_TEST_MIME, ...(auth ? { Authorization: `Bearer ${token}` } : {}) }, body,
+  }), env);
+  const drive = fakeDrive();
+  const google = mockGoogleFetch(drive.routes);
+  try {
+    assert.equal((await send(fakeXlsx(), `closedAt=${closedAt}`, false)).status, 401);
+    assert.equal((await send(fakeXlsx(), 'closedAt=abc')).status, 400);
+    assert.equal((await send(fakeXlsx(), 'closedAt=0')).status, 400);
+    assert.equal((await send(new Uint8Array([1, 2, 3]))).status, 400);
+    assert.equal((await send(new Uint8Array(5 * 1024 * 1024 + 1).fill(0x50))).status, 413);
+
+    const first = await send(fakeXlsx());
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { saved: true, name: 'fechamento_caixa_16_1432.xlsx', path: 'Fechamento caixa › 2026 › 12 - dezembro' });
+    const folder = (name) => drive.store.filter((file) => file.name === name && file.mimeType === 'application/vnd.google-apps.folder');
+    const [root] = folder('Fechamento caixa');
+    const [year] = folder('2026');
+    const [month] = folder('12 - dezembro');
+    assert.deepEqual(root.parents, ['root']);
+    assert.deepEqual(year.parents, [root.id]);
+    assert.deepEqual(month.parents, [year.id]);
+    const file = drive.store.find((item) => item.name === 'fechamento_caixa_16_1432.xlsx');
+    assert.deepEqual(file.parents, [month.id]);
+    assert.equal(file.mimeType, XLSX_TEST_MIME);
+    assert.deepEqual([...new Uint8Array(file.body)], [...fakeXlsx()]);
+
+    // Segundo fechamento no mesmo minuto: outro nome, as mesmas pastas.
+    const second = await send(fakeXlsx());
+    assert.equal((await second.json()).name, 'fechamento_caixa_16_1432_2.xlsx');
+    assert.equal(folder('Fechamento caixa').length, 1);
+    assert.equal(folder('2026').length, 1);
+    assert.equal(folder('12 - dezembro').length, 1);
+  } finally {
+    google.restore();
+  }
+
+  // O Google recusa (403): o painel recebe 502, não um "sessão expirada".
+  const denied = mockGoogleFetch([
+    [(url) => url === 'https://oauth2.googleapis.com/token', () => jsonResponse({ access_token: 'at' })],
+    [(url) => url.startsWith('https://www.googleapis.com/drive/v3/files'), () => jsonResponse({ error: { message: 'proibido' } }, 403)],
+  ]);
+  try {
+    assert.equal((await send(fakeXlsx())).status, 502);
+  } finally {
+    denied.restore();
+  }
+});
+
+test('closing in the Drive: without the Google connection nothing is sent and the panel is told so', async () => {
+  const env = createEnv({ GOOGLE_CLIENT_SECRET: 'client-secret' });
+  const token = await login(env);
+  const google = mockGoogleFetch([]);
+  try {
+    const response = await worker.fetch(new Request(`https://cleia.example/api/admin/orders/close/drive?closedAt=${Date.UTC(2026, 11, 16, 17, 32)}`, {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': XLSX_TEST_MIME }, body: fakeXlsx(),
+    }), env);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { saved: false });
+    assert.equal(google.calls.length, 0);
+  } finally {
+    google.restore();
+  }
 });
 
 // ---------- Acompanhamento do pedido (TAREFAS, item 4, fase 2) ----------

@@ -14,7 +14,27 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 ## Aguardando (sem desenvolvimento)
 
 - [ ] **Terminar a publicação na La Bolaria (plano para 16/12/2026).** O site está no ar em `https://la.bolaria.workers.dev` desde 15/12/2026, na conta Cloudflare da La Bolaria: D1, R2, migrations 0001 a 0018 (conferido em 15/12/2026), `SESSION_SECRET` e `GOOGLE_CLIENT_SECRET` gravados, login pelo ID do cliente `654111692373-…` (projeto "La Bolaria" no Google Cloud da conta `labolariahauer@gmail.com`; o projeto antigo, `467302088209-…`, da conta pessoal do desenvolvedor, não é mais usado). O login no painel funciona. No Google Cloud já estão: APIs do Drive e do Agenda, escopos `drive.file` (não confidencial) e `calendar.events` (confidencial), a política em `/privacidade` e o app publicado, sem enviar para verificação (desnecessário para uma conta só). Na ordem:
-  1. **Corrigir o `redirect_uri_mismatch` ao "Conectar Google".** Em 15/12/2026 o Google recusou com "Erro 400: redirect_uri_mismatch". O site mandou o certo (`redirect_uri=https://la.bolaria.workers.dev/api/google/callback`, `client_id=654111692373-db36…`), então o endereço não está salvo nesse cliente. Em https://console.cloud.google.com/auth/clients, abrir o cliente cujo ID começa com `654111692373-db36` e conferir em **URIs de redirecionamento autorizados** (não em "Origens JavaScript") `https://la.bolaria.workers.dev/api/google/callback`, sem espaço nem `/` no fim, e clicar em **Salvar**. Esperar de 5 a 10 minutos e tentar numa janela anônima. Se persistir, pedir print da página do cliente (sem a chave secreta). Antes dessa tentativa, houve uma que voltou ao painel com "O Google não completou a conexão" (falha na troca do código): se ela voltar depois do redirecionamento corrigido, ligar `npx wrangler tail la` e ler o `Google token exchange failed` (chave secreta errada dá `invalid_client`; nesse caso, gravar de novo com `npx wrangler secret put GOOGLE_CLIENT_SECRET` no terminal do VS Code, nunca pelo chat).
+  1. **Conectar o Google ("Lojas e backup" → "Conectar Google").**
+     - **Já resolvido (16/12/2026): o `redirect_uri_mismatch`.** Conferido direto no Google: com `redirect_uri=https://la.bolaria.workers.dev/api/google/callback` e o cliente `654111692373-db36…`, ele segue para o login; com um endereço errado de propósito, dá `redirect_uri_mismatch`. `GOOGLE_CLIENT_SECRET` e `SESSION_SECRET` estão gravados (`npx wrangler secret list`).
+     - **Falta:** conectar com a conta `labolariahauer@gmail.com`, marcando as **duas** permissões (Drive e Agenda). Se aparecer "O Google não verificou este app": "Avançado" → "Acessar La Bolaria". Deixe `npx wrangler tail la --format pretty` ligado durante a tentativa.
+     - **O que cada aviso do painel quer dizer** (`?google=<status>`, gravado em `handleGoogleCallback`, `cloudflare/google.mjs`):
+
+       | Aviso | Causa | O que fazer |
+       |---|---|---|
+       | `conectado` | tudo certo | ir para o passo 2 |
+       | `erro` ("O Google não completou a conexão") | a troca do código falhou; o tail mostra `Google token exchange failed <status> <erro>` | `invalid_client`: chave secreta errada, gravar de novo com `npx wrangler secret put GOOGLE_CLIENT_SECRET` no terminal do VS Code, nunca pelo chat. Status 200 sem `refresh_token`: revogar o acesso em https://myaccount.google.com/permissions e conectar de novo |
+       | `parcial` | faltou marcar uma permissão | conectar de novo e marcar as duas |
+       | `outra-conta` | foi escolhida uma conta diferente da vinculada ao painel | usar a `labolariahauer@gmail.com` |
+       | `expirado` | o link passou de 10 minutos ou a sessão caiu | entrar no painel de novo e repetir |
+       | `cancelado` | a tela do Google foi fechada ou recusada | repetir |
+       | `nao-configurado` | falta um secret ou o `GOOGLE_CLIENT_ID` | conferir `wrangler secret list` e o `[vars]` |
+     - **Navegador para o agente acompanhar** (opcional): um Chromium com perfil próprio e porta de depuração só local. Feche-o ao terminar. Quem entra na conta Google nesse perfil é o usuário, nunca o agente.
+       ```bash
+       chromium --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
+         --user-data-dir="$HOME/snap/chromium/common/la-bolaria-depuracao" \
+         https://la.bolaria.workers.dev/pages/admin#lojas
+       ```
+       O agente conecta-se ao `http://127.0.0.1:9222` pelo DevTools Protocol. O `scripts/ajuda/cdp.mjs` não serve aqui: ele abre um Chromium próprio, sem janela.
   2. **Testar o "Fazer backup agora"**, que ainda não rodou com o Google de verdade: o navegador envia o ZIP direto à sessão do Drive aberta pelo Worker, com o cabeçalho `Origin`. Se aparecer "A conexão caiu durante o envio", é CORS: ver o console do navegador e o `start` em `cloudflare/drive-backup.mjs`. Conferir o ZIP em "La Bolaria · Backups".
   3. **Testar a Agenda:** criar uma encomenda de teste, aprovar (o evento aparece na agenda da conta), cancelar (o evento some) e rejeitar outra.
   4. **Importar os dados antigos**, se ainda não foi feito: `~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip` em "Lojas e backup" → "Importar e substituir dados". Depois, um "Fazer backup agora" para já ter os dados no Drive.
@@ -139,11 +159,53 @@ O acompanhamento do pedido (página `/p/<código>`, etapas no painel, baixa auto
 
 ### 5. Fechamento de caixa no Google Drive (P)
 
-**Ideia:** além do download, o "Fechar caixa" salva a planilha (.xlsx) numa pasta do Google Drive.
+**Aprovado pelo usuário em 16/12/2026; em implementação.** Além do download (que continua), o "Fechar caixa" salva a mesma planilha no Google Drive:
 
-**Como seria:** a conexão com o Google (`cloudflare/google.mjs`, escopo `drive.file`) e o envio "resumable" (`cloudflare/drive-backup.mjs`) já existem. Falta uma rota `POST /api/admin/orders/drive-upload` que receba a planilha do painel e a envie para a pasta "La Bolaria · Fechamentos", criada na primeira vez. Uma falha no Drive não impede o download nem a limpeza, mas aparece no aviso.
+```
+Fechamento caixa/          (na raiz do Drive, criada pelo site)
+  2026/
+    12 - dezembro/
+      fechamento_caixa_16_1432.xlsx   (dia, hora e minuto do closed_at, em Brasília)
+```
 
-**Pergunta:** uma pasta por loja ou uma só?
+- **Uma pasta só:** o fechamento já junta todas as lojas numa planilha.
+- **Por quê:** o fechamento apaga os pedidos do banco; a planilha é o único registro e não pode depender do computador da loja.
+- **Pastas:** o escopo `drive.file` só enxerga o que o site cria, então uma pasta feita à mão com o mesmo nome não é usada. A cada envio, o Worker procura (entre os arquivos do site) `Fechamento caixa` na raiz, o ano dentro dela e o mês dentro do ano, e cria o que faltar.
+- **Nome repetido** (dois fechamentos no mesmo minuto): o segundo ganha `_2`, o terceiro `_3`.
+- **Envio:** a planilha é pequena, então o próprio Worker a recebe (`POST /api/admin/orders/close/drive?closedAt=<ms>`, corpo .xlsx, até 5 MB) e a envia ao Drive. O backup é montado no navegador por causa do limite de CPU; aqui não precisa.
+- **Ordem no painel:** baixar a planilha, enviar ao Drive e só então apagar os pedidos (`purge`). **Uma falha no Drive não impede a limpeza**: o aviso diz "Planilha baixada, mas não foi para o Drive: <motivo>. Guarde o arquivo baixado."
+- **Sem o Google conectado** (ou sem a permissão do Drive): tudo segue como antes, sem erro e sem aviso a mais.
+- **Sucesso:** o aviso termina com "Salva no Drive em Fechamento caixa › 2026 › 12 - dezembro".
+- **Abordagens consideradas:** (a) Worker recebe e envia — escolhida, simples e sem CORS; (b) sessão "resumable" aberta pelo Worker e envio pelo navegador, como no backup — desnecessária para um arquivo pequeno; (c) salvar dentro de "La Bolaria · Backups" — descartada, o usuário quer a pasta própria.
+
+**Plano de implementação** (sem migration; TDD; `npm test` verde a cada passo)
+
+1. **Worker: novo `cloudflare/drive-closing.mjs`** (um arquivo só para isso; o `drive-backup.mjs` passa a exportar `uploadBytes`, `googleErrorResponse`, `requireDrive`, `FOLDER_MIME` e `DRIVE_FILES_URL`).
+   - `closingDrivePath(closedAt) → { year: '2026', month: '12 - dezembro', baseName: 'fechamento_caixa_16_1432' }`, pelo `brasiliaToday` (nunca `getDate()`). Meses: `janeiro` … `dezembro`, com dois dígitos antes.
+   - `uniqueClosingName(existingNames, baseName) → 'fechamento_caixa_16_1432.xlsx'`, ou `_2`, `_3`… se já existir.
+   - `ensureChildFolder(accessToken, parentId, name) → id`: lista `'<parentId>' in parents and name = '<name>' and mimeType = '<pasta>' and trashed = false` e cria se não houver; a primeira usa `parentId = 'root'` (e cria com `parents: ['root']`).
+   - `saveClosingToDrive(env, { closedAt, bytes }) → { saved: true, name, path: 'Fechamento caixa › 2026 › 12 - dezembro' }` ou `{ saved: false }` sem conexão, sem secrets ou sem o escopo do Drive. Erros do Google sobem como `GoogleApiError`.
+   - `handleClosingDriveAdmin(request, env, url, origin)`: só `POST /api/admin/orders/close/drive?closedAt=<ms>`. `closedAt` inteiro positivo (senão 400); corpo pelo `readLimitedBody` até 5 MB (senão 413) e começando por `PK\x03\x04` (senão 400, "A planilha do fechamento é inválida."); `GoogleApiError` → `googleErrorResponse` (401/403 do Google viram 502). Não grava nada no D1.
+   - `worker.mjs`: incluir `handleClosingDriveAdmin` na lista dos handlers administrativos **antes** do `handleOrdersAdmin`.
+   - Testes (`tests/cloudflare-worker.test.mjs`, com o `fakeDrive`):
+     - `closingDrivePath`: `Date.UTC(2026, 11, 16, 17, 32)` → `2026`, `12 - dezembro`, `fechamento_caixa_16_1432`; `Date.UTC(2027, 0, 1, 2, 30)` (31/12 às 23h30 em Brasília) → `2026`, `12 - dezembro`, `fechamento_caixa_31_2330`;
+     - envio conectado → 200 `{ saved: true, name: 'fechamento_caixa_16_1432.xlsx', path: 'Fechamento caixa › 2026 › 12 - dezembro' }`; pastas encadeadas (`root` → `Fechamento caixa` → `2026` → `12 - dezembro`), arquivo com o MIME do .xlsx e os mesmos bytes;
+     - segundo envio no mesmo minuto → `fechamento_caixa_16_1432_2.xlsx`, sem pastas duplicadas;
+     - sem conexão → 200 `{ saved: false }` e nenhuma chamada ao Google;
+     - `closedAt` inválido → 400; corpo que não é ZIP → 400; acima de 5 MB → 413; sem sessão → 401; Google responde 403 → 502.
+2. **Painel: `closeRegister` em `public/script/admin/orders.js`.**
+   - Gera os bytes uma vez, baixa (`downloadBinaryFile`, igual a hoje) e chama `sendClosingToDrive(bytes, closedAt)`: `adminRequest('/api/admin/orders/close/drive?closedAt=…', { method: 'POST', body: new Blob([bytes], { type: XLSX_MIME }) })`. Erro vira `{ error: message }`, sem interromper.
+   - Depois, o `purge` como hoje. Avisos: `saved` → acrescenta " Salva no Drive em <path>."; `error` → acrescenta " Planilha baixada, mas não foi para o Drive: <motivo>. Guarde o arquivo baixado." e o aviso sai como erro; `saved: false` → nada a mais.
+   - Testes (`tests/admin-ui.test.mjs`, no teste do fechamento): ordem `close` → `close/drive?closedAt=…` → `purge`; corpo do envio igual aos bytes baixados; os três casos de aviso; com o Drive falhando, o `purge` acontece mesmo assim.
+   - Incrementar o `?v=` do `orders.js` no `admin.html`.
+3. **Documentação:** AGENTS ("Fechar caixa", "Google Drive e Agenda" e "Arquivos principais"); ajuda (`public/pages/ajuda.html`, cartão do fechamento) e `docs/manual.txt`; política de privacidade (`public/pages/privacidade.html`) se ela listar o que vai ao Drive, atualizando a data. As capturas não mudam (o botão é o mesmo).
+4. **Publicar:** `npm test`, `git diff --check`, commit, push, `npm run deploy:worker`; conferir em produção com um fechamento real (a pasta aparece no Drive). Depois, apagar este item.
+
+**Pontos de atenção na revisão**
+- Virada de mês e de ano em Brasília (a hora UTC já é do dia seguinte): coberto pelo teste do 31/12.
+- A pasta apagada ou movida para a lixeira no Drive: a busca ignora `trashed`, então o site cria outra; não é erro.
+- Sessão do painel que expira entre o `close` e o `purge`: os pedidos ficam marcados e entram no próximo fechamento (comportamento de hoje).
+- Subrequisições: token, 3 buscas, até 3 criações, a lista de nomes e o envio (2) somam no máximo 10, bem abaixo do limite de 50.
 
 ## Sonho
 

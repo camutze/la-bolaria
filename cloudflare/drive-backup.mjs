@@ -23,8 +23,8 @@ export const DRIVE_BACKUP_KEEP = 2;
 export const DRIVE_PHOTOS_PER_RUN = 15;
 const DRIVE_FOLDER_NAME = 'La Bolaria · Backups';
 const DRIVE_PHOTO_FOLDER_NAME = 'fotos';
-const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+export const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
 // O ZIP é montado no navegador, que já recusa backups acima de 150 MB.
 const MAX_DRIVE_ZIP_BYTES = 150 * 1024 * 1024;
@@ -42,7 +42,7 @@ function stampOf(now) {
 const zipBackupName = (now) => `la-bolaria-backup-${stampOf(now)}.zip`;
 const dataBackupName = (now) => `la-bolaria-dados-${stampOf(now)}.json`;
 
-function requireDrive(env, connection) {
+export function requireDrive(env, connection) {
   if (!connection || !googleIntegrationConfigured(env)) throw new GoogleApiError('Conecte a conta Google antes.', 409);
   if (!hasScope(connection, 'drive')) {
     throw new GoogleApiError('A conexão não tem permissão para o Google Drive. Conecte de novo e marque o Drive.', 409);
@@ -103,7 +103,7 @@ async function startUpload(accessToken, { name, parents, mimeType, size, descrip
   return location;
 }
 
-async function uploadBytes(accessToken, metadata, bytes) {
+export async function uploadBytes(accessToken, metadata, bytes) {
   const location = await startUpload(accessToken, { ...metadata, size: bytes.byteLength });
   const upload = await fetch(location, { method: 'PUT', headers: { 'Content-Type': metadata.mimeType }, body: bytes });
   if (!upload.ok) throw new GoogleApiError(`O Google Drive não recebeu o arquivo (${upload.status}).`, upload.status);
@@ -223,7 +223,7 @@ export async function runScheduledBackup(env, scheduledTime = Date.now()) {
   }
 }
 
-function googleErrorResponse(error, origin) {
+export function googleErrorResponse(error, origin) {
   // 401 e 403 do Google viram 502: o painel não pode achar que a sessão dele caiu.
   const status = error.status >= 400 && error.status < 600 && ![401, 403].includes(error.status) ? error.status : 502;
   return responseJson({ error: error.message }, status, origin);
