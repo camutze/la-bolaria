@@ -81,7 +81,7 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 - **Painel, "Lojas e backup":** cada loja ganha o campo **"Frete fixo (R$)"**. Vazio = "a combinar", como hoje (nada muda para quem não preencher); R$ 0,00 = "Frete grátis".
 - **Cardápio, sacola, entrega:** com o endereço vazio, nada aparece. Depois que o cliente digita o endereço (pelo menos 8 caracteres e um número), surge a linha **"🚚 Frete: R$ 8,00"** e o total passa a somá-lo. A mensagem do WhatsApp mostra o valor no lugar de "a combinar".
 - **Worker:** o pedido é gravado com o frete **da loja** (nunca o valor que veio do navegador), e o total é recalculado. Se a loja mudou o frete no último minuto (cache de 60 s do cardápio), vale o do Worker, e o cardápio avisa que o total mudou, como já faz com os preços.
-- **Aprovação:** com frete fixo, o campo do frete já vem preenchido; um clique aprova.
+- **Aprovação:** com frete fixo, a aprovação de entrega não pergunta o frete: usa o da loja, e um clique aprova. Loja sem frete fixo continua perguntando, como hoje.
 - **Sem mudança:** cupom e promoção nunca descontam o frete; a referência de 7 km continua só como orientação.
 
 **Passos**
@@ -92,9 +92,10 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 5. **Testes:** frete gravado pelo Worker mesmo com outro valor vindo do navegador; loja sem frete fixo continua "a combinar"; frete grátis; a linha só aparece com endereço; total e mensagem; backup.
 6. **Documentação:** AGENTS ("Pedidos"), Ajuda, manual e o texto da sacola.
 
-**Defina com o usuário**
-- Na aprovação, a loja ainda pode **mudar** o frete daquele pedido (endereço muito longe, por exemplo)? Proposta: sim, o campo vem preenchido e editável.
-- Frete grátis a partir de um valor de pedido (por exemplo, acima de R$ 100)? Proposta: depois, se quiser.
+**Decidido com o usuário (16/12/2026)**
+- **Frete fixo mesmo**, um valor por loja. Não há como saber com segurança se o endereço (texto livre) está dentro do bairro ou da área de entrega sem converter o endereço em coordenadas, e isso é impreciso (ver o item 10); por isso, nada de frete por bairro ou por distância.
+- Na aprovação, o frete não é editável: vale o fixo da loja. (Se um dia precisar, um campo "ajustar frete" na aprovação é uma mudança pequena.)
+- Frete grátis a partir de um valor de pedido: não pedido; fica para depois, se quiser.
 
 ### 3. Cardápio por loja: cada produto escolhe em quais lojas aparece (M)
 
@@ -119,9 +120,12 @@ O item 2 (pequeno e bem delimitado) é um bom teste para o fluxo com agentes do 
 6. **Testes:** produto só numa loja não aparece na outra e é recusado no pedido dela; "Todas" vale para loja nova; categoria vazia some; filtro do painel; backup; o mock reconhece as queries.
 7. **Documentação:** AGENTS (decisão de produto nova), Ajuda (com captura), manual.
 
-**Defina com o usuário**
-- O preço é o mesmo em todas as lojas? E o "esgotado"? (Se não, entra a fase 2, opção c.)
-- Quantas lojas devem existir no começo? Com uma só, o item muda pouco para o cliente e pode ir depois do 4.
+- **Cupons e descontos automáticos continuam como hoje:** cada um vale para uma loja ou para todas. Um desconto para um produto que não está naquela loja simplesmente não aparece. No formulário do desconto, a busca de produtos mostra só os produtos da loja escolhida (com "Todas as lojas", mostra todos) e avisa se algum produto escolhido não está na loja.
+
+**Decidido com o usuário (16/12/2026)**
+- **Opção (a).** Exemplo dele: ao cadastrar o "Bolo de Pamonha", escolhe-se em quais lojas ele aparece no cardápio. O produto é um só, com o mesmo preço base em todas as lojas.
+- Cupons e descontos continuam escolhendo a loja ou valendo para todas.
+- Fica em aberto só o "esgotado" por loja (fase 2, opção c), se um dia for preciso.
 
 ### 4. Mais vendidos: página de rotatividade dos produtos (M)
 
