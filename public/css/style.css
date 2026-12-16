@@ -1315,27 +1315,32 @@ html:has(.product-detail[open]) { overflow: hidden; }
 /* Tamanho marcado (fundo escuro): o preço com desconto clareia para manter o contraste. */
 .size-option[aria-checked='true'] .promo-new { color: #ffd9cc; }
 
-/* "Itens no pedido" dentro da janela do "Expandir": no celular, presa embaixo; no computador, abaixo do cartão. */
+/* Carrinho flutuante dentro da janela do "Expandir": redondo, no canto direito de baixo (celular e computador). */
 .product-detail__bag {
   position: fixed;
-  inset-inline: 1rem;
-  bottom: 1rem;
-  z-index: 2;
-  max-width: 28rem;
-  margin-inline: auto;
-  transition: transform 0.3s ease, opacity 0.3s ease;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
 }
-.product-detail__bag[data-visible='false'] { transform: translateY(150%); opacity: 0; pointer-events: none; }
-.product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__body { padding-bottom: 6.5rem; }
-@media (min-width: 768px) {
-  .product-detail[open] { flex-direction: column; gap: 1rem; }
-  .product-detail__bag { position: static; width: 100%; flex: 0 0 auto; }
-  .product-detail__bag[data-visible='false'] { display: none; }
-  .product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__panel,
-  .product-detail:has(.product-detail__bag[data-visible='true']) #product-detail-content { max-height: calc(100vh - 9rem); }
-  .product-detail:has(.product-detail__bag[data-visible='true']) .product-detail__body { padding-bottom: 2rem; }
+.product-detail__bag-button {
+  position: relative;
+  display: flex;
+  height: 3.5rem;
+  width: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #688048;
+  color: #fff;
+  box-shadow: 0 12px 28px -10px rgba(59, 75, 38, 0.6), 0 0 0 1px rgba(227, 180, 90, 0.5);
+  transition: transform 0.2s ease, background-color 0.2s ease;
 }
-@media (prefers-reduced-motion: reduce) { .product-detail__bag { transition: none; } }
+.product-detail__bag-button:hover { background: #3b4b26; transform: translateY(-2px); }
+.product-detail__bag-button:focus-visible { outline: 3px solid #e3b45a; outline-offset: 3px; }
+/* No celular, o fim do texto não fica escondido atrás do botão. */
+.product-detail__body { padding-bottom: 5.5rem; }
+@media (min-width: 768px) { .product-detail__body { padding-bottom: 2rem; } }
+@media (prefers-reduced-motion: reduce) { .product-detail__bag-button { transition: none; } }
 
 /* Etiqueta de desconto na foto grande do "Expandir": maior e à esquerda (o X de fechar fica à direita). */
 .product-detail__media { position: relative; }

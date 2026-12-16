@@ -12,7 +12,37 @@ const DISCOUNT_VIEW_KEY = 'labolaria-discount-view';
 
 const promotionField = (form, name) => form.elements.namedItem(name);
 
+/** Tipo escolhido no formulário: percent, fixed ou free_shipping (frete grátis). */
+function promotionTypeValue(form) {
+  const value = promotionField(form, 'discountType').value;
+  return value === 'fixed' || value === 'free_shipping' ? value : 'percent';
+}
+
+/** "R$ 10,50" → 1050; vazio = 0 (qualquer pedido). null se inválido. */
+function parsePromotionMinSubtotal(text) {
+  const raw = String(text ?? '').trim().replace(/^R\$\s*/i, '').replace(/\./g, '').replace(',', '.');
+  if (!raw) return 0;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
+}
+
+/** "qualquer pedido de entrega" ou "entregas a partir de R$ 80". */
+function freeShippingRuleText(promotion) {
+  return promotion.minSubtotalCents > 0
+    ? `entregas a partir de ${formatAdminCurrency(promotion.minSubtotalCents).replace(/,00$/, '')}`
+    : 'qualquer pedido de entrega';
+}
+
+/** Selo grande do cartão: "15% OFF", "R$ 5 OFF" ou "🚚 GRÁTIS". */
+function promotionBadgeHtml(promotion, className) {
+  if (promotion.discountType === 'free_shipping') {
+    return `<span class="${className}"><span aria-hidden="true">🚚</span><small>GRÁTIS</small></span>`;
+  }
+  return `<span class="${className}"><span>${escapeAdminHtml(promotionValueLabel(promotion))}</span><small>OFF</small></span>`;
+}
+
 function promotionValueLabel(promotion) {
+  if (promotion.discountType === 'free_shipping') return 'Frete grátis';
   return promotion.discountType === 'fixed'
     ? formatAdminCurrency(promotion.discountValue || 0).replace(/,00$/, '')
     : `${promotion.discountValue || 0}%`;
@@ -57,12 +87,14 @@ function promotionCardHtml(promotion, now = Date.now()) {
   const status = promotion.status || 'live';
   const id = escapeAdminHtml(promotion.id);
   const names = promotionProductNames(promotion);
-  const productChips = promotion.productIds.length
+  const productChips = promotion.discountType === 'free_shipping'
+    ? `<span class="promotion-product-chip promotion-product-chip--all">🚚 ${escapeAdminHtml(freeShippingRuleText(promotion))}</span>`
+    : promotion.productIds.length
     ? `${names.slice(0, 6).map((name) => `<span class="promotion-product-chip">${escapeAdminHtml(name)}</span>`).join('')}${names.length > 6 ? `<span class="promotion-product-chip">+${names.length - 6}</span>` : ''}${names.length ? '' : '<span class="promotion-product-chip">(produtos apagados)</span>'}`
     : '<span class="promotion-product-chip promotion-product-chip--all">🏪 Loja toda</span>';
   return `
     <article class="promotion-item promotion-item--${status}" data-promotion="${id}">
-      <span class="promotion-item__value"><span>${escapeAdminHtml(promotionValueLabel(promotion))}</span><small>OFF</small></span>
+      ${promotionBadgeHtml(promotion, 'promotion-item__value')}
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="promotion-item__name">${escapeAdminHtml(promotion.name)}</h3>
@@ -88,7 +120,13 @@ function selectedPromotionWeekdays(form) {
 function readPromotionForm(form) {
   const name = String(promotionField(form, 'name').value || '').trim().replace(/\s+/g, ' ');
   if (name.length < 2) throw new Error('Dê um nome ao desconto: é o que o cliente vê (ex.: Semana do Cenoura).');
-  const discountType = promotionField(form, 'discountType').value === 'fixed' ? 'fixed' : 'percent';
+  const discountType = promotionTypeValue(form);
+  const common = readPromotionWhen(form);
+  if (discountType === 'free_shipping') {
+    const minSubtotalCents = parsePromotionMinSubtotal(promotionField(form, 'minSubtotal')?.value);
+    if (minSubtotalCents === null) throw new Error('Informe o pedido mínimo do frete grátis (0 para qualquer pedido).');
+    return { name, discountType, discountValue: 0, minSubtotalCents, productIds: [], ...common };
+  }
   const rawValue = Number(String(promotionField(form, 'discountValue').value).replace(',', '.'));
   const discountValue = discountType === 'fixed' ? Math.round(rawValue * 100) : Math.round(rawValue);
   if (!Number.isFinite(rawValue) || discountValue < 1 || (discountType === 'percent' && discountValue > 100)) {
@@ -97,6 +135,11 @@ function readPromotionForm(form) {
   const scope = promotionField(form, 'scope').value === 'products' ? 'products' : 'all';
   const productIds = scope === 'products' ? [...adminState.promotionProductIds] : [];
   if (scope === 'products' && !productIds.length) throw new Error('Escolha pelo menos um produto (ou marque "Loja toda").');
+  return { name, discountType, discountValue, minSubtotalCents: 0, productIds, ...common };
+}
+
+/** Loja, começo, fim e dias da semana (iguais em todos os tipos). */
+function readPromotionWhen(form) {
   const startsRaw = promotionField(form, 'startsAt').value;
   const startsAt = startsRaw ? new Date(startsRaw).getTime() : null;
   if (startsRaw && !Number.isFinite(startsAt)) throw new Error('A data de começo é inválida.');
@@ -108,10 +151,6 @@ function readPromotionForm(form) {
   const weekdays = selectedPromotionWeekdays(form);
   if (!weekdays.length) throw new Error('Marque pelo menos um dia da semana.');
   return {
-    name,
-    discountType,
-    discountValue,
-    productIds,
     unitId: promotionField(form, 'unitId').value || null,
     startsAt,
     endsAt,
@@ -124,7 +163,7 @@ function readPromotionForm(form) {
 
 /** Rascunho tolerante, para a prévia enquanto o formulário está incompleto. */
 function readPromotionDraft(form) {
-  const discountType = promotionField(form, 'discountType').value === 'fixed' ? 'fixed' : 'percent';
+  const discountType = promotionTypeValue(form);
   const valueField = promotionField(form, 'discountValue');
   const raw = Number(String(valueField.value || valueField.placeholder || '').replace(',', '.')) || 0;
   const weekdays = selectedPromotionWeekdays(form);
@@ -132,8 +171,9 @@ function readPromotionDraft(form) {
   return {
     name: String(promotionField(form, 'name').value || '').trim() || 'Nome do desconto',
     discountType,
-    discountValue: discountType === 'fixed' ? Math.round(raw * 100) : Math.round(raw),
-    productIds: promotionField(form, 'scope').value === 'products' ? [...adminState.promotionProductIds] : [],
+    discountValue: discountType === 'free_shipping' ? 0 : discountType === 'fixed' ? Math.round(raw * 100) : Math.round(raw),
+    minSubtotalCents: discountType === 'free_shipping' ? parsePromotionMinSubtotal(promotionField(form, 'minSubtotal')?.value) ?? 0 : 0,
+    productIds: discountType !== 'free_shipping' && promotionField(form, 'scope').value === 'products' ? [...adminState.promotionProductIds] : [],
     weekdays: weekdays.length === 7 ? [] : weekdays,
     endsAt: Number.isFinite(endsRaw) ? endsRaw : null,
   };
@@ -141,6 +181,7 @@ function readPromotionDraft(form) {
 
 /** Prévia "assim aparece no cardápio": cartão do produto com etiqueta e preço riscado. */
 function promotionPreviewHtml(draft, products = adminState.products) {
+  if (draft.discountType === 'free_shipping') return freeShippingPreviewHtml(draft);
   const chosen = draft.productIds.map((id) => products.find((product) => product.id === id)).filter(Boolean);
   const sample = chosen[0] || products.find((product) => product.disponivel !== false && Number.isFinite(product.preco))
     || { nome: 'Bolo de Cenoura', preco: 30 };
@@ -174,6 +215,28 @@ function promotionPreviewHtml(draft, products = adminState.products) {
         ${time ? `<span class="promo-card__time">⏰ ${escapeAdminHtml(time)}</span>` : ''}
       </span>
     </div>`;
+}
+
+/** Prévia do frete grátis: a faixa "Ofertas de hoje" e a linha do frete na sacola. */
+function freeShippingPreviewHtml(draft) {
+  const time = draft.endsAt != null ? `até ${formatCouponDate(draft.endsAt)}` : promotionWeekdaysText(draft.weekdays);
+  return `
+    <p class="text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Na faixa "Ofertas de hoje"</p>
+    <div class="promo-card mt-2 w-full" aria-hidden="true">
+      ${promotionBadgeHtml(draft, 'promo-card__value')}
+      <span class="promo-card__body">
+        <span class="promo-card__name">${escapeAdminHtml(draft.name)}</span>
+        <span class="promo-card__scope">${escapeAdminHtml(freeShippingRuleText(draft))}</span>
+        ${time ? `<span class="promo-card__time">⏰ ${escapeAdminHtml(time)}</span>` : ''}
+      </span>
+    </div>
+    <p class="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Na sacola, com Entrega</p>
+    <div class="mt-2 flex items-center justify-between rounded-2xl bg-white p-3 text-sm font-semibold ring-1 ring-black/5">
+      <span>🚚 Frete</span><span class="text-[#1E8A39]">Frete grátis</span>
+    </div>
+    <p class="mt-2 text-xs text-bolaria-forest/70">${draft.minSubtotalCents > 0
+    ? `Abaixo de ${escapeAdminHtml(formatAdminCurrency(draft.minSubtotalCents))}, a sacola mostra quanto falta para o frete grátis.`
+    : 'Vale para qualquer pedido de entrega, mesmo nas lojas com frete a combinar.'}</p>`;
 }
 
 /** Lista de produtos com caixas de seleção, agrupada por categoria e filtrada pela busca. */
@@ -212,7 +275,22 @@ function renderPromotionProductCount() {
 /** Liga/desliga os campos dependentes e redesenha a prévia. */
 function updatePromotionForm(form = admin$('#promotion-form')) {
   if (!form) return;
-  const fixed = promotionField(form, 'discountType').value === 'fixed';
+  const type = promotionTypeValue(form);
+  const freeShipping = type === 'free_shipping';
+  // Frete grátis: sem valor nem lista de produtos; só o pedido mínimo (padrão R$ 0 = qualquer pedido).
+  admin$('#promotion-value-box')?.classList.toggle('hidden', freeShipping);
+  admin$('#promotion-scope')?.classList.toggle('hidden', freeShipping);
+  admin$('#promotion-free-shipping')?.classList.toggle('hidden', !freeShipping);
+  const valueField = promotionField(form, 'discountValue');
+  if (valueField) valueField.required = !freeShipping;
+  const note = admin$('#promotion-free-shipping-note');
+  if (note && freeShipping) {
+    const min = parsePromotionMinSubtotal(promotionField(form, 'minSubtotal')?.value);
+    note.textContent = min === null ? 'Valor inválido: use só números, como 80 ou 79,90.'
+      : min === 0 ? 'Com R$ 0, todo pedido de entrega sai com frete grátis.'
+        : `Entregas a partir de ${formatAdminCurrency(min)} (em produtos, já com as promoções e antes do cupom) saem com frete grátis.`;
+  }
+  const fixed = type === 'fixed';
   admin$('#promotion-value-prefix').classList.toggle('hidden', !fixed);
   admin$('#promotion-value-suffix').classList.toggle('hidden', fixed);
   const valueInput = promotionField(form, 'discountValue');
@@ -254,8 +332,10 @@ function editPromotion(promotionId) {
   adminState.editingPromotionId = promotion.id;
   promotionField(form, 'name').value = promotion.name;
   for (const radio of form.querySelectorAll('input[name="discountType"]')) radio.checked = radio.value === promotion.discountType;
-  promotionField(form, 'discountValue').value = promotion.discountType === 'fixed'
-    ? (promotion.discountValue / 100).toFixed(2) : String(promotion.discountValue);
+  promotionField(form, 'discountValue').value = promotion.discountType === 'free_shipping' ? ''
+    : promotion.discountType === 'fixed' ? (promotion.discountValue / 100).toFixed(2) : String(promotion.discountValue);
+  promotionField(form, 'minSubtotal').value = promotion.minSubtotalCents
+    ? (promotion.minSubtotalCents / 100).toFixed(2).replace('.', ',') : '0';
   for (const radio of form.querySelectorAll('input[name="scope"]')) {
     radio.checked = radio.value === (promotion.productIds.length ? 'products' : 'all');
   }
@@ -314,8 +394,8 @@ async function savePromotion(event) {
 }
 
 function promotionBody(promotion, changes = {}) {
-  const { name, discountType, discountValue, productIds, unitId, startsAt, endsAt, weekdays, active } = { ...promotion, ...changes };
-  return { name, discountType, discountValue, productIds, unitId, startsAt, endsAt, weekdays, active };
+  const { name, discountType, discountValue, minSubtotalCents, productIds, unitId, startsAt, endsAt, weekdays, active } = { ...promotion, ...changes };
+  return { name, discountType, discountValue, minSubtotalCents: minSubtotalCents ?? 0, productIds, unitId, startsAt, endsAt, weekdays, active };
 }
 
 async function togglePromotionActive(promotionId) {

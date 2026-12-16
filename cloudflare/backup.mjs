@@ -39,8 +39,10 @@ const IMAGE_SIGNATURES = {
 // Em backups v1 a v3 não há cupons: a restauração deixa a tabela vazia e os pedidos sem desconto.
 // Versão 5 (desde a migration 0016) traz a tabela `promotions` (descontos automáticos). Antes dela,
 // a restauração deixa a tabela vazia.
-const BACKUP_VERSION = 7;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7]);
+// Versão 8 (desde a migration 0023) traz a promoção de frete grátis (`free_shipping`) e o pedido
+// mínimo dela (`min_subtotal_cents`); antes, o mínimo fica 0.
+const BACKUP_VERSION = 8;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -324,9 +326,11 @@ function validBackupRows(backup) {
     if (!promotion || typeof promotion.id !== 'string' || !promotion.id || promotion.id.length > 100
       || promotionIds.has(promotion.id)
       || typeof promotion.name !== 'string' || !promotion.name.trim() || promotion.name.length > 40
-      || !['percent', 'fixed'].includes(promotion.discount_type)
-      || !Number.isSafeInteger(promotion.discount_value) || promotion.discount_value < 1
+      || !['percent', 'fixed', 'free_shipping'].includes(promotion.discount_type)
+      || !Number.isSafeInteger(promotion.discount_value)
+      || (promotion.discount_type === 'free_shipping' ? promotion.discount_value !== 0 : promotion.discount_value < 1)
       || (promotion.discount_type === 'percent' && promotion.discount_value > 100)
+      || !optionalCount(promotion.min_subtotal_cents)
       || !jsonArray(promotion.product_ids, (id) => typeof id === 'string' && id.length <= 100)
       || !jsonArray(promotion.weekdays, (day) => Number.isInteger(day) && day >= 0 && day <= 6)
       || (promotion.unit_id !== undefined && promotion.unit_id !== null && !unitIds.has(promotion.unit_id))
@@ -421,7 +425,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO coupons (id, code, description, discount_type, discount_value, min_subtotal_cents, max_uses, expires_at, unit_id, active, used_count, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.code\'), COALESCE(json_extract(value, \'$.description\'), \'\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0), json_extract(value, \'$.max_uses\'), json_extract(value, \'$.expires_at\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.active\'), COALESCE(json_extract(value, \'$.used_count\'), 0), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
     ).bind(JSON.stringify(coupons)),
     env.DB.prepare(
-      'INSERT INTO promotions (id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays, active, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), json_extract(value, \'$.product_ids\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.starts_at\'), json_extract(value, \'$.ends_at\'), json_extract(value, \'$.weekdays\'), json_extract(value, \'$.active\'), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
+      'INSERT INTO promotions (id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays, active, created_at, updated_at, min_subtotal_cents) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), json_extract(value, \'$.product_ids\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.starts_at\'), json_extract(value, \'$.ends_at\'), json_extract(value, \'$.weekdays\'), json_extract(value, \'$.active\'), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0) FROM json_each(?)',
     ).bind(JSON.stringify(promotions)),
   ];
   await env.DB.batch(statements);

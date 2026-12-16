@@ -32,7 +32,7 @@ import {
   validPublicCode,
   validReceiptSignature,
 } from './order-tracking.mjs';
-import { bestPromotion, loadCurrentPromotions } from './promotions.mjs';
+import { bestPromotion, freeShippingPromotion, loadCurrentPromotions } from './promotions.mjs';
 import { countSaleStatements, loadSalesReset, uncountSaleStatements } from './sales.mjs';
 import {
   addDays,
@@ -242,6 +242,8 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     snapshots,
     subtotalCents,
     promotionSavingsCents,
+    // Promoção de frete grátis que vale para este subtotal (só conta na entrega).
+    freeShipping: freeShippingPromotion(promotions, { unitId, subtotalCents, now }),
     hasMadeToOrder: madeToOrder.length > 0,
     leadTimes: madeToOrder.map((product) => product.lead_time_hours ?? null),
   };
@@ -448,7 +450,11 @@ async function prepareOrder(env, body, { panel = false } = {}) {
   }
 
   let deliveryFeeCents = body.fulfillment === 'delivery' ? unit.delivery_fee_cents ?? null : null;
-  if (panel && body.fulfillment === 'delivery') {
+  const freeShipping = body.fulfillment === 'delivery' ? catalog.freeShipping : null;
+  if (freeShipping) {
+    // Promoção de frete grátis no ar: vale também pelo painel, sem pedir o frete.
+    deliveryFeeCents = 0;
+  } else if (panel && body.fulfillment === 'delivery') {
     // Pelo painel, a loja informa o frete (já vem preenchido com o frete fixo); 0 = grátis.
     if (!Number.isSafeInteger(body.deliveryFeeCents) || body.deliveryFeeCents < 0
       || !Number.isSafeInteger(catalog.subtotalCents + body.deliveryFeeCents)) {
@@ -475,6 +481,7 @@ async function prepareOrder(env, body, { panel = false } = {}) {
     deliveryFeeCents,
     subtotalCents: catalog.subtotalCents,
     promotionSavingsCents: catalog.promotionSavingsCents,
+    ...(freeShipping ? { freeShippingPromotion: freeShipping.name } : {}),
     couponCode: coupon?.code ?? null,
     discountCents: coupon?.discountCents ?? 0,
     status: 'pending',

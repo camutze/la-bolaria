@@ -532,12 +532,16 @@ function deliveryAddressReady(value) {
   return text.length >= 8 && /\d/.test(text);
 }
 
-/** Frete fixo da loja, em centavos, quando já deve aparecer na sacola; null = a combinar ou ainda não. */
+/**
+ * Frete da sacola, em centavos, quando já deve aparecer: 0 com a promoção de frete grátis, senão o
+ * frete fixo da loja; null = a combinar ou ainda sem endereço. O Worker refaz a mesma conta.
+ */
 function bagDeliveryFeeCents() {
-  const fee = unidadeAtiva()?.deliveryFeeCents;
-  if (!Number.isSafeInteger(fee) || fee < 0) return null;
   if (selectedFulfillment() !== 'delivery') return null;
-  return deliveryAddressReady($('#delivery-address')?.value) ? fee : null;
+  if (!deliveryAddressReady($('#delivery-address')?.value)) return null;
+  if (freeShippingFor(bagSubtotalCents())) return 0;
+  const fee = unidadeAtiva()?.deliveryFeeCents;
+  return Number.isSafeInteger(fee) && fee >= 0 ? fee : null;
 }
 
 function deliveryFeeLabel(feeCents) {
@@ -891,7 +895,7 @@ let promocoes = [];
 
 function isValidPromotion(promo) {
   return promo && typeof promo.id === 'string' && typeof promo.name === 'string'
-    && ['percent', 'fixed'].includes(promo.discountType) && Number.isFinite(promo.discountValue)
+    && ['percent', 'fixed', 'free_shipping'].includes(promo.discountType) && Number.isFinite(promo.discountValue)
     && Array.isArray(promo.productIds) && Array.isArray(promo.weekdays);
 }
 
@@ -921,8 +925,35 @@ function promotionUnitPrice(promo, priceCents) {
   return Math.max(0, priceCents - Math.min(priceCents, discount));
 }
 
-function livePromotions(now = Date.now()) {
+/** Promoções no ar, de todos os tipos (faixa "Ofertas de hoje"). */
+function liveAllPromotions(now = Date.now()) {
   return promocoes.filter((promo) => promotionLive(promo, now));
+}
+
+/** Promoções de preço no ar (o frete grátis não muda preço de produto). */
+function livePromotions(now = Date.now()) {
+  return liveAllPromotions(now).filter((promo) => promo.discountType !== 'free_shipping');
+}
+
+/* ---------- Frete grátis (promoção) ---------- */
+// O mesmo que freeShippingPromotion no Worker: no ar, na loja, subtotal (com promoções) >= mínimo;
+// entre as que valem, a de menor mínimo.
+function freeShippingMin(promo) {
+  return Number.isSafeInteger(promo.minSubtotalCents) && promo.minSubtotalCents > 0 ? promo.minSubtotalCents : 0;
+}
+
+function freeShippingFor(subtotalCents, now = Date.now()) {
+  return liveAllPromotions(now)
+    .filter((promo) => promo.discountType === 'free_shipping' && subtotalCents >= freeShippingMin(promo))
+    .sort((left, right) => freeShippingMin(left) - freeShippingMin(right))[0] || null;
+}
+
+/** Quanto falta para o frete grátis mais perto (0 = nenhum a alcançar). */
+function freeShippingMissingCents(subtotalCents, now = Date.now()) {
+  const gaps = liveAllPromotions(now)
+    .filter((promo) => promo.discountType === 'free_shipping' && freeShippingMin(promo) > subtotalCents)
+    .map((promo) => freeShippingMin(promo) - subtotalCents);
+  return gaps.length ? Math.min(...gaps) : 0;
 }
 
 /** Preço de um produto (ou tamanho) com o melhor desconto no ar: { cents, listCents, promo }. */
@@ -1009,6 +1040,9 @@ function promotionProducts(promo) {
 }
 
 function promoScopeLabel(promo) {
+  if (promo.discountType === 'free_shipping') {
+    return freeShippingMin(promo) ? `na entrega, em pedidos a partir de ${shortCurrency(freeShippingMin(promo))}` : 'em qualquer pedido de entrega';
+  }
   if (!promo.productIds.length) return 'em toda a loja';
   const products = promotionProducts(promo);
   return products.length === 1 ? `em ${products[0].nome}` : `em ${products.length} produtos`;
@@ -1018,10 +1052,24 @@ function promoScopeLabel(promo) {
 function renderPromoStrip(now = Date.now()) {
   const strip = $('#promo-strip');
   if (!strip) return;
-  const promos = livePromotions(now).filter((promo) => promotionProducts(promo).length);
+  const promos = liveAllPromotions(now)
+    .filter((promo) => promo.discountType === 'free_shipping' || promotionProducts(promo).length);
   strip.classList.toggle('hidden', !promos.length);
   $('#promo-strip-list').innerHTML = promos.map((promo) => {
     const time = promoTimeLabel(promo, now);
+    if (promo.discountType === 'free_shipping') {
+      // Frete grátis: o cartão abre a sacola (o frete aparece lá, com Entrega).
+      return `
+      <button type="button" class="promo-card promo-card--shipping" data-promo="${escapeHtml(promo.id)}">
+        <span class="promo-card__value"><span aria-hidden="true">🚚</span><small>GRÁTIS</small></span>
+        <span class="promo-card__body">
+          <span class="promo-card__name">${escapeHtml(promo.name)}</span>
+          <span class="promo-card__scope">Frete grátis ${escapeHtml(promoScopeLabel(promo))}</span>
+          ${time.text ? `<span class="promo-card__time ${time.urgent ? 'promo-card__time--urgent' : ''}"><i data-lucide="clock" class="h-3 w-3" aria-hidden="true"></i> ${escapeHtml(time.text)}</span>` : ''}
+        </span>
+        <i data-lucide="chevron-right" class="promo-card__arrow h-5 w-5" aria-hidden="true"></i>
+      </button>`;
+    }
     const value = promo.discountType === 'percent' ? `${promo.discountValue}%` : shortCurrency(promo.discountValue);
     return `
       <button type="button" class="promo-card" data-promo="${escapeHtml(promo.id)}">
@@ -1041,6 +1089,11 @@ function renderPromoStrip(now = Date.now()) {
 function openPromotion(promoId) {
   const promo = promocoes.find((item) => item.id === promoId);
   if (!promo) return;
+  if (promo.discountType === 'free_shipping') {
+    if (bagCount()) openBag();
+    else showToast('Escolha os produtos: na entrega, o frete grátis entra sozinho na sacola. 🚚');
+    return;
+  }
   const products = promotionProducts(promo);
   if (promo.productIds.length && products.length === 1) {
     openProductDetail(products[0].id);
@@ -1073,7 +1126,7 @@ function bagPromotionSavingsCents() {
 // A cada minuto (e ao voltar à aba): uma promoção pode começar, acabar ou virar o dia.
 let lastPromoKey = '';
 function livePromoKey() {
-  return livePromotions().map((promo) => promo.id).join(',');
+  return liveAllPromotions().map((promo) => promo.id).join(',');
 }
 
 function refreshPromotions() {
@@ -1235,7 +1288,13 @@ function renderCoupon() {
   const feeNote = $('#delivery-fee-note');
   if (feeNote) {
     const fixed = Number.isSafeInteger(unidadeAtiva()?.deliveryFeeCents);
-    feeNote.textContent = fixed
+    const freeShipping = freeShippingFor(subtotal);
+    const missingFree = freeShippingMissingCents(subtotal);
+    feeNote.textContent = freeShipping
+      ? `🎉 Frete grátis neste pedido (${freeShipping.name}). A equipe confere a rota; acima de 7 km, confirme a possibilidade de entrega.`
+      : missingFree
+        ? `🚚 Faltam ${formatCurrency(missingFree / 100)} em produtos para o frete grátis. ${fixed ? 'Até lá, o frete aparece no total assim que você digitar o endereço.' : 'Até lá, o frete é a combinar com a loja.'}`
+        : fixed
       ? 'O frete aparece no total assim que você digitar o endereço. A equipe confere a rota; acima de 7 km, confirme a possibilidade de entrega.'
       : 'Frete a combinar com a loja. A equipe confere a rota manualmente; acima de 7 km, confirme a possibilidade de entrega. O pedido não será recusado automaticamente.';
   }
@@ -1321,12 +1380,7 @@ function renderBag() {
   document.querySelectorAll('[data-bag-bar-label]').forEach((el) => {
     el.textContent = `${count} ${count === 1 ? 'item' : 'itens'} no pedido`;
   });
-  // Cópia da barra dentro da janela de detalhes ("Expandir"), que cobre a de baixo.
-  const detailBag = $('#product-detail-bag');
-  if (detailBag) {
-    detailBag.dataset.visible = String(count > 0);
-    detailBag.querySelector('button').tabIndex = count === 0 ? -1 : 0;
-  }
+  // O carrinho flutuante da janela "Expandir" (#product-detail-bag) usa o mesmo [data-bag-count].
 
   const list = $('#bag-list');
   if (!ids.length) {
@@ -1491,7 +1545,7 @@ function buildWhatsAppUrl(order) {
         `📍 ${order.deliveryAddress}`,
         ...(Number.isSafeInteger(order.deliveryFeeCents)
           ? [
-            `🚚 *Frete:* ${deliveryFeeLabel(order.deliveryFeeCents)}`,
+            `🚚 *Frete:* ${deliveryFeeLabel(order.deliveryFeeCents)}${order.freeShippingPromotion ? ` (${order.freeShippingPromotion})` : ''}`,
             `💵 *Total com frete:* ${formatCurrency((order.subtotalCents - (order.discountCents || 0) + order.deliveryFeeCents) / 100)}`,
           ]
           : ['🚚 Frete: a combinar com a loja.']),
@@ -1522,6 +1576,8 @@ function buildWhatsAppUrl(order) {
 const CUSTOMER_STORAGE_KEY = 'labolaria-cliente';
 
 function loadSavedCustomer() {
+  // Com a conta do painel lançando pedidos, os campos são de cada cliente: nada vem preenchido.
+  if (adminLaunch.active) return null;
   try {
     const raw = JSON.parse(localStorage.getItem(CUSTOMER_STORAGE_KEY) || 'null');
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -1856,8 +1912,11 @@ function formatPhoneInput(value) {
   return `(${ddd}) ${rest.slice(0, split)}-${rest.slice(split)}`;
 }
 
-async function submitOrder() {
-  if (orderSubmitting || !bagCount() || !unidadeAtiva().whatsapp) return;
+/**
+ * Confere a sacola e os campos (os mesmos para "Enviar" e "Lançar") e devolve o corpo do pedido.
+ * Lança Error com a mensagem para o aviso.
+ */
+function collectOrderForm() {
   const availability = unitAvailabilityState();
   const madeToOrder = bagMadeToOrder();
   if (madeToOrder.required && !scheduleEnabled()) {
@@ -1900,6 +1959,41 @@ async function submitOrder() {
   }
   const schedule = state.quando === 'scheduled' ? state.agendamento : null;
   if (state.quando === 'scheduled' && !schedule) throw new Error('Escolha a data e o horário.');
+  return {
+    fulfillment,
+    customerName,
+    customerPhone,
+    body: {
+      unitId: unidadeAtiva().id,
+      customerName,
+      customerPhone,
+      fulfillment,
+      address: fulfillment === 'delivery' ? $('#delivery-address').value.trim() : '',
+      notes: $('#bag-notes').value.trim(),
+      items: bagItemsPayload(),
+      ...(coupon ? { couponCode: coupon.code } : {}),
+      ...(schedule ? { agendamento: { data: schedule.data, faixa: schedule.faixa } } : {}),
+    },
+  };
+}
+
+/** Depois de registrar: sacola, cupom e agendamento voltam ao começo. */
+function resetBagAfterOrder() {
+  state.sacola = {};
+  state.cupom = null;
+  saveCoupon();
+  state.quando = 'asap';
+  state.agendamento = null;
+  agendaState = { key: null, days: null, error: '' };
+  saveBag();
+  renderBag();
+  renderGrid();
+}
+
+async function submitOrder() {
+  if (orderSubmitting || !bagCount() || !unidadeAtiva().whatsapp) return;
+  const { fulfillment, customerName, customerPhone, body } = collectOrderForm();
+  const schedule = body.agendamento ? state.agendamento : null;
   const popup = window.open('about:blank', '_blank');
   if (!popup) throw new Error('Permita a abertura de uma nova guia para continuar no WhatsApp.');
   const button = $('#bag-send');
@@ -1914,17 +2008,7 @@ async function submitOrder() {
     const response = await fetch(`${apiUrl}/api/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        unitId: unidadeAtiva().id,
-        customerName,
-        customerPhone,
-        fulfillment,
-        address: fulfillment === 'delivery' ? $('#delivery-address').value.trim() : '',
-        notes: $('#bag-notes').value.trim(),
-        items: bagItemsPayload(),
-        ...(coupon ? { couponCode: coupon.code } : {}),
-        ...(schedule ? { agendamento: { data: schedule.data, faixa: schedule.faixa } } : {}),
-      }),
+      body: JSON.stringify(body),
     });
     let order;
     try {
@@ -1954,15 +2038,7 @@ async function submitOrder() {
     });
     // Uma promoção pode ter começado ou acabado neste minuto: vale o valor do Worker, que vai na mensagem.
     const priceChanged = order.subtotalCents !== bagSubtotalCents();
-    state.sacola = {};
-    state.cupom = null;
-    saveCoupon();
-    state.quando = 'asap';
-    state.agendamento = null;
-    agendaState = { key: null, days: null, error: '' };
-    saveBag();
-    renderBag();
-    renderGrid();
+    resetBagAfterOrder();
     if (popup.closed) {
       throw new Error(`Pedido ${order.number || order.id.slice(0, 8)} registrado, mas a guia do WhatsApp foi fechada. Entre em contato com a loja para confirmar.`);
     }
@@ -1982,6 +2058,170 @@ async function submitOrder() {
 }
 
 /* ---------- Inicialização ---------- */
+/* ---------- Lançar pedido (conta do painel logada neste aparelho) ---------- */
+// O painel guarda a sessão no localStorage desta mesma origem. Com ela válida (GET /api/admin/session),
+// a sacola ganha "Lançar pedido" ao lado de "Enviar": POST /api/admin/orders, que grava o pedido já
+// aprovado (lançar é a decisão da loja), com origem "painel". O cliente nunca vê o botão.
+const ADMIN_TOKEN_KEY = 'labolaria-admin-token';
+const adminLaunch = { token: '', active: false, submitting: false };
+
+function apiBaseUrl() {
+  const apiUrl = window.LABOLARIA_API_URL?.trim().replace(/\/+$/, '');
+  if (!apiUrl) throw new Error('O endereço do serviço de pedidos não está configurado.');
+  return apiUrl;
+}
+
+function readAdminToken() {
+  try {
+    return localStorage.getItem(ADMIN_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Confere a sessão do painel guardada neste aparelho; sem ela (ou vencida), nada muda. */
+async function checkAdminSession() {
+  const token = readAdminToken();
+  if (!token) return false;
+  try {
+    const response = await fetch(`${apiBaseUrl()}/api/admin/session`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (!response.ok) return false;
+    adminLaunch.token = token;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function renderAdminLaunch() {
+  const active = adminLaunch.active;
+  const button = $('#bag-launch');
+  if (button) button.hidden = !active;
+  // Lado a lado no celular, o rótulo longo quebraria em três linhas: o ícone já diz "WhatsApp".
+  const sendLabel = $('#bag-send-label');
+  if (active && sendLabel && unidadeAtiva()?.whatsapp) sendLabel.textContent = 'Enviar';
+  $('#admin-launch-note')?.classList.toggle('hidden', !active);
+  $('#admin-fee-field')?.classList.toggle('hidden', !active);
+  const feeInput = $('#admin-delivery-fee');
+  if (feeInput) {
+    const fixed = unidadeAtiva()?.deliveryFeeCents;
+    feeInput.placeholder = Number.isSafeInteger(fixed) ? `${formatCurrency(fixed / 100)} (fixo)` : 'Ex.: 8,00';
+  }
+}
+
+/** "8", "7,50" ou "R$ 7,50" → centavos; vazio = undefined; inválido = null. */
+function parseAdminFee(text) {
+  const raw = String(text ?? '').trim().replace(/^R\$\s*/i, '').replace(',', '.');
+  if (!raw) return undefined;
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(raw)) return null;
+  return Math.round(Number(raw) * 100);
+}
+
+/** Frete do lançamento: o digitado; vazio = o da sacola (frete grátis ou frete fixo da loja). */
+function adminLaunchFeeCents() {
+  const typed = parseAdminFee($('#admin-delivery-fee')?.value);
+  if (typed === null) throw new Error('Frete inválido: use só números, como 8 ou 7,50 (0 = grátis).');
+  if (typed !== undefined) return typed;
+  if (freeShippingFor(bagSubtotalCents())) return 0;
+  const fixed = unidadeAtiva()?.deliveryFeeCents;
+  if (Number.isSafeInteger(fixed) && fixed >= 0) return fixed;
+  throw new Error('Esta loja não tem frete fixo: informe o frete deste pedido (0 = grátis).');
+}
+
+/** Mensagem para o cliente: pedido registrado e aprovado, total e link de acompanhamento. */
+function launchCustomerMessage(order) {
+  const total = order.subtotalCents - (order.discountCents || 0) + (order.deliveryFeeCents || 0);
+  const tracking = orderTrackingUrl(order);
+  return [
+    `Olá, ${order.customerName}! 🧁`,
+    '',
+    `✅ Seu pedido *${order.number}* na La Bolaria ${order.unitName} foi registrado e aprovado.`,
+    ...order.items.map((item) => `• ${item.quantity}x ${item.name}`),
+    `💵 *Total:* ${formatCurrency(total / 100)}${order.fulfillment === 'delivery' && order.deliveryFeeCents === 0 ? ' (frete grátis)' : ''}`,
+    ...(order.scheduledLabel ? [`📅 *Agendado para:* ${order.scheduledLabel}`] : []),
+    ...(tracking ? ['', `📦 Acompanhe aqui: ${tracking}`] : []),
+    '',
+    `La Bolaria ${order.unitName} 💚`,
+  ].join('\n');
+}
+
+function showLaunchResult(order) {
+  const box = $('#launch-result');
+  if (!box) return;
+  $('#launch-result-text').textContent = `✅ Pedido ${order.number} de ${order.customerName} lançado e aprovado.`;
+  const whatsapp = $('#launch-result-whatsapp');
+  whatsapp.href = `https://api.whatsapp.com/send?phone=${encodeURIComponent(order.customerPhone)}&text=${encodeURIComponent(launchCustomerMessage(order))}`;
+  whatsapp.classList.toggle('hidden', !order.customerPhone);
+  box.classList.remove('hidden');
+  box.scrollIntoView?.({ block: 'nearest' });
+}
+
+async function launchOrder() {
+  if (adminLaunch.submitting || !bagCount() || !adminLaunch.active) return;
+  const { fulfillment, customerName, body } = collectOrderForm();
+  if (fulfillment === 'delivery') body.deliveryFeeCents = adminLaunchFeeCents();
+  if (!window.confirm(`Lançar o pedido de ${customerName} já aprovado? Ele vai direto para "Em andamento" no painel.`)) return;
+  const button = $('#bag-launch');
+  const label = $('#bag-launch-label');
+  adminLaunch.submitting = true;
+  button.disabled = true;
+  label.textContent = 'Lançando…';
+  try {
+    const response = await fetch(`${apiBaseUrl()}/api/admin/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminLaunch.token}` },
+      body: JSON.stringify(body),
+    });
+    let order;
+    try {
+      order = await response.json();
+    } catch {
+      throw new Error(`Resposta inválida ao lançar o pedido (${response.status}).`);
+    }
+    if (response.status === 401) {
+      adminLaunch.active = false;
+      renderAdminLaunch();
+      throw new Error('A sessão do painel expirou. Entre de novo no painel para lançar pedidos.');
+    }
+    if (response.status === 409 && body.agendamento) {
+      state.agendamento = null;
+      agendaState.key = null;
+      updateWhenOptions();
+    }
+    if (!response.ok && order.coupon === 'invalid') {
+      removeCoupon();
+      throw new Error(`${order.error} O cupom foi removido; confira o total e lance de novo.`);
+    }
+    if (!response.ok) throw new Error(order.error || 'Não foi possível lançar o pedido.');
+    resetBagAfterOrder();
+    // Os dados são do cliente, não de quem usa o aparelho: nada fica guardado e os campos limpam.
+    for (const id of ['#customer-name', '#customer-phone', '#delivery-address', '#bag-notes', '#admin-delivery-fee']) {
+      const field = $(id);
+      if (field) field.value = '';
+    }
+    showLaunchResult(order);
+    showToast(`Pedido ${order.number} lançado e aprovado.`);
+  } finally {
+    adminLaunch.submitting = false;
+    button.disabled = false;
+    label.textContent = 'Lançar pedido';
+  }
+}
+
+function setupAdminLaunch() {
+  $('#bag-launch')?.addEventListener('click', () => {
+    launchOrder().catch((error) => showToast(error.message));
+  });
+  $('#launch-result-close')?.addEventListener('click', () => $('#launch-result').classList.add('hidden'));
+  checkAdminSession().then((active) => {
+    adminLaunch.active = active;
+    renderAdminLaunch();
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   if (!$('#grid')) return;
   // Validada depois que as categorias chegam da API.
@@ -2012,6 +2252,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderGrid();
   renderBag();
   bindEvents();
+  setupAdminLaunch();
   captureCouponLink();
   renderTrackingBanner();
   $('#order-tracking-dismiss')?.addEventListener('click', dismissTrackingBanner);

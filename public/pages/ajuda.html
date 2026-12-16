@@ -402,6 +402,7 @@
           <ul>
             <li><b>Frete fixo:</b> em <b>Lojas e backup</b>, no cartão da loja, preencha <b>Frete fixo (R$)</b> (0 = grátis). O cliente vê o frete e o total na sacola assim que digita o endereço, e a aprovação não pede o frete.</li>
             <li><b>Frete a combinar</b> (campo vazio): a loja informa o frete ao aprovar cada entrega (pode ser R$ 0,00 ou <span class="btn">🚚 Aprovar com frete grátis</span>).</li>
+            <li><b>Promoção de frete grátis:</b> na aba <b>Cupons</b>, em <b>🏷️ Descontos</b>, escolha <span class="btn">🚚 Frete grátis</span> e o <b>pedido mínimo</b> (R$ 0 = qualquer pedido). Nos dias e na loja da promoção, a entrega sai com frete grátis sozinha, e a sacola mostra quanto falta para ganhar.</li>
           </ul>
           <p>A referência de 7 km aparece só como orientação para a loja conferir o endereço. O sistema nunca recusa um pedido sozinho por causa da distância.</p>
         </div>
@@ -507,8 +508,9 @@
       <details class="item" id="lancar-pedido" data-topic="pedidos" data-keywords="lancar pedido telefone instagram balcao manual cadastrar pedido novo painel encomenda ligacao">
         <summary><span class="icon" aria-hidden="true">✍️</span><span class="q">O cliente pediu por telefone ou no balcão. Como registro?</span></summary>
         <div class="body">
-          <p>Na aba Pedidos, clique em <span class="btn">➕ Lançar pedido</span>. Escolha a loja, o nome e o WhatsApp do cliente, adicione os itens, marque retirada ou entrega (com endereço e frete; 0 = grátis) e <b>O quanto antes</b> ou <b>Agendar</b>. Se tiver cupom, digite o código.</p>
-          <p>Clique em <span class="btn">Lançar pedido aprovado</span>. O pedido já entra <b>aprovado</b>, com o selo "✍️ Lançado no painel", e a mensagem de confirmação fica pronta no cartão para enviar pelo WhatsApp.</p>
+          <p>Na aba Pedidos, clique em <span class="btn">➕ Lançar pedido</span> (com mais de uma loja, escolha a loja). O cardápio da loja abre numa aba nova. Ali, monte o pedido como o cliente faria: produtos, retirada ou entrega, <b>O quanto antes</b> ou <b>Agendar</b>, cupom, nome e WhatsApp do cliente.</p>
+          <p>Como você está logada no painel neste aparelho, a sacola mostra <span class="btn">✍️ Lançar pedido</span> ao lado de <b>Enviar pedido</b> (o cliente nunca vê esse botão). Na entrega, o campo <b>🔐 Frete deste pedido</b> aceita outro valor; vazio, vale o frete fixo da loja (0 = grátis). Clique em <span class="btn">✍️ Lançar pedido</span> e confirme.</p>
+          <p>O pedido já entra <b>aprovado</b> em "Em andamento", com o selo "✍️ Lançado no painel". Na sacola aparece <span class="btn">📲 Avisar cliente</span>, com a mensagem pronta e o link de acompanhamento. Nada do cliente fica guardado no aparelho.</p>
           <p class="note">Valem as mesmas regras do cardápio: preços, promoções, cupom, dias de funcionamento e vagas da agenda.</p>
         </div>
       </details>
@@ -587,7 +589,7 @@
       <details class="item" id="cupom-e-promocao" data-topic="cupons" data-keywords="promocao desconto automatico cupom junto soma acumula dois maior">
         <summary><span class="icon" aria-hidden="true">🏷️</span><span class="q">Cupom e promoção somam?</span></summary>
         <div class="body">
-          <p>A promoção (desconto automático) vem primeiro; o cupom incide depois, sobre o valor já com a promoção. Se duas promoções valem para o mesmo produto, fica só <b>a maior</b>. O frete nunca tem desconto.</p>
+          <p>A promoção (desconto automático) vem primeiro; o cupom incide depois, sobre o valor já com a promoção. Se duas promoções valem para o mesmo produto, fica só <b>a maior</b>. Cupom e desconto nunca mexem no frete; só a promoção <a href="#frete">🚚 Frete grátis</a> zera o frete.</p>
         </div>
       </details>
 

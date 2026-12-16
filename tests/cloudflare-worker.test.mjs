@@ -445,9 +445,10 @@ class MockDatabase {
         }
         if (query.startsWith('INSERT INTO promotions')) {
           const [id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays,
-            active, created_at, updated_at] = values;
+            active, created_at, updated_at, min_subtotal_cents = 0] = values;
           database.promotions.push({
             id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays, active, created_at, updated_at,
+            min_subtotal_cents,
           });
           return { meta: { changes: 1 } };
         }
@@ -455,7 +456,8 @@ class MockDatabase {
           const promotion = database.promotions.find((item) => item.id === values.at(-1));
           if (!promotion) return { meta: { changes: 0 } };
           [promotion.name, promotion.discount_type, promotion.discount_value, promotion.product_ids, promotion.unit_id,
-            promotion.starts_at, promotion.ends_at, promotion.weekdays, promotion.active, promotion.updated_at] = values;
+            promotion.starts_at, promotion.ends_at, promotion.weekdays, promotion.active, promotion.updated_at,
+            promotion.min_subtotal_cents] = values;
           return { meta: { changes: 1 } };
         }
         if (query.startsWith('DELETE FROM promotions WHERE id = ?')) {
@@ -1470,7 +1472,7 @@ test('admin can export and replace validated database backups', async () => {
   const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 7);
+  assert.equal(exportedBackup.version, 8);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1731,7 +1733,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 7);
+  assert.equal(exported.backup.version, 8);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2913,7 +2915,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 7);
+  assert.equal(backup.version, 8);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3193,7 +3195,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 7);
+  assert.equal(backup.version, 8);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -3348,7 +3350,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 7);
+  assert.equal(backup.version, 8);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
@@ -4143,7 +4145,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 7);
+  assert.equal(exported.backup.version, 8);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4222,6 +4224,102 @@ test('panel orders: created approved with the same rules, counting coupon and be
   assert.equal(siteOrder.source, 'site');
   assert.equal(env.DB.orders.at(-1).source, 'site');
   assert.equal(env.DB.productSales[0].quantity, 2, 'pedido pendente não conta nos mais vendidos');
+});
+
+/* ---------- Promoção de frete grátis ---------- */
+test('free shipping promotion: rules, the menu and the order fee from the site and the panel', async () => {
+  const { bestPromotion, freeShippingPromotion, promotionFromRow } = await import('../cloudflare/promotions.mjs');
+  const row = (fields) => promotionFromRow({
+    id: 'f', name: 'Frete grátis', discount_type: 'free_shipping', discount_value: 0, product_ids: '[]', unit_id: null,
+    starts_at: null, ends_at: null, weekdays: '[]', active: 1, min_subtotal_cents: 0, ...fields,
+  });
+  const now = Date.UTC(2026, 11, 15, 15);
+  assert.equal(bestPromotion([row({})], { productId: 'cake-1', unitId: 'store-1', priceCents: 2000, now }), null, 'não muda preço');
+  assert.equal(freeShippingPromotion([row({ min_subtotal_cents: 8000 })], { unitId: 'store-1', subtotalCents: 7999, now }), null);
+  assert.equal(freeShippingPromotion([row({ min_subtotal_cents: 8000 })], { unitId: 'store-1', subtotalCents: 8000, now }).id, 'f');
+  assert.equal(freeShippingPromotion([row({ unit_id: 'store-2' })], { unitId: 'store-1', subtotalCents: 9000, now }), null);
+  assert.equal(freeShippingPromotion([row({ weekdays: '[3]' })], { unitId: 'store-1', subtotalCents: 9000, now }), null, 'terça');
+  assert.equal(freeShippingPromotion([row({ id: 'alto', min_subtotal_cents: 5000 }), row({ id: 'zero' })],
+    { unitId: 'store-1', subtotalCents: 9000, now }).id, 'zero', 'o de menor mínimo');
+
+  const env = couponEnv();
+  env.DB.units[0].delivery_fee_cents = 800;
+  addPromotion(env, { name: 'Entrega grátis', discount_type: 'free_shipping', discount_value: 0, min_subtotal_cents: 5000 });
+  const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu'), env)).json();
+  assert.equal(menu.promotions[0].discountType, 'free_shipping');
+  assert.equal(menu.promotions[0].minSubtotalCents, 5000);
+
+  const delivery = { fulfillment: 'delivery', address: 'Rua A, 10' };
+  // Abaixo do mínimo: frete fixo. A partir dele: frete grátis, com o nome da promoção.
+  const below = await (await postOrder(env, { ...delivery, items: [{ productId: 'cake-1', quantity: 1 }] })).json();
+  assert.equal(below.deliveryFeeCents, 800);
+  assert.equal(below.freeShippingPromotion, undefined);
+  const free = await (await postOrder(env, { ...delivery, items: [{ productId: 'cake-1', quantity: 2 }] })).json();
+  assert.equal(free.deliveryFeeCents, 0);
+  assert.equal(free.freeShippingPromotion, 'Entrega grátis');
+  assert.equal(env.DB.orders.at(-1).delivery_fee_cents, 0);
+  // Retirada não tem frete.
+  const pickup = await (await postOrder(env, { items: [{ productId: 'cake-1', quantity: 2 }] })).json();
+  assert.equal(pickup.deliveryFeeCents, null);
+  // Loja sem frete fixo ("a combinar") também fica com frete grátis.
+  delete env.DB.units[0].delivery_fee_cents;
+  assert.equal((await (await postOrder(env, { ...delivery, items: [{ productId: 'cake-1', quantity: 2 }] })).json()).deliveryFeeCents, 0);
+
+  // Pelo painel, a promoção dispensa o frete digitado.
+  const token = await login(env);
+  const panel = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', ...delivery, items: [{ productId: 'cake-1', quantity: 2 }] }),
+  }), env);
+  assert.equal(panel.status, 201);
+  assert.equal((await panel.json()).deliveryFeeCents, 0);
+});
+
+test('admin creates a free shipping promotion with a minimum order (0 = any order)', async () => {
+  const env = couponEnv();
+  const token = await login(env);
+  const call = (method, path, body) => worker.fetch(new Request(`https://api.example.workers.dev/api/admin/promotions${path}`, {
+    method,
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }), env);
+  const base = { name: 'Frete grátis', discountType: 'free_shipping', unitId: null, weekdays: [] };
+  assert.equal((await call('POST', '', { ...base, minSubtotalCents: -1 })).status, 400);
+  assert.equal((await call('POST', '', { ...base, discountType: 'shipping' })).status, 400);
+
+  const created = await call('POST', '', { ...base, discountValue: 99, productIds: ['cake-1'] });
+  assert.equal(created.status, 201);
+  const { promotion } = await created.json();
+  assert.equal(promotion.discountType, 'free_shipping');
+  assert.equal(promotion.discountValue, 0, 'sem valor de desconto');
+  assert.equal(promotion.minSubtotalCents, 0, 'padrão: qualquer pedido');
+  assert.deepEqual(promotion.productIds, [], 'vale para o pedido inteiro');
+
+  const edited = await (await call('PUT', `/${promotion.id}`, { ...base, minSubtotalCents: 8000 })).json();
+  assert.equal(edited.promotion.minSubtotalCents, 8000);
+  // Um desconto comum nunca guarda pedido mínimo.
+  const percent = await (await call('POST', '', { name: 'Dez', discountType: 'percent', discountValue: 10, minSubtotalCents: 5000 })).json();
+  assert.equal(percent.promotion.minSubtotalCents, 0);
+});
+
+test('backup v8 carries the free shipping promotion and its minimum', async () => {
+  const env = createEnv();
+  addPromotion(env, { name: 'Frete', discount_type: 'free_shipping', discount_value: 0, min_subtotal_cents: 6000 });
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}` };
+  const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
+  assert.equal(exported.backup.version, 8);
+  assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
+  const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
+  }), env);
+  const broken = structuredClone(exported.backup);
+  broken.tables.promotions[0].discount_value = 5;
+  assert.equal((await apply(broken)).status, 400, 'frete grátis com valor de desconto');
+  assert.equal((await apply(exported.backup)).status, 200);
+  const sql = env.DB.batchQueries.find((query) => query.startsWith('INSERT INTO promotions'));
+  assert.match(sql, /min_subtotal_cents\) SELECT/);
 });
 
 test('panel orders respect closed days and full agenda slots', async () => {

@@ -2,12 +2,16 @@
 // loja toda, num período e em dias da semana. O cardápio mostra o preço com desconto; o Worker
 // recalcula na criação do pedido (getOrderProducts) e trava o preço no item.
 // A mesma conta existe em public/script/cardapio.js (promotionUnitPrice): mantenha as duas iguais.
+// Tipo 'free_shipping' (migration 0023): não muda preço; zera o frete da entrega quando o subtotal
+// (com as promoções, antes do cupom) chega ao mínimo. Também espelhado no cardápio (freeShippingFor).
 import { invalidateMenuCache } from './catalog.mjs';
 import { readJson, responseJson } from './http.mjs';
 import { brasiliaToday, weekdayOf } from './schedule.mjs';
 
 const MAX_NAME = 40;
 const MAX_FIXED_DISCOUNT_CENTS = 1_000_000;
+const MAX_MIN_SUBTOTAL_CENTS = 10_000_000;
+export const PROMOTION_TYPES = ['percent', 'fixed', 'free_shipping'];
 const MAX_PROMOTION_PRODUCTS = 300;
 const MAX_EPOCH = 8_640_000_000_000_000;
 
@@ -27,6 +31,7 @@ export function promotionFromRow(row) {
     name: row.name,
     discountType: row.discount_type,
     discountValue: row.discount_value,
+    minSubtotalCents: Number.isSafeInteger(row.min_subtotal_cents) ? row.min_subtotal_cents : 0,
     productIds: parseJsonArray(row.product_ids).filter((id) => typeof id === 'string'),
     unitId: row.unit_id ?? null,
     startsAt: row.starts_at ?? null,
@@ -60,11 +65,28 @@ export function promotionUnitPrice(promotion, priceCents) {
 export function bestPromotion(promotions, { productId, unitId, priceCents, now = Date.now() }) {
   let best = null;
   for (const promotion of promotions) {
+    if (promotion.discountType === 'free_shipping') continue;
     if (promotion.unitId && promotion.unitId !== unitId) continue;
     if (promotion.productIds.length && !promotion.productIds.includes(productId)) continue;
     if (promotionStatus(promotion, now) !== 'live') continue;
     const price = promotionUnitPrice(promotion, priceCents);
     if (price < priceCents && (!best || price < best.priceCents)) best = { promotion, priceCents: price };
+  }
+  return best;
+}
+
+/**
+ * Frete grátis no ar para a loja, com o subtotal dos produtos (já com as promoções) que chega ao
+ * mínimo. Entre as que valem, a de menor mínimo. Devolve a promoção ou null.
+ */
+export function freeShippingPromotion(promotions, { unitId, subtotalCents, now = Date.now() }) {
+  let best = null;
+  for (const promotion of promotions) {
+    if (promotion.discountType !== 'free_shipping') continue;
+    if (promotion.unitId && promotion.unitId !== unitId) continue;
+    if (promotionStatus(promotion, now) !== 'live') continue;
+    if (subtotalCents < promotion.minSubtotalCents) continue;
+    if (!best || promotion.minSubtotalCents < best.minSubtotalCents) best = promotion;
   }
   return best;
 }
@@ -95,8 +117,13 @@ async function readPromotionBody(env, body, { creating, now = Date.now() }) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Dados do desconto inválidos.' };
   const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
   if (name.length < 2 || name.length > MAX_NAME) return { error: `Dê um nome ao desconto (de 2 a ${MAX_NAME} caracteres).` };
-  if (!['percent', 'fixed'].includes(body.discountType)) return { error: 'Escolha desconto em porcentagem ou em reais.' };
-  const value = body.discountValue;
+  if (!PROMOTION_TYPES.includes(body.discountType)) return { error: 'Escolha desconto em porcentagem, em reais ou frete grátis.' };
+  const freeShipping = body.discountType === 'free_shipping';
+  const value = freeShipping ? 0 : body.discountValue;
+  const minSubtotal = freeShipping ? (body.minSubtotalCents ?? 0) : 0;
+  if (!(Number.isSafeInteger(minSubtotal) && minSubtotal >= 0 && minSubtotal <= MAX_MIN_SUBTOTAL_CENTS)) {
+    return { error: 'O pedido mínimo do frete grátis é inválido (use 0 para qualquer pedido).' };
+  }
   if (body.discountType === 'percent' && !(Number.isSafeInteger(value) && value >= 1 && value <= 100)) {
     return { error: 'A porcentagem deve ser um número inteiro de 1 a 100.' };
   }
@@ -104,7 +131,8 @@ async function readPromotionBody(env, body, { creating, now = Date.now() }) {
     return { error: 'O desconto em reais deve ser maior que zero.' };
   }
 
-  const rawProducts = body.productIds ?? [];
+  // Frete grátis vale para o pedido inteiro: não tem lista de produtos.
+  const rawProducts = freeShipping ? [] : body.productIds ?? [];
   if (!Array.isArray(rawProducts) || rawProducts.length > MAX_PROMOTION_PRODUCTS
     || rawProducts.some((id) => typeof id !== 'string' || !id || id.length > 100)) {
     return { error: 'A lista de produtos é inválida.' };
@@ -140,6 +168,7 @@ async function readPromotionBody(env, body, { creating, now = Date.now() }) {
     name,
     discountType: body.discountType,
     discountValue: value,
+    minSubtotalCents: minSubtotal,
     productIds: JSON.stringify(productIds),
     unitId,
     startsAt,
@@ -165,11 +194,12 @@ export async function handlePromotionsAdmin(request, env, url, origin) {
     const id = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO promotions (
-         id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays, active, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays, active, created_at, updated_at,
+         min_subtotal_cents
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id, fields.name, fields.discountType, fields.discountValue, fields.productIds, fields.unitId,
-      fields.startsAt, fields.endsAt, fields.weekdays, fields.active, now, now,
+      fields.startsAt, fields.endsAt, fields.weekdays, fields.active, now, now, fields.minSubtotalCents,
     ).run();
     await invalidateMenuCache(url.origin);
     const row = await env.DB.prepare('SELECT * FROM promotions WHERE id = ?').bind(id).first();
@@ -183,11 +213,11 @@ export async function handlePromotionsAdmin(request, env, url, origin) {
     if (fields.error) return responseJson({ error: fields.error }, 400, origin);
     const result = await env.DB.prepare(
       `UPDATE promotions SET name = ?, discount_type = ?, discount_value = ?, product_ids = ?, unit_id = ?,
-         starts_at = ?, ends_at = ?, weekdays = ?, active = ?, updated_at = ?
+         starts_at = ?, ends_at = ?, weekdays = ?, active = ?, updated_at = ?, min_subtotal_cents = ?
        WHERE id = ?`,
     ).bind(
       fields.name, fields.discountType, fields.discountValue, fields.productIds, fields.unitId,
-      fields.startsAt, fields.endsAt, fields.weekdays, fields.active, now, match[1],
+      fields.startsAt, fields.endsAt, fields.weekdays, fields.active, now, fields.minSubtotalCents, match[1],
     ).run();
     if (!result.meta?.changes) return responseJson({ error: 'Desconto não encontrado.' }, 404, origin);
     await invalidateMenuCache(url.origin);

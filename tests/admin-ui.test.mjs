@@ -282,7 +282,7 @@ test('cardapio requires an address for delivery, keeps phone optional and explai
   assert.doesNotMatch(html, /delivery-address-details/);
   assert.doesNotMatch(script, /delivery-address-details|addressDetails/);
   assert.match(html, /placeholder="Rua, número, complemento e bairro"/);
-  assert.match(html, /<div id="bag-scroll" class="[^"]*overflow-y-auto[^"]*">\s*<ul id="bag-list"/);
+  assert.match(html, /<div id="bag-scroll" class="[^"]*overflow-y-auto[^"]*">\s*(?:<!--[^>]*-->\s*<div id="launch-result"[\s\S]*?<\/div>\s*<\/div>\s*)?<ul id="bag-list"/);
   assert.doesNotMatch(html, /id="bag-footer" class="[^"]*(max-h|overflow)/);
   assert.match(html, /Frete a combinar com a loja/);
   assert.doesNotMatch(html, /maps\.js|delivery-place-id|12 km|Maps API/i);
@@ -2861,7 +2861,7 @@ test('admin promotion form: products or whole store, weekdays and a live preview
   assert.throws(() => context.readPromotionForm(form), /pelo menos um produto/);
   vm.runInContext("adminState.promotionProductIds = new Set(['cake-1'])", context);
   assert.deepEqual(JSON.parse(JSON.stringify(context.readPromotionForm(form))), {
-    name: 'Terça do bolo', discountType: 'percent', discountValue: 15, productIds: ['cake-1'], unitId: null,
+    name: 'Terça do bolo', discountType: 'percent', discountValue: 15, minSubtotalCents: 0, productIds: ['cake-1'], unitId: null,
     startsAt: null, endsAt: null, weekdays: [2], active: true,
   });
   days.forEach((day) => { day.checked = true; });
@@ -3445,60 +3445,6 @@ test('best sellers tab: periods, workbook and reset only after typing ZERAR', as
   assert.deepEqual([requests[0][0], JSON.parse(requests[0][1].body)], ['/api/admin/reports/sales/reset', { unit: null }]);
 });
 
-test('manual order form builds the Worker body and merges repeated items', () => {
-  const context = loadAdminScripts({
-    document: {
-      addEventListener() {},
-      querySelector: () => null,
-      createElement: () => ({ set textContent(value) { this.innerHTML = String(value); } }),
-    },
-  });
-  vm.runInContext(`adminState.units = [{ id: 'store-1', nome: 'Hauer', deliveryFeeCents: 800 }, { id: 'store-2', nome: 'Centro' }];
-    adminState.products = [
-      { id: 'cake', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 22, disponivel: true, tamanhos: [
-        { id: 'v-m', nome: 'Médio', preco: 26, disponivel: true }, { id: 'v-g', nome: 'Grande', preco: 36, disponivel: false }] },
-      { id: 'broa', nome: 'Broa', categoria: 'bolos', preco: 12, disponivel: true, tamanhos: [] },
-      { id: 'pamonha', nome: 'Pamonha', categoria: 'bolos', preco: 30, disponivel: true, tamanhos: [], lojas: ['store-2'] },
-      { id: 'off', nome: 'Acabou', categoria: 'bolos', preco: 10, disponivel: false, tamanhos: [] },
-    ];`, context);
-  context.renderManualItems = () => {};
-  assert.deepEqual([...context.manualOrderProducts('store-1').map((p) => p.id)], ['cake', 'broa']);
-  assert.deepEqual([...context.manualOrderProducts('store-2').map((p) => p.id)], ['cake', 'broa', 'pamonha']);
-
-  assert.throws(() => context.addManualItem('cake', undefined, 1), /tamanho/);
-  context.addManualItem('cake', 'v-m', 1);
-  context.addManualItem('cake', 'v-m', 2);
-  context.addManualItem('broa', undefined, 1);
-  assert.throws(() => context.addManualItem('broa', undefined, 0), /1 a 99/);
-  const items = vm.runInContext('adminState.manualOrder.items', context);
-  assert.deepEqual(JSON.parse(JSON.stringify(items.map((item) => [item.name, item.quantity, item.priceCents]))), [
-    ['Bolo de Cenoura · Médio', 3, 2600], ['Broa', 1, 1200],
-  ]);
-
-  const values = {
-    unitId: 'store-1', customerName: ' Ana ', customerPhone: '(41) 99999-0001', fulfillment: 'pickup', address: '', deliveryFee: '',
-    when: 'now', scheduleDate: '', scheduleSlot: '', couponCode: '', notes: '',
-  };
-  assert.deepEqual(JSON.parse(JSON.stringify(context.manualOrderBody(values, items))), {
-    unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'pickup',
-    items: [{ productId: 'cake', variantId: 'v-m', quantity: 3 }, { productId: 'broa', quantity: 1 }],
-  });
-  assert.throws(() => context.manualOrderBody({ ...values, customerPhone: '123' }, items), /WhatsApp/);
-  assert.throws(() => context.manualOrderBody(values, []), /ao menos um item/);
-  assert.throws(() => context.manualOrderBody({ ...values, fulfillment: 'delivery', address: 'Rua A, 10' }, items), /frete/);
-  assert.throws(() => context.manualOrderBody({ ...values, when: 'schedule' }, items), /dia e a faixa/);
-  const full = context.manualOrderBody({
-    ...values, fulfillment: 'delivery', address: 'Rua A, 10', deliveryFee: '0', when: 'schedule',
-    scheduleDate: '2027-01-20', scheduleSlot: '09-12', couponCode: 'bolo10', notes: ' sem açúcar ',
-  }, items);
-  assert.deepEqual(JSON.parse(JSON.stringify(full)), {
-    unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'delivery',
-    items: [{ productId: 'cake', variantId: 'v-m', quantity: 3 }, { productId: 'broa', quantity: 1 }],
-    address: 'Rua A, 10', deliveryFeeCents: 0, agendamento: { data: '2027-01-20', faixa: '09-12' },
-    couponCode: 'BOLO10', notes: 'sem açúcar',
-  });
-});
-
 test('opening notice: shows on the right pages and store until the date, only through textContent', () => {
   const source = readFileSync(new URL('../public/script/aviso.js', import.meta.url), 'utf8');
   const created = [];
@@ -3558,4 +3504,209 @@ test('opening notice: shows on the right pages and store until the date, only th
   assert.match(html('../public/linktree.html'), /aviso\.js\?v=\d+" data-pagina="linktree"/);
   assert.match(html('../public/pages/cardapio.html'), /aviso\.js\?v=\d+" data-pagina="cardapio"><\/script>\s*<script src="\.\.\/script\/cardapio\.js/);
   assert.equal(created.length > 0, true);
+});
+
+/* ---------- Frete grátis no cardápio e lançar pedido pelo cardápio ---------- */
+function fakeElement(fields = {}) {
+  return {
+    value: '', hidden: false, disabled: false, textContent: '', innerHTML: '', placeholder: '', href: '',
+    focus() {}, reportValidity() {}, scrollIntoView() {},
+    classList: { hidden: false, toggle(_name, force) { this.hidden = force === undefined ? !this.hidden : Boolean(force); }, add() { this.hidden = true; }, remove() { this.hidden = false; } },
+    querySelector: () => null,
+    ...fields,
+  };
+}
+
+function loadMenuForCheckout({ storage = {}, fetch, fulfillment = 'delivery' } = {}) {
+  const elements = new Map();
+  const element = (selector) => {
+    if (!elements.has(selector)) elements.set(selector, fakeElement());
+    return elements.get(selector);
+  };
+  element('#bag-fulfillment').querySelector = () => ({ value: fulfillment });
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    URL,
+    Intl,
+    fetch,
+    setTimeout: () => 0,
+    clearTimeout() {},
+    console: { error() {} },
+    window: { location: { search: '?unidade=store-1', origin: 'https://cleia.example', href: 'https://cleia.example/pages/cardapio?unidade=store-1' }, LABOLARIA_API_URL: 'https://cleia.example', confirm: () => true },
+    document: {
+      addEventListener() {},
+      querySelector: element,
+      querySelectorAll: () => [],
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'); } }),
+    },
+    localStorage: {
+      getItem: (key) => storage[key] ?? null,
+      setItem: (key, value) => { storage[key] = value; },
+      removeItem: (key) => { delete storage[key]; },
+    },
+  });
+  vm.runInContext(`
+    unidades = [{ id: 'store-1', nome: 'Hauer', whatsapp: '5541999991234', deliveryFeeCents: 800 }];
+    state.unidadeId = 'store-1';
+    bolos = [{ id: 'cake-1', nome: 'Cenoura', categoria: 'bolos', preco: 30, disponivel: true, tamanhos: [] }];
+    menuCategorias = [{ id: 'bolos', nome: 'Bolos', icone: 'cake', cor: '#688048' }];
+    renderBag = () => {}; renderGrid = () => {}; updateWhenOptions = () => {};
+  `, context);
+  return { context, element, storage };
+}
+
+test('free shipping promotion in the menu: free fee from the minimum, the missing amount and the strip', () => {
+  const { context, element } = loadMenuForCheckout();
+  vm.runInContext(`promocoes = [
+    { id: 'frete', name: 'Entrega grátis', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 5000, productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [] },
+    { id: 'outra', name: 'Outra loja', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 0, productIds: [], unitId: 'store-2', startsAt: null, endsAt: null, weekdays: [] },
+  ]`, context);
+  assert.equal(context.isValidPromotion(vm.runInContext('promocoes[0]', context)), true);
+  assert.deepEqual([...context.livePromotions()].map((promo) => promo.id), [], 'não muda preço de produto');
+  assert.deepEqual([...context.liveAllPromotions()].map((promo) => promo.id), ['frete']);
+
+  element('#delivery-address').value = 'Rua das Flores, 10';
+  vm.runInContext("state.sacola = { 'cake-1': 1 }", context);
+  assert.equal(context.freeShippingFor(3000), null);
+  assert.equal(context.freeShippingMissingCents(3000), 2000);
+  assert.equal(context.bagDeliveryFeeCents(), 800, 'abaixo do mínimo: o frete fixo');
+  context.renderCoupon();
+  assert.match(element('#delivery-fee-note').textContent, /Faltam R\$\s*20,00 em produtos para o frete grátis/);
+
+  vm.runInContext("state.sacola = { 'cake-1': 2 }", context);
+  assert.equal(context.bagDeliveryFeeCents(), 0);
+  context.renderCoupon();
+  assert.equal(element('#bag-fee').textContent, 'Frete grátis');
+  assert.match(element('#delivery-fee-note').textContent, /Frete grátis neste pedido \(Entrega grátis\)/);
+  // Loja com frete a combinar também mostra o frete grátis.
+  vm.runInContext('unidades[0].deliveryFeeCents = null', context);
+  assert.equal(context.bagDeliveryFeeCents(), 0);
+  element('#delivery-address').value = 'Rua';
+  assert.equal(context.bagDeliveryFeeCents(), null, 'sem endereço completo, ainda não');
+
+  context.renderPromoStrip();
+  assert.match(element('#promo-strip-list').innerHTML, /promo-card--shipping[\s\S]*Frete grátis na entrega, em pedidos a partir de R\$\s*50/);
+  const message = new URL(context.buildWhatsAppUrl({
+    id: '12345678-abcd', customerName: 'Cliente', customerPhone: '', items: [], fulfillment: 'delivery',
+    deliveryAddress: 'Rua de destino, 123', routeUrl: 'https://x.example', subtotalCents: 6000, deliveryFeeCents: 0,
+    freeShippingPromotion: 'Entrega grátis', notes: '',
+  })).searchParams.get('text');
+  assert.match(message, /🚚 \*Frete:\* Frete grátis \(Entrega grátis\)/);
+});
+
+test('launch order from the menu: only with a valid panel session, approved through the admin route, nothing saved', async () => {
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith('/api/admin/session')) return { ok: options.headers?.Authorization === 'Bearer tok', json: async () => ({}) };
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 'o-1', number: '1612153012', status: 'approved', customerName: 'Bia', customerPhone: '5541988887777',
+        unitName: 'Hauer', fulfillment: 'delivery', items: [{ quantity: 2, name: 'Cenoura' }], subtotalCents: 6000,
+        discountCents: 0, deliveryFeeCents: 800, publicCode: 'AbCdE12345', scheduledLabel: '',
+      }),
+    };
+  };
+  // Sem a sessão do painel neste aparelho: nenhuma consulta, nenhum botão.
+  const anonymous = loadMenuForCheckout({ fetch });
+  assert.equal(await anonymous.context.checkAdminSession(), false);
+  assert.equal(calls.length, 0);
+
+  const storage = {
+    'labolaria-admin-token': 'tok',
+    'labolaria-cliente': JSON.stringify({ name: 'Cléia', phone: '41999990000', address: 'Rua da loja, 1' }),
+  };
+  const { context, element } = loadMenuForCheckout({ fetch, storage });
+  assert.equal(await context.checkAdminSession(), true);
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer tok');
+  vm.runInContext('adminLaunch.active = true', context);
+  context.renderAdminLaunch();
+  assert.equal(element('#bag-launch').hidden, false);
+  assert.equal(context.loadSavedCustomer(), null, 'os campos são de cada cliente: nada vem preenchido');
+
+  assert.equal(context.parseAdminFee(''), undefined);
+  assert.equal(context.parseAdminFee('7,50'), 750);
+  assert.equal(context.parseAdminFee('R$ 0'), 0);
+  assert.equal(context.parseAdminFee('abc'), null);
+
+  vm.runInContext("state.sacola = { 'cake-1': 2 }", context);
+  element('#customer-name').value = 'Bia';
+  element('#customer-phone').value = '(41) 98888-7777';
+  element('#delivery-address').value = 'Rua B, 20';
+  await context.launchOrder();
+  const post = calls.at(-1);
+  assert.equal(post.url, 'https://cleia.example/api/admin/orders');
+  assert.equal(post.options.headers.Authorization, 'Bearer tok');
+  const body = JSON.parse(post.options.body);
+  assert.equal(body.deliveryFeeCents, 800, 'vazio = o frete fixo da loja');
+  assert.equal(body.customerName, 'Bia');
+  assert.deepEqual(body.items, [{ productId: 'cake-1', quantity: 2 }]);
+  // Nada do cliente fica no aparelho da loja, e os campos limpam para o próximo.
+  assert.equal(JSON.parse(storage['labolaria-cliente']).name, 'Cléia');
+  assert.equal(storage['labolaria-pedidos'], undefined);
+  assert.equal(element('#customer-name').value, '');
+  assert.equal(vm.runInContext('Object.keys(state.sacola).length', context), 0);
+  assert.equal(element('#launch-result').classList.hidden, false);
+  assert.match(element('#launch-result-text').textContent, /1612153012 de Bia lançado e aprovado/);
+  const notice = new URL(element('#launch-result-whatsapp').href);
+  assert.equal(notice.searchParams.get('phone'), '5541988887777');
+  assert.match(notice.searchParams.get('text'), /registrado e aprovado[\s\S]*Total:\* R\$\s*68,00[\s\S]*\/p\/AbCdE12345/);
+
+  // Loja sem frete fixo: o lançamento pede o frete.
+  vm.runInContext("unidades[0].deliveryFeeCents = null; state.sacola = { 'cake-1': 1 }", context);
+  element('#customer-name').value = 'Bia';
+  element('#customer-phone').value = '(41) 98888-7777';
+  element('#delivery-address').value = 'Rua B, 20';
+  await assert.rejects(context.launchOrder(), /não tem frete fixo/);
+  element('#admin-delivery-fee').value = '12';
+  await context.launchOrder();
+  assert.equal(JSON.parse(calls.at(-1).options.body).deliveryFeeCents, 1200);
+});
+
+test('panel: free shipping in the promotion form, and "Lançar pedido" opens the store menu', () => {
+  const escapingDocument = {
+    addEventListener() {},
+    createElement: () => ({
+      set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+    }),
+    querySelectorAll: () => [],
+  };
+  const context = loadAdminScripts({ document: escapingDocument, URL });
+  const values = {
+    name: 'Frete grátis', discountType: 'free_shipping', discountValue: '', minSubtotal: '0', scope: 'products', unitId: '',
+    startsAt: '', endsByDate: false, endsAt: '',
+  };
+  const days = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ value: String(day), checked: true }));
+  const form = {
+    elements: { namedItem: (name) => (typeof values[name] === 'boolean' ? { checked: values[name] } : { value: values[name], placeholder: '' }) },
+    querySelectorAll: () => days,
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(context.readPromotionForm(form))), {
+    name: 'Frete grátis', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 0, productIds: [], unitId: null,
+    startsAt: null, endsAt: null, weekdays: [], active: true,
+  });
+  values.minSubtotal = '79,90';
+  assert.equal(context.readPromotionForm(form).minSubtotalCents, 7990);
+  values.minSubtotal = 'abc';
+  assert.throws(() => context.readPromotionForm(form), /pedido mínimo/);
+
+  const promotion = { id: 'f', name: 'Frete grátis', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 8000, productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [], active: true, status: 'live' };
+  const card = context.promotionCardHtml(promotion);
+  assert.match(card, /🚚<\/span><small>GRÁTIS/);
+  assert.match(card, /entregas a partir de R\$\s*80/);
+  assert.match(context.promotionPreviewHtml({ ...promotion, minSubtotalCents: 0 }), /qualquer pedido de entrega[\s\S]*Frete grátis/);
+
+  assert.equal(context.manualOrderMenuUrl('store-1', 'https://cleia.example'), 'https://cleia.example/pages/cardapio?unidade=store-1');
+});
+
+test('the menu page has the launch button beside "Enviar" and the round cart inside "Expandir"; the panel form is gone', () => {
+  const menu = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(menu, /id="bag-send"[\s\S]*?<\/button>\s*<button id="bag-launch" type="button" hidden/);
+  assert.match(menu, /<div id="product-detail-bag" class="product-detail__bag">\s*<button type="button" data-open-bag class="product-detail__bag-button"[\s\S]*?data-bag-count/);
+  const admin = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(admin, /id="manual-order"/);
+  assert.match(admin, /id="new-manual-order"[\s\S]*?id="manual-order-units"/);
+  assert.match(admin, /name="discountType" value="free_shipping"/);
 });

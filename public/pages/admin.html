@@ -30,7 +30,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="../css/style.css?v=25" />
+  <link rel="stylesheet" href="../css/style.css?v=26" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -101,7 +101,11 @@
             <p class="mt-1 text-xs text-bolaria-forest/60">Até 100 pedidos por lista, separados por dia e ordenados pelo horário do pedido.</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button id="new-manual-order" type="button" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">➕ Lançar pedido</button>
+            <!-- Lançar pedido (manual-order.js): abre o cardápio da loja; com a sessão do painel, a sacola tem "Lançar pedido". -->
+            <div class="relative">
+              <button id="new-manual-order" type="button" aria-expanded="false" aria-controls="manual-order-units" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">➕ Lançar pedido</button>
+              <div id="manual-order-units" class="absolute left-0 top-full z-20 mt-2 hidden min-w-[14rem] rounded-2xl bg-white p-2 shadow-xl ring-1 ring-black/10"></div>
+            </div>
             <button id="refresh-orders" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Atualizar pedidos</button>
             <button id="close-register" type="button" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Fechar caixa</button>
           </div>
@@ -248,15 +252,26 @@
                 <div class="inline-flex rounded-full bg-white p-1 ring-1 ring-bolaria-sage/40" role="radiogroup" aria-label="Tipo de desconto">
                   <label class="coupon-type"><input type="radio" name="discountType" value="percent" checked class="sr-only" /><span>% do preço</span></label>
                   <label class="coupon-type"><input type="radio" name="discountType" value="fixed" class="sr-only" /><span>R$ por item</span></label>
+                  <label class="coupon-type"><input type="radio" name="discountType" value="free_shipping" class="sr-only" /><span>🚚 Frete grátis</span></label>
                 </div>
-                <div class="flex items-center overflow-hidden rounded-xl border border-bolaria-sage/40 bg-white">
+                <div id="promotion-value-box" class="flex items-center overflow-hidden rounded-xl border border-bolaria-sage/40 bg-white">
                   <span id="promotion-value-prefix" class="hidden bg-bolaria-sageLight px-2.5 py-2.5 text-sm">R$</span>
                   <input name="discountValue" type="number" min="1" step="1" inputmode="decimal" required placeholder="15" class="w-28 px-3 py-2.5 font-normal focus:outline-none" />
                   <span id="promotion-value-suffix" class="bg-bolaria-sageLight px-2.5 py-2.5 text-sm">%</span>
                 </div>
               </div>
+              <!-- Frete grátis: vale para o pedido de entrega inteiro, a partir do pedido mínimo (0 = qualquer pedido). -->
+              <div id="promotion-free-shipping" class="mt-3 hidden rounded-xl bg-white p-3 ring-1 ring-bolaria-sage/40">
+                <label class="block text-sm font-semibold">Pedido mínimo para o frete grátis
+                  <span class="mt-1 flex w-44 items-center overflow-hidden rounded-xl border border-bolaria-sage/40 bg-white">
+                    <span class="bg-bolaria-sageLight px-2.5 py-2.5 text-sm">R$</span>
+                    <input name="minSubtotal" type="text" inputmode="decimal" value="0" class="w-full px-3 py-2.5 font-normal focus:outline-none" />
+                  </span>
+                </label>
+                <p id="promotion-free-shipping-note" class="mt-2 text-xs text-bolaria-forest/70" aria-live="polite">Com R$ 0, todo pedido de entrega sai com frete grátis.</p>
+              </div>
             </fieldset>
-            <fieldset class="sm:col-span-2">
+            <fieldset id="promotion-scope" class="sm:col-span-2">
               <legend class="text-sm font-semibold">Aplica em</legend>
               <div class="mt-1 inline-flex rounded-full bg-white p-1 ring-1 ring-bolaria-sage/40" role="radiogroup" aria-label="Produtos com desconto">
                 <label class="coupon-type"><input type="radio" name="scope" value="all" checked class="sr-only" /><span>🏪 Loja toda</span></label>
@@ -322,88 +337,6 @@
       </section>
       </div>
       </div>
-
-      <!-- Lançar pedido pelo painel (manual-order.js): pedido que chegou por telefone, Instagram ou balcão.
-           Nasce aprovado, com as mesmas regras do cardápio (POST /api/admin/orders). -->
-      <dialog id="manual-order" aria-labelledby="manual-order-title" class="w-[calc(100%-1.5rem)] max-w-xl rounded-3xl p-0 text-bolaria-oliveDark shadow-xl backdrop:bg-black/40">
-        <form id="manual-order-form" class="space-y-3 p-5 md:p-6" novalidate>
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 id="manual-order-title" class="font-serif text-2xl font-semibold">➕ Lançar pedido</h2>
-              <p class="mt-1 text-xs text-bolaria-forest/70">Para pedidos que chegaram por telefone, Instagram ou balcão. Ele já entra <b>aprovado</b>, com as mesmas regras do cardápio (preços, promoções, cupom, dias e vagas).</p>
-            </div>
-            <button type="button" data-manual-close class="rounded-full px-3 py-1.5 text-sm font-semibold hover:bg-bolaria-sageLight" aria-label="Fechar">✕</button>
-          </div>
-          <label class="block text-sm font-semibold">Loja
-            <select name="unitId" required class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal"></select>
-          </label>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <label class="block text-sm font-semibold">Nome do cliente
-              <input name="customerName" maxlength="100" required class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 text-sm font-normal" />
-            </label>
-            <label class="block text-sm font-semibold">WhatsApp (com DDD)
-              <input name="customerPhone" type="tel" maxlength="15" inputmode="numeric" required placeholder="(41) 99999-9999" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 text-sm font-normal" />
-            </label>
-          </div>
-          <fieldset class="rounded-xl border border-bolaria-sage/30 p-3">
-            <legend class="px-1 text-sm font-semibold">Itens</legend>
-            <div class="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
-              <label class="sr-only" for="manual-product">Produto</label>
-              <select id="manual-product" class="min-w-0 rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm"></select>
-              <label class="sr-only" for="manual-size">Tamanho</label>
-              <select id="manual-size" class="hidden rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm"></select>
-              <label class="sr-only" for="manual-quantity">Quantidade</label>
-              <input id="manual-quantity" type="number" min="1" max="99" value="1" inputmode="numeric" class="w-20 rounded-xl border border-bolaria-sage/40 px-3 py-2 text-sm" />
-              <button type="button" id="manual-add-item" class="rounded-xl bg-bolaria-gold px-3 py-2 text-sm font-bold">Adicionar</button>
-            </div>
-            <ul id="manual-items" class="mt-2 divide-y divide-bolaria-sage/15 text-sm"></ul>
-            <p id="manual-subtotal" class="mt-1 text-xs text-bolaria-forest/70"></p>
-          </fieldset>
-          <fieldset class="rounded-xl border border-bolaria-sage/30 p-3">
-            <legend class="px-1 text-sm font-semibold">Retirada ou entrega</legend>
-            <div class="flex gap-4 text-sm">
-              <label class="flex items-center gap-2"><input type="radio" name="fulfillment" value="pickup" checked class="h-4 w-4 accent-bolaria-olive" /> Retirada</label>
-              <label class="flex items-center gap-2"><input type="radio" name="fulfillment" value="delivery" class="h-4 w-4 accent-bolaria-olive" /> Entrega</label>
-            </div>
-            <div data-manual-delivery class="mt-2 hidden grid gap-2 sm:grid-cols-[1fr_8rem]">
-              <label class="block text-xs font-semibold">Endereço de entrega
-                <input name="address" maxlength="300" placeholder="Rua, número, complemento e bairro" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2 text-sm font-normal" />
-              </label>
-              <label class="block text-xs font-semibold">Frete (R$)
-                <input name="deliveryFee" inputmode="decimal" maxlength="7" placeholder="0 = grátis" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2 text-sm font-normal" />
-              </label>
-            </div>
-          </fieldset>
-          <fieldset class="rounded-xl border border-bolaria-sage/30 p-3">
-            <legend class="px-1 text-sm font-semibold">Quando</legend>
-            <div class="flex gap-4 text-sm">
-              <label class="flex items-center gap-2"><input type="radio" name="when" value="now" checked class="h-4 w-4 accent-bolaria-olive" /> O quanto antes</label>
-              <label class="flex items-center gap-2"><input type="radio" name="when" value="schedule" class="h-4 w-4 accent-bolaria-olive" /> Agendar</label>
-            </div>
-            <div data-manual-schedule class="mt-2 hidden grid gap-2 sm:grid-cols-2">
-              <label class="block text-xs font-semibold">Dia
-                <select name="scheduleDate" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal"></select>
-              </label>
-              <label class="block text-xs font-semibold">Faixa
-                <select name="scheduleSlot" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal"></select>
-              </label>
-              <p data-manual-schedule-note class="text-xs text-bolaria-forest/70 sm:col-span-2"></p>
-            </div>
-          </fieldset>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <label class="block text-sm font-semibold">Cupom <span class="font-normal text-bolaria-forest/60">(opcional)</span>
-              <input name="couponCode" maxlength="24" autocapitalize="characters" spellcheck="false" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-mono text-sm uppercase" />
-            </label>
-            <label class="block text-sm font-semibold">Observações <span class="font-normal text-bolaria-forest/60">(opcional)</span>
-              <input name="notes" maxlength="1000" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 text-sm font-normal" />
-            </label>
-          </div>
-          <div class="flex flex-wrap justify-end gap-2 pt-1">
-            <button type="button" data-manual-close class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Cancelar</button>
-            <button type="submit" class="rounded-full bg-bolaria-olive px-5 py-2 text-sm font-bold text-white hover:bg-bolaria-oliveDark disabled:opacity-60">Lançar pedido aprovado</button>
-          </div>
-        </form>
-      </dialog>
 
       <!-- Mais vendidos (sales.js): contagem dos pedidos aprovados, por período e loja. -->
       <div data-admin-tab="vendas" class="hidden">
@@ -675,11 +608,11 @@
   <script src="../script/admin/units.js?v=12"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
-  <script src="../script/admin/promotions.js?v=4"></script>
+  <script src="../script/admin/promotions.js?v=5"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=2"></script>
   <script src="../script/admin/sales.js?v=1"></script>
-  <script src="../script/admin/manual-order.js?v=1"></script>
+  <script src="../script/admin/manual-order.js?v=2"></script>
   <script src="../script/admin/main.js?v=18"></script>
 </body>
 </html>

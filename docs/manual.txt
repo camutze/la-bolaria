@@ -138,20 +138,23 @@ O pedido aprovado vai para a lista "Em andamento".
 
 3.3.1 Lançar um pedido (telefone, Instagram, balcão)
 ----------------------------------------------------
-1. Na aba Pedidos, clique em "➕ Lançar pedido".
-2. Escolha a loja, o nome e o WhatsApp do cliente.
-3. Adicione os itens (produto, tamanho e quantidade). Só aparecem
-   os produtos disponíveis daquela loja.
-4. Retirada ou entrega. Na entrega, informe o endereço e o frete
-   (vem preenchido com o frete fixo da loja; 0 = grátis).
-5. "O quanto antes" ou "Agendar" (dia e faixa com vaga).
-6. Cupom e observações, se houver.
-7. Clique em "Lançar pedido aprovado".
+1. Na aba Pedidos, clique em "➕ Lançar pedido" (com mais de uma
+   loja, escolha a loja). O cardápio da loja abre numa aba nova.
+2. Monte o pedido como o cliente faria: produtos, retirada ou
+   entrega, "O quanto antes" ou "Agendar", cupom, nome e WhatsApp
+   do cliente.
+3. Como você está logada no painel neste aparelho, a sacola
+   mostra "✍️ Lançar pedido" ao lado de "Enviar pedido" (o
+   cliente nunca vê esse botão).
+4. Na entrega, "🔐 Frete deste pedido" aceita outro valor; vazio,
+   vale o frete fixo da loja (0 = grátis).
+5. Clique em "✍️ Lançar pedido" e confirme.
 
 O pedido já entra APROVADO, com as mesmas regras do cardápio
 (preços, promoções, cupom, dias de funcionamento e vagas). Ele
-aparece com o selo "✍️ Lançado no painel", e a mensagem de
-confirmação fica pronta no cartão para enviar pelo WhatsApp.
+aparece com o selo "✍️ Lançado no painel". Na sacola aparece
+"📲 Avisar cliente", com a mensagem pronta e o link de
+acompanhamento. Nada do cliente fica guardado no aparelho.
 
 3.4 Rejeitar ou cancelar
 ------------------------
@@ -418,7 +421,10 @@ Excluir um cupom não muda os pedidos que já o usaram.
 Aba "Cupons" > "🏷️ Descontos automáticos". Não precisam de
 código: valem sozinhos no cardápio.
 
-1. Desconto: "% do preço" ou "R$ por item".
+1. Desconto: "% do preço", "R$ por item" ou "🚚 Frete grátis".
+   No frete grátis, informe o pedido mínimo (R$ 0 = qualquer
+   pedido de entrega); ele vale para o pedido inteiro, sem lista
+   de produtos.
 2. Aplica em: "🏪 Loja toda" ou "🧁 Produtos escolhidos" (use
    "Buscar produto" para marcar).
 3. Loja: uma loja ou todas.
@@ -436,7 +442,10 @@ Regras:
 - Se dois descontos valem para o mesmo item, fica o MAIOR (eles
   não somam).
 - O cupom é aplicado depois, sobre o valor já com a promoção.
-- O frete nunca tem desconto.
+- Cupom e desconto nunca mexem no frete. Só a promoção
+  "🚚 Frete grátis" zera o frete: na entrega, quando os produtos
+  (já com as promoções, antes do cupom) chegam ao pedido mínimo.
+  A sacola mostra "Faltam R$ X para o frete grátis".
 - Status na lista: no ar, agendado, fora do dia, pausado ou
   encerrado.
 
