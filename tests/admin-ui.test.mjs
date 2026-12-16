@@ -1342,9 +1342,16 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   }];
   const requests = [];
   const purgeBodies = [];
+  const driveBodies = [];
   let purgeFails = false;
+  let driveAnswer = { saved: true, name: 'fechamento_caixa_12_1905.xlsx', path: 'Fechamento caixa › 2026 › 12 - dezembro' };
   context.adminRequest = async (path, options) => {
     requests.push(path);
+    if (path.startsWith('/api/admin/orders/close/drive')) {
+      driveBodies.push(options.body);
+      if (driveAnswer instanceof Error) throw driveAnswer;
+      return driveAnswer;
+    }
     if (path === '/api/admin/orders/purge') {
       purgeBodies.push(JSON.parse(options.body));
       if (purgeFails) throw new Error('falha de rede');
@@ -1353,12 +1360,13 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
     return { closedAt: Date.UTC(2026, 11, 12, 22, 5), orders, pendingCount: 1 };
   };
   context.refreshOrders = async () => { context.refreshed = true; };
-  context.showFeedback = (message) => feedback.push(message);
+  const feedbackErrors = [];
+  context.showFeedback = (message, isError = false) => { feedback.push(message); feedbackErrors.push(isError); };
   const button = { disabled: false };
 
   await context.closeRegister(button);
-  // Primeiro fecha e baixa o CSV; só depois apaga exatamente aquele fechamento.
-  assert.deepEqual(requests, ['/api/admin/orders/close', '/api/admin/orders/purge']);
+  // Primeiro fecha, baixa a planilha e a envia ao Drive; só depois apaga exatamente aquele fechamento.
+  assert.deepEqual(requests, ['/api/admin/orders/close', `/api/admin/orders/close/drive?closedAt=${Date.UTC(2026, 11, 12, 22, 5)}`, '/api/admin/orders/purge']);
   assert.deepEqual(purgeBodies, [{ closedAt: Date.UTC(2026, 11, 12, 22, 5) }]);
   assert.match(context.confirmation, /APAGAR esses pedidos do banco/);
   assert.match(prompts[0][0], /Nome de quem está fechando o caixa/);
@@ -1368,6 +1376,9 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   const [blob, filename] = downloads;
   assert.equal(filename, 'fechamento-2026-12-12-1905-maria-da-silva.xlsx');
   assert.equal(blob.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  // O Drive recebe exatamente a planilha baixada.
+  assert.equal(driveBodies[0].type, blob.type);
+  assert.deepEqual([...driveBodies[0].bytes], [...blob.bytes]);
   const sheets = context.readXlsx(blob.bytes);
   assert.deepEqual([...sheets.map((sheet) => sheet.name)], ['Resumo', 'Pedidos', 'Itens', 'Produtos']);
   const [summary, ordersSheet, itemsSheet, productsSheet] = sheets.map((sheet) => sheet.rows.map((row) => [...row]));
@@ -1392,7 +1403,24 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   // Produtos: só os aprovados.
   assert.deepEqual([...productsSheet.slice(1).map((row) => [row[0], row[2]])], [['Bolo · Médio', 2]]);
   assert.match(feedback.at(-1), /apagados do banco\. 1 pedido\(s\) pendente/);
-  assert.match(feedback.at(-1), /Caixa fechado por Maria da Silva: 2 pedido\(s\) na planilha, 1 aprovado\(s\) somando R\$\s*98,75\. Os pedidos foram apagados do banco\. 1 pedido\(s\) pendente/);
+  assert.match(feedback.at(-1), /Caixa fechado por Maria da Silva: 2 pedido\(s\) na planilha, 1 aprovado\(s\) somando R\$\s*98,75\. Salva no Drive em Fechamento caixa › 2026 › 12 - dezembro\. Os pedidos foram apagados do banco\. 1 pedido\(s\) pendente/);
+  assert.equal(feedbackErrors.at(-1), false);
+
+  // Drive falhou: os pedidos são apagados mesmo assim, e o aviso (de erro) manda guardar o arquivo.
+  driveAnswer = new Error('O Google Drive recusou o envio (500).');
+  requests.length = 0;
+  await context.closeRegister(button);
+  assert.equal(requests.at(-1), '/api/admin/orders/purge');
+  assert.match(feedback.at(-1), /Planilha baixada, mas não foi para o Drive: O Google Drive recusou o envio \(500\)\. Guarde o arquivo baixado\./);
+  assert.match(feedback.at(-1), /Os pedidos foram apagados do banco/);
+  assert.equal(feedbackErrors.at(-1), true);
+
+  // Sem o Google conectado: nada a mais no aviso.
+  driveAnswer = { saved: false };
+  await context.closeRegister(button);
+  assert.doesNotMatch(feedback.at(-1), /Drive/);
+  assert.equal(feedbackErrors.at(-1), false);
+  driveAnswer = { saved: true, name: 'x.xlsx', path: 'Fechamento caixa › 2026 › 12 - dezembro' };
   assert.equal(context.refreshed, true);
   assert.equal(button.disabled, false);
 

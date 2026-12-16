@@ -821,7 +821,23 @@ function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.now() } =
   return [summary, ordersSheet, itemsSheet, productsSheet];
 }
 
-/** Baixa a planilha (.xlsx) dos pedidos decididos e depois os apaga do banco. */
+/**
+ * Envia a planilha do fechamento para "Fechamento caixa / ano / mês" no Google Drive.
+ * Devolve `{ saved, path }`, `{ saved: false }` (Google não conectado) ou `{ error }`: nunca interrompe o fechamento.
+ */
+async function sendClosingToDrive(bytes, closedAt) {
+  try {
+    return await adminRequest(`/api/admin/orders/close/drive?closedAt=${closedAt}`, {
+      method: 'POST',
+      body: new Blob([bytes], { type: XLSX_MIME }),
+    });
+  } catch (error) {
+    const message = String(error.message || 'falha de rede').trim();
+    return { error: /[.!?]$/.test(message) ? message : `${message}.` };
+  }
+}
+
+/** Baixa a planilha (.xlsx) dos pedidos decididos, salva uma cópia no Drive e depois os apaga do banco. */
 async function closeRegister(button) {
   const lastCashier = globalThis.localStorage?.getItem('labolaria-cashier-name') || '';
   const typed = window.prompt('Nome de quem está fechando o caixa:', lastCashier);
@@ -845,18 +861,23 @@ async function closeRegister(button) {
     const when = brasiliaParts(result.closedAt);
     const cashierSlug = cashier.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const workbook = buildXlsx(closingWorkbookSheets(result.orders, { cashier, closedAt: result.closedAt }));
     downloadBinaryFile(
       `fechamento-${when.year}-${when.month}-${when.day}-${when.hour}${when.minute}${cashierSlug ? `-${cashierSlug}` : ''}.xlsx`,
-      buildXlsx(closingWorkbookSheets(result.orders, { cashier, closedAt: result.closedAt })),
+      workbook,
     );
+    const drive = await sendClosingToDrive(workbook, result.closedAt);
+    const driveNote = drive.error
+      ? ` Planilha baixada, mas não foi para o Drive: ${drive.error} Guarde o arquivo baixado.`
+      : (drive.saved ? ` Salva no Drive em ${drive.path}.` : '');
     const approved = result.orders.filter((order) => order.status === 'approved');
     const approvedTotal = approved.reduce((sum, order) => sum + orderTotalCents(order), 0);
-    const summary = `Caixa fechado por ${cashier}: ${result.orders.length} pedido(s) na planilha, ${approved.length} aprovado(s) somando ${formatAdminCurrency(approvedTotal)}.`;
-    // Só depois de a planilha ser gerada: apaga do banco exatamente os pedidos deste fechamento.
-    // Se falhar, eles continuam marcados e entram de novo no próximo fechamento.
+    const summary = `Caixa fechado por ${cashier}: ${result.orders.length} pedido(s) na planilha, ${approved.length} aprovado(s) somando ${formatAdminCurrency(approvedTotal)}.${driveNote}`;
+    // Só depois de a planilha ser baixada (e enviada ao Drive, dando certo ou não): apaga do banco
+    // exatamente os pedidos deste fechamento. Se falhar, eles entram de novo no próximo fechamento.
     try {
       await adminRequest('/api/admin/orders/purge', { method: 'POST', body: JSON.stringify({ closedAt: result.closedAt }) });
-      showFeedback(`${summary} Os pedidos foram apagados do banco.${pendingNote}`);
+      showFeedback(`${summary} Os pedidos foram apagados do banco.${pendingNote}`, Boolean(drive.error));
     } catch (error) {
       showFeedback(`${summary} Mas não foi possível apagá-los do banco (${error.message}); eles entram de novo no próximo fechamento.${pendingNote}`, true);
     }
