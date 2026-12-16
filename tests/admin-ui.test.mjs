@@ -2579,7 +2579,8 @@ test('menu promotions: best price per item, store, period and weekday, and the P
   assert.match(context.promoValueLabel(cenoura.promo), /^-R\$\s8$/);
   assert.equal(context.promoValueLabel({ discountType: 'percent', discountValue: 15 }), '-15%');
 
-  vm.runInContext("promocoes = promocoes.filter((p) => p.id === 'carrot'); rebuildCategorias()", context);
+  // rebuildCategorias e filteredBolos usam o relógio de verdade: sem prazo, o teste não depende da hora em que roda.
+  vm.runInContext("promocoes = promocoes.filter((p) => p.id === 'carrot').map((p) => ({ ...p, endsAt: null })); rebuildCategorias()", context);
   assert.deepEqual([...vm.runInContext('categorias', context)].map((c) => c.id), ['todos', 'promocoes', 'bolos']);
   vm.runInContext("state.categoria = 'promocoes'", context);
   assert.deepEqual([...context.filteredBolos()].map((b) => b.id), ['cake-1']);
