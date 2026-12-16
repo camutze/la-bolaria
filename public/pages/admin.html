@@ -421,6 +421,8 @@
               <option value="">Todas as categorias</option>
             </select>
           </div>
+          <!-- Cardápio por loja (catalog.js: renderProductUnitFilter); só com duas lojas ou mais. -->
+          <div id="product-unit-filter" role="group" aria-label="Filtrar por loja" class="mt-2 hidden flex flex-wrap gap-2"></div>
           <p id="product-search-count" class="mt-2 text-xs text-bolaria-forest/60" aria-live="polite"></p>
           <div id="product-list" class="mt-2 divide-y divide-bolaria-sage/15"></div>
         </section>
@@ -435,6 +437,13 @@
               <label class="block text-sm font-semibold">Categoria
                 <select name="categoria" required class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal"></select>
               </label>
+              <!-- Cardápio por loja: em quais lojas o produto aparece (catalog.js: readProductUnits). -->
+              <fieldset id="product-units" class="rounded-xl border border-bolaria-sage/30 p-3">
+                <legend class="px-1 text-sm font-semibold">Aparece em</legend>
+                <label class="flex items-center gap-2 text-sm"><input type="radio" name="lojasModo" value="todas" checked class="h-4 w-4 accent-bolaria-olive" /> Todas as lojas <span class="text-xs text-bolaria-forest/60">(lojas novas também)</span></label>
+                <label class="mt-1 flex items-center gap-2 text-sm"><input type="radio" name="lojasModo" value="algumas" class="h-4 w-4 accent-bolaria-olive" /> Só nestas lojas:</label>
+                <div data-product-unit-options class="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6"></div>
+              </fieldset>
               <label class="block text-sm font-semibold">Descrição
                 <textarea name="descricao" rows="2" maxlength="500" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-normal"></textarea>
               </label>
@@ -526,16 +535,16 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
-  <script src="../script/admin/core.js?v=19"></script>
+  <script src="../script/admin/core.js?v=20"></script>
   <script src="../script/admin/sheets.js?v=1"></script>
   <script src="../script/admin/catalog.js?v=6"></script>
-  <script src="../script/admin/catalog-sheet.js?v=3"></script>
-  <script src="../script/admin/units.js?v=11"></script>
+  <script src="../script/admin/catalog-sheet.js?v=4"></script>
+  <script src="../script/admin/units.js?v=12"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
-  <script src="../script/admin/promotions.js?v=3"></script>
+  <script src="../script/admin/promotions.js?v=4"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=2"></script>
-  <script src="../script/admin/main.js?v=17"></script>
+  <script src="../script/admin/main.js?v=18"></script>
 </body>
 </html>

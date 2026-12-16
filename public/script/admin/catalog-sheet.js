@@ -17,20 +17,25 @@ function menuSheetProducts(products = adminState.products, categories = adminSta
 }
 
 /** Abas da planilha: "Cardápio" (uma linha por produto ou tamanho) e "Como usar". */
-function menuSheetWorkbook(products = adminState.products, categories = adminState.categories) {
+function menuSheetWorkbook(products = adminState.products, categories = adminState.categories, units = adminState.units) {
   const categoryName = new Map(categories.map((category) => [category.id, category.nome]));
+  // "Lojas" é só para leitura: a importação não a usa (as lojas mudam no formulário do produto).
+  const unitsOf = (product) => (Array.isArray(product.lojas)
+    ? units.filter((unit) => product.lojas.includes(unit.id)).map((unit) => unit.nome).join(', ') || 'Nenhuma'
+    : 'Todas');
   const rows = [];
   for (const product of menuSheetProducts(products, categories)) {
     const category = categoryName.get(product.categoria) || '';
+    const lojas = unitsOf(product);
     const sizes = product.tamanhos || [];
     if (!sizes.length) {
-      rows.push([category, product.nome, '', centsOf(product.preco), product.disponivel === false ? 'Não' : 'Sim', product.id]);
+      rows.push([category, product.nome, '', centsOf(product.preco), product.disponivel === false ? 'Não' : 'Sim', product.id, lojas]);
       continue;
     }
     // Produto com tamanhos: uma linha liga ou desliga o produto inteiro; cada tamanho tem preço próprio.
-    rows.push([category, product.nome, MENU_SHEET_ALL_SIZES, null, product.disponivel === false ? 'Não' : 'Sim', product.id]);
+    rows.push([category, product.nome, MENU_SHEET_ALL_SIZES, null, product.disponivel === false ? 'Não' : 'Sim', product.id, lojas]);
     for (const size of sizes) {
-      rows.push([category, product.nome, size.nome, centsOf(size.preco), size.disponivel === false ? 'Não' : 'Sim', `${product.id}|${size.id}`]);
+      rows.push([category, product.nome, size.nome, centsOf(size.preco), size.disponivel === false ? 'Não' : 'Sim', `${product.id}|${size.id}`, lojas]);
     }
   }
   return [
@@ -40,6 +45,7 @@ function menuSheetWorkbook(products = adminState.products, categories = adminSta
         { header: 'Categoria', width: 22 }, { header: 'Produto', width: 40 }, { header: 'Tamanho', width: 18 },
         { header: 'Preço', width: 12, type: 'money' }, { header: 'Disponível', width: 11 },
         { header: 'Código (não altere)', width: 40, type: 'code' },
+        { header: 'Lojas (só leitura)', width: 28 },
       ],
       rows,
     },
@@ -52,6 +58,7 @@ function menuSheetWorkbook(products = adminState.products, categories = adminSta
         [],
         ['1. Na aba "Cardápio", altere só as colunas Preço e Disponível (Sim ou Não).'],
         ['2. Não mude a coluna Código: é ela que liga a linha ao produto. Sem o código, o painel tenta pelo nome do produto e do tamanho.'],
+        ['   A coluna Lojas só mostra onde o produto aparece; para mudar, edite o produto no painel.'],
         [`3. Produtos com tamanhos têm uma linha "${MENU_SHEET_ALL_SIZES}": nela, Disponível liga ou desliga o produto inteiro (o preço fica em cada tamanho).`],
         ['4. Salve como .xlsx (ou .csv) e, no painel, use "Importar planilha" na aba Cardápio.'],
         ['5. O painel mostra o que vai mudar (de → para) antes de aplicar. Linhas que não existem no cardápio são ignoradas.'],

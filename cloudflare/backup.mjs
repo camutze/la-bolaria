@@ -63,9 +63,11 @@ function validBackupRows(backup) {
     admin_settings: settings,
     orders = [],
     product_variants: variants = [],
+    product_units: productUnits = [],
     coupons = [],
     promotions = [],
   } = backup.tables;
+  if (!Array.isArray(productUnits)) return 'As lojas dos produtos do backup são inválidas.';
   if (!Array.isArray(variants)) return 'Os tamanhos dos produtos do backup são inválidos.';
   if (!Array.isArray(coupons)) return 'Os cupons do backup são inválidos.';
   if (!Array.isArray(promotions)) return 'Os descontos do backup são inválidos.';
@@ -158,7 +160,19 @@ function validBackupRows(backup) {
           || product.lead_time_hours > MAX_LEAD_TIME_HOURS))) {
       return 'A encomenda de um ou mais produtos do backup é inválida.';
     }
+    if (product.all_units !== undefined && ![0, 1].includes(product.all_units)) {
+      return 'As lojas de um ou mais produtos do backup são inválidas.';
+    }
     productIds.add(product.id);
+  }
+
+  const productUnitKeys = new Set();
+  for (const row of productUnits) {
+    const key = `${row?.product_id}|${row?.unit_id}`;
+    if (!row || !productIds.has(row.product_id) || !unitIds.has(row.unit_id) || productUnitKeys.has(key)) {
+      return 'As lojas de um ou mais produtos do backup são inválidas.';
+    }
+    productUnitKeys.add(key);
   }
 
   const variantIds = new Set();
@@ -335,6 +349,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     admin_settings: settings,
     orders = [],
     product_variants: variants = [],
+    product_units: productUnits = [],
     coupons = [],
     promotions = [],
   } = backup.tables;
@@ -347,6 +362,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare('DELETE FROM orders'),
     env.DB.prepare('DELETE FROM coupons'),
     env.DB.prepare('DELETE FROM promotions'),
+    env.DB.prepare('DELETE FROM product_units'),
     env.DB.prepare('DELETE FROM product_variants'),
     env.DB.prepare('DELETE FROM products'),
     env.DB.prepare('DELETE FROM categories'),
@@ -360,11 +376,14 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO categories (id, name, icon, color, description, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\') FROM json_each(?)',
     ).bind(JSON.stringify(categories)),
     env.DB.prepare(
-      'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\') FROM json_each(?)',
+      'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1) FROM json_each(?)',
     ).bind(JSON.stringify(restoredProducts)),
     env.DB.prepare(
       'INSERT INTO product_variants (id, product_id, name, price_cents, available, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), json_extract(value, \'$.position\') FROM json_each(?)',
     ).bind(JSON.stringify(variants)),
+    env.DB.prepare(
+      'INSERT INTO product_units (product_id, unit_id) SELECT json_extract(value, \'$.product_id\'), json_extract(value, \'$.unit_id\') FROM json_each(?)',
+    ).bind(JSON.stringify(productUnits)),
     env.DB.prepare(
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
@@ -397,7 +416,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
  * `checkImages` confere no R2 se cada foto existe (o painel confere sozinho ao baixar pelo /media).
  */
 export async function collectBackup(env, { checkImages = true } = {}) {
-  const [units, categories, products, settings, orders, variants, coupons, promotions] = await Promise.all([
+  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits] = await Promise.all([
     env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
@@ -406,6 +425,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
     env.DB.prepare('SELECT * FROM product_variants ORDER BY product_id, position').all(),
     env.DB.prepare('SELECT * FROM coupons ORDER BY created_at').all(),
     env.DB.prepare('SELECT * FROM promotions ORDER BY created_at').all(),
+    env.DB.prepare('SELECT * FROM product_units ORDER BY product_id, unit_id').all(),
   ]);
   const backup = {
     format: 'la-bolaria-d1-backup',
@@ -418,6 +438,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
       admin_settings: settings.results || [],
       orders: orders.results || [],
       product_variants: variants.results || [],
+      product_units: productUnits.results || [],
       coupons: coupons.results || [],
       promotions: promotions.results || [],
     },

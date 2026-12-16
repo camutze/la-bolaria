@@ -19,6 +19,7 @@ class MockDatabase {
     this.categories = [];
     this.products = [];
     this.variants = [];
+    this.productUnits = [];
     this.orders = [];
     this.orderRateLimits = [];
     this.settings = [];
@@ -44,6 +45,11 @@ class MockDatabase {
         return values;
       },
       async all() {
+        if (query.includes('FROM product_units WHERE unit_id = ?')) {
+          const [unitId, ...ids] = values;
+          return { results: database.productUnits.filter((row) => row.unit_id === unitId && ids.includes(row.product_id)) };
+        }
+        if (query.includes('FROM product_units')) return { results: [...database.productUnits] };
         if (query.includes('FROM promotions')) {
           const rows = query.includes('WHERE active = 1')
             ? database.promotions.filter((item) => item.active === 1 && (item.ends_at == null || item.ends_at > values[0]))
@@ -165,6 +171,10 @@ class MockDatabase {
         if (query.includes('FROM orders WHERE public_code = ?')) {
           const order = database.orders.find((item) => item.public_code && item.public_code === values[0]);
           return order ? { id: order.id } : null;
+        }
+        if (query.startsWith('SELECT image_key FROM products WHERE id = ?')) {
+          const product = database.products.find((item) => item.id === values[0]);
+          return product ? { image_key: product.image_key ?? null } : null;
         }
         if (query.includes('FROM orders WHERE id = ?')) {
           const order = database.orders.find((item) => item.id === values[0]);
@@ -460,6 +470,20 @@ class MockDatabase {
     return statements.map((statement) => {
       const { query } = statement;
       const values = statement.boundValues;
+      // Cardápio por loja: "Aparece em" roda de verdade, para os testes lerem o resultado.
+      if (query.startsWith('UPDATE products SET all_units = ?')) {
+        const product = this.products.find((item) => item.id === values[1]);
+        if (product) product.all_units = values[0];
+      }
+      if (query.startsWith('DELETE FROM product_units WHERE product_id = ?')) {
+        this.productUnits = this.productUnits.filter((row) => row.product_id !== values[0]);
+      }
+      if (query.startsWith('INSERT INTO product_units (product_id, unit_id) SELECT ?, id FROM units')) {
+        const wanted = JSON.parse(values[1]);
+        for (const unit of this.units) {
+          if (wanted.includes(unit.id)) this.productUnits.push({ product_id: values[0], unit_id: unit.id });
+        }
+      }
       if (query.startsWith('INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT')) {
         const [key, value] = values;
         const existing = this.settings.find((setting) => setting.key === key);
@@ -1397,10 +1421,11 @@ test('admin can export and replace validated database backups', async () => {
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 9), [
+  assert.deepEqual(env.DB.batchQueries.slice(0, 10), [
     'DELETE FROM orders',
     'DELETE FROM coupons',
     'DELETE FROM promotions',
+    'DELETE FROM product_units',
     'DELETE FROM product_variants',
     'DELETE FROM products',
     'DELETE FROM categories',
@@ -1408,11 +1433,13 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 17);
-  assert.equal(JSON.parse(env.DB.batchStatements[9].boundValues[0])[0].slug, 'nova-loja');
-  assert.equal(JSON.parse(env.DB.batchStatements[11].boundValues[0])[0].name, 'Bolo de Cenoura');
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[12].boundValues[0]), []);
-  assert.equal(JSON.parse(env.DB.batchStatements[14].boundValues[0])[0].customer_phone, '');
+  assert.equal(env.DB.batchLength, 19);
+  assert.equal(JSON.parse(env.DB.batchStatements[10].boundValues[0])[0].slug, 'nova-loja');
+  assert.equal(JSON.parse(env.DB.batchStatements[12].boundValues[0])[0].name, 'Bolo de Cenoura');
+  assert.match(env.DB.batchStatements[12].query, /all_units\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\)/);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[13].boundValues[0]), []);
+  assert.match(env.DB.batchStatements[14].query, /^INSERT INTO product_units/);
+  assert.equal(JSON.parse(env.DB.batchStatements[16].boundValues[0])[0].customer_phone, '');
 
   const productId = backup.tables.products[0].id;
   const variant = { id: 'v-1', product_id: productId, name: 'Baby', price_cents: 2200, available: 1, position: 0 };
@@ -1429,7 +1456,26 @@ test('admin can export and replace validated database backups', async () => {
   const withSizes = await importBackup({ ...backup, tables: { ...backup.tables, product_variants: [variant] } });
   assert.equal(withSizes.status, 200);
   assert.equal((await withSizes.json()).imported.variants, 1);
-  assert.equal(JSON.parse(env.DB.batchStatements[12].boundValues[0])[0].name, 'Baby');
+  assert.equal(JSON.parse(env.DB.batchStatements[13].boundValues[0])[0].name, 'Baby');
+
+  // Cardápio por loja: as lojas de cada produto precisam existir no próprio backup.
+  const unitId = backup.tables.units[0].id;
+  const restricted = { ...backup.tables.products[0], all_units: 0 };
+  for (const [products, productUnits] of [
+    [[{ ...restricted, all_units: 2 }], []],
+    [[restricted], [{ product_id: 'missing', unit_id: unitId }]],
+    [[restricted], [{ product_id: productId, unit_id: 'missing' }]],
+    [[restricted], [{ product_id: productId, unit_id: unitId }, { product_id: productId, unit_id: unitId }]],
+    [[restricted], {}],
+  ]) {
+    const bad = await importBackup({ ...backup, tables: { ...backup.tables, products, product_units: productUnits } });
+    assert.equal(bad.status, 400);
+  }
+  const perStore = await importBackup({
+    ...backup, tables: { ...backup.tables, products: [restricted], product_units: [{ product_id: productId, unit_id: unitId }] },
+  });
+  assert.equal(perStore.status, 200);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[14].boundValues[0]), [{ product_id: productId, unit_id: unitId }]);
 });
 
 test('ZIP backup restores every included image and rejects missing photos before replacing data', async () => {
@@ -1686,6 +1732,77 @@ test('products require a non-negative price and accept zero', async () => {
   const zeroPrice = await createProduct({ ...baseProduct, preco: 0 });
   assert.equal(zeroPrice.status, 201);
   assert.equal(env.DB.batchStatements[0].boundValues[5], 0);
+});
+
+test('menu per store: a product restricted to some stores is listed with them and refused elsewhere', async () => {
+  const env = createEnv();
+  env.DB.units.push(
+    { id: 'store-1', name: 'Hauer', slug: 'hauer', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG },
+    { id: 'store-2', name: 'Centro', slug: 'centro', whatsapp: '5541999995678', schedule_config: OPEN_WEEKDAYS_CONFIG },
+  );
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0 });
+  env.DB.products.push(
+    { id: 'aaaaaaaa-0000-4000-8000-000000000001', category_id: 'bolos', name: 'Bolo de Pamonha', price_cents: 3000, available: 1, all_units: 0, position: 0 },
+    { id: 'aaaaaaaa-0000-4000-8000-000000000002', category_id: 'bolos', name: 'Bolo de Cenoura', price_cents: 2500, available: 1, all_units: 1, position: 1 },
+  );
+  const [pamonha, cenoura] = env.DB.products;
+  env.DB.productUnits.push({ product_id: pamonha.id, unit_id: 'store-2' });
+
+  const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu', { headers: { Origin: origin } }), env)).json();
+  const listed = Object.fromEntries(menu.products.map((product) => [product.id, product]));
+  assert.deepEqual(listed[pamonha.id].lojas, ['store-2']);
+  assert.equal('lojas' in listed[cenoura.id], false);
+
+  const order = (unitId, productId) => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      unitId, customerName: 'Cliente', customerPhone: '41999991234', fulfillment: 'pickup', items: [{ productId, quantity: 1 }],
+    }),
+  }), env);
+  const refused = await order('store-1', pamonha.id);
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /"Bolo de Pamonha" não está no cardápio desta loja/);
+  assert.equal((await order('store-2', pamonha.id)).status, 201);
+  assert.equal((await order('store-1', cenoura.id)).status, 201);
+
+  const coupon = await worker.fetch(new Request('https://api.example.workers.dev/api/coupons/validate', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: 'NADA', unitId: 'store-1', items: [{ productId: pamonha.id, quantity: 1 }] }),
+  }), env);
+  assert.notEqual(coupon.status, 200);
+
+  const token = await login(env);
+  const save = (path, method, body) => worker.fetch(new Request(`https://api.example.workers.dev${path}`, {
+    method,
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }), env);
+  const base = { nome: 'Bolo de Pamonha', categoria: 'bolos', descricao: '', preco: 30 };
+  assert.equal((await save(`/api/admin/products/${pamonha.id}`, 'PUT', { ...base, lojas: 'store-1' })).status, 400);
+  assert.equal((await save(`/api/admin/products/${pamonha.id}`, 'PUT', { ...base, lojas: [1] })).status, 400);
+
+  // "Só nestas": lojas que não existem são ignoradas.
+  assert.equal((await save(`/api/admin/products/${pamonha.id}`, 'PUT', { ...base, lojas: ['store-1', 'store-2', 'store-x'] })).status, 200);
+  assert.equal(pamonha.all_units, 0);
+  assert.deepEqual(env.DB.productUnits.map((row) => row.unit_id).sort(), ['store-1', 'store-2']);
+  // Todas as lojas: null.
+  assert.equal((await save(`/api/admin/products/${pamonha.id}`, 'PUT', { ...base, lojas: null })).status, 200);
+  assert.equal(pamonha.all_units, 1);
+  assert.deepEqual(env.DB.productUnits, []);
+  // Sem o campo, nada muda.
+  await save(`/api/admin/products/${pamonha.id}`, 'PUT', { ...base, lojas: [] });
+  assert.equal(pamonha.all_units, 0);
+  await save(`/api/admin/products/${pamonha.id}`, 'PUT', base);
+  assert.equal(pamonha.all_units, 0);
+  assert.ok(!env.DB.batchQueries.some((query) => query.includes('all_units')));
+
+  // Produto novo com "Só nestas".
+  const created = await save('/api/admin/products', 'POST', { ...base, nome: 'Broa', lojas: ['store-2'] });
+  assert.equal(created.status, 201);
+  const insert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO product_units'));
+  assert.deepEqual(JSON.parse(insert.boundValues[1]), ['store-2']);
 });
 
 test('products with sizes store each size price and use the lowest as the starting price', async () => {
@@ -2182,7 +2299,8 @@ test('admin can delete a store without orders and gets 409 when orders exist', a
     assert.equal(deleted.status, 200);
     assert.equal(db.units.some((unit) => unit.id === 'unit-empty'), false);
     assert.deepEqual(db.batchQueries, [
-      'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
+      'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?',
+      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
     ]);
     assert.deepEqual(deletedCacheUrls, ['https://api.example.workers.dev/api/menu']);
   } finally {

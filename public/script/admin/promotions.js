@@ -181,7 +181,12 @@ function renderPromotionProductPicker() {
   const list = admin$('#promotion-product-list');
   if (!list) return;
   const query = normalizeText(adminState.promotionProductQuery);
-  const products = adminState.products.filter((product) => !query || normalizeText(product.nome).includes(query));
+  // Cardápio por loja: com uma loja escolhida, só os produtos dela (e os já marcados, com aviso).
+  const form = admin$('#promotion-form');
+  const unitId = form ? promotionField(form, 'unitId')?.value || '' : '';
+  const outsideUnit = (product) => Boolean(unitId) && !productInUnit(product, unitId);
+  const products = adminState.products.filter((product) => (!query || normalizeText(product.nome).includes(query))
+    && (!outsideUnit(product) || adminState.promotionProductIds.has(product.id)));
   const groups = adminState.categories
     .map((category) => ({ category, items: products.filter((product) => product.categoria === category.id) }))
     .filter((group) => group.items.length);
@@ -192,7 +197,7 @@ function renderPromotionProductPicker() {
     ${items.map((product) => `
       <label class="promotion-picker__item">
         <input type="checkbox" data-promotion-product="${escapeAdminHtml(product.id)}" ${adminState.promotionProductIds.has(product.id) ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" />
-        <span class="min-w-0 flex-1 truncate">${escapeAdminHtml(product.nome)}</span>
+        <span class="min-w-0 flex-1 truncate">${escapeAdminHtml(product.nome)}${outsideUnit(product) ? ' <span class="text-xs font-semibold text-red-700">⚠️ não está nesta loja</span>' : ''}</span>
         <span class="shrink-0 text-xs text-bolaria-forest/60">${Number.isFinite(product.preco) ? escapeAdminHtml(formatAdminCurrency(Math.round(product.preco * 100))) : ''}${product.tamanhos?.length ? ' ou mais' : ''}</span>
       </label>`).join('')}`).join('')
     : '<p class="p-3 text-sm text-bolaria-forest/60">Nenhum produto encontrado.</p>';
@@ -390,6 +395,7 @@ function setupPromotionForm() {
       else adminState.promotionProductIds.delete(box.dataset.promotionProduct);
       renderPromotionProductCount(); // sem redesenhar a lista: ela não pula enquanto se marca
     }
+    if (event.target.name === 'unitId') renderPromotionProductPicker();
     updatePromotionForm(form);
   });
   admin$('#promotion-product-search').addEventListener('input', (event) => {

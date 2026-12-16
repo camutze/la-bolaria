@@ -42,7 +42,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 
 - **Lojas e catálogo:**
   - Lojas e slugs são cadastrados no painel; `/` lista só as lojas existentes.
-  - Todas as lojas compartilham categorias, produtos, preços e disponibilidade.
+  - Todas as lojas compartilham categorias, preços e disponibilidade. **Cardápio por loja** (desde 16/12/2026, migration 0020): cada produto aparece em todas as lojas (`products.all_units = 1`, o padrão, que vale também para lojas novas) ou só nas lojas de `product_units`. O `/api/menu` leva `lojas` (lista de ids) só nos produtos restritos, e o cardápio filtra pela loja aberta (`productInUnit`), escondendo categorias vazias; o Worker recusa com 409 o pedido (e o cupom) de produto fora da loja. No painel: "Aparece em" no formulário do produto (`lojas: null` = todas; lista, mesmo vazia, = só nestas; sem o campo, não muda), botões de loja acima da lista (`labolaria-product-unit-filter`), selo "Só em …" ou "Não aparece em nenhuma loja", coluna "Lojas (só leitura)" na planilha de preços e, no formulário do desconto automático, a busca mostra só os produtos da loja escolhida. Apagar uma loja limpa o `product_units` dela e avisa dos produtos que ficariam sem loja.
   - Links e configurações são próprios de cada loja.
 - **Linktree e cardápio:**
   - O Linktree é um template único e abre o cardápio com `?unidade=<id da loja>`.
@@ -207,7 +207,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - Exportar: `GET /api/admin/backup/data` devolve `{backup, imageKeys}`, e o navegador baixa cada foto pelo `/media` (com cache), 6 por vez.
   - Importar: o navegador abre o ZIP e confere se cada foto dos produtos está nele. Depois envia cada foto (`PUT /api/admin/backup/import/image?ext=webp`, até 5 MB, com conferência da assinatura do arquivo e chave nova no R2) e, por fim, `POST /api/admin/backup/import/apply {backup, images: {chave antiga: chave nova}}`. Se algo falhar, `POST /api/admin/backup/import/discard {keys}` apaga as fotos enviadas que nenhum produto usa. JSON antigo (sem fotos) vai direto ao `apply`.
   - `GET /api/admin/backup/export` e `POST /api/admin/backup/import` (ZIP inteiro no Worker) continuam para os testes e scripts, mas **não funcionam em produção** no plano grátis. Não volte o painel para elas.
-- Formato atual: versão 7 (com cupons, o desconto dos pedidos, os descontos automáticos, desde a 0018 a etapa e o código público dos pedidos e, desde a 0019, o frete fixo das lojas, conferidos na importação); também importa as versões 1 a 6.
+- Formato atual: versão 7 (com cupons, o desconto dos pedidos, os descontos automáticos, desde a 0018 a etapa e o código público dos pedidos , desde a 0019, o frete fixo das lojas e, desde a 0020, as lojas de cada produto (`product_units`), conferidos na importação); também importa as versões 1 a 6.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
 **Google Drive e Agenda** ([cloudflare/google.mjs](./cloudflare/google.mjs), [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs) e [cloudflare/drive-closing.mjs](./cloudflare/drive-closing.mjs), migration 0017)

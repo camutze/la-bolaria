@@ -281,6 +281,11 @@ um ícone e uma cor, usados nos produtos sem foto.
 ----------------
 1. Clique em "Adicionar produto".
 2. Preencha nome, categoria, descrição e preço.
+   Em "Aparece em", deixe "Todas as lojas" (vale também para lojas
+   novas) ou escolha "Só nestas lojas" e marque as lojas. Preço,
+   tamanhos, foto e disponibilidade são os mesmos em todas.
+   Com duas lojas ou mais, os botões com o nome de cada loja, acima
+   da lista, mostram só os produtos daquela loja.
 3. Foto (opcional): JPG, PNG ou WebP de até 5 MB. O painel
    converte sozinho. "Remover foto" tira a foto.
 4. Marque "Sob encomenda" se o cliente precisar escolher data e

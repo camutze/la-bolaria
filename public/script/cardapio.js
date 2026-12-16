@@ -850,7 +850,7 @@ async function loadRemoteMenu() {
     if (!resolveUnit()) return;
     menuCategorias = menu.categories;
     promocoes = Array.isArray(menu.promotions) ? menu.promotions.filter(isValidPromotion) : [];
-    bolos = menu.products.filter((product) => isValidPrice(product.preco));
+    bolos = menu.products.filter((product) => isValidPrice(product.preco) && productInUnit(product, state.unidadeId));
     rebuildCategorias();
     state.sacola = loadBag();
     loadCoupon();
@@ -1049,9 +1049,16 @@ function openPromotion(promoId) {
 }
 
 /** Todos + Promoções (só com desconto no ar) + as categorias cadastradas. */
+/** Cardápio por loja: sem `lojas`, o produto aparece em todas; com a lista, só nas lojas dela. */
+function productInUnit(product, unitId) {
+  return !Array.isArray(product.lojas) || product.lojas.includes(unitId);
+}
+
 function rebuildCategorias() {
   const hasPromo = bolos.some((bolo) => productHasPromotion(bolo));
-  categorias = [CATEGORIA_TODOS, ...(hasPromo ? [CATEGORIA_PROMO] : []), ...menuCategorias];
+  // Categoria sem nenhum produto nesta loja não aparece.
+  const used = new Set(bolos.map((bolo) => bolo.categoria));
+  categorias = [CATEGORIA_TODOS, ...(hasPromo ? [CATEGORIA_PROMO] : []), ...menuCategorias.filter((c) => used.has(c.id))];
 }
 
 function bagPromotionSavingsCents() {

@@ -89,7 +89,7 @@ function variantForClient(row) {
   };
 }
 
-function productForClient(row, apiOrigin, variants = []) {
+function productForClient(row, apiOrigin, variants = [], unitIds = []) {
   let tags = [];
   try { tags = JSON.parse(row.tags || '[]'); } catch { console.error('Invalid product tags JSON', row.id); }
   const imageName = typeof row.image_key === 'string' && row.image_key.startsWith('products/')
@@ -108,7 +108,43 @@ function productForClient(row, apiOrigin, variants = []) {
     tamanhos: variants.map(variantForClient),
     sobEncomenda: row.made_to_order === 1,
     antecedenciaHoras: row.lead_time_hours ?? null,
+    // Só nos produtos restritos a algumas lojas; sem o campo, o produto aparece em todas.
+    ...(row.all_units === 0 ? { lojas: unitIds } : {}),
   };
+}
+
+/** Lojas de cada produto restrito: Map(product_id → [unit_id]). */
+export function groupProductUnits(rows) {
+  const byProduct = new Map();
+  for (const row of rows || []) {
+    if (!byProduct.has(row.product_id)) byProduct.set(row.product_id, []);
+    byProduct.get(row.product_id).push(row.unit_id);
+  }
+  return byProduct;
+}
+
+const MAX_PRODUCT_UNITS = 100;
+
+/** body.lojas: undefined (não muda; produto novo = todas), null (todas) ou lista de ids de loja. */
+function validateProductUnits(value) {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length > MAX_PRODUCT_UNITS
+    || value.some((id) => typeof id !== 'string' || !id || id.length > 100)) {
+    return 'Escolha as lojas em que o produto aparece.';
+  }
+  return null;
+}
+
+/** Grava "Aparece em": all_units e a lista de lojas (só lojas que existem). */
+function productUnitStatements(env, productId, value) {
+  const restricted = Array.isArray(value);
+  return [
+    env.DB.prepare('UPDATE products SET all_units = ? WHERE id = ?').bind(restricted ? 0 : 1, productId),
+    env.DB.prepare('DELETE FROM product_units WHERE product_id = ?').bind(productId),
+    ...(restricted && value.length ? [env.DB.prepare(
+      'INSERT INTO product_units (product_id, unit_id) SELECT ?, id FROM units WHERE id IN (SELECT value FROM json_each(?))',
+    ).bind(productId, JSON.stringify([...new Set(value)]))] : []),
+  ];
 }
 
 export function groupVariants(rows) {
@@ -121,14 +157,16 @@ export function groupVariants(rows) {
 }
 
 export async function getMenu(env, apiOrigin) {
-  const [categoryResult, productResult, unitResult, variantResult, promotions] = await Promise.all([
+  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult] = await Promise.all([
     env.DB.prepare('SELECT id, name, icon, color, description, position FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, product_id, name, price_cents, available, position FROM product_variants ORDER BY position, name').all(),
     loadCurrentPromotions(env),
+    env.DB.prepare('SELECT product_id, unit_id FROM product_units ORDER BY product_id, unit_id').all(),
   ]);
   const variantsByProduct = groupVariants(variantResult.results);
+  const unitsByProduct = groupProductUnits(productUnitResult.results);
   return {
     categories: (categoryResult.results || []).map((row) => ({
       id: row.id,
@@ -138,7 +176,7 @@ export async function getMenu(env, apiOrigin) {
       descricao: row.description,
     })),
     products: (productResult.results || []).map((row) =>
-      productForClient(row, apiOrigin, variantsByProduct.get(row.id))),
+      productForClient(row, apiOrigin, variantsByProduct.get(row.id), unitsByProduct.get(row.id))),
     units: (unitResult.results || []).map((row) => {
       let customLinks = [];
       try { customLinks = JSON.parse(row.custom_links || '[]'); } catch { console.error('Invalid custom store links JSON', row.id); }
@@ -205,7 +243,7 @@ function validateProduct(body) {
       && body.antecedenciaHoras <= MAX_LEAD_TIME_HOURS)) {
     return `A antecedência do produto deve ser um número inteiro de 0 a ${MAX_LEAD_TIME_HOURS} horas, ou vazia para usar a da loja.`;
   }
-  return null;
+  return validateProductUnits(body.lojas);
 }
 
 function validPrice(value) {
@@ -386,6 +424,7 @@ export async function handleCatalogAdmin(request, env, url, origin) {
         body.categoria,
       ),
       ...insertVariantStatements(env, id, variants),
+      ...(body.lojas !== undefined ? productUnitStatements(env, id, body.lojas) : []),
     ]);
     await invalidateMenuCache(url.origin);
     return responseJson({ id }, 201, origin);
@@ -440,6 +479,7 @@ export async function handleCatalogAdmin(request, env, url, origin) {
       ),
       env.DB.prepare('DELETE FROM product_variants WHERE product_id = ?').bind(productMatch[1]),
       ...insertVariantStatements(env, productMatch[1], variants),
+      ...(body.lojas !== undefined ? productUnitStatements(env, productMatch[1], body.lojas) : []),
     ]);
     if (current.image_key && current.image_key !== body.imageKey) await env.IMAGES.delete(current.image_key);
     await invalidateMenuCache(url.origin);

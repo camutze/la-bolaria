@@ -169,18 +169,28 @@ function normalizeCustomerPhone(value) {
 async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   const ids = [...new Set(items.map((item) => item.productId))];
   const placeholders = ids.map(() => '?').join(', ');
-  const [result, variantResult, promotions] = await Promise.all([
+  const [result, variantResult, promotions, unitProductResult] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, name, price_cents, available, made_to_order, lead_time_hours FROM products WHERE id IN (${placeholders})`,
+      `SELECT id, name, price_cents, available, made_to_order, lead_time_hours, all_units FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
     env.DB.prepare(
       `SELECT id, product_id, name, price_cents, available FROM product_variants WHERE product_id IN (${placeholders})`,
     ).bind(...ids).all(),
     loadCurrentPromotions(env, now),
+    unitId
+      ? env.DB.prepare(`SELECT product_id FROM product_units WHERE unit_id = ? AND product_id IN (${placeholders})`)
+        .bind(unitId, ...ids).all()
+      : { results: [] },
   ]);
   const products = new Map((result.results || []).map((product) => [product.id, product]));
   if (products.size !== ids.length) {
     return { error: 'Um ou mais produtos não estão mais disponíveis no cardápio.' };
+  }
+  // Cardápio por loja: produto restrito só pode ser pedido nas lojas dele.
+  const inUnit = new Set((unitProductResult.results || []).map((row) => row.product_id));
+  if (unitId) {
+    const outside = [...products.values()].find((product) => product.all_units === 0 && !inUnit.has(product.id));
+    if (outside) return { error: `O produto "${outside.name}" não está no cardápio desta loja.` };
   }
   const variantsByProduct = groupVariants(variantResult.results);
   const snapshots = [];

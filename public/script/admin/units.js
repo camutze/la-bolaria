@@ -355,7 +355,13 @@ async function createUnit(event) {
 async function deleteUnit(unitId) {
   const unit = adminState.units.find((item) => item.id === unitId);
   if (!unit) return;
-  const typedName = window.prompt(`Para confirmar a exclusão permanente, digite o nome exato da loja: "${unit.nome}"`);
+  // Cardápio por loja: produtos marcados só para esta loja deixam de aparecer em qualquer cardápio.
+  const onlyHere = adminState.products.filter((product) => Array.isArray(product.lojas)
+    && product.lojas.length === 1 && product.lojas[0] === unit.id);
+  const productsNote = onlyHere.length
+    ? `\n\n⚠️ ${onlyHere.length} produto(s) aparecem só nesta loja e ficarão sem loja: ${onlyHere.slice(0, 5).map((product) => product.nome).join(', ')}${onlyHere.length > 5 ? '…' : ''}.`
+    : '';
+  const typedName = window.prompt(`Para confirmar a exclusão permanente, digite o nome exato da loja: "${unit.nome}"${productsNote}`);
   if (typedName === null) return;
   // Ignora espaços nas pontas e maiúsculas ("hauer" confirma "HAUER"), comuns no celular.
   if (typedName.trim().toLocaleLowerCase('pt-BR') !== unit.nome.trim().toLocaleLowerCase('pt-BR')) {

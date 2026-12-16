@@ -41,6 +41,7 @@ const adminState = {
   editingProductId: '',
   productQuery: '',
   productCategoryFilter: '',
+  productUnitFilter: '', // loja escolhida nos botões da lista de produtos ('' = todas)
   imageKey: '',
   imageUrl: '',
 };

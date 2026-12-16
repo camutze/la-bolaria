@@ -289,7 +289,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (event.key === 'Enter') {
       // Enter com um único resultado abre a edição direto.
       event.preventDefault();
-      const matches = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter);
+      const matches = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);
       if (matches.length === 1) editProduct(matches[0]);
     }
   });
@@ -297,6 +297,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     adminState.productCategoryFilter = event.target.value;
     renderProductList();
   });
+  admin$('#product-unit-filter').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-product-unit-filter]');
+    if (button) selectProductUnitFilter(button.dataset.productUnitFilter);
+  });
+  admin$('#product-units').addEventListener('change', updateProductUnitsField);
   admin$('#add-size').addEventListener('click', () => {
     try { addSizeRows([{}]); } catch (error) { showFeedback(error.message, true); }
   });

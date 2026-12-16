@@ -3,11 +3,24 @@ function categoryName(id) {
   return adminState.categories.find((category) => category.id === id)?.nome || 'Categoria removida';
 }
 
+/** Cardápio por loja: sem `lojas`, o produto aparece em todas; com a lista, só nas lojas dela. */
+function productInUnit(product, unitId) {
+  return !Array.isArray(product.lojas) || product.lojas.includes(unitId);
+}
+
+/** "Só em Hauer, Centro" ou o aviso de produto sem loja; vazio quando aparece em todas. */
+function productUnitsLabel(product) {
+  if (!Array.isArray(product.lojas)) return '';
+  const names = adminState.units.filter((unit) => product.lojas.includes(unit.id)).map((unit) => unit.nome);
+  return names.length ? `Só em ${names.join(', ')}` : '⚠️ Não aparece em nenhuma loja';
+}
+
 /** Produtos que contêm todas as palavras pesquisadas (nome, descrição, etiquetas, categoria, tamanhos). */
-function filterProducts(products, query, categoryId) {
+function filterProducts(products, query, categoryId, unitId = '') {
   const words = normalizeText(query).split(/\s+/).filter(Boolean);
   return products.filter((product) => {
     if (categoryId && product.categoria !== categoryId) return false;
+    if (unitId && !productInUnit(product, unitId)) return false;
     if (!words.length) return true;
     const haystack = normalizeText([
       product.nome,
@@ -31,6 +44,63 @@ function renderProductCategoryFilter() {
   select.value = adminState.productCategoryFilter;
 }
 
+const PRODUCT_UNIT_FILTER_KEY = 'labolaria-product-unit-filter';
+
+/** Botões "Todas | Hauer | …" acima da lista de produtos (só com duas lojas ou mais), lembrados no aparelho. */
+function renderProductUnitFilter() {
+  const container = admin$('#product-unit-filter');
+  if (!container) return;
+  if (!adminState.productUnitFilter) {
+    try { adminState.productUnitFilter = localStorage.getItem(PRODUCT_UNIT_FILTER_KEY) || ''; } catch { /* sem armazenamento */ }
+  }
+  if (!adminState.units.some((unit) => unit.id === adminState.productUnitFilter)) adminState.productUnitFilter = '';
+  container.classList.toggle('hidden', adminState.units.length < 2);
+  const button = (id, label) => {
+    const selected = adminState.productUnitFilter === id;
+    return `<button type="button" data-product-unit-filter="${escapeAdminHtml(id)}" aria-pressed="${selected}" class="${selected
+      ? 'rounded-full bg-bolaria-olive px-3 py-1.5 text-xs font-semibold text-white'
+      : 'rounded-full border border-bolaria-sage px-3 py-1.5 text-xs font-semibold hover:bg-bolaria-sageLight'}">${escapeAdminHtml(label)}</button>`;
+  };
+  container.innerHTML = [button('', 'Todas as lojas'), ...adminState.units.map((unit) => button(unit.id, unit.nome))].join('');
+}
+
+function selectProductUnitFilter(unitId) {
+  adminState.productUnitFilter = unitId;
+  try { localStorage.setItem(PRODUCT_UNIT_FILTER_KEY, unitId); } catch { /* sem armazenamento */ }
+  renderProductUnitFilter();
+  renderProductList();
+}
+
+/** Caixas das lojas no formulário do produto; desligadas com "Todas as lojas". */
+function renderProductUnitOptions(selectedIds = []) {
+  const container = admin$('[data-product-unit-options]');
+  if (!container) return;
+  container.innerHTML = adminState.units.map((unit) => `
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="lojas" value="${escapeAdminHtml(unit.id)}" ${selectedIds.includes(unit.id) ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> ${escapeAdminHtml(unit.nome)}</label>
+  `).join('') || '<p class="text-xs text-bolaria-forest/60">Cadastre uma loja em "Lojas e backup".</p>';
+  updateProductUnitsField();
+}
+
+function updateProductUnitsField() {
+  const form = admin$('#product-form');
+  const some = form?.querySelector('input[name="lojasModo"][value="algumas"]')?.checked === true;
+  for (const box of form?.querySelectorAll('input[name="lojas"]') || []) box.disabled = !some;
+}
+
+function setProductUnitsMode(lojas) {
+  const form = admin$('#product-form');
+  const restricted = Array.isArray(lojas);
+  const radio = form?.querySelector(`input[name="lojasModo"][value="${restricted ? 'algumas' : 'todas'}"]`);
+  if (radio) radio.checked = true;
+  renderProductUnitOptions(restricted ? lojas : []);
+}
+
+/** null = todas as lojas; lista = só nas lojas marcadas (pode ficar vazia, com confirmação). */
+function readProductUnits(form) {
+  if (form.querySelector('input[name="lojasModo"][value="algumas"]')?.checked !== true) return null;
+  return [...form.querySelectorAll('input[name="lojas"]:checked')].map((box) => box.value);
+}
+
 function renderProductList() {
   const list = admin$('#product-list');
   const count = admin$('#product-search-count');
@@ -39,8 +109,8 @@ function renderProductList() {
     if (count) count.textContent = '';
     return;
   }
-  const products = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter);
-  const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter);
+  const products = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);
+  const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter);
   if (count) {
     count.textContent = filtering
       ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 ? ' · Enter abre a edição' : ''}`
@@ -57,7 +127,7 @@ function renderProductList() {
       </div>
       <div class="min-w-0 flex-1">
         <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}</p>
-        <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${product.sobEncomenda ? ' · Sob encomenda' : ''}<span data-product-availability> · ${product.disponivel ? 'Disponível' : 'Indisponível'}</span></p>
+        <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${product.sobEncomenda ? ' · Sob encomenda' : ''}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}<span data-product-availability> · ${product.disponivel ? 'Disponível' : 'Indisponível'}</span></p>
       </div>
       <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
         <button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>
@@ -171,6 +241,10 @@ function applyMenu(menu) {
   renderCategoryOptions();
   renderCategoryList();
   renderProductCategoryFilter();
+  renderProductUnitFilter();
+  // Lojas novas ou renomeadas entram no formulário sem perder o que já foi marcado.
+  const productForm = admin$('#product-form');
+  renderProductUnitOptions(productForm ? readProductUnits(productForm) || [] : []);
   renderProductList();
   renderUnitList();
   admin$('#empty-catalog').classList.toggle('hidden', adminState.products.length > 0);
@@ -204,6 +278,7 @@ function resetProductForm() {
   admin$('#image-preview').classList.add('hidden');
   admin$('#image-preview img').removeAttribute('src');
   renderSizeRows();
+  setProductUnitsMode(null);
   updateLeadTimeField();
   admin$('#new-product').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -224,6 +299,7 @@ function editProduct(product) {
   updateLeadTimeField();
   form.elements.namedItem('image').value = '';
   renderSizeRows(product.tamanhos || []);
+  setProductUnitsMode(product.lojas);
   admin$('#product-form-title').textContent = 'Editar produto';
   admin$('#cancel-product-edit').classList.remove('hidden');
   admin$('#image-preview').classList.toggle('hidden', !adminState.imageUrl);
@@ -323,6 +399,9 @@ async function saveProduct(event) {
   const form = event.currentTarget;
   const tamanhos = collectProductSizes(readSizeRows());
   const antecedenciaHoras = readLeadTimeHours(form);
+  const lojas = readProductUnits(form);
+  if (Array.isArray(lojas) && !lojas.length
+    && !window.confirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?')) return;
   const rawPrice = adminFormValue(form, 'preco').trim();
   const parsedPrice = tamanhos.length ? Math.min(...tamanhos.map((size) => size.preco)) : Number(rawPrice);
   if (!tamanhos.length && (rawPrice === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000)) {
@@ -350,6 +429,7 @@ async function saveProduct(event) {
     disponivel: form.elements.namedItem('disponivel').checked,
     sobEncomenda: form.elements.namedItem('sobEncomenda').checked,
     antecedenciaHoras,
+    lojas,
   };
   if (adminState.editingProductId) {
     await adminRequest(`/api/admin/products/${encodeURIComponent(adminState.editingProductId)}`, {

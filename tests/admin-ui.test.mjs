@@ -410,6 +410,34 @@ test('cardapio restores priced, available bag items and shows the category icon 
   assert.match(photo, /<img src="https:\/\/cleia\.example\/media\/a\.webp"/);
 });
 
+test('cardapio shows only the products of the open store and hides categories left empty', async () => {
+  const storage = { 'labolaria-store-1:sacola': JSON.stringify({ 'p-1': 1, 'p-2': 1 }) };
+  const { context } = loadMenuScript({
+    storage,
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        units: [{ id: 'store-1', nome: 'Hauer', whatsapp: '5541999991234' }, { id: 'store-2', nome: 'Centro', whatsapp: '5541999995678' }],
+        categories: [
+          { id: 'c-1', nome: 'Bolos', icone: 'cake', cor: '#688048' },
+          { id: 'c-2', nome: 'Salgados', icone: 'sandwich', cor: '#688048' },
+        ],
+        products: [
+          { id: 'p-1', nome: 'Bolo de Cenoura', categoria: 'c-1', preco: 25, disponivel: true, imagem: '' },
+          { id: 'p-2', nome: 'Bolo de Pamonha', categoria: 'c-1', preco: 30, disponivel: true, imagem: '', lojas: ['store-2'] },
+          { id: 'p-3', nome: 'Pão de queijo', categoria: 'c-2', preco: 8, disponivel: true, imagem: '', lojas: ['store-2'] },
+          { id: 'p-4', nome: 'Broa', categoria: 'c-1', preco: 12, disponivel: true, imagem: '', lojas: ['store-1', 'store-2'] },
+        ],
+      }),
+    }),
+  });
+  await context.loadRemoteMenu();
+  assert.deepEqual([...vm.runInContext('bolos.map((b) => b.id)', context)], ['p-1', 'p-4']);
+  assert.deepEqual([...vm.runInContext('categorias.map((c) => c.id)', context)], ['todos', 'c-1']);
+  // A sacola guardada perde o produto que não é desta loja.
+  assert.equal(storage['labolaria-store-1:sacola'], JSON.stringify({ 'p-1': 1 }));
+});
+
 test('cardapio keeps one card per product and stores each chosen size separately in the bag', async () => {
   const storage = {
     'labolaria-store-1:sacola': JSON.stringify({ 'cake-1|v-baby': 1, 'cake-1|v-medio': 2, 'cake-1': 1, 'cake-1|sumiu': 1 }),
@@ -2142,11 +2170,23 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
     tags: { value: '' }, disponivel: { checked: true }, image: { value: '', files: [] },
     sobEncomenda: { checked: true }, antecedenciaHoras: { value: '48' },
   };
-  const form = { elements: { namedItem: (name) => fields[name] }, scrollIntoView() {}, reset() {} };
+  // "Aparece em": rádios Todas/Só nestas e as caixas das lojas.
+  const unitRadios = { todas: { checked: true }, algumas: { checked: false } };
+  const unitBoxes = [{ value: 'store-1', checked: false }, { value: 'store-2', checked: true }];
+  const form = {
+    elements: { namedItem: (name) => fields[name] },
+    scrollIntoView() {},
+    reset() {},
+    querySelector: (selector) => unitRadios[selector.match(/lojasModo"\]\[value="(\w+)"/)?.[1]] ?? null,
+    querySelectorAll: (selector) => (selector.includes(':checked')
+      ? unitBoxes.filter((box) => box.checked)
+      : selector.includes('name="lojas"') ? unitBoxes : []),
+  };
   const leadField = { classList: fakeClassList() };
   const stub = { classList: fakeClassList(), scrollIntoView() {}, removeAttribute() {}, querySelectorAll: () => [], innerHTML: '' };
+  let confirmAnswer = true;
   const context = loadAdminScripts({
-    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' } },
+    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' }, confirm: () => confirmAnswer },
     document: {
       addEventListener() {},
       querySelector: (selector) => ({ '#product-form': form, '#lead-time-field': leadField })[selector] ?? stub,
@@ -2164,6 +2204,7 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   const sent = JSON.parse(calls[0][1].body);
   assert.equal(sent.sobEncomenda, true);
   assert.equal(sent.antecedenciaHoras, 48);
+  assert.equal(sent.lojas, null);
 
   fields.antecedenciaHoras.value = '';
   await context.saveProduct({ preventDefault() {}, currentTarget: form });
@@ -2185,6 +2226,46 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   assert.equal(fields.sobEncomenda.checked, false);
   assert.equal(fields.antecedenciaHoras.value, '');
   assert.equal(leadField.classList.contains('hidden'), true);
+
+  // Cardápio por loja: "Só nestas lojas" manda a lista; nenhuma loja pede confirmação.
+  unitRadios.todas.checked = false;
+  unitRadios.algumas.checked = true;
+  fields.preco.value = '10'; // editProduct deixou um número no campo
+  calls.length = 0;
+  await context.saveProduct({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(JSON.parse(calls[0][1].body).lojas, ['store-2']);
+  unitBoxes[1].checked = false;
+  confirmAnswer = false;
+  await context.saveProduct({ preventDefault() {}, currentTarget: form });
+  assert.equal(calls.length, 1, 'sem loja e sem confirmação, nada é salvo');
+  confirmAnswer = true;
+  await context.saveProduct({ preventDefault() {}, currentTarget: form });
+  assert.deepEqual(JSON.parse(calls[1][1].body).lojas, []);
+
+  context.editProduct({ id: 'p3', nome: 'Pamonha', categoria: 'bolos', preco: 10, lojas: ['store-1'] });
+  assert.equal(unitRadios.algumas.checked, true);
+  assert.equal(unitBoxes[0].disabled, false);
+  unitRadios.algumas.checked = false;
+  context.editProduct({ id: 'p4', nome: 'Cenoura', categoria: 'bolos', preco: 10 });
+  assert.equal(unitRadios.todas.checked, true);
+  assert.equal(unitBoxes[0].disabled, true);
+});
+
+test('admin product list filters by store and flags products without a store', () => {
+  const context = loadAdminScripts();
+  vm.runInContext(`adminState.units = [{ id: 'store-1', nome: 'Hauer' }, { id: 'store-2', nome: 'Centro' }];
+    adminState.categories = [{ id: 'bolos', nome: 'Bolos' }];`, context);
+  const products = [
+    { id: 'a', nome: 'Cenoura', categoria: 'bolos' },
+    { id: 'b', nome: 'Pamonha', categoria: 'bolos', lojas: ['store-2'] },
+    { id: 'c', nome: 'Sumido', categoria: 'bolos', lojas: [] },
+  ];
+  assert.deepEqual(context.filterProducts(products, '', '', 'store-1').map((p) => p.id), ['a']);
+  assert.deepEqual(context.filterProducts(products, '', '', 'store-2').map((p) => p.id), ['a', 'b']);
+  assert.deepEqual(context.filterProducts(products, '', '').map((p) => p.id), ['a', 'b', 'c']);
+  assert.equal(context.productUnitsLabel(products[0]), '');
+  assert.equal(context.productUnitsLabel(products[1]), 'Só em Centro');
+  assert.match(context.productUnitsLabel(products[2]), /não aparece em nenhuma loja/i);
 });
 
 test('T20: the store agenda form builds the Worker JSON and shows Worker errors', async () => {
@@ -2807,22 +2888,22 @@ test('menu sheet: export, edit in Excel and import back with a reviewed plan; un
   const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null } });
   const categories = [{ id: 'bolos', nome: 'Bolos' }, { id: 'salgados', nome: 'Salgados' }];
   const products = [
-    { id: 'broa', nome: 'Broa', categoria: 'salgados', preco: 12, disponivel: true, tamanhos: [] },
+    { id: 'broa', nome: 'Broa', categoria: 'salgados', preco: 12, disponivel: true, tamanhos: [], lojas: ['store-2'] },
     { id: 'cenoura', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 40, disponivel: true, tamanhos: [
       { id: 'v-p', nome: 'Pequeno', preco: 40, disponivel: true },
       { id: 'v-m', nome: 'Médio', preco: 60, disponivel: false },
     ] },
   ];
-  const workbook = context.menuSheetWorkbook(products, categories);
+  const workbook = context.menuSheetWorkbook(products, categories, [{ id: 'store-1', nome: 'Hauer' }, { id: 'store-2', nome: 'Centro' }]);
   const [sheet] = context.readXlsx(context.buildXlsx(workbook));
   const rows = sheet.rows.map((row) => [...row]);
   // Ordem das categorias; produto com tamanhos tem a linha "Todos os tamanhos" sem preço.
   assert.deepEqual(JSON.parse(JSON.stringify(rows)), [
-    ['Categoria', 'Produto', 'Tamanho', 'Preço', 'Disponível', 'Código (não altere)'],
-    ['Bolos', 'Bolo de Cenoura', 'Todos os tamanhos', '', 'Sim', 'cenoura'],
-    ['Bolos', 'Bolo de Cenoura', 'Pequeno', 40, 'Sim', 'cenoura|v-p'],
-    ['Bolos', 'Bolo de Cenoura', 'Médio', 60, 'Não', 'cenoura|v-m'],
-    ['Salgados', 'Broa', '', 12, 'Sim', 'broa'],
+    ['Categoria', 'Produto', 'Tamanho', 'Preço', 'Disponível', 'Código (não altere)', 'Lojas (só leitura)'],
+    ['Bolos', 'Bolo de Cenoura', 'Todos os tamanhos', '', 'Sim', 'cenoura', 'Todas'],
+    ['Bolos', 'Bolo de Cenoura', 'Pequeno', 40, 'Sim', 'cenoura|v-p', 'Todas'],
+    ['Bolos', 'Bolo de Cenoura', 'Médio', 60, 'Não', 'cenoura|v-m', 'Todas'],
+    ['Salgados', 'Broa', '', 12, 'Sim', 'broa', 'Centro'],
   ]);
 
   // Edição: Pequeno 40 → 42 (pequena), Médio volta, Broa 12 → 20 (grande), linhas inventadas.
