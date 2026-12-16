@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 function loadScript(file, globals = {}) {
@@ -885,90 +885,14 @@ test('Linktree keeps its first actions visible on a compact mobile screen', () =
   assert.match(html, /script\/links\.js\?v=\d+/);
 });
 
-test('Linktree loads its logo effects only on the Linktree and respects reduced motion', () => {
+test('the mouse-following bubbles and logo effect were removed from the Linktree', () => {
   const html = readFileSync(new URL('../public/linktree.html', import.meta.url), 'utf8');
-  const storesHtml = readFileSync(new URL('../public/pages/stores.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
 
-  assert.match(html, /data-logo-motion/);
-  assert.match(html, /script\/logo-fx\.js\?v=\d+/);
-  assert.doesNotMatch(storesHtml, /logo-fx\.js/);
+  assert.doesNotMatch(html, /logo-fx\.js|data-logo-motion/);
+  assert.doesNotMatch(css, /--blob-translate|\.logo-motion/);
+  assert.equal(existsSync(new URL('../public/script/logo-fx.js', import.meta.url)), false);
   assert.match(css, /\.blob \{[^}]*pointer-events: none;/s);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-});
-
-test('logo effects react to pointer and touch, then reset smoothly', () => {
-  const listeners = new Map();
-  const frames = [];
-  const blob = {
-    style: { values: {}, setProperty(name, value) { this.values[name] = value; } },
-    getBoundingClientRect: () => ({ left: 40, top: 140, width: 40, height: 40 }),
-  };
-  const logo = {
-    style: { transform: '' },
-    getBoundingClientRect: () => ({ left: 40, top: 40, width: 80, height: 80 }),
-    animate(keyframes, options) {
-      this.entry = { keyframes, options, cancelled: false, cancel() { this.cancelled = true; } };
-      return this.entry;
-    },
-  };
-  const context = loadScript('../public/script/logo-fx.js', {
-    document: {
-      querySelector: () => logo,
-      querySelectorAll: () => [blob],
-    },
-    window: {
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      addEventListener(name, callback) { listeners.set(name, callback); },
-      removeEventListener(name) { listeners.delete(name); },
-    },
-    requestAnimationFrame(callback) { frames.push(callback); return frames.length; },
-    cancelAnimationFrame() {},
-  });
-
-  assert.equal(typeof context.initializeLogoEffects, 'function');
-  assert.equal(logo.entry.options.duration, 650);
-  assert.equal(listeners.get('pointermove') !== undefined, true);
-
-  listeners.get('pointermove')({ clientX: 60, clientY: 100, pointerType: 'mouse' });
-  assert.notEqual(logo.style.transform, '');
-  while (frames.length) frames.shift()();
-  assert.match(blob.style.values['--blob-translate'], /px [1-9][0-9.]*px$/);
-
-  listeners.get('pointerleave')({});
-  while (frames.length) frames.shift()();
-  assert.equal(blob.style.values['--blob-translate'], '0.00px 0.00px');
-  assert.equal(logo.style.transform, '');
-
-  listeners.get('pointerdown')({ clientX: 60, clientY: 100, pointerType: 'touch' });
-  assert.notEqual(logo.style.transform, '');
-  listeners.get('pointerup')({ pointerType: 'touch' });
-  while (frames.length) frames.shift()();
-  assert.equal(logo.style.transform, '');
-});
-
-test('logo effects stay inactive when reduced motion is requested', () => {
-  let listenerCount = 0;
-  const logo = {
-    style: { transform: '' },
-    animate() { assert.fail('Entry animation must be disabled'); },
-  };
-  const context = loadScript('../public/script/logo-fx.js', {
-    document: {
-      querySelector: () => logo,
-      querySelectorAll: () => [{ style: { setProperty() {} } }],
-    },
-    window: {
-      matchMedia: () => ({ matches: true, addEventListener() {} }),
-      addEventListener() { listenerCount += 1; },
-      removeEventListener() {},
-    },
-    requestAnimationFrame() { assert.fail('Animation frames must not be scheduled'); },
-    cancelAnimationFrame() {},
-  });
-
-  assert.equal(listenerCount, 0);
-  assert.equal(logo.style.transform, '');
 });
 
 test('Linktree renders only links with a non-empty URL', () => {
