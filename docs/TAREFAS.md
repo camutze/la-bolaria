@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 16/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0023).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0024).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -35,7 +35,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** (frete fixo, cardápio por loja, mais vendidos, lançar pedido e aviso de inauguração) foram feitos em 16/12/2026; ver o `git log` e o AGENTS. Não há item pendente sem custo e sem terceiros: os próximos dependem do aval do usuário.
+Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I1, I2, I3 (rápidos), I4, I5 e I6 (precisam de uma resposta do usuário, anotada no item).
 
 | # | Item | Tamanho | Depende de | Observação |
 |---|---|---|---|---|
@@ -52,6 +52,42 @@ Os itens de **Implementar** (frete fixo, cardápio por loja, mais vendidos, lan�
 4. **Revisar** o diff contra o plano e as "Regras de trabalho" do AGENTS.
 5. **Publicar** na ordem do AGENTS (migration que adiciona coluna antes do deploy; backup do D1 antes), conferir em produção e **apagar o item daqui**, atualizando AGENTS, Ajuda e manual.
 
+
+## Implementar
+
+### I1. Linktree: "<LOJA> · CURITIBA" legível (P)
+- Hoje: `#unit-heading` em `public/linktree.html` usa `text-bolaria-goldDark` (#916E2A) e fica bem na borda da onda verde do topo: o dourado escuro sobre o verde quase some (captura do Linktree em 16/12/2026).
+- Fazer: trocar a cor do texto para `text-bolaria-oliveDark` (os dois tracinhos ao lado continuam dourados) ou pôr o texto numa pílula creme. Conferir no celular (390 px) e no computador. Subir o `?v=` só se mexer em CSS/JS.
+
+### I2. Celular: a lupa só volta para cima quando a pessoa toca nela (P)
+- Hoje: `nextCompactState` (`public/script/cardapio.js`) desfaz o modo compacto ao rolar 24 px para cima; no celular a busca volta do rodapé para o topo junto com o cabeçalho.
+- Fazer: só no celular (`matchMedia('(max-width: 767px)')`), rolar para cima **não** desfaz o compacto; ele só sai quando: (a) a pessoa toca na busca (já existe: o `focus` chama `holdFiltersOpen`); (b) a barra volta ao lugar dela, no começo do cardápio (`!stuck`); (c) uma rolagem feita pelo site (`held`: categoria, "Montar pedido agendado"). No computador, nada muda.
+- Decidir junto: ao rolar para cima no celular, o cabeçalho (logo e carrinho) e a barra "itens no pedido" continuam voltando? Recomendação: sim, só a busca fica embaixo; o `#dock-bag` some quando o carrinho do cabeçalho volta.
+- Testes: um caso novo de `nextCompactState` com `{ mobile: true }` (subir 100 px continua compacto; `stuck: false` desfaz). Atualizar o AGENTS ("Barra de busca flutuante") e o `?v=` do `cardapio.js`.
+
+### I3. Botão "Avalie a gente no Google" pronto no Linktree (P, migration)
+- Link de avaliação: no Perfil da Empresa no Google, "Pedir avaliações" dá um endereço curto (`https://g.page/r/…/review`), que abre direto a janela de estrelas. Sem chave nem custo. (Alternativa: `https://search.google.com/local/writereview?placeid=<Place ID>`, com o Place ID achado na página gratuita "Place ID Finder" do Google.)
+- Já dá para fazer hoje com um botão personalizado da loja; o item deixa o botão pronto, com ícone e texto padrão.
+- Fazer: migration 0025 `units.review_url` (TEXT, nulo); `cloudflare/units.mjs` valida `https://` (como os outros links) e devolve `reviewUrl` no `/api/menu`; campo "Link de avaliação do Google" no cartão da loja (`public/script/admin/units.js`); botão "⭐ Avalie a gente no Google" em `links.js`, oculto sem URL (regra dos botões públicos). Backup: incluir a coluna (versão 9 do formato, aceitando 1 a 8).
+- Extra recomendado: na página do pedido (`/p/`, `pedido.js`), depois de "Entregue/Retirado", um cartão "Gostou? Deixe sua avaliação" com o mesmo link. É o momento em que o cliente mais avalia.
+- Ordem: migration antes do deploy. Atualizar Ajuda e `manual.txt` (onde achar o link no Google).
+
+### I4. Cardápio em 2 colunas no celular (M, experimento primeiro)
+- Hoje: `#grid` é `grid-cols-1` no celular. O cartão tem foto, categoria, nome, 3 linhas de descrição, botões de tamanho e o botão de adicionar: em 2 colunas (cerca de 170 px cada) os tamanhos "Baby / Médio / Grande" não cabem.
+- Fazer: no celular, `grid-cols-2` com um **cartão compacto**: foto quadrada (com a etiqueta de promoção), nome em até 2 linhas, "a partir de R$ …" (preço riscado se houver desconto) e um botão "+" redondo. Sem descrição nem tamanhos no cartão: produto com tamanhos abre a janela "Expandir" (que já tem tamanhos, descrição e adicionar); sem tamanhos, o "+" adiciona direto. Os cartões continuam usando `data-sizes`/`data-price`/`data-action` e `updateCardAction`.
+- Experimento: implementar atrás de um interruptor local (`?grade=2`) e mostrar capturas lado a lado (lista e grade) com os produtos reais. O usuário decide se vira o padrão, se o cliente escolhe (botão lista/grade lembrado no aparelho) ou se volta atrás.
+- Cuidados: a ordem continua por categoria (bolo 1, bolo 2 na mesma linha); títulos de categoria ocupam a linha inteira (`col-span-2`); filtro "Promoções" e busca iguais.
+
+### I5. Página inicial pensada para o cliente escolher a loja (M)
+- Hoje: `/` (`public/pages/stores.html`, `stores.js`) é institucional para franqueados; a lista de lojas fica embaixo, com o rótulo "Ver loja e cardápio" e link para o Linktree.
+- Fazer: inverter a ordem: no topo, "Escolha sua loja" com cartões grandes de cada loja (nome, bairro/endereço se houver, selo "Aberta hoje"/"Fechada hoje" pelos dias de funcionamento, botões "🛒 Fazer pedido" → `/pages/cardapio?unidade=<id>` e "Links" → `/<slug>`); com uma loja só, um cartão grande em destaque. A apresentação para franqueados, "Site oficial" e "Área do franqueado" descem para baixo. Manter a faixa de aviso.
+- Antes de codar: mostrar um esboço (captura local) para aprovar o visual.
+
+### I6. Tela de descanso do painel (P)
+- Hoje: `#standby` (`admin.html`, `core.js`, CSS em `style.css`) aparece ao abrir o painel e depois de 20 min (`STANDBY_IDLE_MS`), com "Seja bem-vinda, Cléia Kochem", editável em "Boas-vindas do painel".
+- Fazer: `STANDBY_IDLE_MS` para 10 min; as manchas coloridas e arredondadas do fundo passam a flutuar devagar (animação só com `transform`, parada com `prefers-reduced-motion`); o texto vira "La Bolaria" e, embaixo, "<LOJA> · CURITIBA" no estilo do Linktree (com várias lojas, só "CURITIBA"). Apagar a caixa "Boas-vindas do painel" e o que só ela usa (`setupWelcomeForm`, `PUT /api/admin/settings` dos dois campos), deixando o backup aceitar as chaves antigas.
+- Decidir: o cartão de login (antes de entrar) continua com "Seja bem-vinda, Cléia Kochem", fixo? Recomendação: sim (é a recepção dela); só a tela de descanso muda.
+- Atualizar AGENTS (Login e sessão), Ajuda (passo "A tela de boas-vindas" e a nota da saudação) e `manual.txt`; refazer a captura `tela-de-espera` com `npm run ajuda:capture --only=tela-de-espera`.
 
 ## Futuros
 
