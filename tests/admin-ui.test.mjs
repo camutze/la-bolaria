@@ -3498,3 +3498,64 @@ test('manual order form builds the Worker body and merges repeated items', () =>
     couponCode: 'BOLO10', notes: 'sem açúcar',
   });
 });
+
+test('opening notice: shows on the right pages and store until the date, only through textContent', () => {
+  const source = readFileSync(new URL('../public/script/aviso.js', import.meta.url), 'utf8');
+  const created = [];
+  const element = (tag) => {
+    const node = {
+      tag, id: '', children: [], attributes: {}, listeners: {},
+      setAttribute(name, value) { this.attributes[name] = value; },
+      addEventListener(name, listener) { this.listeners[name] = listener; },
+      append(...nodes) { this.children.push(...nodes); },
+      remove() { this.removed = true; },
+      set innerHTML(_value) { throw new Error('innerHTML não deve ser usado'); },
+    };
+    created.push(node);
+    return node;
+  };
+  const prepended = [];
+  const storage = {};
+  const run = (pagina, pathname = '/') => {
+    const window = { location: { pathname }, sessionStorage: { getItem: (key) => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; } } };
+    const document = {
+      currentScript: { dataset: { pagina } },
+      createElement: element,
+      getElementById: () => null,
+      head: { append() {} },
+      body: { prepend: (node) => prepended.push(node) },
+    };
+    vm.runInNewContext(source, { window, document, Intl, Date, Array, String, Boolean });
+    return window.labolariaAviso;
+  };
+
+  const aviso = run('cardapio');
+  const before = Date.parse('2027-01-16T23:00:00-03:00');
+  const after = Date.parse('2027-01-17T00:30:00-03:00');
+  const rules = aviso.AVISO;
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'hauer', now: before }), true);
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'HAUER', now: before }), true);
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'centro', now: before }), false);
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: undefined, now: before }), false);
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'inicio', now: before }), true, 'a página inicial lista as lojas');
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'hauer', now: after }), false, 'some depois do dia 16 em Brasília');
+  assert.equal(aviso.deveMostrar(rules, { pagina: 'pedido', slug: 'hauer', now: before }), false);
+  assert.equal(aviso.deveMostrar({ ...rules, lojas: null }, { pagina: 'linktree', slug: 'centro', now: before }), true);
+
+  // O cardápio só mostra quando chama mostrar() com a loja; o Linktree usa o endereço /<slug>.
+  assert.equal(prepended.length, 0);
+  assert.equal(aviso.mostrar('cardapio', 'centro', { now: before }), null);
+  const bar = aviso.mostrar('cardapio', 'hauer', { now: before });
+  assert.equal(bar.id, 'labolaria-aviso');
+  assert.equal(bar.children[0].textContent, rules.texto);
+  // Fechar esconde nesta visita.
+  bar.children[1].listeners.click();
+  assert.equal(bar.removed, true);
+  assert.equal(aviso.mostrar('cardapio', 'hauer', { now: before }), null);
+
+  const html = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.match(html('../public/pages/stores.html'), /aviso\.js\?v=\d+" data-pagina="inicio"/);
+  assert.match(html('../public/linktree.html'), /aviso\.js\?v=\d+" data-pagina="linktree"/);
+  assert.match(html('../public/pages/cardapio.html'), /aviso\.js\?v=\d+" data-pagina="cardapio"><\/script>\s*<script src="\.\.\/script\/cardapio\.js/);
+  assert.equal(created.length > 0, true);
+});

@@ -848,6 +848,8 @@ async function loadRemoteMenu() {
     }
     if (Array.isArray(menu.units)) unidades = menu.units;
     if (!resolveUnit()) return;
+    // Aviso temporário (public/script/aviso.js), se ainda estiver no ar.
+    window.labolariaAviso?.mostrar('cardapio', unidadeAtiva()?.slug);
     menuCategorias = menu.categories;
     promocoes = Array.isArray(menu.promotions) ? menu.promotions.filter(isValidPromotion) : [];
     bolos = menu.products.filter((product) => isValidPrice(product.preco) && productInUnit(product, state.unidadeId));
