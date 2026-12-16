@@ -1,5 +1,6 @@
 // Cardápio público, categorias, produtos, tamanhos e fotos no R2.
 import { addCorsHeaders, readJson, responseJson, UUID_PATTERN } from './http.mjs';
+import { publicNotice, readNotice } from './notice.mjs';
 import { loadCurrentPromotions, publicPromotion } from './promotions.mjs';
 import { MAX_LEAD_TIME_HOURS, normalizeScheduleConfig, publicScheduleConfig } from './schedule.mjs';
 
@@ -157,13 +158,14 @@ export function groupVariants(rows) {
 }
 
 export async function getMenu(env, apiOrigin) {
-  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult] = await Promise.all([
+  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult, notice] = await Promise.all([
     env.DB.prepare('SELECT id, name, icon, color, description, position FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, product_id, name, price_cents, available, position FROM product_variants ORDER BY position, name').all(),
     loadCurrentPromotions(env),
     env.DB.prepare('SELECT product_id, unit_id FROM product_units ORDER BY product_id, unit_id').all(),
+    readNotice(env),
   ]);
   const variantsByProduct = groupVariants(variantResult.results);
   const unitsByProduct = groupProductUnits(productUnitResult.results);
@@ -207,6 +209,8 @@ export async function getMenu(env, apiOrigin) {
     // quais estão no ar agora (começo, dias da semana); o cache de 60 s não atrasa o pedido,
     // que é recalculado no Worker.
     promotions: promotions.map(publicPromotion),
+    // Faixa de aviso do topo (aviso.js); null = nada no ar.
+    notice: publicNotice(notice, (unitResult.results || []).map((row) => row.id)),
   };
 }
 

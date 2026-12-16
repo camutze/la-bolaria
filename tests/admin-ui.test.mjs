@@ -3445,65 +3445,86 @@ test('best sellers tab: periods, workbook and reset only after typing ZERAR', as
   assert.deepEqual([requests[0][0], JSON.parse(requests[0][1].body)], ['/api/admin/reports/sales/reset', { unit: null }]);
 });
 
-test('opening notice: shows on the right pages and store until the date, only through textContent', () => {
+test('notice bar: the panel text, the free shipping first once per visit with a countdown, and the close button', () => {
   const source = readFileSync(new URL('../public/script/aviso.js', import.meta.url), 'utf8');
-  const created = [];
-  const element = (tag) => {
-    const node = {
-      tag, id: '', children: [], attributes: {}, listeners: {},
-      setAttribute(name, value) { this.attributes[name] = value; },
-      addEventListener(name, listener) { this.listeners[name] = listener; },
-      append(...nodes) { this.children.push(...nodes); },
-      remove() { this.removed = true; },
-      set innerHTML(_value) { throw new Error('innerHTML não deve ser usado'); },
-    };
-    created.push(node);
-    return node;
-  };
-  const prepended = [];
+  const element = () => ({
+    id: '', children: [], attributes: {}, listeners: {}, dataset: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, listener) { this.listeners[name] = listener; },
+    append(...nodes) { this.children.push(...nodes); },
+    remove() { this.removed = true; this.current = false; },
+    set innerHTML(_value) { throw new Error('innerHTML não deve ser usado'); },
+  });
+  let prepended = [];
   const storage = {};
-  const run = (pagina, pathname = '/') => {
-    const window = { location: { pathname }, sessionStorage: { getItem: (key) => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; } } };
-    const document = {
-      currentScript: { dataset: { pagina } },
-      createElement: element,
-      getElementById: () => null,
-      head: { append() {} },
-      body: { prepend: (node) => prepended.push(node) },
-    };
-    vm.runInNewContext(source, { window, document, Intl, Date, Array, String, Boolean });
-    return window.labolariaAviso;
+  const timers = [];
+  const window = { sessionStorage: { getItem: (key) => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; } } };
+  const document = {
+    createElement: element,
+    getElementById: (id) => (id === 'labolaria-aviso' ? prepended.find((node) => !node.removed) || null : null),
+    head: { append() {} },
+    body: { prepend: (node) => prepended.push(node) },
   };
+  vm.runInNewContext(source, {
+    window, document, Intl, Date, Array, String, Boolean,
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+  });
+  const aviso = window.labolariaAviso;
+  const now = Date.parse('2026-12-16T12:00:00-03:00');
+  const notice = { text: '🎉 Inauguração da Hauer!', until: '2027-01-16', unitId: 'hauer-id' };
 
-  const aviso = run('cardapio');
-  const before = Date.parse('2027-01-16T23:00:00-03:00');
-  const after = Date.parse('2027-01-17T00:30:00-03:00');
-  const rules = aviso.AVISO;
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'hauer', now: before }), true);
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'HAUER', now: before }), true);
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'centro', now: before }), false);
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: undefined, now: before }), false);
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'inicio', now: before }), true, 'a página inicial lista as lojas');
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'cardapio', slug: 'hauer', now: after }), false, 'some depois do dia 16 em Brasília');
-  assert.equal(aviso.deveMostrar(rules, { pagina: 'pedido', slug: 'hauer', now: before }), false);
-  assert.equal(aviso.deveMostrar({ ...rules, lojas: null }, { pagina: 'linktree', slug: 'centro', now: before }), true);
+  assert.equal(aviso.noticeFor(notice, { pagina: 'cardapio', unitId: 'hauer-id', now }), notice.text);
+  assert.equal(aviso.noticeFor(notice, { pagina: 'cardapio', unitId: 'centro-id', now }), null);
+  assert.equal(aviso.noticeFor(notice, { pagina: 'inicio', now }), notice.text, 'a página inicial lista as lojas');
+  assert.equal(aviso.noticeFor(notice, { pagina: 'linktree', unitId: 'hauer-id', now: Date.parse('2027-01-17T00:30:00-03:00') }), null, 'vence no dia de Brasília');
+  assert.equal(aviso.noticeFor(null, { pagina: 'inicio', now }), null);
 
-  // O cardápio só mostra quando chama mostrar() com a loja; o Linktree usa o endereço /<slug>.
-  assert.equal(prepended.length, 0);
-  assert.equal(aviso.mostrar('cardapio', 'centro', { now: before }), null);
-  const bar = aviso.mostrar('cardapio', 'hauer', { now: before });
-  assert.equal(bar.id, 'labolaria-aviso');
-  assert.equal(bar.children[0].textContent, rules.texto);
-  // Fechar esconde nesta visita.
-  bar.children[1].listeners.click();
-  assert.equal(bar.removed, true);
-  assert.equal(aviso.mostrar('cardapio', 'hauer', { now: before }), null);
+  const frete = { id: 'f1', name: 'Frete grátis em tudo', discountType: 'free_shipping', unitId: null, startsAt: null, endsAt: now + 2 * 3600000 + 5000, weekdays: [], minSubtotalCents: 0 };
+  const promos = [frete, { id: 'p1', name: 'Dez', discountType: 'percent', unitId: null, weekdays: [] }];
+  assert.equal(aviso.freeShippingFor(promos, { pagina: 'cardapio', unitId: 'x', now }).id, 'f1');
+  assert.equal(aviso.freeShippingFor([{ ...frete, unitId: 'outra' }], { pagina: 'cardapio', unitId: 'x', now }), null);
+  assert.equal(aviso.freeShippingFor([{ ...frete, unitId: 'x' }], { pagina: 'inicio', now }), null, 'na página inicial, só a de todas as lojas');
+  assert.equal(aviso.freeShippingFor([{ ...frete, endsAt: now - 1 }], { pagina: 'cardapio', now }), null);
+  assert.equal(aviso.countdownText(now + 2 * 3600000 + 5000, now), 'termina em 02:00:05');
+  assert.equal(aviso.countdownText(now + 3 * 86400000, now), 'até 19/12');
+  assert.equal(aviso.countdownText(null, now), '');
 
-  const html = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-  assert.match(html('../public/pages/stores.html'), /aviso\.js\?v=\d+" data-pagina="inicio"/);
-  assert.match(html('../public/linktree.html'), /aviso\.js\?v=\d+" data-pagina="linktree"/);
-  assert.match(html('../public/pages/cardapio.html'), /aviso\.js\?v=\d+" data-pagina="cardapio"><\/script>\s*<script src="\.\.\/script\/cardapio\.js/);
-  assert.equal(created.length > 0, true);
+  // Com o frete grátis: primeiro ele (com o cronômetro), depois de SHIPPING_MS o texto do painel.
+  const bar = aviso.mostrar({ pagina: 'cardapio', unitId: 'hauer-id', notice, promotions: promos, now });
+  assert.equal(bar.dataset.kind, 'frete');
+  assert.equal(bar.children[0].textContent, '🚚 Frete grátis em tudo · termina em 02:00:05');
+  assert.equal(timers[0].ms, aviso.SHIPPING_MS);
+  timers.shift().fn();
+  timers.shift().fn();
+  assert.equal(bar.dataset.kind, 'aviso');
+  assert.equal(bar.children[0].textContent, notice.text);
+  // Numa nova página da mesma visita, o frete grátis não aparece de novo.
+  bar.removed = true;
+  const again = aviso.mostrar({ pagina: 'linktree', unitId: 'hauer-id', notice, promotions: promos, now });
+  assert.equal(again.children[0].textContent, notice.text);
+  // ✕ fecha na visita; um texto novo aparece de novo.
+  again.children[1].listeners.click();
+  assert.equal(aviso.mostrar({ pagina: 'cardapio', unitId: 'hauer-id', notice, promotions: promos, now }), null);
+  const changed = aviso.mostrar({ pagina: 'cardapio', unitId: 'hauer-id', notice: { ...notice, text: 'Novo aviso' }, promotions: [], now });
+  assert.equal(changed.children[0].textContent, 'Novo aviso');
+  changed.removed = true;
+  // Sem texto no painel, o frete grátis fica sozinho (sem troca).
+  timers.length = 0;
+  const alone = aviso.mostrar({ pagina: 'cardapio', unitId: 'centro-id', notice, promotions: [{ ...frete, id: 'f2', endsAt: null }], now });
+  assert.equal(alone.children[0].textContent, '🚚 Frete grátis em tudo');
+  assert.equal(timers.length, 0);
+  alone.removed = true;
+  assert.equal(aviso.mostrar({ pagina: 'cardapio', unitId: 'centro-id', notice, promotions: [], now }), null, 'nada para mostrar');
+
+  // As páginas chamam a faixa com o que veio do /api/menu; nada fica escrito no aviso.js.
+  assert.doesNotMatch(source, /Inauguração/);
+  const file = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.match(file('../public/script/stores.js'), /labolariaAviso\?\.mostrar\(\{ pagina: 'inicio', notice: menu\.notice, promotions: menu\.promotions \}\)/);
+  assert.match(file('../public/script/links.js'), /labolariaAviso\?\.mostrar\(\{ pagina: 'linktree', unitId: remoteUnit\.id, notice: menu\.notice/);
+  assert.match(file('../public/script/cardapio.js'), /labolariaAviso\?\.mostrar\(\{ pagina: 'cardapio', unitId: state\.unidadeId, notice: menu\.notice/);
+  for (const page of ['../public/pages/stores.html', '../public/linktree.html', '../public/pages/cardapio.html']) {
+    assert.match(file(page), /script\/aviso\.js\?v=\d+"><\/script>/);
+  }
 });
 
 /* ---------- Frete grátis no cardápio e lançar pedido pelo cardápio ---------- */
@@ -3709,4 +3730,61 @@ test('the menu page has the launch button beside "Enviar" and the round cart ins
   assert.doesNotMatch(admin, /id="manual-order"/);
   assert.match(admin, /id="new-manual-order"[\s\S]*?id="manual-order-units"/);
   assert.match(admin, /name="discountType" value="free_shipping"/);
+});
+
+test('panel notice box: counter and preview, the switch saves at once and turns back on error', async () => {
+  const fields = { text: { value: '' }, until: { value: '' }, unitId: { value: '', innerHTML: '' } };
+  const nodes = {
+    '#notice-form': { elements: { namedItem: (name) => fields[name] } },
+    '#notice-enabled': { checked: false },
+    '#notice-count': { textContent: '' },
+    '#notice-preview': { textContent: '' },
+    '#notice-enabled-label': { textContent: '' },
+  };
+  const requests = [];
+  const feedback = [];
+  const context = loadAdminScripts({ document: {
+    addEventListener() {},
+    querySelector: (selector) => nodes[selector] || null,
+    querySelectorAll: () => [],
+    createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'); } }),
+  } });
+  context.showFeedback = (message, error) => feedback.push({ message, error: Boolean(error) });
+  context.adminRequest = async (path, options = {}) => {
+    requests.push({ path, body: options.body && JSON.parse(options.body) });
+    const body = JSON.parse(options.body);
+    if (body.text === 'falha') throw new Error('Servidor fora do ar.');
+    return { notice: body };
+  };
+  vm.runInContext("adminState.units = [{ id: 'store-1', nome: 'Hauer' }]", context);
+
+  fields.text.value = '🎉 Inauguração  da Hauer';
+  context.updateNoticeForm();
+  assert.equal(nodes['#notice-count'].textContent, '24 / 120');
+  assert.equal(nodes['#notice-preview'].textContent, '🎉 Inauguração  da Hauer');
+
+  // Ligar sem texto não chama o servidor e o botão volta.
+  fields.text.value = '';
+  nodes['#notice-enabled'].checked = true;
+  await assert.rejects(context.saveNotice({ fromSwitch: true }), /Escreva o aviso/);
+  assert.equal(nodes['#notice-enabled'].checked, false);
+  assert.equal(requests.length, 0);
+
+  fields.text.value = '🎉 Inauguração  da Hauer';
+  fields.unitId.value = 'store-1';
+  nodes['#notice-enabled'].checked = true;
+  await context.saveNotice({ fromSwitch: true });
+  assert.deepEqual(requests[0], { path: '/api/admin/notice', body: { text: '🎉 Inauguração da Hauer', enabled: true, until: null, unitId: 'store-1' } });
+  assert.match(feedback.at(-1).message, /Faixa ligada/);
+  assert.equal(nodes['#notice-enabled-label'].textContent, 'Ligada');
+
+  // Desligar com o servidor fora do ar: o botão volta para ligado.
+  fields.text.value = 'falha';
+  nodes['#notice-enabled'].checked = false;
+  await assert.rejects(context.saveNotice({ fromSwitch: true }), /fora do ar/);
+  assert.equal(nodes['#notice-enabled'].checked, true);
+
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /id="notice-enabled" type="checkbox" role="switch"/);
+  assert.match(html, /<textarea name="text" maxlength="120"/);
 });

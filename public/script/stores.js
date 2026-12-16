@@ -51,6 +51,8 @@ async function loadStores() {
     if (!response.ok) throw new Error(`O servidor respondeu ${response.status}.`);
     const menu = await response.json();
     renderStores(Array.isArray(menu.units) ? menu.units : []);
+    // Faixa de aviso do painel (e o frete grátis que vale em todas as lojas): public/script/aviso.js.
+    window.labolariaAviso?.mostrar({ pagina: 'inicio', notice: menu.notice, promotions: menu.promotions });
   } catch (error) {
     console.error('Não foi possível carregar as lojas.', error);
     const message = document.createElement('p');

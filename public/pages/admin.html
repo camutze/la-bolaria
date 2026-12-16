@@ -402,6 +402,43 @@
         </form>
       </section>
 
+      <!-- Faixa de aviso no topo das páginas públicas (units.js: loadNotice, saveNotice; Worker: notice.mjs). -->
+      <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="notice-heading">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <h2 id="notice-heading" class="font-serif text-2xl font-semibold">📣 Faixa de aviso no topo</h2>
+            <p class="mt-1 text-sm text-bolaria-forest/70">Aparece no topo da página inicial, do Linktree e do cardápio, e sobe junto quando o cliente rola a página. Com uma promoção de 🚚 frete grátis no ar, a faixa mostra primeiro o nome dela (uma vez por visita) e depois este texto.</p>
+          </div>
+          <label class="inline-flex cursor-pointer items-center gap-3 text-sm font-semibold">
+            <span id="notice-enabled-label">Desligada</span>
+            <input id="notice-enabled" type="checkbox" role="switch" class="peer sr-only" aria-describedby="notice-switch-hint" />
+            <span class="relative h-7 w-12 shrink-0 rounded-full bg-bolaria-forest/25 transition peer-checked:bg-[#25A244] peer-focus-visible:ring-4 peer-focus-visible:ring-bolaria-gold/40 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p id="notice-switch-hint" class="mt-1 text-xs text-bolaria-forest/60">O botão liga e desliga na hora, sem precisar salvar (pode levar até 1 minuto para sumir em todos os aparelhos).</p>
+        <form id="notice-form" class="mt-4 grid gap-3 rounded-2xl bg-bolaria-cream p-4 md:grid-cols-2" novalidate>
+          <label class="block text-sm font-semibold md:col-span-2">Texto
+            <textarea name="text" maxlength="120" rows="2" placeholder="Ex.: 🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar." class="mt-1 w-full resize-none rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal"></textarea>
+            <span id="notice-count" class="mt-1 block text-right text-xs font-normal text-bolaria-forest/60" aria-live="polite">0 / 120</span>
+          </label>
+          <label class="block text-sm font-semibold">Aparece em
+            <select name="unitId" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal">
+              <option value="">Todas as lojas</option>
+            </select>
+          </label>
+          <label class="block text-sm font-semibold">Até <span class="font-normal text-bolaria-forest/60">(opcional; último dia em que aparece)</span>
+            <input name="until" type="date" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal" />
+          </label>
+          <div class="md:col-span-2">
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Prévia</p>
+            <p id="notice-preview" class="mt-1 rounded-xl bg-[#F3D9A4] px-4 py-2.5 text-center text-sm font-semibold text-[#2F3C1E]"></p>
+          </div>
+          <div class="md:col-span-2">
+            <button type="submit" class="rounded-full bg-bolaria-olive px-5 py-3 text-sm font-bold text-white hover:bg-bolaria-oliveDark">Salvar</button>
+          </div>
+        </form>
+      </section>
+
       <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
         <h2 class="font-serif text-2xl font-semibold">Lojas</h2>
         <p class="mt-1 text-sm text-bolaria-forest/70">Crie uma loja e escolha o endereço público. Os produtos continuam compartilhados; os links são próprios de cada loja.</p>
@@ -605,7 +642,7 @@
   <script src="../script/admin/sheets.js?v=1"></script>
   <script src="../script/admin/catalog.js?v=6"></script>
   <script src="../script/admin/catalog-sheet.js?v=4"></script>
-  <script src="../script/admin/units.js?v=12"></script>
+  <script src="../script/admin/units.js?v=13"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=5"></script>
@@ -613,6 +650,6 @@
   <script src="../script/admin/google.js?v=2"></script>
   <script src="../script/admin/sales.js?v=1"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=18"></script>
+  <script src="../script/admin/main.js?v=19"></script>
 </body>
 </html>

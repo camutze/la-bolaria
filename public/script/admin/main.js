@@ -14,6 +14,7 @@ async function handleGoogleCredential(credential) {
   showFeedback(`Acesso autorizado para ${result.email}.`);
   await refreshMenu();
   loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
+  loadNotice().catch((error) => showFeedback(error.message, true));
   loadCoupons().catch((error) => showFeedback(error.message, true));
   loadPromotions().catch((error) => showFeedback(error.message, true));
   loadGoogleStatus().catch((error) => showFeedback(error.message, true));
@@ -79,6 +80,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   admin$('#welcome-form').addEventListener('submit', (event) => {
     saveWelcomeSettings(event).catch((error) => showFeedback(error.message, true));
   });
+  setupNoticeForm();
   admin$('#create-unit-form').addEventListener('submit', (event) => {
     createUnit(event).catch((error) => showFeedback(error.message, true));
   });
@@ -371,6 +373,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       setAuthenticated(true);
       await refreshMenu();
       loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
+      loadNotice().catch((error) => showFeedback(error.message, true));
       loadCoupons().catch((error) => showFeedback(error.message, true));
       loadPromotions().catch((error) => showFeedback(error.message, true));
       loadGoogleStatus().catch((error) => showFeedback(error.message, true));

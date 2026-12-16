@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
@@ -443,6 +444,13 @@ class MockDatabase {
             coupon.max_uses, coupon.expires_at, coupon.unit_id, coupon.active, coupon.updated_at] = values;
           return { meta: { changes: 1 } };
         }
+        if (query.startsWith('INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT')) {
+          const [key, value] = values;
+          const existing = database.settings.find((setting) => setting.key === key);
+          if (existing) existing.value = value;
+          else database.settings.push({ key, value });
+          return { meta: { changes: 1 } };
+        }
         if (query.startsWith('INSERT INTO promotions')) {
           const [id, name, discount_type, discount_value, product_ids, unit_id, starts_at, ends_at, weekdays,
             active, created_at, updated_at, min_subtotal_cents = 0] = values;
@@ -702,6 +710,7 @@ test('public menu responds with categories and products from D1', async () => {
     products: [],
     units: [],
     promotions: [],
+    notice: null,
   });
 });
 
@@ -786,6 +795,7 @@ test('menu image links use the public R2 media route', async () => {
           async all() {
             return { results: query.includes('FROM products') ? [product] : [] };
           },
+          async first() { return null; },
         };
       },
     },
@@ -4347,4 +4357,66 @@ test('panel orders respect closed days and full agenda slots', async () => {
   assert.equal((await first.json()).scheduledDate, target);
   // A faixa tem 1 vaga: o segundo lançamento é recusado.
   assert.equal((await create({ agendamento: { data: target, faixa: '09-12' } })).status, 409);
+});
+
+/* ---------- Faixa de aviso no topo (notice.mjs) ---------- */
+test('notice bar: edited in the panel, delivered by the menu only while on, until the date and for an existing store', async () => {
+  const env = couponEnv();
+  const token = await login(env);
+  const put = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/notice', {
+    method: 'PUT',
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }), env);
+  const menuNotice = async () => (await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu'), env)).json()).notice;
+
+  assert.equal((await worker.fetch(new Request('https://api.example.workers.dev/api/admin/notice', { headers: { Origin: origin } }), env)).status, 401);
+  const empty = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/notice', {
+    headers: { Origin: origin, Authorization: `Bearer ${token}` },
+  }), env)).json();
+  assert.deepEqual(empty.notice, { text: '', enabled: false, until: null, unitId: null });
+  assert.equal(await menuNotice(), null);
+
+  for (const [body, message] of [
+    [{ text: 'x'.repeat(121), enabled: false }, /até 120/],
+    [{ text: '', enabled: true }, /antes de ligar/],
+    [{ text: 'Oi', enabled: 'sim' }, /ligado ou desligado/],
+    [{ text: 'Oi', enabled: true, until: '2026-02-30' }, /data final/],
+    [{ text: 'Oi', enabled: true, unitId: 'loja-fantasma' }, /não existe mais/],
+  ]) {
+    const refused = await put(body);
+    assert.equal(refused.status, 400, JSON.stringify(body));
+    assert.match((await refused.json()).error, message);
+  }
+
+  const saved = await put({ text: '  🎉 Inauguração   em janeiro!  ', enabled: true, until: '2099-01-16', unitId: 'store-1' });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).notice, { text: '🎉 Inauguração em janeiro!', enabled: true, until: '2099-01-16', unitId: 'store-1' });
+  assert.deepEqual(await menuNotice(), { text: '🎉 Inauguração em janeiro!', until: '2099-01-16', unitId: 'store-1' });
+
+  // Desligar tira do cardápio; o texto fica guardado para ligar de novo.
+  await put({ text: '🎉 Inauguração em janeiro!', enabled: false, until: '2099-01-16', unitId: 'store-1' });
+  assert.equal(await menuNotice(), null);
+  assert.match(env.DB.settings.find((row) => row.key === 'site_notice').value, /Inauguração/);
+  // Vencido (dia de Brasília) ou preso a uma loja apagada: fora do ar.
+  await put({ text: 'Velho', enabled: true, until: '2020-01-01' });
+  assert.equal(await menuNotice(), null);
+  await put({ text: 'Da outra', enabled: true, unitId: 'store-2' });
+  env.DB.units = env.DB.units.filter((unit) => unit.id !== 'store-2');
+  assert.equal(await menuNotice(), null);
+});
+
+test('the notice migration moves the Hauer opening notice into the panel setting', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  const dir = new URL('../cloudflare/migrations/', import.meta.url);
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
+    if (file.startsWith('0024')) db.exec("INSERT INTO units (id, name, whatsapp, position, slug) VALUES ('h1', 'Hauer', '5541999990000', 0, 'hauer')");
+    db.exec(readFileSync(new URL(file, dir), 'utf8'));
+  }
+  const { parseNotice } = await import('../cloudflare/notice.mjs');
+  const notice = parseNotice(db.prepare("SELECT value FROM admin_settings WHERE key = 'site_notice'").get().value);
+  assert.deepEqual({ ...notice }, {
+    text: '🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar.', enabled: true, until: '2027-01-16', unitId: 'h1',
+  });
 });

@@ -294,6 +294,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const remoteUnit = Array.isArray(menu.units) && menu.units.find((item) => item.slug === unitSlug);
       if (!remoteUnit) throw new Error(`A loja "${unitSlug}" não está cadastrada.`);
+      // Faixa de aviso do painel e o frete grátis desta loja: public/script/aviso.js.
+      window.labolariaAviso?.mostrar({ pagina: 'linktree', unitId: remoteUnit.id, notice: menu.notice, promotions: menu.promotions });
       unit = { ...unit, ...remoteUnit };
       renderUnit();
       renderOtherStores(menu.units, unitSlug);

@@ -318,6 +318,84 @@ async function saveWelcomeSettings(event) {
   showFeedback(`Boas-vindas salvas: "${settings.managerGreeting} ${settings.managerName}".`);
 }
 
+/* ---------- Faixa de aviso no topo (Worker: cloudflare/notice.mjs; site: public/script/aviso.js) ---------- */
+const NOTICE_MAX_LENGTH = 120;
+
+function noticeFormValues(form = admin$('#notice-form')) {
+  return {
+    text: adminFormValue(form, 'text').trim().replace(/\s+/g, ' '),
+    enabled: Boolean(admin$('#notice-enabled')?.checked),
+    until: adminFormValue(form, 'until') || null,
+    unitId: adminFormValue(form, 'unitId') || null,
+  };
+}
+
+/** Contador de caracteres, prévia (só textContent) e o rótulo do botão deslizante. */
+function updateNoticeForm(form = admin$('#notice-form')) {
+  if (!form) return;
+  const text = form.elements.namedItem('text').value;
+  admin$('#notice-count').textContent = `${text.length} / ${NOTICE_MAX_LENGTH}`;
+  admin$('#notice-preview').textContent = text.trim() || 'Escreva o aviso acima para ver a prévia.';
+  admin$('#notice-enabled-label').textContent = admin$('#notice-enabled').checked ? 'Ligada' : 'Desligada';
+}
+
+function renderNoticeForm(notice, form = admin$('#notice-form')) {
+  if (!form) return;
+  const select = form.elements.namedItem('unitId');
+  select.innerHTML = `<option value="">Todas as lojas</option>${adminState.units
+    .map((unit) => `<option value="${escapeAdminHtml(unit.id)}">${escapeAdminHtml(unit.nome)}</option>`).join('')}`;
+  form.elements.namedItem('text').value = notice.text || '';
+  form.elements.namedItem('until').value = notice.until || '';
+  select.value = notice.unitId || '';
+  admin$('#notice-enabled').checked = Boolean(notice.enabled);
+  updateNoticeForm(form);
+}
+
+async function loadNotice() {
+  const { notice } = await adminRequest('/api/admin/notice');
+  adminState.notice = notice;
+  renderNoticeForm(notice);
+}
+
+/** Salva o que está na caixa. Pelo botão deslizante, salva na hora e, se der erro, ele volta. */
+async function saveNotice({ fromSwitch = false } = {}) {
+  const values = noticeFormValues();
+  if (values.text.length > NOTICE_MAX_LENGTH) throw new Error(`O aviso pode ter até ${NOTICE_MAX_LENGTH} caracteres.`);
+  if (values.enabled && values.text.length < 2) {
+    if (fromSwitch) admin$('#notice-enabled').checked = false;
+    updateNoticeForm();
+    throw new Error('Escreva o aviso antes de ligar a faixa.');
+  }
+  try {
+    const { notice } = await adminRequest('/api/admin/notice', { method: 'PUT', body: JSON.stringify(values) });
+    adminState.notice = notice;
+    renderNoticeForm(notice);
+    showFeedback(fromSwitch
+      ? (notice.enabled ? 'Faixa ligada: já aparece no site.' : 'Faixa desligada: saiu do site (em até 1 minuto em todos os aparelhos).')
+      : `Faixa salva${notice.enabled ? '' : ' (está desligada: ligue no botão para aparecer)'}.`);
+  } catch (error) {
+    if (fromSwitch) admin$('#notice-enabled').checked = !values.enabled;
+    updateNoticeForm();
+    throw error;
+  }
+}
+
+function setupNoticeForm() {
+  const form = admin$('#notice-form');
+  if (!form) return;
+  const fail = (error) => showFeedback(error.message, true);
+  form.addEventListener('input', () => updateNoticeForm(form));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveNotice().catch(fail);
+  });
+  admin$('#notice-enabled').addEventListener('change', () => {
+    updateNoticeForm(form);
+    saveNotice({ fromSwitch: true }).catch(fail);
+  });
+  updateNoticeForm(form);
+}
+
 function makeStoreSlug(value) {
   return value
     .normalize('NFD')

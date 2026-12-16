@@ -502,6 +502,21 @@ marcadas. Confira a lista "Agendados" e fale com o cliente.
 descontos só dela. O painel pede para digitar o nome da loja e
 confirmar de novo. Faça um backup antes (seção 13).
 
+11.5 Faixa de aviso no topo
+---------------------------
+Em "Lojas e backup" > "📣 Faixa de aviso no topo" fica um aviso que
+aparece no topo da página inicial, do Linktree e do cardápio:
+- escreva o texto (até 120 letras);
+- "Aparece em": todas as lojas ou uma só;
+- "Até" (opcional): o último dia em que aparece;
+- clique em "Salvar". A prévia mostra como fica.
+O botão deslizante liga e desliga a faixa na hora (pode levar até 1
+minuto para sumir em todos os aparelhos).
+Com uma promoção de frete grátis no ar, a faixa mostra primeiro o
+nome dela por uns segundos, uma vez por visita (com o tempo que
+falta, se ela tiver fim), e depois o aviso. A faixa sobe junto
+quando o cliente rola a página, e o ✕ a fecha até a próxima visita.
+
 
 ================================================================
 12. GOOGLE DRIVE E GOOGLE AGENDA
