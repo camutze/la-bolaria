@@ -17,6 +17,7 @@ async function handleGoogleCredential(credential) {
   loadCoupons().catch((error) => showFeedback(error.message, true));
   loadPromotions().catch((error) => showFeedback(error.message, true));
   loadGoogleStatus().catch((error) => showFeedback(error.message, true));
+  if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
   await refreshOrders();
   await handleApprovalLink();
 }
@@ -116,6 +117,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupPromotionForm();
   setupMenuSheet();
   setupGoogleCard();
+  setupSalesTab();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));
@@ -125,6 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       loadCoupons().catch((error) => showFeedback(error.message, true));
       loadPromotions().catch((error) => showFeedback(error.message, true));
     }
+    if (tab === 'vendas' && adminState.token) loadSalesReport().catch((error) => showFeedback(error.message, true));
   });
   admin$('#feedback').addEventListener('click', (event) => event.currentTarget.classList.add('hidden'));
   admin$('#unit-list').addEventListener('click', (event) => {
@@ -370,6 +373,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       loadCoupons().catch((error) => showFeedback(error.message, true));
       loadPromotions().catch((error) => showFeedback(error.message, true));
       loadGoogleStatus().catch((error) => showFeedback(error.message, true));
+      if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
       try {
         await refreshOrders();
         await handleApprovalLink();

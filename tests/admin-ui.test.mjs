@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'main'];
+const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -3387,4 +3387,59 @@ test('the menu message carries the short approval and tracking links, and the de
   assert.equal(JSON.parse(stored['labolaria-pedidos']).length, 10);
   stored['labolaria-pedidos'] = 'não é JSON';
   assert.deepEqual([...context.loadSavedOrders()], []);
+});
+
+test('best sellers tab: periods, workbook and reset only after typing ZERAR', async () => {
+  const prompts = [];
+  let answer = 'zerar';
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test', prompt: (text) => { prompts.push(text); return answer; } },
+    document: {
+      addEventListener() {},
+      querySelector: () => null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+  });
+  // 16/12/2026 12:00 em Brasília.
+  const now = Date.parse('2026-12-16T15:00:00Z');
+  assert.deepEqual({ ...context.salesPeriod({ mode: 'dia' }, now) }, { from: '2026-12-16', to: '2026-12-16', label: '16/12/2026' });
+  assert.deepEqual({ ...context.salesPeriod({ mode: 'mes', month: '2027-02' }, now) }, { from: '2027-02-01', to: '2027-02-28', label: 'fevereiro de 2027' });
+  assert.deepEqual({ ...context.salesPeriod({ mode: 'mes' }, now) }, { from: '2026-12-01', to: '2026-12-31', label: 'dezembro de 2026' });
+  assert.deepEqual({ ...context.salesPeriod({ mode: 'ano', year: '2027' }, now) }, { from: '2027-01-01', to: '2027-12-31', label: '2027' });
+  assert.deepEqual({ ...context.salesPeriod({ mode: 'periodo', from: '2027-01-16', to: '2027-01-31' }, now) },
+    { from: '2027-01-16', to: '2027-01-31', label: '16/01/2027 a 31/01/2027' });
+  assert.throws(() => context.salesPeriod({ mode: 'periodo', from: '2027-02-01', to: '2027-01-01' }, now), /antes da inicial/);
+  assert.throws(() => context.salesPeriod({ mode: 'ano', year: '27' }, now), /quatro dígitos/);
+
+  const report = {
+    from: '2027-01-01', to: '2027-01-31', unitId: '', label: 'janeiro de 2027', totalQuantity: 9, totalRevenueCents: 18800,
+    ranking: [
+      { productId: 'cake', name: 'Bolo de Cenoura', quantity: 6, revenueCents: 15200, sizes: [{ size: 'Médio', quantity: 4, revenueCents: 8000 }, { size: 'Grande', quantity: 2, revenueCents: 7200 }] },
+      { productId: 'broa', name: 'Broa', quantity: 3, revenueCents: 3600, sizes: [] },
+    ],
+    idle: [{ productId: 'pamonha', name: 'Bolo de Pamonha' }],
+  };
+  const sheets = context.salesWorkbookSheets(report);
+  assert.deepEqual(JSON.parse(JSON.stringify(sheets[0].rows)), [
+    [1, 'Bolo de Cenoura', 'Todos', 6, 15200],
+    [1, 'Bolo de Cenoura', 'Médio', 4, 8000],
+    [1, 'Bolo de Cenoura', 'Grande', 2, 7200],
+    [2, 'Broa', '', 3, 3600],
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sheets[1].rows)), [['Bolo de Pamonha']]);
+  const html = context.salesRankingHtml(report);
+  assert.match(html, /1º[\s\S]*Bolo de Cenoura[\s\S]*6 un\.[\s\S]*Médio[\s\S]*2º[\s\S]*Broa/);
+
+  const requests = [];
+  context.adminRequest = async (...args) => { requests.push(args); return {}; };
+  context.loadSalesReport = async () => {};
+  context.showFeedback = () => {};
+  context.salesFilterValues = () => ({ unit: '' });
+  answer = 'apagar';
+  await context.resetSalesCount();
+  assert.equal(requests.length, 0);
+  answer = ' zerar ';
+  await context.resetSalesCount();
+  assert.match(prompts.at(-1), /TODAS as lojas[\s\S]*backup[\s\S]*ZERAR/);
+  assert.deepEqual([requests[0][0], JSON.parse(requests[0][1].body)], ['/api/admin/reports/sales/reset', { unit: null }]);
 });

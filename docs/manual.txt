@@ -24,7 +24,7 @@ SUMÁRIO
  3. Pedidos: o dia a dia
  4. Acompanhamento do pedido (etapas e baixa)
  5. Encomendas (pedidos agendados)
- 6. Fechar caixa
+ 6. Fechar caixa e mais vendidos
  7. Cardápio: produtos, tamanhos, fotos e categorias
  8. Preços pela planilha
  9. Cupons de desconto
@@ -262,6 +262,21 @@ como concluídos, mesmo antes da baixa.
 
 Depois do fechamento, o link de acompanhamento desses pedidos
 mostra "Este pedido já foi concluído".
+
+6.1 Mais vendidos (aba Vendas)
+------------------------------
+- Escolha Dia, Mês, Ano ou Período, e a loja (ou todas).
+- O ranking mostra cada produto, do mais vendido para o menos,
+  com a quantidade e quanto rendeu (sem frete e sem cupons). Em
+  "Tamanhos", a conta de cada tamanho.
+- Conta os pedidos APROVADOS. Cancelar um pedido aprovado
+  desconta. Encomenda conta no dia agendado. O fechamento de
+  caixa não mexe na contagem.
+- "Parados no período": produtos disponíveis que não venderam.
+- "📊 Baixar planilha": o ranking em Excel.
+- "Zerar contagem": apaga a contagem da loja escolhida (ou de
+  todas) e recomeça. Digite ZERAR para confirmar. Faça um backup
+  antes, se quiser guardar o histórico.
 
 
 ================================================================

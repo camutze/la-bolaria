@@ -80,12 +80,13 @@
         <p id="public-menu-links" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-bolaria-forest/70"></p>
       </div>
 
-      <!-- Abas do painel: cada uma tem endereço próprio (#pedidos, #cardapio, #cupons, #lojas). -->
+      <!-- Abas do painel: cada uma tem endereço próprio (#pedidos, #cardapio, #cupons, #vendas, #lojas). -->
       <nav class="sticky top-0 z-30 -mx-4 mt-4 bg-bolaria-cream/95 px-4 py-2 backdrop-blur md:mx-0 md:rounded-full md:px-2" aria-label="Seções do painel">
-        <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
+        <div class="grid grid-cols-5 gap-1 sm:gap-2">
           <a href="#pedidos" data-admin-tab-link="pedidos" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Pedidos</a>
           <a href="#cardapio" data-admin-tab-link="cardapio" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Cardápio</a>
           <a href="#cupons" data-admin-tab-link="cupons" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Cupons</a>
+          <a href="#vendas" data-admin-tab-link="vendas" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Vendas</a>
           <a href="#lojas" data-admin-tab-link="lojas" class="rounded-full px-3 py-2.5 text-center text-sm font-semibold">Lojas<span class="hidden sm:inline"> e backup</span></a>
         </div>
       </nav>
@@ -321,6 +322,55 @@
       </div>
       </div>
 
+      <!-- Mais vendidos (sales.js): contagem dos pedidos aprovados, por período e loja. -->
+      <div data-admin-tab="vendas" class="hidden">
+      <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="sales-heading">
+        <h2 id="sales-heading" class="font-serif text-2xl font-semibold">📈 Mais vendidos</h2>
+        <p class="mt-1 text-sm text-bolaria-forest/70">Conta os pedidos aprovados (cancelar um pedido aprovado desconta). Encomenda conta no dia agendado. <span id="sales-since"></span></p>
+        <form id="sales-filters" class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <label class="block text-xs font-semibold">Ver por
+            <select name="mode" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal">
+              <option value="dia">Dia</option>
+              <option value="mes" selected>Mês</option>
+              <option value="ano">Ano</option>
+              <option value="periodo">Período</option>
+            </select>
+          </label>
+          <label data-sales-field="dia" class="block text-xs font-semibold">Dia
+            <input name="day" type="date" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
+          </label>
+          <label data-sales-field="mes" class="block text-xs font-semibold">Mês
+            <input name="month" type="month" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
+          </label>
+          <label data-sales-field="ano" class="block text-xs font-semibold">Ano
+            <input name="year" type="number" min="2000" max="2100" inputmode="numeric" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
+          </label>
+          <label data-sales-field="periodo" class="block text-xs font-semibold">De
+            <input name="from" type="date" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
+          </label>
+          <label data-sales-field="periodo" class="block text-xs font-semibold">Até
+            <input name="to" type="date" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
+          </label>
+          <label class="block text-xs font-semibold">Loja
+            <select name="unit" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal">
+              <option value="">Todas as lojas</option>
+            </select>
+          </label>
+        </form>
+        <p id="sales-summary" class="mt-4 text-sm font-semibold text-bolaria-oliveDark" aria-live="polite"></p>
+        <div id="sales-ranking" class="mt-2"></div>
+        <details id="sales-idle" class="mt-4 hidden rounded-xl border border-bolaria-sage/25 p-3">
+          <summary class="cursor-pointer select-none text-sm font-semibold">💤 Parados no período (<span id="sales-idle-count">0</span>)</summary>
+          <p class="mt-1 text-xs text-bolaria-forest/65">Produtos disponíveis (na loja escolhida) que não venderam nada no período.</p>
+          <ul id="sales-idle-list" class="mt-2 list-disc space-y-0.5 pl-5 text-sm"></ul>
+        </details>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button id="sales-download" type="button" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">📊 Baixar planilha</button>
+          <button id="sales-reset" type="button" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Zerar contagem</button>
+        </div>
+      </section>
+      </div>
+
       <div data-admin-tab="lojas" class="hidden">
       <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="welcome-heading">
         <h2 id="welcome-heading" class="font-serif text-2xl font-semibold">Boas-vindas do painel</h2>
@@ -545,6 +595,7 @@
   <script src="../script/admin/promotions.js?v=4"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=2"></script>
+  <script src="../script/admin/sales.js?v=1"></script>
   <script src="../script/admin/main.js?v=18"></script>
 </body>
 </html>

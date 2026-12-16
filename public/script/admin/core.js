@@ -134,11 +134,12 @@ async function adminRequest(path, options = {}) {
   return data;
 }
 
-// Abas do painel, com endereço próprio na URL (#pedidos, #cardapio, #lojas). Pedidos é a principal.
+// Abas do painel, com endereço próprio na URL (#pedidos, #cardapio, #vendas, #lojas). Pedidos é a principal.
 const ADMIN_TABS = {
   pedidos: 'Pedidos',
   cardapio: 'Cardápio',
   cupons: 'Cupons',
+  vendas: 'Mais vendidos',
   lojas: 'Lojas e backup',
 };
 
@@ -156,7 +157,7 @@ function showAdminTab(tab) {
     const selected = link.dataset.adminTabLink === current;
     if (selected) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
-    link.className = `rounded-full px-3 py-2.5 text-center text-sm font-semibold transition ${selected
+    link.className = `rounded-full px-1.5 py-2.5 text-center text-xs font-semibold transition sm:px-3 sm:text-sm ${selected
       ? 'bg-bolaria-olive text-white shadow-sm'
       : 'bg-white text-bolaria-oliveDark ring-1 ring-bolaria-sage/40 hover:bg-bolaria-sageLight'}`;
   }

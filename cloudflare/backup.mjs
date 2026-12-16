@@ -64,10 +64,12 @@ function validBackupRows(backup) {
     orders = [],
     product_variants: variants = [],
     product_units: productUnits = [],
+    product_sales: productSales = [],
     coupons = [],
     promotions = [],
   } = backup.tables;
   if (!Array.isArray(productUnits)) return 'As lojas dos produtos do backup são inválidas.';
+  if (!Array.isArray(productSales)) return 'A contagem dos mais vendidos do backup é inválida.';
   if (!Array.isArray(variants)) return 'Os tamanhos dos produtos do backup são inválidos.';
   if (!Array.isArray(coupons)) return 'Os cupons do backup são inválidos.';
   if (!Array.isArray(promotions)) return 'Os descontos do backup são inválidos.';
@@ -173,6 +175,22 @@ function validBackupRows(backup) {
       return 'As lojas de um ou mais produtos do backup são inválidas.';
     }
     productUnitKeys.add(key);
+  }
+
+  // Mais vendidos: o produto pode ter sido apagado (o nome fica guardado), a loja não.
+  const saleKeys = new Set();
+  for (const row of productSales) {
+    const key = `${row?.sale_date}|${row?.unit_id}|${row?.product_id}|${row?.size}`;
+    if (!row || !isValidDate(row.sale_date) || !unitIds.has(row.unit_id)
+      || typeof row.product_id !== 'string' || !row.product_id || row.product_id.length > 100
+      || typeof row.product_name !== 'string' || row.product_name.length > 160
+      || typeof row.size !== 'string' || row.size.length > 40
+      || !Number.isSafeInteger(row.quantity) || row.quantity < 0
+      || !Number.isSafeInteger(row.revenue_cents) || row.revenue_cents < 0
+      || saleKeys.has(key)) {
+      return 'A contagem dos mais vendidos do backup é inválida.';
+    }
+    saleKeys.add(key);
   }
 
   const variantIds = new Set();
@@ -350,6 +368,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     orders = [],
     product_variants: variants = [],
     product_units: productUnits = [],
+    product_sales: productSales = [],
     coupons = [],
     promotions = [],
   } = backup.tables;
@@ -362,6 +381,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare('DELETE FROM orders'),
     env.DB.prepare('DELETE FROM coupons'),
     env.DB.prepare('DELETE FROM promotions'),
+    env.DB.prepare('DELETE FROM product_sales'),
     env.DB.prepare('DELETE FROM product_units'),
     env.DB.prepare('DELETE FROM product_variants'),
     env.DB.prepare('DELETE FROM products'),
@@ -384,6 +404,9 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare(
       'INSERT INTO product_units (product_id, unit_id) SELECT json_extract(value, \'$.product_id\'), json_extract(value, \'$.unit_id\') FROM json_each(?)',
     ).bind(JSON.stringify(productUnits)),
+    env.DB.prepare(
+      'INSERT INTO product_sales (sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents) SELECT json_extract(value, \'$.sale_date\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.product_name\'), json_extract(value, \'$.size\'), json_extract(value, \'$.quantity\'), json_extract(value, \'$.revenue_cents\') FROM json_each(?)',
+    ).bind(JSON.stringify(productSales)),
     env.DB.prepare(
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
@@ -416,7 +439,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
  * `checkImages` confere no R2 se cada foto existe (o painel confere sozinho ao baixar pelo /media).
  */
 export async function collectBackup(env, { checkImages = true } = {}) {
-  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits] = await Promise.all([
+  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales] = await Promise.all([
     env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
@@ -426,6 +449,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
     env.DB.prepare('SELECT * FROM coupons ORDER BY created_at').all(),
     env.DB.prepare('SELECT * FROM promotions ORDER BY created_at').all(),
     env.DB.prepare('SELECT * FROM product_units ORDER BY product_id, unit_id').all(),
+    env.DB.prepare('SELECT * FROM product_sales ORDER BY sale_date, unit_id, product_id, size').all(),
   ]);
   const backup = {
     format: 'la-bolaria-d1-backup',
@@ -439,6 +463,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
       orders: orders.results || [],
       product_variants: variants.results || [],
       product_units: productUnits.results || [],
+      product_sales: productSales.results || [],
       coupons: coupons.results || [],
       promotions: promotions.results || [],
     },

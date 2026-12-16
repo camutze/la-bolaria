@@ -20,6 +20,7 @@ class MockDatabase {
     this.products = [];
     this.variants = [];
     this.productUnits = [];
+    this.productSales = [];
     this.orders = [];
     this.orderRateLimits = [];
     this.settings = [];
@@ -47,8 +48,22 @@ class MockDatabase {
       async all() {
         if (query.includes('FROM product_units WHERE unit_id = ?')) {
           const [unitId, ...ids] = values;
-          return { results: database.productUnits.filter((row) => row.unit_id === unitId && ids.includes(row.product_id)) };
+          return { results: database.productUnits.filter((row) => row.unit_id === unitId && (!ids.length || ids.includes(row.product_id))) };
         }
+        if (query.includes('FROM product_sales WHERE sale_date >= ?')) {
+          const [from, to, unitId] = values;
+          const groups = new Map();
+          for (const row of database.productSales) {
+            if (row.sale_date < from || row.sale_date > to || (unitId && row.unit_id !== unitId)) continue;
+            const key = `${row.product_id}|${row.size}`;
+            const group = groups.get(key) || { product_id: row.product_id, product_name: row.product_name, size: row.size, quantity: 0, revenue_cents: 0 };
+            group.quantity += row.quantity;
+            group.revenue_cents += row.revenue_cents;
+            groups.set(key, group);
+          }
+          return { results: [...groups.values()] };
+        }
+        if (query.includes('FROM product_sales')) return { results: [...database.productSales] };
         if (query.includes('FROM product_units')) return { results: [...database.productUnits] };
         if (query.includes('FROM promotions')) {
           const rows = query.includes('WHERE active = 1')
@@ -180,6 +195,10 @@ class MockDatabase {
           const order = database.orders.find((item) => item.id === values[0]);
           return order ? { ...order } : null;
         }
+        if (query.startsWith('SELECT value FROM admin_settings WHERE key = ?')) {
+          const setting = database.settings.find((item) => item.key === values[0]);
+          return setting ? { value: setting.value } : null;
+        }
         if (query.includes('INSERT INTO units')) {
           if (database.units.some((unit) => unit.slug === values[2])) return null;
           const unit = {
@@ -215,6 +234,33 @@ class MockDatabase {
       },
       async run() {
         database.lastBindings = values;
+        // Mais vendidos: soma na aprovação e desconta no cancelamento, só se o pedido bate.
+        if (query.startsWith('INSERT INTO product_sales')) {
+          const [sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents, orderId, at] = values;
+          const order = database.orders.find((item) => item.id === orderId);
+          if (!order || order.status !== 'approved' || order.status_updated_at !== at) return { meta: { changes: 0 } };
+          const row = database.productSales.find((item) => item.sale_date === sale_date && item.unit_id === unit_id
+            && item.product_id === product_id && item.size === size);
+          if (row) {
+            row.product_name = product_name;
+            row.quantity += quantity;
+            row.revenue_cents += revenue_cents;
+          } else {
+            database.productSales.push({ sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents });
+          }
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('UPDATE product_sales')) {
+          const [quantity, revenue, sale_date, unit_id, product_id, size, orderId, at] = values;
+          const order = database.orders.find((item) => item.id === orderId);
+          if (!order || order.status !== 'cancelled' || order.status_updated_at !== at) return { meta: { changes: 0 } };
+          const row = database.productSales.find((item) => item.sale_date === sale_date && item.unit_id === unit_id
+            && item.product_id === product_id && item.size === size);
+          if (!row) return { meta: { changes: 0 } };
+          row.quantity = Math.max(row.quantity - quantity, 0);
+          row.revenue_cents = Math.max(row.revenue_cents - revenue, 0);
+          return { meta: { changes: 1 } };
+        }
         // Google: SET genérico ("col = ?" ou "col = NULL", na ordem dos valores).
         const assignSet = (target) => {
           let index = 0;
@@ -474,6 +520,10 @@ class MockDatabase {
       if (query.startsWith('UPDATE products SET all_units = ?')) {
         const product = this.products.find((item) => item.id === values[1]);
         if (product) product.all_units = values[0];
+      }
+      if (query === 'DELETE FROM product_sales') this.productSales = [];
+      if (query.startsWith('DELETE FROM product_sales WHERE unit_id = ?')) {
+        this.productSales = this.productSales.filter((row) => row.unit_id !== values[0]);
       }
       if (query.startsWith('DELETE FROM product_units WHERE product_id = ?')) {
         this.productUnits = this.productUnits.filter((row) => row.product_id !== values[0]);
@@ -1145,6 +1195,91 @@ test('admin approval requires a human-specified delivery fee and stores the appr
   assert.equal(fixedFeeOrder.delivery_fee_cents, 800);
 });
 
+test('best sellers: approving counts items, cancelling subtracts, rejecting and double approval do not count', async () => {
+  const env = createEnv();
+  env.DB.units.push({ id: 'store-1', name: 'Hauer' }, { id: 'store-2', name: 'Centro' });
+  env.DB.products.push(
+    { id: 'cake-1', name: 'Bolo de Cenoura', available: 1, all_units: 1 },
+    { id: 'broa', name: 'Broa', available: 1, all_units: 1 },
+    { id: 'pamonha', name: 'Bolo de Pamonha', available: 1, all_units: 0 },
+    { id: 'off', name: 'Fora do ar', available: 0, all_units: 1 },
+  );
+  env.DB.productUnits.push({ product_id: 'pamonha', unit_id: 'store-2' });
+  const items = JSON.stringify([
+    { productId: 'cake-1', variantId: 'v-m', variantName: 'Médio', name: 'Bolo de Cenoura · Médio', quantity: 2, unitPriceCents: 2000, lineTotalCents: 4000, listPriceCents: 2500, promotion: 'Quarta' },
+    { productId: 'cake-1', variantId: 'v-g', variantName: 'Grande', name: 'Bolo de Cenoura · Grande', quantity: 1, unitPriceCents: 3600, lineTotalCents: 3600 },
+  ]);
+  const first = { ...makeOrderRecord({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', fulfillment: 'pickup' }), items };
+  const scheduled = { ...makeOrderRecord({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', fulfillment: 'pickup' }), items, scheduled_date: '2027-01-20', scheduled_slot: '09-12' };
+  const rejected = { ...makeOrderRecord({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', fulfillment: 'pickup' }), items };
+  const other = { ...makeOrderRecord({ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', fulfillment: 'pickup' }), unit_id: 'store-2',
+    items: JSON.stringify([{ productId: 'broa', name: 'Broa', quantity: 3, unitPriceCents: 1200, lineTotalCents: 3600 }]) };
+  env.DB.orders.push(first, scheduled, rejected, other);
+  const token = await login(env);
+  const action = (id, name) => worker.fetch(new Request(`https://api.example.workers.dev/api/admin/orders/${id}/${name}`, {
+    method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}',
+  }), env);
+  const report = async (query) => {
+    const response = await worker.fetch(new Request(`https://api.example.workers.dev/api/admin/reports/sales?${query}`, {
+      headers: { Origin: origin, Authorization: `Bearer ${token}` },
+    }), env);
+    return { status: response.status, data: await response.json() };
+  };
+
+  assert.equal((await action(first.id, 'approve')).status, 200);
+  assert.equal((await action(first.id, 'approve')).status, 409);
+  assert.equal((await action(scheduled.id, 'approve')).status, 200);
+  assert.equal((await action(rejected.id, 'reject')).status, 200);
+  assert.equal((await action(other.id, 'approve')).status, 200);
+  const today = brasiliaTodayDate().date;
+  const rows = (date) => env.DB.productSales.filter((row) => row.sale_date === date)
+    .map(({ unit_id, product_id, product_name, size, quantity, revenue_cents }) => [unit_id, product_id, product_name, size, quantity, revenue_cents]);
+  assert.deepEqual(rows(today), [
+    ['store-1', 'cake-1', 'Bolo de Cenoura', 'Médio', 2, 4000],
+    ['store-1', 'cake-1', 'Bolo de Cenoura', 'Grande', 1, 3600],
+    ['store-2', 'broa', 'Broa', '', 3, 3600],
+  ]);
+  // A encomenda conta na data agendada.
+  assert.deepEqual(rows('2027-01-20').map((row) => row.slice(3, 5)), [['Médio', 2], ['Grande', 1]]);
+
+  const all = await report(`from=${today}&to=2027-12-31`);
+  assert.equal(all.status, 200);
+  assert.deepEqual(all.data.ranking.map((entry) => [entry.name, entry.quantity, entry.revenueCents]), [
+    ['Bolo de Cenoura', 6, 15200], ['Broa', 3, 3600],
+  ]);
+  assert.deepEqual(all.data.ranking[0].sizes.map((size) => [size.size, size.quantity]), [['Médio', 4], ['Grande', 2]]);
+  assert.deepEqual(all.data.idle.map((entry) => entry.name), ['Bolo de Pamonha']);
+  const store1 = await report(`from=${today}&to=${today}&unit=store-1`);
+  assert.deepEqual(store1.data.ranking.map((entry) => [entry.name, entry.quantity]), [['Bolo de Cenoura', 3]]);
+  // Parados na loja 1: a Broa (que vendeu só na 2); a Pamonha não é desta loja; "Fora do ar" está indisponível.
+  assert.deepEqual(store1.data.idle.map((entry) => entry.name), ['Broa']);
+  assert.equal((await report('from=2027-02-01&to=2027-01-01')).status, 400);
+  assert.equal((await report('from=ontem&to=2027-01-01')).status, 400);
+
+  // Cancelar um aprovado desconta, na data da venda.
+  assert.equal((await action(scheduled.id, 'cancel')).status, 200);
+  assert.deepEqual(rows('2027-01-20').map((row) => row.slice(3, 5)), [['Médio', 0], ['Grande', 0]]);
+  assert.equal((await report('from=2027-01-20&to=2027-01-20')).data.ranking.length, 0);
+
+  // Zerar uma loja: apaga só a contagem dela e grava a data; cancelar depois não fica negativo.
+  const reset = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/reports/sales/reset', {
+    method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }), env);
+  assert.equal((await reset({ unit: 'store-x' })).status, 404);
+  assert.equal((await reset({ unit: 7 })).status, 400);
+  assert.equal((await reset({ unit: 'store-1' })).status, 200);
+  assert.deepEqual(env.DB.productSales.map((row) => row.unit_id), ['store-2']);
+  const afterReset = await report(`from=${today}&to=${today}&unit=store-1`);
+  assert.ok(afterReset.data.resetAt > 0);
+  assert.equal(afterReset.data.ranking.length, 0);
+  assert.equal((await action(first.id, 'cancel')).status, 200);
+  assert.equal(env.DB.productSales.some((row) => row.unit_id === 'store-1'), false);
+  // Zerar tudo.
+  assert.equal((await reset({})).status, 200);
+  assert.deepEqual(env.DB.productSales, []);
+  assert.ok(JSON.parse(env.DB.settings.find((item) => item.key === 'sales_reset').value).all > 0);
+});
+
 test('admin can reject pending orders and cancel active orders only', async () => {
   const env = createEnv();
   env.DB.units.push({ id: 'store-1', name: 'Loja' });
@@ -1421,10 +1556,11 @@ test('admin can export and replace validated database backups', async () => {
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 10), [
+  assert.deepEqual(env.DB.batchQueries.slice(0, 11), [
     'DELETE FROM orders',
     'DELETE FROM coupons',
     'DELETE FROM promotions',
+    'DELETE FROM product_sales',
     'DELETE FROM product_units',
     'DELETE FROM product_variants',
     'DELETE FROM products',
@@ -1433,13 +1569,14 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 19);
-  assert.equal(JSON.parse(env.DB.batchStatements[10].boundValues[0])[0].slug, 'nova-loja');
-  assert.equal(JSON.parse(env.DB.batchStatements[12].boundValues[0])[0].name, 'Bolo de Cenoura');
-  assert.match(env.DB.batchStatements[12].query, /all_units\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\)/);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[13].boundValues[0]), []);
-  assert.match(env.DB.batchStatements[14].query, /^INSERT INTO product_units/);
-  assert.equal(JSON.parse(env.DB.batchStatements[16].boundValues[0])[0].customer_phone, '');
+  assert.equal(env.DB.batchLength, 21);
+  assert.equal(JSON.parse(env.DB.batchStatements[11].boundValues[0])[0].slug, 'nova-loja');
+  assert.equal(JSON.parse(env.DB.batchStatements[13].boundValues[0])[0].name, 'Bolo de Cenoura');
+  assert.match(env.DB.batchStatements[13].query, /all_units\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\)/);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[14].boundValues[0]), []);
+  assert.match(env.DB.batchStatements[15].query, /^INSERT INTO product_units/);
+  assert.match(env.DB.batchStatements[16].query, /^INSERT INTO product_sales/);
+  assert.equal(JSON.parse(env.DB.batchStatements[18].boundValues[0])[0].customer_phone, '');
 
   const productId = backup.tables.products[0].id;
   const variant = { id: 'v-1', product_id: productId, name: 'Baby', price_cents: 2200, available: 1, position: 0 };
@@ -1456,7 +1593,7 @@ test('admin can export and replace validated database backups', async () => {
   const withSizes = await importBackup({ ...backup, tables: { ...backup.tables, product_variants: [variant] } });
   assert.equal(withSizes.status, 200);
   assert.equal((await withSizes.json()).imported.variants, 1);
-  assert.equal(JSON.parse(env.DB.batchStatements[13].boundValues[0])[0].name, 'Baby');
+  assert.equal(JSON.parse(env.DB.batchStatements[14].boundValues[0])[0].name, 'Baby');
 
   // Cardápio por loja: as lojas de cada produto precisam existir no próprio backup.
   const unitId = backup.tables.units[0].id;
@@ -1475,7 +1612,20 @@ test('admin can export and replace validated database backups', async () => {
     ...backup, tables: { ...backup.tables, products: [restricted], product_units: [{ product_id: productId, unit_id: unitId }] },
   });
   assert.equal(perStore.status, 200);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[14].boundValues[0]), [{ product_id: productId, unit_id: unitId }]);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[15].boundValues[0]), [{ product_id: productId, unit_id: unitId }]);
+
+  // Mais vendidos: a loja precisa existir no backup; o produto pode ter sido apagado.
+  const sale = { sale_date: '2027-01-16', unit_id: unitId, product_id: 'apagado', product_name: 'Bolo antigo', size: '', quantity: 3, revenue_cents: 9000 };
+  for (const productSales of [
+    [{ ...sale, sale_date: '16/01/2027' }], [{ ...sale, unit_id: 'missing' }], [{ ...sale, quantity: -1 }],
+    [{ ...sale, revenue_cents: 1.5 }], [sale, { ...sale }], {},
+  ]) {
+    const bad = await importBackup({ ...backup, tables: { ...backup.tables, product_sales: productSales } });
+    assert.equal(bad.status, 400);
+  }
+  const withSales = await importBackup({ ...backup, tables: { ...backup.tables, product_sales: [sale] } });
+  assert.equal(withSales.status, 200);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[16].boundValues[0]), [sale]);
 });
 
 test('ZIP backup restores every included image and rejects missing photos before replacing data', async () => {
@@ -2300,7 +2450,7 @@ test('admin can delete a store without orders and gets 409 when orders exist', a
     assert.equal(db.units.some((unit) => unit.id === 'unit-empty'), false);
     assert.deepEqual(db.batchQueries, [
       'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?',
-      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
+      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM product_sales WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
     ]);
     assert.deepEqual(deletedCacheUrls, ['https://api.example.workers.dev/api/menu']);
   } finally {

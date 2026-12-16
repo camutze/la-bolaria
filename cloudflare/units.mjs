@@ -179,6 +179,8 @@ export async function handleUnitsAdmin(request, env, url, origin) {
         env.DB.prepare('DELETE FROM promotions WHERE unit_id = ?').bind(unitId),
         // Cardápio por loja: a loja sai da lista dos produtos (a chave estrangeira também apagaria).
         env.DB.prepare('DELETE FROM product_units WHERE unit_id = ?').bind(unitId),
+        // Mais vendidos: a contagem da loja sai com ela.
+        env.DB.prepare('DELETE FROM product_sales WHERE unit_id = ?').bind(unitId),
         env.DB.prepare('DELETE FROM units WHERE id = ?').bind(unitId),
       ]);
     } catch (error) {

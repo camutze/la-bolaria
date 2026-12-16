@@ -201,13 +201,19 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
   - produtos apagados podem ficar na lista do desconto (só deixam de valer); o painel os tira ao pausar ou reativar.
 - **WhatsApp:** links com mensagem usam `https://api.whatsapp.com/send?phone=…&text=…`. Não use `wa.me`: o redirecionamento dele troca emojis por "�".
 
+**Mais vendidos** ([cloudflare/sales.mjs](./cloudflare/sales.mjs), migration 0021, desde 16/12/2026; painel em [public/script/admin/sales.js](./public/script/admin/sales.js), aba `#vendas`)
+- `product_sales` (dia, loja, produto, tamanho → quantidade e receita). Aprovar soma os itens no mesmo `env.DB.batch` da aprovação (`countSaleStatements`, `INSERT … WHERE EXISTS (pedido aprovado com este status_updated_at) ON CONFLICT DO UPDATE`); cancelar um aprovado desconta (`uncountSaleStatements`), na mesma data. Rejeitar não conta. O "Fechar caixa" não mexe.
+- O dia da venda é o `scheduled_date` ou, sem ele, o dia da aprovação em Brasília. A receita é o preço pago (já com promoção) × quantidade, **sem frete e sem o desconto do cupom** (decisão de 16/12/2026). O nome do produto fica guardado (o produto pode ser apagado).
+- `GET /api/admin/reports/sales?from=&to=&unit=` devolve `ranking` (com `sizes`), `idle` (disponíveis na loja que não venderam) e `resetAt`. `POST /api/admin/reports/sales/reset {unit|null}` apaga a contagem da loja (ou de todas) e grava a hora em `admin_settings.sales_reset` (`{all, units}`); cancelar depois um pedido aprovado antes do zeramento não desconta nada. Apagar uma loja apaga a contagem dela.
+- Painel: Dia, Mês, Ano ou Período e a loja; ranking, "Parados no período", "Baixar planilha" e "Zerar contagem" (digitando ZERAR).
+
 **Backup** ([cloudflare/backup.mjs](./cloudflare/backup.mjs))
 - ZIP com `backup.json` (primeiro) e as fotos em `images/<chave no R2>`, até 150 MB (JSON até 20 MB).
 - **O ZIP é montado e aberto no navegador** ([public/script/admin/backup.js](./public/script/admin/backup.js), com o fflate). O plano grátis da Cloudflare dá 10 ms de CPU por requisição, e em 14/12/2026 montar o ZIP de 100 fotos (11,6 MB) gastava cerca de 100 ms e abrir, 40 ms: o download parava no meio.
   - Exportar: `GET /api/admin/backup/data` devolve `{backup, imageKeys}`, e o navegador baixa cada foto pelo `/media` (com cache), 6 por vez.
   - Importar: o navegador abre o ZIP e confere se cada foto dos produtos está nele. Depois envia cada foto (`PUT /api/admin/backup/import/image?ext=webp`, até 5 MB, com conferência da assinatura do arquivo e chave nova no R2) e, por fim, `POST /api/admin/backup/import/apply {backup, images: {chave antiga: chave nova}}`. Se algo falhar, `POST /api/admin/backup/import/discard {keys}` apaga as fotos enviadas que nenhum produto usa. JSON antigo (sem fotos) vai direto ao `apply`.
   - `GET /api/admin/backup/export` e `POST /api/admin/backup/import` (ZIP inteiro no Worker) continuam para os testes e scripts, mas **não funcionam em produção** no plano grátis. Não volte o painel para elas.
-- Formato atual: versão 7 (com cupons, o desconto dos pedidos, os descontos automáticos, desde a 0018 a etapa e o código público dos pedidos , desde a 0019, o frete fixo das lojas e, desde a 0020, as lojas de cada produto (`product_units`), conferidos na importação); também importa as versões 1 a 6.
+- Formato atual: versão 7 (com cupons, o desconto dos pedidos, os descontos automáticos, desde a 0018 a etapa e o código público dos pedidos, desde a 0019 o frete fixo das lojas, desde a 0020 as lojas de cada produto (`product_units`) e, desde a 0021, a contagem dos mais vendidos (`product_sales`; o zeramento vai em `admin_settings`), conferidos na importação); também importa as versões 1 a 6.
 - Contém dados pessoais de pedidos e deve ser protegido.
 
 **Google Drive e Agenda** ([cloudflare/google.mjs](./cloudflare/google.mjs), [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs) e [cloudflare/drive-closing.mjs](./cloudflare/drive-closing.mjs), migration 0017)
@@ -221,10 +227,11 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - os erros 401 e 403 do Google voltam como 502 para o painel não achar que a sessão caiu.
 
 **Painel**
-- Uma página com quatro abas, cada uma com endereço próprio:
+- Uma página com cinco abas, cada uma com endereço próprio:
   - `#pedidos`, a principal, com as listas Pendentes, Em andamento, Agendados e Histórico. No Histórico, o seletor "Mostrar" (`#order-status-filter`) filtra no navegador por Aprovados, Cancelados ou Rejeitados, com a contagem de cada um;
   - `#cardapio`: "📊 Preços pela planilha", produtos, busca, novo produto e categorias;
   - `#cupons`: seletor "🎟️ Cupons | 🏷️ Descontos" (lembrado em `labolaria-discount-view`). Cupons: formulário com prévia do tíquete e a lista (status, barra de usos aprovados e reservados, copiar, link, editar, pausar e excluir). Descontos: formulário com busca de produtos, dias da semana e prévia "Assim aparece no cardápio", e a lista com status;
+  - `#vendas` ("Vendas", título "Mais vendidos"): ver "Mais vendidos" acima;
   - `#lojas`: boas-vindas, lojas (cada uma com "📅 Funcionamento e agenda de encomendas", onde ficam os dias de funcionamento), "Google Drive e Agenda" e backup.
 - Os avisos aparecem numa faixa flutuante no topo (`showFeedback`).
 
@@ -235,7 +242,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [cloudflare/catalog.mjs](./cloudflare/catalog.mjs): cardápio, categorias, produtos, tamanhos e fotos. [cloudflare/units.mjs](./cloudflare/units.mjs): lojas.
 - [cloudflare/orders.mjs](./cloudflare/orders.mjs): pedidos, decisões, fechamento e link do PDF. [cloudflare/order-receipt.mjs](./cloudflare/order-receipt.mjs): PDF, número do pedido e QR code. [cloudflare/order-tracking.mjs](./cloudflare/order-tracking.mjs): regras do acompanhamento (código público, etapas, baixa automática, assinatura do PDF curto, o que a API pública mostra).
 - [cloudflare/backup.mjs](./cloudflare/backup.mjs) e [cloudflare/backup-archive.mjs](./cloudflare/backup-archive.mjs): backup e formato ZIP.
-- [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel).
+- [cloudflare/coupons.mjs](./cloudflare/coupons.mjs): cupons (código, cálculo do desconto, validação, reserva e rotas do painel). [cloudflare/promotions.mjs](./cloudflare/promotions.mjs): descontos automáticos (regras, melhor preço e rotas do painel). [cloudflare/sales.mjs](./cloudflare/sales.mjs): mais vendidos (contagem na aprovação e no cancelamento, relatório e zeramento).
 - [cloudflare/google.mjs](./cloudflare/google.mjs): conexão com o Google (OAuth, token criptografado, Agenda e rotas do painel). [cloudflare/drive-backup.mjs](./cloudflare/drive-backup.mjs): backup no Drive (sessão de envio para o navegador, dados e fotos no Cron, rotação dos 2 mais recentes). [cloudflare/drive-closing.mjs](./cloudflare/drive-closing.mjs): planilha do fechamento de caixa no Drive (pastas por ano e mês).
 - [cloudflare/schedule.mjs](./cloudflare/schedule.mjs): regras puras dos pedidos agendados (datas em Brasília, antecedência, vagas, validação da agenda). Usado por catálogo, lojas, pedidos, PDF e backup.
 - [cloudflare/migrations/](./cloudflare/migrations/): schema do D1.
@@ -252,7 +259,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - [public/pages/loja-nao-encontrada.html](./public/pages/loja-nao-encontrada.html): página de `/<slug>` sem loja cadastrada, servida pelo Worker com status 404 e `no-store`. CSS próprio, sem Tailwind, para ser leve.
 - [public/pages/cardapio.html](./public/pages/cardapio.html) e [public/script/cardapio.js](./public/script/cardapio.js): cardápio, sacola e envio do pedido.
 - [public/pages/admin.html](./public/pages/admin.html) e [public/script/admin/](./public/script/admin/): painel.
-  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera, `normalizeText` para buscas e `escapeAdminHtml`), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `google` (Drive e Agenda), `main` (login e eventos).
+  - Scripts comuns que compartilham o escopo global, carregados nesta ordem: `vendor/fflate.js` (ZIP do .xlsx, MIT), `core` (estado, API, abas, avisos, tela de espera, `normalizeText` para buscas e `escapeAdminHtml`), `sheets` (grava .xlsx e lê .xlsx ou .csv), `catalog`, `catalog-sheet` (planilha do cardápio), `units`, `orders`, `coupons`, `promotions`, `backup`, `google` (Drive e Agenda), `sales` (mais vendidos), `main` (login e eventos).
   - Os testes carregam os scripts na mesma ordem com `loadAdminScripts`.
 - [tests/cloudflare-worker.test.mjs](./tests/cloudflare-worker.test.mjs) testa o Worker com um `MockDatabase` que reconhece as queries pelo texto. Uma query nova precisa de suporte no mock.
 - [tests/schedule.test.mjs](./tests/schedule.test.mjs) testa as regras de agendamento (datas em Brasília, antecedência, vagas, config).

@@ -33,6 +33,7 @@ import {
   validReceiptSignature,
 } from './order-tracking.mjs';
 import { bestPromotion, loadCurrentPromotions } from './promotions.mjs';
+import { countSaleStatements, loadSalesReset, uncountSaleStatements } from './sales.mjs';
 import {
   addDays,
   availableDays,
@@ -818,7 +819,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   if (orderActionMatch && request.method === 'POST') {
     const [, orderId, rawAction] = orderActionMatch;
     const action = rawAction.toLowerCase();
-    const current = await env.DB.prepare('SELECT id, fulfillment, status, subtotal_cents, delivery_fee_cents FROM orders WHERE id = ?')
+    const current = await env.DB.prepare('SELECT id, unit_id, items, fulfillment, status, subtotal_cents, delivery_fee_cents, scheduled_date, status_updated_at FROM orders WHERE id = ?')
       .bind(orderId).first();
     if (!current) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
 
@@ -853,6 +854,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
           `UPDATE coupons SET used_count = used_count + 1
            WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)`,
         ).bind(orderId, updatedAt),
+        // Mais vendidos: soma os itens, só se esta ação aprovou mesmo.
+        ...countSaleStatements(env, current, updatedAt),
       ]);
     } else if (action === 'reject') {
       if (current.status !== 'pending') {
@@ -872,12 +875,15 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
          WHERE id = ? AND status = ?`,
       ).bind(updatedAt, orderId, current.status);
       if (current.status === 'approved') {
+        const salesReset = await loadSalesReset(env);
         [result] = await env.DB.batch([
           cancel,
           env.DB.prepare(
             `UPDATE coupons SET used_count = MAX(used_count - 1, 0)
              WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'cancelled' AND status_updated_at = ?)`,
           ).bind(orderId, updatedAt),
+          // Mais vendidos: desconta o que a aprovação somou (na data da venda).
+          ...uncountSaleStatements(env, current, current.status_updated_at, updatedAt, salesReset),
         ]);
       } else {
         result = await cancel.run();
