@@ -207,6 +207,17 @@ Fechamento caixa/          (na raiz do Drive, criada pelo site)
 - Sessão do painel que expira entre o `close` e o `purge`: os pedidos ficam marcados e entram no próximo fechamento (comportamento de hoje).
 - Subrequisições: token, 3 buscas, até 3 criações, a lista de nomes e o envio (2) somam no máximo 10, bem abaixo do limite de 50.
 
+### 8. Navegador de depuração para o agente (P)
+
+**Ideia:** um jeito fixo e seguro de o agente (Claude Code) acompanhar e clicar no painel logado, como foi feito em 16/12/2026 para conectar o Google.
+
+**Estado hoje (16/12/2026):** existe uma cópia do perfil do Chromium do usuário em `~/snap/chromium/common/la-bolaria-depuracao`, aberta com `--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1`. A cópia **tem todas as sessões e senhas do perfil original** e fica no disco até ser apagada (`rm -rf ~/snap/chromium/common/la-bolaria-depuracao`). O Chromium recusa a porta de depuração no perfil principal, por isso a cópia.
+
+**Defina antes de planejar**
+- Usar um perfil só da La Bolaria (logado uma vez com `labolariahauer@gmail.com`, com autorização da dona), em vez da cópia do perfil pessoal?
+- Um script (por exemplo, `npm run navegador:depuracao`) que abra esse perfil com a porta só local e o feche ao terminar?
+- O que o agente pode fazer sozinho nesse navegador: as ações destrutivas no Google Cloud (desativar e excluir chaves) continuam pedindo aprovação.
+
 ## Sonho
 
 ### 6. Aplicativo do motoboy, com ponto e rota (G)
