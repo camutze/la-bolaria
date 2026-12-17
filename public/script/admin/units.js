@@ -1,21 +1,75 @@
 // Painel · lojas: links do Linktree, slug, criar, editar e apagar loja.
-function renderCustomLinkRow(link = {}) {
+let customLinkUid = 0;
+
+function renderCustomLinkRow(link = {}, uid = `c${++customLinkUid}`) {
   const selectedIcon = typeof link.icon === 'string' && /^[a-z0-9-]{1,40}$/i.test(link.icon) ? link.icon : 'link';
   const availableIcons = [...new Set([...CUSTOM_LINK_ICONS, selectedIcon])];
   return `
-    <div data-custom-link class="grid gap-2 rounded-xl bg-white p-3 sm:grid-cols-[1fr_1.4fr_auto]">
+    <div data-custom-link data-custom-uid="${uid}" class="grid gap-2 rounded-xl bg-white p-3 sm:grid-cols-[1fr_1.4fr_auto]">
       <input data-custom-link-title maxlength="60" required value="${escapeAdminHtml(link.title || '')}" placeholder="Nome do botão" aria-label="Nome do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
       <input data-custom-link-url type="url" maxlength="500" required value="${escapeAdminHtml(link.url || '')}" placeholder="https://..." aria-label="Link HTTPS do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
       <div class="flex items-center gap-1">
         <select data-custom-link-icon aria-label="Ícone do botão personalizado" class="min-w-0 flex-1 rounded-lg border border-bolaria-sage/30 px-2 py-2 text-sm">
           ${availableIcons.map((icon) => `<option value="${icon}" ${icon === selectedIcon ? 'selected' : ''}>${icon}</option>`).join('')}
         </select>
-        <button type="button" data-move-custom-link="up" aria-label="Mover botão para cima" class="rounded-lg px-2 py-2 text-sm font-bold hover:bg-bolaria-sageLight">↑</button>
-        <button type="button" data-move-custom-link="down" aria-label="Mover botão para baixo" class="rounded-lg px-2 py-2 text-sm font-bold hover:bg-bolaria-sageLight">↓</button>
         <button type="button" data-remove-custom-link aria-label="Remover botão personalizado" class="rounded-lg px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">×</button>
       </div>
     </div>
   `;
+}
+
+/** Um item da lista "Ordem dos botões no Linktree" (botão fixo ou personalizado, pelo uid da linha). */
+function renderLinkOrderItem({ key, label, uid = '' }) {
+  return `
+    <li data-link-order-item data-link-key="${escapeAdminHtml(key)}" ${uid ? `data-custom-uid="${escapeAdminHtml(uid)}"` : ''} class="flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm ring-1 ring-black/5">
+      <span data-link-order-label class="min-w-0 flex-1 truncate font-medium">${escapeAdminHtml(label)}</span>
+      <button type="button" data-move-link="up" aria-label="Subir ${escapeAdminHtml(label)}" class="rounded-lg px-2 py-1 text-sm font-bold hover:bg-bolaria-sageLight">↑</button>
+      <button type="button" data-move-link="down" aria-label="Descer ${escapeAdminHtml(label)}" class="rounded-lg px-2 py-1 text-sm font-bold hover:bg-bolaria-sageLight">↓</button>
+    </li>`;
+}
+
+function customLinkOrderLabel(title) {
+  return `🔗 ${String(title || '').trim() || 'Botão personalizado (sem nome)'}`;
+}
+
+/** Linhas dos botões personalizados (com uid) e a lista da ordem, na ordem salva. */
+function unitLinkRows(unit) {
+  const customLinks = Array.isArray(unit.customLinks) ? unit.customLinks : [];
+  const uids = customLinks.map(() => `c${++customLinkUid}`);
+  const labels = new Map(LINKTREE_BUTTONS.map((button) => [button.key, button.label]));
+  const orderItems = initialLinkOrder(unit).map((key) => {
+    const custom = /^custom-(\d+)$/.exec(key);
+    if (!custom) return renderLinkOrderItem({ key, label: labels.get(key) });
+    const index = Number(custom[1]);
+    return renderLinkOrderItem({ key: 'custom', uid: uids[index], label: customLinkOrderLabel(customLinks[index].title) });
+  }).join('');
+  return { customRows: customLinks.map((link, index) => renderCustomLinkRow(link, uids[index])).join(''), orderItems };
+}
+
+/** Mantém a lista da ordem igual às linhas de botões personalizados (novo vai para o fim, removido sai). */
+function syncLinkOrder(form) {
+  const list = form.querySelector('[data-link-order]');
+  if (!list) return;
+  const rows = [...form.querySelectorAll('[data-custom-link]')];
+  const uids = new Set(rows.map((row) => row.dataset.customUid));
+  list.querySelectorAll('[data-link-key="custom"]').forEach((item) => { if (!uids.has(item.dataset.customUid)) item.remove(); });
+  for (const row of rows) {
+    const title = row.querySelector('[data-custom-link-title]').value;
+    let item = list.querySelector(`[data-custom-uid="${row.dataset.customUid}"]`);
+    if (!item) {
+      list.insertAdjacentHTML('beforeend', renderLinkOrderItem({ key: 'custom', uid: row.dataset.customUid, label: customLinkOrderLabel(title) }));
+    } else {
+      item.querySelector('[data-link-order-label]').textContent = customLinkOrderLabel(title);
+    }
+  }
+}
+
+/** Chaves de units.link_order a partir da lista; o personalizado vira custom-<posição na lista de botões>. */
+function readLinkOrder(form, customRows) {
+  const indexByUid = new Map(customRows.map((row, index) => [row.dataset.customUid, index]));
+  return [...form.querySelectorAll('[data-link-order-item]')].map((item) => (item.dataset.linkKey === 'custom'
+    ? (indexByUid.has(item.dataset.customUid) ? `custom-${indexByUid.get(item.dataset.customUid)}` : '')
+    : item.dataset.linkKey)).filter(Boolean);
 }
 
 /** Endereço do cardápio público de uma loja (o cardápio precisa de `?unidade=<id>`). */
@@ -35,7 +89,7 @@ function renderPublicMenuLinks() {
 
 function renderUnitList() {
   renderPublicMenuLinks();
-  admin$('#unit-list').innerHTML = adminState.units.map((unit) => `
+  admin$('#unit-list').innerHTML = adminState.units.map((unit) => { const linkRows = unitLinkRows(unit); return `
     <div class="rounded-2xl bg-bolaria-cream p-4">
     <form data-unit-form="${escapeAdminHtml(unit.id)}">
       <div class="flex items-center justify-between gap-3">
@@ -74,8 +128,13 @@ function renderUnitList() {
           </div>
           <p class="mt-1 text-xs text-bolaria-forest/65">Até 20 botões por loja. O link precisa começar com https://.</p>
           <div data-custom-links-list class="mt-3 space-y-2">
-            ${(Array.isArray(unit.customLinks) ? unit.customLinks : []).map((link) => renderCustomLinkRow(link)).join('')}
+            ${linkRows.customRows}
           </div>
+        </section>
+        <section class="rounded-xl border border-bolaria-sage/25 p-3">
+          <h4 class="text-sm font-semibold">Ordem dos botões no Linktree</h4>
+          <p class="mt-1 text-xs text-bolaria-forest/65">Use ↑ e ↓ para escolher a ordem e clique em "Salvar alterações". Botão sem link continua oculto para o cliente, mas guarda o lugar dele.</p>
+          <ol data-link-order class="mt-3 space-y-1.5">${linkRows.orderItems}</ol>
         </section>
         <button type="submit" class="w-full rounded-full bg-bolaria-gold px-4 py-3 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar alterações</button>
       </div>
@@ -90,7 +149,7 @@ function renderUnitList() {
       <button type="button" data-delete-unit="${escapeAdminHtml(unit.id)}" class="rounded-full px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50">Apagar loja</button>
     </div>
     </div>
-  `).join('');
+  `; }).join('');
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -109,7 +168,8 @@ async function saveUnit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) throw new Error('Formulário da loja inválido.');
   const unitId = form.dataset.unitForm;
-  const customLinks = [...form.querySelectorAll('[data-custom-link]')].map((row) => ({
+  const customRows = [...form.querySelectorAll('[data-custom-link]')];
+  const customLinks = customRows.map((row) => ({
     title: row.querySelector('[data-custom-link-title]').value.trim(),
     url: row.querySelector('[data-custom-link-url]').value.trim(),
     icon: row.querySelector('[data-custom-link-icon]').value,
@@ -135,6 +195,7 @@ async function saveUnit(event) {
       customLinks,
       deliveryOriginAddress: originAddress,
       deliveryFeeCents,
+      linkOrder: readLinkOrder(form, customRows),
     }),
   });
   await refreshMenu();

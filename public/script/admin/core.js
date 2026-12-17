@@ -67,6 +67,27 @@ const UNIT_LINK_FIELDS = [
   { name: 'reviewUrl', label: 'Avaliação no Google', type: 'url', icon: 'review', placeholder: 'https://g.page/r/…/review (Perfil da Empresa > Pedir avaliações)' },
 ];
 
+// Botões fixos do Linktree, na ordem padrão (a mesma de linkList em links.js), com a chave de units.link_order.
+const LINKTREE_BUTTONS = [
+  { key: 'menu', label: '🛒 Cardápio' },
+  { key: 'location', label: '📍 Localização' },
+  { key: '99', label: '🛵 99' },
+  { key: 'ifood', label: '🛵 iFood' },
+  { key: 'yooga', label: '🛍️ Yooga' },
+  { key: 'instagram', label: '📸 Instagram' },
+  { key: 'facebook', label: '👍 Facebook' },
+  { key: 'review', label: '⭐ Avaliação no Google' },
+];
+
+/** Ordem inicial da lista do painel: a salva e, depois, o que faltar na ordem padrão (como orderLinks em links.js). */
+function initialLinkOrder(unit) {
+  const customCount = Array.isArray(unit.customLinks) ? unit.customLinks.length : 0;
+  const defaults = [...LINKTREE_BUTTONS.map((button) => button.key), ...Array.from({ length: customCount }, (_, i) => `custom-${i}`)];
+  const valid = new Set(defaults);
+  const saved = (Array.isArray(unit.linkOrder) ? unit.linkOrder : []).filter((key, index, list) => valid.has(key) && list.indexOf(key) === index);
+  return [...saved, ...defaults.filter((key) => !saved.includes(key))];
+}
+
 const CUSTOM_LINK_ICONS = ['link', 'external-link', 'globe', 'map-pin', 'phone', 'mail', 'clock', 'calendar-days', 'shopping-bag', 'utensils', 'instagram', 'facebook'];
 
 const UNIT_LINK_ICONS = {

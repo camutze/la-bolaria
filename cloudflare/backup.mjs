@@ -13,7 +13,7 @@ import { invalidateMenuCache, validCategoryId } from './catalog.mjs';
 import { addCorsHeaders, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson } from './http.mjs';
 import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
-import { validateCustomLinks, validUnitSlug } from './units.mjs';
+import { validateCustomLinks, validLinkOrder, validUnitSlug } from './units.mjs';
 import { normalizeCouponCode } from './coupons.mjs';
 import { validProgress, validPublicCode } from './order-tracking.mjs';
 
@@ -43,8 +43,10 @@ const IMAGE_SIGNATURES = {
 // mínimo dela (`min_subtotal_cents`); antes, o mínimo fica 0.
 // Versão 9 (desde a migration 0025) traz o link de avaliação do Google das lojas (`units.review_url`);
 // antes, fica vazio.
-const BACKUP_VERSION = 9;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+// Versão 10 (desde a migration 0026) traz a ordem dos botões do Linktree (`units.link_order`, JSON);
+// antes, a ordem padrão ('[]').
+const BACKUP_VERSION = 10;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -124,6 +126,11 @@ function validBackupRows(backup) {
     if (unit.review_url !== undefined && (typeof unit.review_url !== 'string' || unit.review_url.length > 500
       || (unit.review_url && !isHttpsUrl(unit.review_url)))) {
       return 'Um ou mais links das lojas do backup são inválidos.';
+    }
+    if (unit.link_order !== undefined) {
+      let linkOrder;
+      try { linkOrder = typeof unit.link_order === 'string' ? JSON.parse(unit.link_order) : null; } catch { linkOrder = null; }
+      if (!validLinkOrder(linkOrder)) return 'A ordem dos botões de uma loja do backup é inválida.';
     }
   }
 
@@ -404,7 +411,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare('DELETE FROM admin_settings'),
     env.DB.prepare('DELETE FROM login_attempts'),
     env.DB.prepare(
-      'INSERT INTO units (id, name, whatsapp, position, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, slug, custom_links, delivery_origin_address, schedule_config, delivery_fee_cents, review_url) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.whatsapp\'), json_extract(value, \'$.position\'), json_extract(value, \'$.location_url\'), json_extract(value, \'$.instagram_url\'), json_extract(value, \'$.delivery99_url\'), json_extract(value, \'$.ifood_url\'), json_extract(value, \'$.yooga_url\'), json_extract(value, \'$.facebook_url\'), json_extract(value, \'$.slug\'), COALESCE(json_extract(value, \'$.custom_links\'), \'[]\'), COALESCE(json_extract(value, \'$.delivery_origin_address\'), \'\'), COALESCE(json_extract(value, \'$.schedule_config\'), \'{}\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.review_url\'), \'\') FROM json_each(?)',
+      'INSERT INTO units (id, name, whatsapp, position, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, slug, custom_links, delivery_origin_address, schedule_config, delivery_fee_cents, review_url, link_order) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.whatsapp\'), json_extract(value, \'$.position\'), json_extract(value, \'$.location_url\'), json_extract(value, \'$.instagram_url\'), json_extract(value, \'$.delivery99_url\'), json_extract(value, \'$.ifood_url\'), json_extract(value, \'$.yooga_url\'), json_extract(value, \'$.facebook_url\'), json_extract(value, \'$.slug\'), COALESCE(json_extract(value, \'$.custom_links\'), \'[]\'), COALESCE(json_extract(value, \'$.delivery_origin_address\'), \'\'), COALESCE(json_extract(value, \'$.schedule_config\'), \'{}\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.review_url\'), \'\'), COALESCE(json_extract(value, \'$.link_order\'), \'[]\') FROM json_each(?)',
     ).bind(JSON.stringify(units)),
     env.DB.prepare(
       'INSERT INTO categories (id, name, icon, color, description, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\') FROM json_each(?)',

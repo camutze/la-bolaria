@@ -110,6 +110,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   // "toggle" não borbulha: escuta na captura para abrir a agenda de qualquer loja.
+  // O nome do botão personalizado aparece também na lista da ordem do Linktree.
+  admin$('#unit-list').addEventListener('input', (event) => {
+    if (event.target.matches?.('[data-custom-link-title]')) syncLinkOrder(event.target.closest('[data-unit-form]'));
+  });
   admin$('#unit-list').addEventListener('toggle', (event) => {
     if (event.target.matches?.('[data-unit-agenda]')) {
       loadUnitAgenda(event.target).catch((error) => showFeedback(error.message, true));
@@ -172,22 +176,28 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       list.insertAdjacentHTML('beforeend', renderCustomLinkRow());
       list.lastElementChild.querySelector('[data-custom-link-title]').focus();
+      syncLinkOrder(form);
       return;
     }
 
     const removeButton = event.target.closest('[data-remove-custom-link]');
     if (removeButton) {
+      const form = removeButton.closest('[data-unit-form]');
       removeButton.closest('[data-custom-link]').remove();
+      syncLinkOrder(form);
       return;
     }
 
-    const moveButton = event.target.closest('[data-move-custom-link]');
+    // Ordem dos botões no Linktree.
+    const moveButton = event.target.closest('[data-move-link]');
     if (moveButton) {
-      const row = moveButton.closest('[data-custom-link]');
-      const sibling = moveButton.dataset.moveCustomLink === 'up' ? row.previousElementSibling : row.nextElementSibling;
+      const item = moveButton.closest('[data-link-order-item]');
+      const up = moveButton.dataset.moveLink === 'up';
+      const sibling = up ? item.previousElementSibling : item.nextElementSibling;
       if (!sibling) return;
-      if (moveButton.dataset.moveCustomLink === 'up') row.parentElement.insertBefore(row, sibling);
-      else row.parentElement.insertBefore(sibling, row);
+      if (up) item.parentElement.insertBefore(item, sibling);
+      else item.parentElement.insertBefore(sibling, item);
+      moveButton.focus();
     }
   });
   admin$('#order-filters').addEventListener('click', (event) => {

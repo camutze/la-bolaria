@@ -37,6 +37,27 @@ export function validateCustomLinks(value) {
   return null;
 }
 
+// Chaves de units.link_order (ordem dos botões do Linktree); os personalizados são custom-0 a custom-19.
+const LINK_ORDER_KEY = /^(?:menu|location|99|ifood|yooga|instagram|facebook|review|custom-(?:1?\d))$/;
+export const MAX_LINK_ORDER = 28;
+
+/** Ordem dos botões do Linktree: lista de chaves conhecidas, sem repetir. */
+export function validLinkOrder(value) {
+  return Array.isArray(value) && value.length <= MAX_LINK_ORDER
+    && value.every((key) => typeof key === 'string' && LINK_ORDER_KEY.test(key))
+    && new Set(value).size === value.length;
+}
+
+/** Lê o JSON gravado; inválido (ou antigo) = ordem padrão. */
+export function parseLinkOrder(text) {
+  try {
+    const value = JSON.parse(text || '[]');
+    return validLinkOrder(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Rotas administrativas de lojas. Retorna null quando a rota não é deste módulo. */
 export async function handleUnitsAdmin(request, env, url, origin) {
   if (url.pathname === '/api/admin/units' && request.method === 'GET') {
@@ -131,8 +152,12 @@ export async function handleUnitsAdmin(request, env, url, origin) {
     if (changeDeliveryFee && !validDeliveryFee(body.deliveryFeeCents)) {
       return responseJson({ error: 'O frete fixo deve ficar entre R$ 0,00 e R$ 500,00 (vazio = a combinar).' }, 400, origin);
     }
+    // Ordem dos botões do Linktree: ausente = não muda.
+    if (body.linkOrder !== undefined && !validLinkOrder(body.linkOrder)) {
+      return responseJson({ error: 'A ordem dos botões do Linktree é inválida.' }, 400, origin);
+    }
     const result = await env.DB.prepare(
-      'UPDATE units SET whatsapp = ?, location_url = COALESCE(?, location_url), instagram_url = COALESCE(?, instagram_url), delivery99_url = COALESCE(?, delivery99_url), ifood_url = COALESCE(?, ifood_url), yooga_url = COALESCE(?, yooga_url), facebook_url = COALESCE(?, facebook_url), review_url = COALESCE(?, review_url), custom_links = COALESCE(?, custom_links), delivery_origin_address = COALESCE(?, delivery_origin_address), delivery_fee_cents = CASE WHEN ? = 1 THEN ? ELSE delivery_fee_cents END WHERE id = ?',
+      'UPDATE units SET whatsapp = ?, location_url = COALESCE(?, location_url), instagram_url = COALESCE(?, instagram_url), delivery99_url = COALESCE(?, delivery99_url), ifood_url = COALESCE(?, ifood_url), yooga_url = COALESCE(?, yooga_url), facebook_url = COALESCE(?, facebook_url), review_url = COALESCE(?, review_url), custom_links = COALESCE(?, custom_links), delivery_origin_address = COALESCE(?, delivery_origin_address), delivery_fee_cents = CASE WHEN ? = 1 THEN ? ELSE delivery_fee_cents END, link_order = COALESCE(?, link_order) WHERE id = ?',
     )
       .bind(
         whatsapp,
@@ -141,6 +166,7 @@ export async function handleUnitsAdmin(request, env, url, origin) {
         deliveryOriginAddress,
         changeDeliveryFee ? 1 : 0,
         changeDeliveryFee ? body.deliveryFeeCents : null,
+        body.linkOrder === undefined ? null : JSON.stringify(body.linkOrder),
         unitMatch[1],
       )
       .run();

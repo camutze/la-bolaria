@@ -50,7 +50,8 @@ test('saving a store uses the submitted form from the delegated submit event', a
       this.elements = {
         namedItem: (name) => ({ value: values[name] }),
       };
-      this.querySelectorAll = () => [{
+      const customRow = {
+        dataset: { customUid: 'c7' },
         querySelector(selector) {
           return {
             '[data-custom-link-title]': { value: 'Reservar' },
@@ -58,7 +59,14 @@ test('saving a store uses the submitted form from the delegated submit event', a
             '[data-custom-link-icon]': { value: 'calendar-days' },
           }[selector];
         },
-      }];
+      };
+      // Ordem do Linktree: o personalizado primeiro, depois o iFood e o cardápio (os demais vão para o fim).
+      const orderItems = [
+        { dataset: { linkKey: 'custom', customUid: 'c7' } },
+        { dataset: { linkKey: 'ifood' } },
+        { dataset: { linkKey: 'menu' } },
+      ];
+      this.querySelectorAll = (selector) => (selector === '[data-link-order-item]' ? orderItems : [customRow]);
       this.querySelector = (selector) => ({
         '[data-delivery-origin]': { value: 'Rua de origem, Curitiba' },
       })[selector];
@@ -97,7 +105,12 @@ test('saving a store uses the submitted form from the delegated submit event', a
     customLinks: [{ title: 'Reservar', url: 'https://example.test/reservar', icon: 'calendar-days' }],
     deliveryOriginAddress: 'Rua de origem, Curitiba',
     deliveryFeeCents: null,
+    linkOrder: ['custom-0', 'ifood', 'menu'],
   });
+  // Lista inicial do painel: a ordem salva, depois o que faltar, na ordem padrão.
+  assert.deepEqual([...context.initialLinkOrder({ linkOrder: ['review', 'custom-1', 'menu', 'xyz'], customLinks: [{}, {}] })],
+    ['review', 'custom-1', 'menu', 'location', '99', 'ifood', 'yooga', 'instagram', 'facebook', 'custom-0']);
+  assert.deepEqual([...context.initialLinkOrder({})], ['menu', 'location', '99', 'ifood', 'yooga', 'instagram', 'facebook', 'review']);
   assert.equal(context.parseDeliveryFeeInput(''), null);
   assert.equal(context.parseDeliveryFeeInput('8'), 800);
   assert.equal(context.parseDeliveryFeeInput('8,5'), 850);
@@ -921,7 +934,7 @@ test('Linktree renders only links with a non-empty URL', () => {
       appendChild(element) { this.children.push(element); },
     }),
   };
-  const context = loadScript('../public/script/links.js', { document });
+  const context = loadScript('../public/script/links.js', { document, URL });
 
   context.renderLinks([
     { title: 'Vazio', url: '' },
@@ -951,6 +964,18 @@ test('Linktree renders only links with a non-empty URL', () => {
   assert.equal(review.icon, 'star');
   context.renderLinks(context.linksForUnit({ id: '', nome: 'Hauer' }));
   assert.equal(container.children.length, 0, 'sem link, sem botão');
+
+  // Ordem escolhida no painel (units.link_order): o que não está na lista vai para o fim, na ordem padrão.
+  const ordered = context.linksForUnit({
+    id: 'store-1', nome: 'Hauer', ifoodUrl: 'https://ifood.test', instagramUrl: 'https://instagram.com/hauer',
+    reviewUrl: 'https://g.page/r/abc/review',
+    customLinks: [{ title: 'A', url: 'https://a.test', icon: 'link' }, { title: 'B', url: 'https://b.test', icon: 'link' }],
+    linkOrder: ['custom-1', 'review', 'ifood', 'menu', 'inexistente', 'custom-9'],
+  });
+  assert.deepEqual([...ordered.map((link) => link.key)].slice(0, 5), ['custom-1', 'review', 'ifood', 'menu', 'location']);
+  assert.deepEqual([...ordered.map((link) => link.key)].slice(-2), ['facebook', 'custom-0']);
+  assert.deepEqual([...context.linksForUnit({ id: '', nome: 'X' }).map((link) => link.key)],
+    ['menu', 'location', '99', 'ifood', 'yooga', 'instagram', 'facebook', 'review'], 'sem ordem salva, a padrão');
 });
 
 test('store selector renders large links to each configured store slug', () => {
@@ -2393,6 +2418,24 @@ test('"Expandir" opens the product in full view with the whole description, size
   assert.doesNotMatch(card, /Ler descrição completa/);
   assert.match(context.cardHtml({ id: 'b', nome: 'B', categoria: 'x', preco: 1 }, 0), /data-expand="b"[^>]*aria-label="Expandir B/, 'sem descrição, o Expandir continua');
 
+  // Celular (2 colunas): produto com tamanhos mostra "a partir de" e "Escolher", que abre a janela.
+  const sized = { id: 'cenoura', nome: 'Cenoura', categoria: 'x', preco: 30, tamanhos: [
+    { id: 'p', nome: 'Baby', preco: 30 }, { id: 'm', nome: 'Médio', preco: 50 }, { id: 'g', nome: 'Grande', preco: 70, disponivel: false },
+  ] };
+  const sizedCard = context.cardHtml(sized, 0);
+  assert.match(sizedCard, /menu-card--sizes/);
+  assert.match(sizedCard, /class="menu-card__from[^"]*">a partir de <strong>R\$\s?30,00<\/strong>/);
+  assert.match(sizedCard, /<button type="button" data-expand="cenoura" class="menu-card__choose[^"]*"[^>]*>/);
+  assert.doesNotMatch(card, /menu-card__choose/, 'sem tamanhos, o Adicionar fica no próprio card');
+  assert.doesNotMatch(context.cardHtml({ ...sized, disponivel: false }, 0), /menu-card__choose/, 'indisponível não oferece escolher');
+  const menuHtml = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(menuHtml, /<div id="grid" class="[^"]*\bgrid-cols-2\b/, 'duas colunas já no celular');
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  const mobile = css.slice(css.indexOf('/* ---------- Cardápio em 2 colunas no celular'));
+  assert.match(mobile, /@media \(max-width: 639px\)[\s\S]*\.menu-card \[data-sizes\] \{ display: none; \}/);
+  assert.match(mobile, /\.menu-card \.menu-card__desc[^{]*\{ display: none; \}/);
+  assert.match(mobile, /\.menu-card--sizes \[data-price\],\s*\.menu-card--sizes \[data-action\] \{ display: none; \}/);
+
   // Janela: descrição inteira, sem corte, com antecedência, tamanhos, preço e botão.
   assert.equal(context.openProductDetail('pamonha'), true);
   assert.equal(dialog.open, true);
@@ -3687,6 +3730,8 @@ test('panel: free shipping in the promotion form, and "Lançar pedido" opens the
 test('the menu page has the launch button beside "Enviar" and the round cart inside "Expandir"; the panel form is gone', () => {
   const menu = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
   assert.match(menu, /id="bag-send"[\s\S]*?<\/button>\s*<button id="bag-launch" type="button" hidden/);
+  // A classe "flex" do botão venceria o atributo hidden: sem esta regra, o cliente via "Lançar pedido".
+  assert.match(readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8'), /^\[hidden\] \{ display: none !important; \}/m);
   assert.match(menu, /<div id="product-detail-bag" class="product-detail__bag">\s*<button type="button" data-open-bag class="product-detail__bag-button"[\s\S]*?data-bag-count/);
   const admin = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.doesNotMatch(admin, /id="manual-order"/);

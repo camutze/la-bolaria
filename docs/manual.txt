@@ -478,6 +478,10 @@ Aba "Lojas e backup".
   retirado.
 - "Botões personalizados": até 20 por loja. O link precisa
   começar com https://.
+- "Ordem dos botões no Linktree": no fim do cartão, as setas
+  para cima e para baixo mudam a ordem de todos os botões
+  (cardápio, localização, iFood, avaliação, personalizados...).
+  Depois, "Salvar alterações"
 - Endereço de origem da entrega: usado no link de rota.
 - Frete fixo (R$): vazio = a combinar pelo WhatsApp; 0 = grátis.
   Preenchido, o cliente vê o frete e o total na sacola assim que

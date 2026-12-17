@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 16/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0025; a próxima é a 0026).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0026; a próxima é a 0027).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -24,7 +24,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] Link de avaliação do Google de cada loja (pronto desde 17/12/2026): no painel, cartão da loja → "Avaliação no Google", colar o link de "Pedir avaliações" do Perfil da Empresa (`https://g.page/r/…/review`). Conferir o botão "⭐ Avalie a gente no Google" no Linktree e o cartão "Gostou?" no `/p/` de um pedido entregue.
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
-  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, o cabeçalho volta e a busca continua embaixo (desde 17/12/2026);
+  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, o cabeçalho volta e a busca continua embaixo (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, "Escolher" abrindo os tamanhos);
   - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar;
   - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e na planilha do fechamento;
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
@@ -36,11 +36,12 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I6 (rápido), I4 e I5.
+Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I6 (rápido) e I5.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
 - **I6:** confirmar que o cartão de login continua "Seja bem-vinda, Cléia Kochem", fixo (recomendado: sim).
-- **I4 e I5:** nada a responder antes; mostrar capturas ou esboço para aprovar antes de publicar.
+- **I5:** nada a responder antes; mostrar um esboço para aprovar antes de publicar.
+- Feitos também em 17/12/2026: cardápio em 2 colunas no celular (o I4, decidido pelo usuário sem o experimento), ordem dos botões do Linktree (migration 0026) e a correção do "Lançar pedido" que aparecia para o cliente.
 - Ideias de 17/12/2026 (iFood e 99, estoque, portal de vendas): classificadas abaixo (itens 9, 10 e 11), cada uma com as perguntas a responder.
 
 | # | Item | Tamanho | Depende de | Observação |
@@ -62,12 +63,6 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são tod
 
 
 ## Implementar
-
-### I4. Cardápio em 2 colunas no celular (M, experimento primeiro)
-- Hoje: `#grid` é `grid-cols-1` no celular. O cartão tem foto, categoria, nome, 3 linhas de descrição, botões de tamanho e o botão de adicionar: em 2 colunas (cerca de 170 px cada) os tamanhos "Baby / Médio / Grande" não cabem.
-- Fazer: no celular, `grid-cols-2` com um **cartão compacto**: foto quadrada (com a etiqueta de promoção), nome em até 2 linhas, "a partir de R$ …" (preço riscado se houver desconto) e um botão "+" redondo. Sem descrição nem tamanhos no cartão: produto com tamanhos abre a janela "Expandir" (que já tem tamanhos, descrição e adicionar); sem tamanhos, o "+" adiciona direto. Os cartões continuam usando `data-sizes`/`data-price`/`data-action` e `updateCardAction`.
-- Experimento: implementar atrás de um interruptor local (`?grade=2`) e mostrar capturas lado a lado (lista e grade) com os produtos reais. O usuário decide se vira o padrão, se o cliente escolhe (botão lista/grade lembrado no aparelho) ou se volta atrás.
-- Cuidados: a ordem continua por categoria (bolo 1, bolo 2 na mesma linha); títulos de categoria ocupam a linha inteira (`col-span-2`); filtro "Promoções" e busca iguais.
 
 ### I5. Página inicial pensada para o cliente escolher a loja (M)
 - Hoje: `/` (`public/pages/stores.html`, `stores.js`) é institucional para franqueados; a lista de lojas fica embaixo, com o rótulo "Ver loja e cardápio" e link para o Linktree.

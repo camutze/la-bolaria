@@ -48,9 +48,15 @@ function linkCouponCode() {
 
 function linksForUnit(unit) {
   const coupon = linkCouponCode();
+  const links = linkList(unit, coupon);
+  return orderLinks(links, unit.linkOrder);
+}
+
+function linkList(unit, coupon) {
   const instagramName = unit.instagramUrl ? new URL(unit.instagramUrl).pathname.split('/').filter(Boolean)[0] : '';
   return [
     {
+      key: 'menu',
       title: 'Cardápio La Bolaria',
       subtitle: coupon ? `🎟️ Cupom ${coupon} · monte seu pedido` : 'Nossos bolos mineiros · monte seu pedido',
       url: unit.id
@@ -61,37 +67,38 @@ function linksForUnit(unit) {
       highlight: true,
     },
     {
-      title: 'Localização',
+      key: 'location', title: 'Localização',
       subtitle: `${unit.nome} · Curitiba/PR`,
       url: unit.locationUrl || '',
       icon: 'google-maps',
       cor: '#4285F4',
     },
-    { title: 'Peça pela 99', subtitle: 'Delivery da unidade', url: unit.delivery99Url || '', icon: '99', cor: '#FFDD00' },
-    { title: 'Peça pelo iFood', subtitle: 'Delivery da unidade', url: unit.ifoodUrl || '', icon: 'ifood', cor: '#EA1D2C' },
-    { title: 'Yooga', subtitle: 'Faça seu pedido', url: unit.yoogaUrl || '', icon: 'shopping-bag', cor: '#6953A6' },
+    { key: '99', title: 'Peça pela 99', subtitle: 'Delivery da unidade', url: unit.delivery99Url || '', icon: '99', cor: '#FFDD00' },
+    { key: 'ifood', title: 'Peça pelo iFood', subtitle: 'Delivery da unidade', url: unit.ifoodUrl || '', icon: 'ifood', cor: '#EA1D2C' },
+    { key: 'yooga', title: 'Yooga', subtitle: 'Faça seu pedido', url: unit.yoogaUrl || '', icon: 'shopping-bag', cor: '#6953A6' },
     {
-      title: 'Instagram',
+      key: 'instagram', title: 'Instagram',
       subtitle: instagramName ? `@${instagramName}` : `Instagram · ${unit.nome}`,
       url: unit.instagramUrl || '',
       icon: 'instagram',
       cor: '#916E2A',
     },
     {
-      title: 'Facebook',
+      key: 'facebook', title: 'Facebook',
       subtitle: `La Bolaria · ${unit.nome}`,
       url: unit.facebookUrl || '',
       icon: 'facebook',
       cor: '#1877F2',
     },
     {
-      title: 'Avalie a gente no Google',
-      subtitle: 'Sua opinião ajuda muito ⭐⭐⭐⭐⭐',
+      key: 'review', title: 'Avalie a gente no Google',
+      subtitle: 'No Google Maps · leva 1 minutinho ⭐',
       url: unit.reviewUrl || '',
       icon: 'star',
       cor: '#E3B45A',
     },
-    ...(Array.isArray(unit.customLinks) ? unit.customLinks.map((link) => ({
+    ...(Array.isArray(unit.customLinks) ? unit.customLinks.map((link, index) => ({
+      key: `custom-${index}`,
       title: link.title,
       subtitle: '',
       url: link.url,
@@ -99,6 +106,21 @@ function linksForUnit(unit) {
       cor: '#688048',
     })) : []),
   ];
+}
+
+/**
+ * Ordem escolhida no painel (units.link_order, lista de chaves): primeiro as chaves salvas, na ordem
+ * delas; depois o que não estiver na lista (botão novo), na ordem padrão. Chave desconhecida é ignorada.
+ * A mesma regra está em initialLinkOrder (painel, core.js).
+ */
+function orderLinks(links, savedOrder) {
+  const order = Array.isArray(savedOrder) ? savedOrder : [];
+  const rank = new Map();
+  order.forEach((key, index) => { if (!rank.has(key)) rank.set(key, index); });
+  return links
+    .map((link, index) => ({ link, index }))
+    .sort((a, b) => (rank.get(a.link.key) ?? order.length + a.index) - (rank.get(b.link.key) ?? order.length + b.index))
+    .map(({ link }) => link);
 }
 
 /* ------------------------------------------------------------------ */

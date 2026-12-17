@@ -1,3 +1,7 @@
+/* Atributo hidden sempre vence: classes como "flex" do Tailwind mostravam elementos escondidos
+   (o "Lançar pedido" aparecia para o cliente). */
+[hidden] { display: none !important; }
+
 /* =========================================================================
    La Bolaria — estilos compartilhados do Linktree e do cardápio
    ========================================================================= */
@@ -1361,3 +1365,36 @@ html:has(.product-detail[open]) { overflow: hidden; }
 .google-day input:checked + span { border-color: #688048; background: #688048; color: #fff; }
 .google-day input:focus-visible + span { outline: 3px solid rgb(104 128 72 / 0.4); outline-offset: 2px; }
 fieldset:disabled .google-day span { cursor: not-allowed; opacity: 0.5; }
+
+/* ---------- Cardápio em 2 colunas no celular (cardHtml em cardapio.js) ----------
+   Card compacto: foto quadrada, nome em até 2 linhas, sem categoria nem descrição. Produto com
+   tamanhos mostra "a partir de" e "Escolher" (abre a janela do produto, com os tamanhos);
+   sem tamanhos, o "Adicionar" (ou a quantidade) ocupa a largura do card. */
+.menu-card__from, .menu-card__choose { display: none; }
+@media (max-width: 639px) {
+  .menu-card { border-radius: 1.25rem; }
+  .menu-card .menu-card__photo { aspect-ratio: 1 / 1; }
+  .menu-card .menu-card__body { gap: 0.5rem; padding: 0.7rem 0.75rem 0.8rem; }
+  .menu-card .menu-card__cat,
+  .menu-card .menu-card__desc,
+  .menu-card .promo-line { display: none; }
+  .menu-card .menu-card__title {
+    margin-top: 0;
+    font-size: 1rem;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .menu-card [data-sizes] { display: none; }
+  .menu-card .menu-card__buy { flex-direction: column; align-items: stretch; gap: 0.45rem; }
+  .menu-card .menu-card__buy [data-action] > * { width: 100%; justify-content: center; }
+  .menu-card .menu-card__buy [data-action] > [role="group"] { justify-content: space-between; }
+  .menu-card--sizes [data-price],
+  .menu-card--sizes [data-action] { display: none; }
+  .menu-card--sizes .menu-card__from { display: block; }
+  .menu-card--sizes .menu-card__choose { display: flex; }
+  /* Na foto pequena, o "Expandir" fica só com o ícone. */
+  .menu-card .product-expand span { display: none; }
+}

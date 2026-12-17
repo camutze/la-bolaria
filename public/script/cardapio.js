@@ -277,16 +277,24 @@ function sizePriceHtml(bolo, size) {
     : escapeHtml(formatCurrency(info.cents / 100));
 }
 
+/** Celular (2 colunas): "a partir de" com o menor preço entre os tamanhos disponíveis (já com desconto). */
+function fromPriceHtml(bolo) {
+  const cents = Math.min(...availableSizes(bolo).map((size) => priceInfo(bolo, size).cents));
+  return `a partir de <strong>${escapeHtml(formatCurrency(cents / 100))}</strong>`;
+}
+
 function cardHtml(bolo, index) {
   const categoria = categoriaDe(bolo);
+  // No celular, o card compacto não cabe os botões de tamanho: "Escolher" abre a janela do produto.
+  const choose = isOrderable(bolo) && (bolo.tamanhos || []).length > 0;
   const tags = (bolo.tags || [])
     .map((t) => `<span class="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-bolaria-oliveDark shadow-sm">${escapeHtml(t)}</span>`)
     .join('');
   const promo = productPromotion(bolo);
 
   return `
-    <article class="menu-card ${promo ? 'menu-card--promo' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
-      <div class="relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
+    <article class="menu-card ${promo ? 'menu-card--promo' : ''} ${choose ? 'menu-card--sizes' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
+      <div class="menu-card__photo relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand-photo block h-full w-full focus:outline-none" tabindex="-1" aria-hidden="true">${productVisual(bolo)}</button>
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
           <i data-lucide="maximize-2" class="h-3.5 w-3.5" aria-hidden="true"></i><span>Expandir</span>
@@ -295,18 +303,23 @@ function cardHtml(bolo, index) {
         ${promo ? promoTagHtml(promo) : ''}
       </div>
       <div class="card-accent h-1 w-full"></div>
-      <div class="flex flex-1 flex-col gap-3 p-5">
+      <div class="menu-card__body flex flex-1 flex-col gap-3 p-5">
         <div>
-          <p class="text-[11px] font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
-          <h3 class="mt-1 font-serif text-xl font-semibold leading-snug text-bolaria-oliveDark">${escapeHtml(bolo.nome)}</h3>
+          <p class="menu-card__cat text-[11px] font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
+          <h3 class="menu-card__title mt-1 font-serif text-xl font-semibold leading-snug text-bolaria-oliveDark">${escapeHtml(bolo.nome)}</h3>
           ${promo ? promoLineHtml(promo) : ''}
-          ${bolo.descricao ? `<p class="mt-1.5 line-clamp-3 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>` : ''}
+          ${bolo.descricao ? `<p class="menu-card__desc mt-1.5 line-clamp-3 text-sm leading-relaxed text-bolaria-forest/70">${escapeHtml(bolo.descricao)}</p>` : ''}
         </div>
         <div class="mt-auto space-y-3 pt-1">
           <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="menu-card__buy flex flex-wrap items-center justify-between gap-3">
             <span data-price="${escapeHtml(bolo.id)}" class="text-sm font-semibold text-bolaria-oliveDark">${priceHtml(bolo)}</span>
             <div data-action="${escapeHtml(bolo.id)}">${actionHtml(bolo)}</div>
+            ${choose ? `
+            <span class="menu-card__from text-xs text-bolaria-forest/75">${fromPriceHtml(bolo)}</span>
+            <button type="button" data-expand="${escapeHtml(bolo.id)}" class="menu-card__choose items-center justify-center gap-1 rounded-full bg-bolaria-gold px-3 py-2 text-sm font-bold text-bolaria-oliveDark shadow-sm shadow-bolaria-gold/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-oliveDark" aria-label="Escolher o tamanho de ${escapeHtml(bolo.nome)}">
+              <i data-lucide="plus" class="h-4 w-4" aria-hidden="true"></i> Escolher
+            </button>` : ''}
           </div>
         </div>
       </div>
