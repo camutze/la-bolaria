@@ -2447,23 +2447,24 @@ test('"Expandir" opens the product in full view with the whole description, size
   assert.doesNotMatch(card, /Ler descrição completa/);
   assert.match(context.cardHtml({ id: 'b', nome: 'B', categoria: 'x', preco: 1 }, 0), /data-expand="b"[^>]*aria-label="Expandir B/, 'sem descrição, o Expandir continua');
 
-  // Celular (2 colunas): produto com tamanhos mostra "a partir de" e "Escolher", que abre a janela.
+  // Celular (2 colunas): os tamanhos continuam no próprio card, só com o nome (sem "Escolher").
   const sized = { id: 'cenoura', nome: 'Cenoura', categoria: 'x', preco: 30, tamanhos: [
     { id: 'p', nome: 'Baby', preco: 30 }, { id: 'm', nome: 'Médio', preco: 50 }, { id: 'g', nome: 'Grande', preco: 70, disponivel: false },
   ] };
   const sizedCard = context.cardHtml(sized, 0);
-  assert.match(sizedCard, /menu-card--sizes/);
-  assert.match(sizedCard, /class="menu-card__from[^"]*">a partir de <strong>R\$\s?30,00<\/strong>/);
-  assert.match(sizedCard, /<button type="button" data-expand="cenoura" class="menu-card__choose[^"]*"[^>]*>/);
-  assert.doesNotMatch(card, /menu-card__choose/, 'sem tamanhos, o Adicionar fica no próprio card');
-  assert.doesNotMatch(context.cardHtml({ ...sized, disponivel: false }, 0), /menu-card__choose/, 'indisponível não oferece escolher');
+  assert.doesNotMatch(sizedCard, /menu-card--sizes|menu-card__from|menu-card__choose|a partir de|Escolher/);
+  assert.match(sizedCard, /data-sizes="cenoura"[\s\S]*data-size="m"[\s\S]*data-price="cenoura"[\s\S]*data-action="cenoura"/);
+  assert.match(sizedCard, /<span class="size-option__price block/, 'o preço do tamanho tem classe própria para sumir no celular');
+  assert.equal(vm.runInContext('typeof fromPriceHtml', context), 'undefined');
   const menuHtml = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
   assert.match(menuHtml, /<div id="grid" class="[^"]*\bgrid-cols-2\b/, 'duas colunas já no celular');
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   const mobile = css.slice(css.indexOf('/* ---------- Cardápio em 2 colunas no celular'));
-  assert.match(mobile, /@media \(max-width: 639px\)[\s\S]*\.menu-card \[data-sizes\] \{ display: none; \}/);
-  assert.match(mobile, /\.menu-card \.menu-card__desc[^{]*\{ display: none; \}/);
-  assert.match(mobile, /\.menu-card--sizes \[data-price\],\s*\.menu-card--sizes \[data-action\] \{ display: none; \}/);
+  const mobileBlock = mobile.slice(0, mobile.indexOf('\n}\n'));
+  assert.match(mobileBlock, /@media \(max-width: 639px\)/);
+  assert.doesNotMatch(mobileBlock, /\[data-sizes\] \{ display: none; \}|menu-card--sizes|\[data-price\][^{]*\{ display: none/, 'tamanhos, preço e Adicionar aparecem no celular');
+  assert.match(mobileBlock, /\.menu-card \.size-option \.size-option__price \{ display: none; \}/);
+  assert.match(mobileBlock, /\.menu-card \.menu-card__desc[^{]*\{ display: none; \}/);
 
   // Janela: descrição inteira, sem corte, com antecedência, tamanhos, preço e botão.
   assert.equal(context.openProductDetail('pamonha'), true);
@@ -3755,7 +3756,13 @@ test('the menu page has the launch button beside "Enviar" and the round cart ins
   assert.match(menu, /id="bag-send"[\s\S]*?<\/button>\s*<button id="bag-launch" type="button" hidden/);
   // A classe "flex" do botão venceria o atributo hidden: sem esta regra, o cliente via "Lançar pedido".
   assert.match(readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8'), /^\[hidden\] \{ display: none !important; \}/m);
-  assert.match(menu, /<div id="product-detail-bag" class="product-detail__bag">\s*<button type="button" data-open-bag class="product-detail__bag-button"[\s\S]*?data-bag-count/);
+  assert.match(menu, /<div id="product-detail-bag" class="product-detail__bag" hidden>\s*<button type="button" data-open-bag class="product-detail__bag-button"[\s\S]*?data-bag-count/);
+  // I9: "Ver mais delícias" à direita, carrinho à esquerda.
+  assert.match(menu, /<button type="button" id="product-detail-back" class="product-detail__back"[^>]*>\s*<span>Ver mais delícias<\/span>\s*<i data-lucide="arrow-right"/);
+  const styles = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.product-detail__back \{[^}]*right: max\(1rem/);
+  assert.match(styles, /\.product-detail__bag \{[^}]*left: max\(1rem/);
+  assert.match(styles, /\.product-detail__back\[data-pulse="true"\] \{ animation: none; \}/);
   const admin = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.doesNotMatch(admin, /id="manual-order"/);
   assert.match(admin, /id="new-manual-order"[\s\S]*?id="manual-order-units"/);

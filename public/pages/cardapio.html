@@ -52,7 +52,7 @@
 
   <script src="/script/vendor/lucide-0.468.0.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=31" />
+  <link rel="stylesheet" href="../css/style.css?v=32" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -290,8 +290,13 @@
       </button>
       <div id="product-detail-content"></div>
     </div>
-    <!-- A janela fica por cima da página: o carrinho flutuante continua aqui, no canto direito. -->
-    <div id="product-detail-bag" class="product-detail__bag">
+    <!-- Embaixo, perto do polegar: "Ver mais delícias" à direita (volta ao cardápio) e o carrinho à esquerda
+         (some com a sacola vazia). A janela fica por cima da página, por isso tem os próprios botões. -->
+    <button type="button" id="product-detail-back" class="product-detail__back" data-pulse="false" aria-label="Ver mais delícias: voltar ao cardápio">
+      <span>Ver mais delícias</span>
+      <i data-lucide="arrow-right" class="h-5 w-5" aria-hidden="true"></i>
+    </button>
+    <div id="product-detail-bag" class="product-detail__bag" hidden>
       <button type="button" data-open-bag class="product-detail__bag-button" aria-label="Abrir meu pedido">
         <i data-lucide="shopping-bag" class="h-6 w-6" aria-hidden="true"></i>
         <span data-bag-count class="hidden absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-bolaria-gold px-1.5 text-xs font-bold text-bolaria-oliveDark ring-2 ring-white">0</span>
@@ -447,6 +452,6 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/aviso.js?v=2"></script>
-  <script src="../script/cardapio.js?v=47"></script>
+  <script src="../script/cardapio.js?v=48"></script>
 </body>
 </html>

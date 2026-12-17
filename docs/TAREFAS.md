@@ -38,11 +38,11 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Ordem sugerida: I7 (com captura para aprovar), I9 (junto ou logo depois do I7, também com captura), I8 e I6. Todas as perguntas de I6 a I9 foram respondidas em 17/12/2026; falta só a escolha da troca de lados na página (I9), pela captura.
+Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Ordem sugerida: I9b (só a escolha do usuário), I8 e I6. I7 e I9 feitos em 17/12/2026.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
 - **I6:** perguntas respondidas em 17/12/2026 (ver o plano).
-- **I7, I8 e I9** (ideias de 17/12/2026): ver os planos abaixo. Feitos em 17/12/2026, das mesmas ideias: no celular, rolar para cima não traz mais nada no topo, e o botão "voltar ao topo".
+- **I8 e I9b** (ideias de 17/12/2026): ver os planos abaixo. Feitos em 17/12/2026, das mesmas ideias: tamanhos no card do celular (I7), "Ver mais delícias" na janela do produto (I9) e, no celular, rolar para cima não traz mais nada no topo, e o botão "voltar ao topo".
 - Feitos também em 17/12/2026: cardápio em 2 colunas no celular (o I4, decidido pelo usuário sem o experimento), ordem dos botões do Linktree (migration 0026) e a correção do "Lançar pedido" que aparecia para o cliente.
 - Ideias de 17/12/2026 (iFood e 99, portal de vendas): classificadas abaixo (itens 9 e 11), cada uma com as perguntas a responder. Feitos em 17/12/2026: o estoque (antigo item 10, migration 0028) e a página inicial com as lojas no topo (antigo I5).
 
@@ -65,28 +65,14 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Orde
 
 ## Implementar
 
-### I7. Cards do celular com os tamanhos, sem o "Escolher" (P) — ideia do usuário de 17/12/2026
-- Hoje: no celular (2 colunas, abaixo de 640 px), produto com tamanhos mostra "a partir de" e o botão "Escolher", que abre a janela do produto (bloco "Cardápio em 2 colunas no celular" do `style.css`; `fromPriceHtml` e `.menu-card__choose` em `cardHtml`, `public/script/cardapio.js`). O usuário não gostou: quer escolher o tamanho e adicionar no próprio card, como no computador.
-- Fazer: no card compacto, mostrar o `[data-sizes]` com botões pequenos **só com o nome** do tamanho (sem preço dentro, fonte menor, quebrando linha), o preço do tamanho marcado (`[data-price]`) e "Adicionar"/quantidade na largura do card. Tirar `.menu-card__from`, `.menu-card__choose` e `fromPriceHtml` (e o `menu-card--sizes`, se não sobrar uso). O "Expandir" na foto continua. Conferir os selos de estoque nos tamanhos ("Só encomenda", "Últimas 2") nesse tamanho.
-- Antes de publicar: captura do celular (390 px) com nomes de tamanho longos para o usuário aprovar. Atualizar AGENTS ("Grade do cardápio no celular"), os testes da grade e o item de conferência acima.
-- **Decidido com o usuário (17/12/2026):** botões pequenos **só com o nome** do tamanho, quebrando linha; o preço do tamanho marcado fica embaixo, com "Adicionar" (nada de lista de seleção).
-
 ### I8. Frete grátis por produto (M) — ideia do usuário de 17/12/2026
 - Hoje: a promoção de frete grátis (`discount_type = 'free_shipping'`, migration 0023) vale para o pedido inteiro, a partir de `min_subtotal_cents`, sem produtos (`product_ids = '[]'`, exigido pela validação em `cloudflare/promotions.mjs`).
 - Fazer: no formulário do frete grátis (painel, `public/script/admin/promotions.js`), permitir escolher produtos com a mesma busca dos descontos. Com produtos escolhidos, a promoção só vale se a sacola tiver **pelo menos um** deles (recomendação; confirmar). Sem migration: `product_ids` já existe. Mudar juntos, iguais: `freeShippingPromotion` (Worker, recebe os ids dos itens) e `freeShippingFor` (cardápio), mais a validação do painel e do backup. No cardápio: cartão "Ofertas de hoje" com "Frete grátis levando <produto>" e a nota da entrega "Adicione <produto> para ganhar frete grátis". Testes no Worker e no cardápio (o teste que compara as duas contas), Ajuda e manual.
 - **Decidido com o usuário (17/12/2026):** basta **um** dos produtos escolhidos estar na sacola; o pedido mínimo conta o **pedido inteiro** (subtotal dos produtos com as promoções, antes do cupom, como hoje).
 
-### I9. Janela do produto: botão "Voltar ao cardápio" à direita e carrinho à esquerda (P) — ideia do usuário de 17/12/2026
-- Hoje: a janela do produto (`<dialog id="product-detail">`, aberta pelo "Expandir", pela foto ou pelo "Escolher") só fecha pelo X no alto (`#product-detail-close`), pelo "voltar" do celular ou clicando fora; o carrinho flutuante dela (`#product-detail-bag`) fica no canto de baixo, à direita. No celular, para continuar comprando, a pessoa precisa subir o dedo até o X.
-- Ideia: um botão embaixo, perto do polegar, que fecha a janela e devolve ao cardápio no mesmo lugar, para a pessoa comprar mais. Estratégia de marketing: o botão de voltar fica **à direita** (o lugar mais fácil de tocar) e o carrinho vai para a **esquerda**, para que o gesto natural seja voltar ao cardápio, não fechar o pedido.
-- Fazer (liberdade criativa dada pelo usuário; proposta):
-  - botão `#product-detail-back` em pílula, no canto de baixo à direita, no lugar do carrinho: seta para a esquerda e "Ver mais delícias" (alternativas: "Continuar escolhendo", "Voltar ao cardápio"). Ele chama `closeProductDetail()` (que já desfaz o `pushState` e devolve a rolagem). O foco volta ao card do produto;
-  - o carrinho `#product-detail-bag` passa para o canto de baixo à esquerda, menor e com a contagem `[data-bag-count]`; esconder quando a sacola está vazia (com o botão de voltar ocupando a vez);
-  - depois de "Adicionar" na janela, dar destaque ao botão de voltar (um pulso curto, parado com `prefers-reduced-motion`) e, se o usuário aprovar, fechar sozinho depois de adicionar (decidir);
-  - o usuário citou o botão "voltar ao topo" com a seta virada para a direita: o `#to-top` não aparece com a janela aberta (o `showModal` cobre a página), então o "voltar" da janela é um botão próprio, com o mesmo desenho redondo do `#to-top` e a seta trocada. Confirmar se era isso;
-  - pensar se o mesmo vale para a página: trocar o `#dock-bag` para a esquerda e o `#to-top` para a direita no celular (o usuário disse "penso em trocar a ordem"; decidir com a captura).
-- Antes de publicar: captura do celular (390 px) e do computador com a janela aberta, com a sacola vazia e com itens, para o usuário aprovar. Atualizar AGENTS ("Detalhes do produto"), testes do cardápio (botão existe, fecha a janela, carrinho à esquerda), Ajuda e `manual.txt` se mudar algo que a loja explica ao cliente.
-- **Decidido com o usuário (17/12/2026):** texto "Ver mais delícias"; depois de "Adicionar" a janela **fica aberta** e o botão dá um pulso curto (parado com `prefers-reduced-motion`); a troca de lados **na página** do cardápio (`#dock-bag` à esquerda, `#to-top` à direita no celular) será decidida pela captura: fazer as duas versões e mostrar ao usuário. Na janela, a troca vale (voltar à direita, carrinho à esquerda).
+### I9b. Lados dos botões redondos na página do cardápio, no celular (P) — falta só a decisão do usuário
+- Feito em 17/12/2026 (I7 e I9): tamanhos no card do celular só com o nome, sem o "Escolher"; na janela do produto, "Ver mais delícias →" à direita e o carrinho à esquerda (some com a sacola vazia), com pulso depois de "Adicionar".
+- Falta: o usuário escolher, pelas capturas, se na **página** (fora da janela) o carrinho redondo `#dock-bag` vai para a esquerda e o `#to-top` fica à direita, logo acima da busca (hoje os dois ficam à direita, um em cima do outro). Se sim: mudar as regras do `#dock-bag` e do `.to-top` no bloco "Voltar ao topo" e no da barra de busca flutuante do `style.css` (só até 767 px), atualizar AGENTS ("Barra de busca flutuante" e "Voltar ao topo") e o teste do "voltar ao topo".
 
 ### I6. Tela de descanso do painel (P)
 - Hoje: `#standby` (`admin.html`, `core.js`, CSS em `style.css`) aparece ao abrir o painel e depois de 20 min (`STANDBY_IDLE_MS`), com "Seja bem-vinda, Cléia Kochem", editável em "Boas-vindas do painel".

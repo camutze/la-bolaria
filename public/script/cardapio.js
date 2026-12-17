@@ -333,7 +333,7 @@ function sizePickerHtml(bolo) {
             class="size-option rounded-xl border px-3 py-1.5 text-left text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-gold">
             <span class="block">${escapeHtml(size.nome)}${inBag ? ` · ${inBag}×` : ''}</span>
             ${stockNote ? `<span class="stock-note block text-[10px] font-bold uppercase tracking-wide">${escapeHtml(stockNote)}</span>` : ''}
-            <span class="block font-normal ${available ? '' : 'line-through'}">${isValidPrice(size.preco) ? sizePriceHtml(bolo, size) : ''}</span>
+            <span class="size-option__price block font-normal ${available ? '' : 'line-through'}">${isValidPrice(size.preco) ? sizePriceHtml(bolo, size) : ''}</span>
           </button>`;
       }).join('')}
     </div>`;
@@ -354,23 +354,15 @@ function sizePriceHtml(bolo, size) {
     : escapeHtml(formatCurrency(info.cents / 100));
 }
 
-/** Celular (2 colunas): "a partir de" com o menor preço entre os tamanhos disponíveis (já com desconto). */
-function fromPriceHtml(bolo) {
-  const cents = Math.min(...availableSizes(bolo).map((size) => priceInfo(bolo, size).cents));
-  return `a partir de <strong>${escapeHtml(formatCurrency(cents / 100))}</strong>`;
-}
-
 function cardHtml(bolo, index) {
   const categoria = categoriaDe(bolo);
-  // No celular, o card compacto não cabe os botões de tamanho: "Escolher" abre a janela do produto.
-  const choose = isOrderable(bolo) && (bolo.tamanhos || []).length > 0;
   const tags = (bolo.tags || [])
     .map((t) => `<span class="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-bolaria-oliveDark shadow-sm">${escapeHtml(t)}</span>`)
     .join('');
   const promo = productPromotion(bolo);
 
   return `
-    <article class="menu-card ${promo ? 'menu-card--promo' : ''} ${choose ? 'menu-card--sizes' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
+    <article class="menu-card ${promo ? 'menu-card--promo' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
       <div class="menu-card__photo relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand-photo block h-full w-full focus:outline-none" tabindex="-1" aria-hidden="true">${productVisual(bolo)}</button>
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
@@ -392,11 +384,6 @@ function cardHtml(bolo, index) {
           <div class="menu-card__buy flex flex-wrap items-center justify-between gap-3">
             <span data-price="${escapeHtml(bolo.id)}" class="text-sm font-semibold text-bolaria-oliveDark">${priceHtml(bolo)}</span>
             <div data-action="${escapeHtml(bolo.id)}">${actionHtml(bolo)}</div>
-            ${choose ? `
-            <span class="menu-card__from text-xs text-bolaria-forest/75">${fromPriceHtml(bolo)}</span>
-            <button type="button" data-expand="${escapeHtml(bolo.id)}" class="menu-card__choose items-center justify-center gap-1 rounded-full bg-bolaria-gold px-3 py-2 text-sm font-bold text-bolaria-oliveDark shadow-sm shadow-bolaria-gold/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-oliveDark" aria-label="Escolher o tamanho de ${escapeHtml(bolo.nome)}">
-              <i data-lucide="plus" class="h-4 w-4" aria-hidden="true"></i> Escolher
-            </button>` : ''}
           </div>
         </div>
       </div>
@@ -509,10 +496,24 @@ function closeProductDetail({ fromHistory = false } = {}) {
   if (opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
+/** Depois de adicionar na janela, o "Ver mais delícias" pulsa uma vez para convidar a voltar ao cardápio. */
+function pulseProductDetailBack() {
+  const back = $('#product-detail-back');
+  if (!back || !$('#product-detail')?.open) return;
+  back.dataset.pulse = 'false';
+  void back.offsetWidth; // reinicia a animação se já estava pulsando
+  back.dataset.pulse = 'true';
+}
+
 function setupProductDetail() {
   const dialog = $('#product-detail');
   if (!dialog) return;
   $('#product-detail-close')?.addEventListener('click', () => closeProductDetail());
+  // "Ver mais delícias": fecha a janela e volta ao card, no mesmo ponto do cardápio.
+  $('#product-detail-back')?.addEventListener('click', () => closeProductDetail());
+  $('#product-detail-back')?.addEventListener('animationend', (event) => {
+    event.currentTarget.dataset.pulse = 'false';
+  });
   // Esc do navegador: fecha pelo mesmo caminho, para acertar o histórico.
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
@@ -1485,7 +1486,10 @@ function renderBag() {
   document.querySelectorAll('[data-bag-bar-label]').forEach((el) => {
     el.textContent = `${count} ${count === 1 ? 'item' : 'itens'} no pedido`;
   });
-  // O carrinho flutuante da janela "Expandir" (#product-detail-bag) usa o mesmo [data-bag-count].
+  // O carrinho flutuante da janela "Expandir" (#product-detail-bag) usa o mesmo [data-bag-count]
+  // e some com a sacola vazia: o "Ver mais delícias" fica sozinho.
+  const detailBag = $('#product-detail-bag');
+  if (detailBag) detailBag.hidden = count === 0;
 
   const list = $('#bag-list');
   if (!ids.length) {
@@ -1982,6 +1986,7 @@ function bindEvents() {
       if (!canIncrease(key, 1)) return;
       setQty(key, 1);
       showToast(`${bagEntry(key)?.nome || 'Produto'} adicionado ao pedido 🍰`);
+      if (scope !== document) pulseProductDetailBack();
       scope.querySelector(`[data-action="${CSS.escape(key.split('|')[0])}"] [data-inc]`)?.focus();
     } else if (inc) {
       const next = (state.sacola[inc.dataset.inc] || 0) + 1;

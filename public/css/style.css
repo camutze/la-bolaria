@@ -1385,10 +1385,38 @@ html:has(.product-detail[open]) { overflow: hidden; }
 /* Tamanho marcado (fundo escuro): o preço com desconto clareia para manter o contraste. */
 .size-option[aria-checked='true'] .promo-new { color: #ffd9cc; }
 
-/* Carrinho flutuante dentro da janela do "Expandir": redondo, no canto direito de baixo (celular e computador). */
-.product-detail__bag {
+/* Embaixo da janela do "Expandir" (celular e computador): "Ver mais delícias" no canto direito, perto
+   do polegar, para voltar ao cardápio e comprar mais; o carrinho redondo fica no canto esquerdo e some com
+   a sacola vazia (renderBag). Depois de "Adicionar", o botão pulsa uma vez (pulseProductDetailBack). */
+.product-detail__back {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  display: flex;
+  height: 3.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background: #e3b45a;
+  padding: 0 1.35rem 0 1.5rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #3b4b26;
+  box-shadow: 0 12px 28px -10px rgba(59, 75, 38, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.7);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.product-detail__back:hover { background: #ebc377; transform: translateY(-2px); }
+.product-detail__back:focus-visible { outline: 3px solid #3b4b26; outline-offset: 3px; }
+.product-detail__back[data-pulse="true"] { animation: product-detail-back-pulse 0.9s ease-out 2; }
+@keyframes product-detail-back-pulse {
+  0% { box-shadow: 0 12px 28px -10px rgba(59, 75, 38, 0.6), 0 0 0 0 rgba(227, 180, 90, 0.75); transform: scale(1); }
+  35% { transform: scale(1.06); }
+  100% { box-shadow: 0 12px 28px -10px rgba(59, 75, 38, 0.6), 0 0 0 16px rgba(227, 180, 90, 0); transform: scale(1); }
+}
+.product-detail__bag {
+  position: fixed;
+  left: max(1rem, env(safe-area-inset-left, 0px));
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   z-index: 3;
 }
@@ -1407,10 +1435,13 @@ html:has(.product-detail[open]) { overflow: hidden; }
 }
 .product-detail__bag-button:hover { background: #3b4b26; transform: translateY(-2px); }
 .product-detail__bag-button:focus-visible { outline: 3px solid #e3b45a; outline-offset: 3px; }
-/* No celular, o fim do texto não fica escondido atrás do botão. */
+/* No celular, o fim do texto não fica escondido atrás dos botões. */
 .product-detail__body { padding-bottom: 5.5rem; }
 @media (min-width: 768px) { .product-detail__body { padding-bottom: 2rem; } }
-@media (prefers-reduced-motion: reduce) { .product-detail__bag-button { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .product-detail__bag-button, .product-detail__back { transition: none; }
+  .product-detail__back[data-pulse="true"] { animation: none; }
+}
 
 /* Etiqueta de desconto na foto grande do "Expandir": maior e à esquerda (o X de fechar fica à direita). */
 .product-detail__media { position: relative; }
@@ -1439,9 +1470,8 @@ fieldset:disabled .google-day span { cursor: not-allowed; opacity: 0.5; }
 
 /* ---------- Cardápio em 2 colunas no celular (cardHtml em cardapio.js) ----------
    Card compacto: foto quadrada, nome em até 2 linhas, sem categoria nem descrição. Produto com
-   tamanhos mostra "a partir de" e "Escolher" (abre a janela do produto, com os tamanhos);
-   sem tamanhos, o "Adicionar" (ou a quantidade) ocupa a largura do card. */
-.menu-card__from, .menu-card__choose { display: none; }
+   tamanhos mostra botões pequenos só com o nome (o preço do tamanho marcado fica embaixo);
+   o "Adicionar" (ou a quantidade) ocupa a largura do card. */
 @media (max-width: 639px) {
   .menu-card { border-radius: 1.25rem; }
   .menu-card .menu-card__photo { aspect-ratio: 1 / 1; }
@@ -1458,14 +1488,20 @@ fieldset:disabled .google-day span { cursor: not-allowed; opacity: 0.5; }
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .menu-card [data-sizes] { display: none; }
+  .menu-card [data-sizes] [role="radiogroup"] { gap: 0.3rem; }
+  .menu-card .size-option {
+    min-height: 2rem;
+    border-radius: 0.6rem;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.72rem;
+    line-height: 1.15;
+    text-align: center;
+  }
+  .menu-card .size-option .size-option__price { display: none; }
+  .menu-card .size-option .stock-note { font-size: 0.55rem; letter-spacing: 0.02em; }
   .menu-card .menu-card__buy { flex-direction: column; align-items: stretch; gap: 0.45rem; }
   .menu-card .menu-card__buy [data-action] > * { width: 100%; justify-content: center; }
   .menu-card .menu-card__buy [data-action] > [role="group"] { justify-content: space-between; }
-  .menu-card--sizes [data-price],
-  .menu-card--sizes [data-action] { display: none; }
-  .menu-card--sizes .menu-card__from { display: block; }
-  .menu-card--sizes .menu-card__choose { display: flex; }
   /* Na foto pequena, o "Expandir" fica só com o ícone. */
   .menu-card .product-expand span { display: none; }
 }
