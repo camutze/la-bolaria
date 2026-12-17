@@ -3644,6 +3644,66 @@ test('free shipping promotion in the menu: free fee from the minimum, the missin
   assert.match(message, /🚚 \*Frete:\* Frete grátis \(Entrega grátis\)/);
 });
 
+test('I8: free shipping by product in the menu — one of the products in the bag is enough, the minimum counts the whole order', () => {
+  const { context, element } = loadMenuForCheckout();
+  vm.runInContext(`
+    bolos.push({ id: 'cake-2', nome: 'Fubá', categoria: 'bolos', preco: 20, disponivel: true, tamanhos: [] });
+    promocoes = [{ id: 'fubá', name: 'Frete grátis no fubá', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 0, productIds: ['cake-2'], unitId: null, startsAt: null, endsAt: null, weekdays: [] }];
+  `, context);
+  element('#delivery-address').value = 'Rua das Flores, 10';
+  vm.runInContext("state.sacola = { 'cake-1': 3 }", context);
+  assert.equal(context.freeShippingFor(9000), null, 'sem o fubá na sacola, não vale');
+  assert.equal(context.bagDeliveryFeeCents(), 800);
+  assert.equal(context.freeShippingProductHint().id, 'fubá');
+  context.renderCoupon();
+  assert.match(element('#delivery-fee-note').textContent, /Leve Fubá e ganhe frete grátis/);
+
+  vm.runInContext("state.sacola = { 'cake-1': 1, 'cake-2': 1 }", context);
+  assert.deepEqual([...context.bagProductIds()], ['cake-1', 'cake-2']);
+  assert.equal(context.freeShippingFor(5000).id, 'fubá', 'basta um');
+  assert.equal(context.bagDeliveryFeeCents(), 0);
+  context.renderCoupon();
+  assert.match(element('#delivery-fee-note').textContent, /Frete grátis neste pedido \(Frete grátis no fubá\)/);
+  // A chave com tamanho (produto|tamanho) também conta.
+  assert.equal(context.freeShippingFor(5000, ['cake-2']).id, 'fubá');
+
+  // Com mínimo: conta o pedido inteiro, e a sacola diz quanto falta.
+  vm.runInContext('promocoes[0].minSubtotalCents = 6000', context);
+  assert.equal(context.freeShippingFor(5000), null);
+  assert.equal(context.freeShippingMissingCents(5000), 1000);
+  assert.equal(context.freeShippingMissingCents(5000, ['cake-1']), 0, 'sem o produto, não há "faltam"');
+  assert.equal(context.freeShippingFor(6000).id, 'fubá');
+
+  // Selo no card, texto da faixa e o mesmo cálculo do Worker.
+  assert.equal(context.freeShippingBadge({ id: 'cake-2' }), '🚚 Frete grátis');
+  assert.equal(context.freeShippingBadge({ id: 'cake-1' }), '');
+  assert.match(context.cardHtml(vm.runInContext('bolos[1]', context), 0), /shipping-badge[^>]*>🚚 Frete grátis</);
+  context.renderPromoStrip();
+  assert.match(element('#promo-strip-list').innerHTML, /Frete grátis na entrega, levando Fubá, em pedidos a partir de R\$\s*60/);
+  vm.runInContext("bolos.push({ id: 'cake-3', nome: 'Milho', categoria: 'bolos', preco: 20, disponivel: true, tamanhos: [] }); promocoes[0].productIds = ['cake-2', 'cake-3']", context);
+  assert.equal(context.freeShippingProductNames(vm.runInContext('promocoes[0]', context)), 'Fubá ou Milho');
+});
+
+test('I8: free shipping by product gives the same answer in the menu and in the Worker', async () => {
+  const { freeShippingPromotion, promotionFromRow } = await import('../cloudflare/promotions.mjs');
+  const { context } = loadMenuForCheckout();
+  const base = { name: 'Frete', discount_type: 'free_shipping', discount_value: 0, unit_id: null, starts_at: null, ends_at: null, weekdays: '[]', active: 1 };
+  const rows = [
+    { ...base, id: 'a', product_ids: '["cake-2"]', min_subtotal_cents: 0 },
+    { ...base, id: 'b', product_ids: '[]', min_subtotal_cents: 8000 },
+    { ...base, id: 'c', product_ids: '["cake-1","cake-3"]', min_subtotal_cents: 3000 },
+  ];
+  const promotions = rows.map(promotionFromRow);
+  vm.runInContext(`promocoes = ${JSON.stringify(promotions.map(({ active, ...rest }) => rest))}`, context);
+  for (const subtotal of [0, 2999, 3000, 7999, 8000, 12000]) {
+    for (const ids of [[], ['cake-1'], ['cake-2'], ['cake-3'], ['cake-1', 'cake-2'], ['outro']]) {
+      const worker = freeShippingPromotion(promotions, { unitId: 'store-1', subtotalCents: subtotal, productIds: ids })?.id ?? null;
+      const menu = context.freeShippingFor(subtotal, ids)?.id ?? null;
+      assert.equal(menu, worker, `subtotal ${subtotal}, produtos ${ids.join(',')}`);
+    }
+  }
+});
+
 test('launch order from the menu: only with a valid panel session, approved through the admin route, nothing saved', async () => {
   const calls = [];
   const fetch = async (url, options = {}) => {
@@ -3725,7 +3785,7 @@ test('panel: free shipping in the promotion form, and "Lançar pedido" opens the
   };
   const context = loadAdminScripts({ document: escapingDocument, URL });
   const values = {
-    name: 'Frete grátis', discountType: 'free_shipping', discountValue: '', minSubtotal: '0', scope: 'products', unitId: '',
+    name: 'Frete grátis', discountType: 'free_shipping', discountValue: '', minSubtotal: '0', scope: 'all', unitId: '',
     startsAt: '', endsByDate: false, endsAt: '',
   };
   const days = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ value: String(day), checked: true }));
@@ -3741,6 +3801,23 @@ test('panel: free shipping in the promotion form, and "Lançar pedido" opens the
   assert.equal(context.readPromotionForm(form).minSubtotalCents, 7990);
   values.minSubtotal = 'abc';
   assert.throws(() => context.readPromotionForm(form), /pedido mínimo/);
+  values.minSubtotal = '0';
+
+  // I8: frete grátis com produtos escolhidos (basta um deles na sacola).
+  values.scope = 'products';
+  assert.throws(() => context.readPromotionForm(form), /pelo menos um produto/);
+  vm.runInContext(`adminState.promotionProductIds = new Set(['cake-1', 'cake-2']);
+    adminState.products = [{ id: 'cake-1', nome: 'Cenoura', preco: 30 }, { id: 'cake-2', nome: 'Fubá', preco: 25 }]`, context);
+  assert.deepEqual([...context.readPromotionForm(form).productIds], ['cake-1', 'cake-2']);
+  const byProduct = { id: 'p', name: 'Frete no bolo', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 0, productIds: ['cake-1', 'cake-2'], unitId: null, startsAt: null, endsAt: null, weekdays: [], active: true, status: 'live' };
+  const byProductCard = context.promotionCardHtml(byProduct);
+  assert.match(byProductCard, /entregas levando um destes 2 produtos/);
+  assert.match(byProductCard, /promotion-product-chip">Cenoura<[\s\S]*promotion-product-chip">Fubá</);
+  assert.match(context.promotionCardHtml({ ...byProduct, productIds: ['cake-1'], minSubtotalCents: 5000 }), /entregas levando o produto escolhido a partir de R\$\s*50/);
+  const byProductPreview = context.promotionPreviewHtml(byProduct);
+  assert.match(byProductPreview, /shipping-badge[^>]*>🚚 Frete grátis[\s\S]*Cenoura, Fubá/);
+  assert.match(byProductPreview, /Basta um deles no pedido/);
+  values.scope = 'all';
 
   const promotion = { id: 'f', name: 'Frete grátis', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 8000, productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [], active: true, status: 'live' };
   const card = context.promotionCardHtml(promotion);

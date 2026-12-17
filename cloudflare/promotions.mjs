@@ -3,7 +3,8 @@
 // recalcula na criação do pedido (getOrderProducts) e trava o preço no item.
 // A mesma conta existe em public/script/cardapio.js (promotionUnitPrice): mantenha as duas iguais.
 // Tipo 'free_shipping' (migration 0023): não muda preço; zera o frete da entrega quando o subtotal
-// (com as promoções, antes do cupom) chega ao mínimo. Também espelhado no cardápio (freeShippingFor).
+// (com as promoções, antes do cupom) chega ao mínimo e, se a promoção tiver produtos (desde 17/12/2026),
+// quando o pedido tem pelo menos um deles. Também espelhado no cardápio (freeShippingFor).
 import { invalidateMenuCache } from './catalog.mjs';
 import { readJson, responseJson } from './http.mjs';
 import { brasiliaToday, weekdayOf } from './schedule.mjs';
@@ -76,14 +77,16 @@ export function bestPromotion(promotions, { productId, unitId, priceCents, now =
 }
 
 /**
- * Frete grátis no ar para a loja, com o subtotal dos produtos (já com as promoções) que chega ao
- * mínimo. Entre as que valem, a de menor mínimo. Devolve a promoção ou null.
+ * Frete grátis no ar para a loja, com o subtotal dos produtos (já com as promoções; o pedido inteiro)
+ * que chega ao mínimo. Com produtos escolhidos, basta um deles no pedido (`productIds`).
+ * Entre as que valem, a de menor mínimo. Devolve a promoção ou null.
  */
-export function freeShippingPromotion(promotions, { unitId, subtotalCents, now = Date.now() }) {
+export function freeShippingPromotion(promotions, { unitId, subtotalCents, productIds = [], now = Date.now() }) {
   let best = null;
   for (const promotion of promotions) {
     if (promotion.discountType !== 'free_shipping') continue;
     if (promotion.unitId && promotion.unitId !== unitId) continue;
+    if (promotion.productIds.length && !promotion.productIds.some((id) => productIds.includes(id))) continue;
     if (promotionStatus(promotion, now) !== 'live') continue;
     if (subtotalCents < promotion.minSubtotalCents) continue;
     if (!best || promotion.minSubtotalCents < best.minSubtotalCents) best = promotion;
@@ -131,8 +134,8 @@ async function readPromotionBody(env, body, { creating, now = Date.now() }) {
     return { error: 'O desconto em reais deve ser maior que zero.' };
   }
 
-  // Frete grátis vale para o pedido inteiro: não tem lista de produtos.
-  const rawProducts = freeShipping ? [] : body.productIds ?? [];
+  // Frete grátis com produtos: vale quando o pedido tem pelo menos um deles (sem lista = qualquer pedido).
+  const rawProducts = body.productIds ?? [];
   if (!Array.isArray(rawProducts) || rawProducts.length > MAX_PROMOTION_PRODUCTS
     || rawProducts.some((id) => typeof id !== 'string' || !id || id.length > 100)) {
     return { error: 'A lista de produtos é inválida.' };

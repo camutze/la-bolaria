@@ -202,6 +202,11 @@ function bagCount() {
   return Object.values(state.sacola).reduce((sum, n) => sum + n, 0);
 }
 
+/** Produtos (sem o tamanho) que estão na sacola: o frete grátis por produto confere com eles. */
+function bagProductIds() {
+  return [...new Set(Object.entries(state.sacola).filter(([, quantity]) => quantity > 0).map(([key]) => key.split('|')[0]))];
+}
+
 function bagSubtotalCents() {
   return Object.entries(state.sacola).reduce((sum, [key, quantity]) => {
     const entry = bagEntry(key);
@@ -368,7 +373,7 @@ function cardHtml(bolo, index) {
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
           <i data-lucide="maximize-2" class="h-3.5 w-3.5" aria-hidden="true"></i><span>Expandir</span>
         </button>
-        <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">${productStockBadge(bolo) ? `<span class="stock-badge rounded-full px-2.5 py-1 text-[11px] font-bold shadow-sm">${escapeHtml(productStockBadge(bolo))}</span>` : ''}${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${tags}</div>
+        <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">${productStockBadge(bolo) ? `<span class="stock-badge rounded-full px-2.5 py-1 text-[11px] font-bold shadow-sm">${escapeHtml(productStockBadge(bolo))}</span>` : ''}${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${freeShippingBadge(bolo) ? `<span class="shipping-badge rounded-full px-2.5 py-1 text-[11px] font-bold shadow-sm">${escapeHtml(freeShippingBadge(bolo))}</span>` : ''}${tags}</div>
         ${promo ? promoTagHtml(promo) : ''}
       </div>
       <div class="card-accent h-1 w-full"></div>
@@ -435,6 +440,7 @@ function productDetailHtml(bolo) {
   const badges = [
     productStockBadge(bolo) ? `<span class="stock-badge rounded-full px-3 py-1 text-xs font-bold">${escapeHtml(productStockBadge(bolo))}</span>` : '',
     bolo.sobEncomenda ? `<span class="rounded-full bg-bolaria-oliveDark px-3 py-1 text-xs font-bold text-white">Sob encomenda${lead ? ` · ${lead} h de antecedência` : ''}</span>` : '',
+    freeShippingBadge(bolo) ? `<span class="shipping-badge rounded-full px-3 py-1 text-xs font-bold">${escapeHtml(freeShippingBadge(bolo))} na entrega</span>` : '',
     ...(bolo.tags || []).map((t) => `<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-bold text-bolaria-oliveDark">${escapeHtml(t)}</span>`),
   ].join('');
   return `
@@ -1042,24 +1048,57 @@ function livePromotions(now = Date.now()) {
 }
 
 /* ---------- Frete grátis (promoção) ---------- */
-// O mesmo que freeShippingPromotion no Worker: no ar, na loja, subtotal (com promoções) >= mínimo;
+// O mesmo que freeShippingPromotion no Worker: no ar, na loja, subtotal (o pedido inteiro, com
+// promoções) >= mínimo e, se a promoção tiver produtos, pelo menos um deles na sacola;
 // entre as que valem, a de menor mínimo.
 function freeShippingMin(promo) {
   return Number.isSafeInteger(promo.minSubtotalCents) && promo.minSubtotalCents > 0 ? promo.minSubtotalCents : 0;
 }
 
-function freeShippingFor(subtotalCents, now = Date.now()) {
-  return liveAllPromotions(now)
-    .filter((promo) => promo.discountType === 'free_shipping' && subtotalCents >= freeShippingMin(promo))
+function freeShippingHasProducts(promo, productIds) {
+  return !promo.productIds.length || promo.productIds.some((id) => productIds.includes(id));
+}
+
+function liveFreeShipping(now = Date.now()) {
+  return liveAllPromotions(now).filter((promo) => promo.discountType === 'free_shipping');
+}
+
+function freeShippingFor(subtotalCents, productIds = bagProductIds(), now = Date.now()) {
+  return liveFreeShipping(now)
+    .filter((promo) => subtotalCents >= freeShippingMin(promo) && freeShippingHasProducts(promo, productIds))
     .sort((left, right) => freeShippingMin(left) - freeShippingMin(right))[0] || null;
 }
 
-/** Quanto falta para o frete grátis mais perto (0 = nenhum a alcançar). */
-function freeShippingMissingCents(subtotalCents, now = Date.now()) {
-  const gaps = liveAllPromotions(now)
-    .filter((promo) => promo.discountType === 'free_shipping' && freeShippingMin(promo) > subtotalCents)
+/** Quanto falta para o frete grátis mais perto, entre as que já têm os produtos (0 = nenhum a alcançar). */
+function freeShippingMissingCents(subtotalCents, productIds = bagProductIds(), now = Date.now()) {
+  const gaps = liveFreeShipping(now)
+    .filter((promo) => freeShippingMin(promo) > subtotalCents && freeShippingHasProducts(promo, productIds))
     .map((promo) => freeShippingMin(promo) - subtotalCents);
   return gaps.length ? Math.min(...gaps) : 0;
+}
+
+/** Produtos da promoção de frete grátis que podem ser pedidos nesta loja. */
+function freeShippingProducts(promo) {
+  return promo.productIds.map((id) => bolos.find((bolo) => bolo.id === id)).filter((bolo) => bolo && isOrderable(bolo));
+}
+
+/** "Cenoura", "Cenoura ou Fubá", "Cenoura, Fubá ou Milho", "um de 5 produtos". */
+function freeShippingProductNames(promo) {
+  const names = freeShippingProducts(promo).map((bolo) => bolo.nome);
+  if (names.length > 3) return `um de ${names.length} produtos`;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} ou ${names.at(-1)}` : names[0] || '';
+}
+
+/** Frete grátis por produto que a sacola ainda não tem: a de menor mínimo, para a sacola sugerir. */
+function freeShippingProductHint(productIds = bagProductIds(), now = Date.now()) {
+  return liveFreeShipping(now)
+    .filter((promo) => promo.productIds.length && !freeShippingHasProducts(promo, productIds) && freeShippingProducts(promo).length)
+    .sort((left, right) => freeShippingMin(left) - freeShippingMin(right))[0] || null;
+}
+
+/** Selo do card: o produto dá frete grátis na entrega (promoção por produto no ar). */
+function freeShippingBadge(product, now = Date.now()) {
+  return liveFreeShipping(now).some((promo) => promo.productIds.includes(product.id)) ? '🚚 Frete grátis' : '';
 }
 
 /** Preço de um produto (ou tamanho) com o melhor desconto no ar: { cents, listCents, promo }. */
@@ -1147,7 +1186,9 @@ function promotionProducts(promo) {
 
 function promoScopeLabel(promo) {
   if (promo.discountType === 'free_shipping') {
-    return freeShippingMin(promo) ? `na entrega, em pedidos a partir de ${shortCurrency(freeShippingMin(promo))}` : 'em qualquer pedido de entrega';
+    const min = freeShippingMin(promo) ? `, em pedidos a partir de ${shortCurrency(freeShippingMin(promo))}` : '';
+    if (promo.productIds.length) return `na entrega, levando ${freeShippingProductNames(promo)}${min}`;
+    return min ? `na entrega${min}` : 'em qualquer pedido de entrega';
   }
   if (!promo.productIds.length) return 'em toda a loja';
   const products = promotionProducts(promo);
@@ -1159,7 +1200,8 @@ function renderPromoStrip(now = Date.now()) {
   const strip = $('#promo-strip');
   if (!strip) return;
   const promos = liveAllPromotions(now)
-    .filter((promo) => promo.discountType === 'free_shipping' || promotionProducts(promo).length);
+    .filter((promo) => (promo.discountType === 'free_shipping' && (!promo.productIds.length || freeShippingProducts(promo).length))
+      || (promo.discountType !== 'free_shipping' && promotionProducts(promo).length));
   strip.classList.toggle('hidden', !promos.length);
   $('#promo-strip-list').innerHTML = promos.map((promo) => {
     const time = promoTimeLabel(promo, now);
@@ -1196,6 +1238,13 @@ function openPromotion(promoId) {
   const promo = promocoes.find((item) => item.id === promoId);
   if (!promo) return;
   if (promo.discountType === 'free_shipping') {
+    // Por produto: um só abre o produto; vários, ainda fora da sacola, são lembrados no aviso.
+    const products = freeShippingProducts(promo);
+    if (promo.productIds.length && !freeShippingHasProducts(promo, bagProductIds())) {
+      if (products.length === 1) openProductDetail(products[0].id);
+      else showToast(`Leve ${freeShippingProductNames(promo)} e ganhe frete grátis na entrega. 🚚`);
+      return;
+    }
     if (bagCount()) openBag();
     else showToast('Escolha os produtos: na entrega, o frete grátis entra sozinho na sacola. 🚚');
     return;
@@ -1396,10 +1445,14 @@ function renderCoupon() {
     const fixed = Number.isSafeInteger(unidadeAtiva()?.deliveryFeeCents);
     const freeShipping = freeShippingFor(subtotal);
     const missingFree = freeShippingMissingCents(subtotal);
+    const productHint = freeShipping || missingFree ? null : freeShippingProductHint();
+    const untilThen = fixed ? 'Até lá, o frete aparece no total assim que você digitar o endereço.' : 'Até lá, o frete é a combinar com a loja.';
     feeNote.textContent = freeShipping
       ? `🎉 Frete grátis neste pedido (${freeShipping.name}). A equipe confere a rota; acima de 7 km, confirme a possibilidade de entrega.`
       : missingFree
-        ? `🚚 Faltam ${formatCurrency(missingFree / 100)} em produtos para o frete grátis. ${fixed ? 'Até lá, o frete aparece no total assim que você digitar o endereço.' : 'Até lá, o frete é a combinar com a loja.'}`
+        ? `🚚 Faltam ${formatCurrency(missingFree / 100)} em produtos para o frete grátis. ${untilThen}`
+        : productHint
+          ? `🚚 Leve ${freeShippingProductNames(productHint)} e ganhe frete grátis${freeShippingMin(productHint) ? ` (pedidos a partir de ${formatCurrency(freeShippingMin(productHint) / 100)})` : ''}. ${untilThen}`
         : fixed
       ? 'O frete aparece no total assim que você digitar o endereço. A equipe confere a rota; acima de 7 km, confirme a possibilidade de entrega.'
       : 'Frete a combinar com a loja. A equipe confere a rota manualmente; acima de 7 km, confirme a possibilidade de entrega. O pedido não será recusado automaticamente.';

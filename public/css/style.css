@@ -1094,6 +1094,8 @@ html:has(.product-detail[open]) { overflow: hidden; }
 
 /* Estoque de pronta entrega (cardapio.js: stockLabel, productStockBadge, bagStockNote) */
 .stock-badge { background: #fbe7c6; color: #7a3d10; }
+/* Frete grátis por produto (promoção com produtos no ar): selo na foto do card e na janela. */
+.shipping-badge { background: #1e8a39; color: #fff; }
 .stock-note { color: #a0521c; }
 .size-option:disabled .stock-note { color: inherit; }
 .size-option[aria-checked="true"] .stock-note { color: #fde7c2; }

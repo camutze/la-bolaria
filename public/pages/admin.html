@@ -30,7 +30,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="../css/style.css?v=32" />
+  <link rel="stylesheet" href="../css/style.css?v=33" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -260,7 +260,7 @@
                   <span id="promotion-value-suffix" class="bg-bolaria-sageLight px-2.5 py-2.5 text-sm">%</span>
                 </div>
               </div>
-              <!-- Frete grátis: vale para o pedido de entrega inteiro, a partir do pedido mínimo (0 = qualquer pedido). -->
+              <!-- Frete grátis: vale para o pedido de entrega inteiro, a partir do pedido mínimo (0 = qualquer pedido), e, com produtos escolhidos em "Aplica em", só se o pedido tiver um deles. -->
               <div id="promotion-free-shipping" class="mt-3 hidden rounded-xl bg-white p-3 ring-1 ring-bolaria-sage/40">
                 <label class="block text-sm font-semibold">Pedido mínimo para o frete grátis
                   <span class="mt-1 flex w-44 items-center overflow-hidden rounded-xl border border-bolaria-sage/40 bg-white">
@@ -272,11 +272,13 @@
               </div>
             </fieldset>
             <fieldset id="promotion-scope" class="sm:col-span-2">
-              <legend class="text-sm font-semibold">Aplica em</legend>
+              <legend id="promotion-scope-legend" class="text-sm font-semibold">Aplica em</legend>
               <div class="mt-1 inline-flex rounded-full bg-white p-1 ring-1 ring-bolaria-sage/40" role="radiogroup" aria-label="Produtos com desconto">
-                <label class="coupon-type"><input type="radio" name="scope" value="all" checked class="sr-only" /><span>🏪 Loja toda</span></label>
+                <label class="coupon-type"><input type="radio" name="scope" value="all" checked class="sr-only" /><span id="promotion-scope-all">🏪 Loja toda</span></label>
                 <label class="coupon-type"><input type="radio" name="scope" value="products" class="sr-only" /><span>🧁 Produtos escolhidos</span></label>
               </div>
+              <!-- Frete grátis por produto (I8): basta um dos produtos escolhidos no pedido; o mínimo conta o pedido inteiro. -->
+              <p id="promotion-scope-note" class="mt-2 hidden text-xs text-bolaria-forest/70">Com produtos escolhidos, basta <strong>um deles</strong> na sacola para o frete sair grátis. O pedido mínimo, se houver, conta o pedido inteiro.</p>
               <div id="promotion-products" class="promotion-picker mt-3 hidden">
                 <div class="flex flex-wrap items-center gap-2">
                   <label for="promotion-product-search" class="sr-only">Buscar produto</label>
@@ -674,7 +676,7 @@
   <script src="../script/admin/units.js?v=15"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
-  <script src="../script/admin/promotions.js?v=5"></script>
+  <script src="../script/admin/promotions.js?v=6"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=2"></script>
   <script src="../script/admin/sales.js?v=1"></script>

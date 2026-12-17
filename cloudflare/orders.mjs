@@ -246,8 +246,10 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     snapshots,
     subtotalCents,
     promotionSavingsCents,
-    // Promoção de frete grátis que vale para este subtotal (só conta na entrega).
-    freeShipping: freeShippingPromotion(promotions, { unitId, subtotalCents, now }),
+    // Promoção de frete grátis que vale para este subtotal e estes produtos (só conta na entrega).
+    freeShipping: freeShippingPromotion(promotions, {
+      unitId, subtotalCents, productIds: snapshots.map((item) => item.productId), now,
+    }),
     hasMadeToOrder: madeToOrder.length > 0,
     leadTimes: madeToOrder.map((product) => product.lead_time_hours ?? null),
   };

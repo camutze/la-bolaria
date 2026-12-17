@@ -4386,6 +4386,44 @@ test('free shipping promotion: rules, the menu and the order fee from the site a
   assert.equal((await panel.json()).deliveryFeeCents, 0);
 });
 
+test('I8: free shipping with chosen products holds when the order has at least one of them; the minimum counts the whole order', async () => {
+  const { freeShippingPromotion, promotionFromRow } = await import('../cloudflare/promotions.mjs');
+  const row = (fields) => promotionFromRow({
+    id: 'f', name: 'Frete grátis levando cenoura', discount_type: 'free_shipping', discount_value: 0, product_ids: '["cenoura","fuba"]',
+    unit_id: null, starts_at: null, ends_at: null, weekdays: '[]', active: 1, min_subtotal_cents: 0, ...fields,
+  });
+  const now = Date.UTC(2026, 11, 15, 15);
+  assert.equal(freeShippingPromotion([row({})], { unitId: 'store-1', subtotalCents: 9000, productIds: ['chocolate'], now }), null, 'sem nenhum dos produtos');
+  assert.equal(freeShippingPromotion([row({})], { unitId: 'store-1', subtotalCents: 9000, now }), null, 'sem lista de produtos do pedido');
+  assert.equal(freeShippingPromotion([row({})], { unitId: 'store-1', subtotalCents: 100, productIds: ['chocolate', 'fuba'], now }).id, 'f', 'basta um');
+  // O mínimo conta o pedido inteiro (não só os produtos da promoção).
+  assert.equal(freeShippingPromotion([row({ min_subtotal_cents: 5000 })], { unitId: 'store-1', subtotalCents: 4999, productIds: ['cenoura'], now }), null);
+  assert.equal(freeShippingPromotion([row({ min_subtotal_cents: 5000 })], { unitId: 'store-1', subtotalCents: 5000, productIds: ['cenoura', 'chocolate'], now }).id, 'f');
+  // Sem produtos continua valendo para qualquer pedido.
+  assert.equal(freeShippingPromotion([row({ product_ids: '[]' })], { unitId: 'store-1', subtotalCents: 100, productIds: ['chocolate'], now }).id, 'f');
+
+  // No pedido: só com o produto da promoção o frete sai grátis (site e painel).
+  const env = couponEnv();
+  env.DB.products.push({ id: 'cake-2', name: 'Fubá', price_cents: 3000, available: 1 });
+  env.DB.units[0].delivery_fee_cents = 800;
+  addPromotion(env, { name: 'Frete grátis no fubá', discount_type: 'free_shipping', discount_value: 0, min_subtotal_cents: 0, product_ids: '["cake-2"]' });
+  const delivery = { fulfillment: 'delivery', address: 'Rua A, 10' };
+  const without = await (await postOrder(env, { ...delivery, items: [{ productId: 'cake-1', quantity: 3 }] })).json();
+  assert.equal(without.deliveryFeeCents, 800);
+  assert.equal(without.freeShippingPromotion, undefined);
+  const withIt = await (await postOrder(env, { ...delivery, items: [{ productId: 'cake-1', quantity: 1 }, { productId: 'cake-2', quantity: 1 }] })).json();
+  assert.equal(withIt.deliveryFeeCents, 0);
+  assert.equal(withIt.freeShippingPromotion, 'Frete grátis no fubá');
+  const token = await login(env);
+  const panel = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', ...delivery, items: [{ productId: 'cake-2', quantity: 1 }] }),
+  }), env);
+  assert.equal(panel.status, 201);
+  assert.equal((await panel.json()).deliveryFeeCents, 0);
+});
+
 test('admin creates a free shipping promotion with a minimum order (0 = any order)', async () => {
   const env = couponEnv();
   const token = await login(env);
@@ -4404,7 +4442,8 @@ test('admin creates a free shipping promotion with a minimum order (0 = any orde
   assert.equal(promotion.discountType, 'free_shipping');
   assert.equal(promotion.discountValue, 0, 'sem valor de desconto');
   assert.equal(promotion.minSubtotalCents, 0, 'padrão: qualquer pedido');
-  assert.deepEqual(promotion.productIds, [], 'vale para o pedido inteiro');
+  assert.deepEqual(promotion.productIds, ['cake-1'], 'frete grátis por produto (I8): a lista fica guardada');
+  assert.equal((await call('POST', '', { ...base, productIds: ['nao-existe'] })).status, 400, 'produto que não existe');
 
   const edited = await (await call('PUT', `/${promotion.id}`, { ...base, minSubtotalCents: 8000 })).json();
   assert.equal(edited.promotion.minSubtotalCents, 8000);

@@ -453,10 +453,14 @@ código: valem sozinhos no cardápio.
 
 1. Desconto: "% do preço", "R$ por item" ou "🚚 Frete grátis".
    No frete grátis, informe o pedido mínimo (R$ 0 = qualquer
-   pedido de entrega); ele vale para o pedido inteiro, sem lista
-   de produtos.
+   pedido de entrega); ele conta o pedido inteiro.
 2. Aplica em: "🏪 Loja toda" ou "🧁 Produtos escolhidos" (use
-   "Buscar produto" para marcar).
+   "Buscar produto" para marcar). No frete grátis, o nome muda
+   para "Frete grátis quando a sacola tiver": "🛍️ Qualquer
+   produto" ou "🧁 Produtos escolhidos". Com produtos escolhidos,
+   basta UM deles no pedido para o frete sair grátis; o produto
+   ganha o selo verde "🚚 Frete grátis" no cardápio, e a sacola
+   sugere "Leve … e ganhe frete grátis" a quem ainda não tem.
 3. Loja: uma loja ou todas.
 4. Quando vale:
    - "🚀 Começa" (vazio = agora) e "⏳ Termina em" (opcional);
@@ -474,7 +478,8 @@ Regras:
 - O cupom é aplicado depois, sobre o valor já com a promoção.
 - Cupom e desconto nunca mexem no frete. Só a promoção
   "🚚 Frete grátis" zera o frete: na entrega, quando os produtos
-  (já com as promoções, antes do cupom) chegam ao pedido mínimo.
+  (já com as promoções, antes do cupom) chegam ao pedido mínimo
+  e, se ela tiver produtos escolhidos, o pedido tem um deles.
   A sacola mostra "Faltam R$ X para o frete grátis".
 - Status na lista: no ar, agendado, fora do dia, pausado ou
   encerrado.

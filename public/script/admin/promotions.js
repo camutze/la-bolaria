@@ -26,11 +26,20 @@ function parsePromotionMinSubtotal(text) {
   return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
 }
 
-/** "qualquer pedido de entrega" ou "entregas a partir de R$ 80". */
+/** "qualquer pedido de entrega", "entregas a partir de R$ 80" ou "entregas levando um destes 2 produtos". */
 function freeShippingRuleText(promotion) {
-  return promotion.minSubtotalCents > 0
-    ? `entregas a partir de ${formatAdminCurrency(promotion.minSubtotalCents).replace(/,00$/, '')}`
-    : 'qualquer pedido de entrega';
+  const count = promotion.productIds?.length || 0;
+  const products = count === 1 ? ' levando o produto escolhido' : count > 1 ? ` levando um destes ${count} produtos` : '';
+  if (promotion.minSubtotalCents > 0) {
+    return `entregas${products} a partir de ${formatAdminCurrency(promotion.minSubtotalCents).replace(/,00$/, '')}`;
+  }
+  return products ? `entregas${products}` : 'qualquer pedido de entrega';
+}
+
+/** Chips dos produtos escolhidos (os apagados somem; até 6 e "+N"). */
+function promotionProductChipsHtml(promotion) {
+  const names = promotionProductNames(promotion);
+  return `${names.slice(0, 6).map((name) => `<span class="promotion-product-chip">${escapeAdminHtml(name)}</span>`).join('')}${names.length > 6 ? `<span class="promotion-product-chip">+${names.length - 6}</span>` : ''}${names.length ? '' : '<span class="promotion-product-chip">(produtos apagados)</span>'}`;
 }
 
 /** Selo grande do cartão: "15% OFF", "R$ 5 OFF" ou "🚚 GRÁTIS". */
@@ -86,11 +95,10 @@ function promotionRules(promotion, units = adminState.units, now = Date.now()) {
 function promotionCardHtml(promotion, now = Date.now()) {
   const status = promotion.status || 'live';
   const id = escapeAdminHtml(promotion.id);
-  const names = promotionProductNames(promotion);
   const productChips = promotion.discountType === 'free_shipping'
-    ? `<span class="promotion-product-chip promotion-product-chip--all">🚚 ${escapeAdminHtml(freeShippingRuleText(promotion))}</span>`
+    ? `<span class="promotion-product-chip promotion-product-chip--all">🚚 ${escapeAdminHtml(freeShippingRuleText(promotion))}</span>${promotion.productIds.length ? promotionProductChipsHtml(promotion) : ''}`
     : promotion.productIds.length
-    ? `${names.slice(0, 6).map((name) => `<span class="promotion-product-chip">${escapeAdminHtml(name)}</span>`).join('')}${names.length > 6 ? `<span class="promotion-product-chip">+${names.length - 6}</span>` : ''}${names.length ? '' : '<span class="promotion-product-chip">(produtos apagados)</span>'}`
+    ? promotionProductChipsHtml(promotion)
     : '<span class="promotion-product-chip promotion-product-chip--all">🏪 Loja toda</span>';
   return `
     <article class="promotion-item promotion-item--${status}" data-promotion="${id}">
@@ -122,19 +130,19 @@ function readPromotionForm(form) {
   if (name.length < 2) throw new Error('Dê um nome ao desconto: é o que o cliente vê (ex.: Semana do Cenoura).');
   const discountType = promotionTypeValue(form);
   const common = readPromotionWhen(form);
+  const scope = promotionField(form, 'scope').value === 'products' ? 'products' : 'all';
+  const productIds = scope === 'products' ? [...adminState.promotionProductIds] : [];
+  if (scope === 'products' && !productIds.length) throw new Error('Escolha pelo menos um produto (ou marque "Loja toda").');
   if (discountType === 'free_shipping') {
     const minSubtotalCents = parsePromotionMinSubtotal(promotionField(form, 'minSubtotal')?.value);
     if (minSubtotalCents === null) throw new Error('Informe o pedido mínimo do frete grátis (0 para qualquer pedido).');
-    return { name, discountType, discountValue: 0, minSubtotalCents, productIds: [], ...common };
+    return { name, discountType, discountValue: 0, minSubtotalCents, productIds, ...common };
   }
   const rawValue = Number(String(promotionField(form, 'discountValue').value).replace(',', '.'));
   const discountValue = discountType === 'fixed' ? Math.round(rawValue * 100) : Math.round(rawValue);
   if (!Number.isFinite(rawValue) || discountValue < 1 || (discountType === 'percent' && discountValue > 100)) {
     throw new Error(discountType === 'percent' ? 'Informe uma porcentagem de 1 a 100.' : 'Informe o desconto em reais.');
   }
-  const scope = promotionField(form, 'scope').value === 'products' ? 'products' : 'all';
-  const productIds = scope === 'products' ? [...adminState.promotionProductIds] : [];
-  if (scope === 'products' && !productIds.length) throw new Error('Escolha pelo menos um produto (ou marque "Loja toda").');
   return { name, discountType, discountValue, minSubtotalCents: 0, productIds, ...common };
 }
 
@@ -173,7 +181,7 @@ function readPromotionDraft(form) {
     discountType,
     discountValue: discountType === 'free_shipping' ? 0 : discountType === 'fixed' ? Math.round(raw * 100) : Math.round(raw),
     minSubtotalCents: discountType === 'free_shipping' ? parsePromotionMinSubtotal(promotionField(form, 'minSubtotal')?.value) ?? 0 : 0,
-    productIds: discountType !== 'free_shipping' && promotionField(form, 'scope').value === 'products' ? [...adminState.promotionProductIds] : [],
+    productIds: promotionField(form, 'scope').value === 'products' ? [...adminState.promotionProductIds] : [],
     weekdays: weekdays.length === 7 ? [] : weekdays,
     endsAt: Number.isFinite(endsRaw) ? endsRaw : null,
   };
@@ -181,7 +189,7 @@ function readPromotionDraft(form) {
 
 /** Prévia "assim aparece no cardápio": cartão do produto com etiqueta e preço riscado. */
 function promotionPreviewHtml(draft, products = adminState.products) {
-  if (draft.discountType === 'free_shipping') return freeShippingPreviewHtml(draft);
+  if (draft.discountType === 'free_shipping') return freeShippingPreviewHtml(draft, products);
   const chosen = draft.productIds.map((id) => products.find((product) => product.id === id)).filter(Boolean);
   const sample = chosen[0] || products.find((product) => product.disponivel !== false && Number.isFinite(product.preco))
     || { nome: 'Bolo de Cenoura', preco: 30 };
@@ -217,9 +225,10 @@ function promotionPreviewHtml(draft, products = adminState.products) {
     </div>`;
 }
 
-/** Prévia do frete grátis: a faixa "Ofertas de hoje" e a linha do frete na sacola. */
-function freeShippingPreviewHtml(draft) {
+/** Prévia do frete grátis: a faixa "Ofertas de hoje", o selo no produto e a linha do frete na sacola. */
+function freeShippingPreviewHtml(draft, products = adminState.products) {
   const time = draft.endsAt != null ? `até ${formatCouponDate(draft.endsAt)}` : promotionWeekdaysText(draft.weekdays);
+  const chosen = draft.productIds.map((id) => products.find((product) => product.id === id)).filter(Boolean);
   return `
     <p class="text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Na faixa "Ofertas de hoje"</p>
     <div class="promo-card mt-2 w-full" aria-hidden="true">
@@ -230,13 +239,18 @@ function freeShippingPreviewHtml(draft) {
         ${time ? `<span class="promo-card__time">⏰ ${escapeAdminHtml(time)}</span>` : ''}
       </span>
     </div>
+    ${chosen.length ? `<p class="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Na foto ${chosen.length === 1 ? 'do produto' : `dos ${chosen.length} produtos`}</p>
+    <p class="mt-2"><span class="shipping-badge rounded-full px-3 py-1 text-xs font-bold">🚚 Frete grátis</span>
+      <span class="ml-1 text-xs text-bolaria-forest/70">${escapeAdminHtml(chosen.slice(0, 3).map((product) => product.nome).join(', '))}${chosen.length > 3 ? '…' : ''}</span></p>` : ''}
     <p class="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-bolaria-forest/60">Na sacola, com Entrega</p>
     <div class="mt-2 flex items-center justify-between rounded-2xl bg-white p-3 text-sm font-semibold ring-1 ring-black/5">
       <span>🚚 Frete</span><span class="text-[#1E8A39]">Frete grátis</span>
     </div>
-    <p class="mt-2 text-xs text-bolaria-forest/70">${draft.minSubtotalCents > 0
-    ? `Abaixo de ${escapeAdminHtml(formatAdminCurrency(draft.minSubtotalCents))}, a sacola mostra quanto falta para o frete grátis.`
-    : 'Vale para qualquer pedido de entrega, mesmo nas lojas com frete a combinar.'}</p>`;
+    <p class="mt-2 text-xs text-bolaria-forest/70">${chosen.length
+    ? 'Sem um desses produtos, a sacola sugere: "Leve … e ganhe frete grátis". Basta um deles no pedido. '
+    : ''}${draft.minSubtotalCents > 0
+    ? `Abaixo de ${escapeAdminHtml(formatAdminCurrency(draft.minSubtotalCents))} (o pedido inteiro), a sacola mostra quanto falta para o frete grátis.`
+    : chosen.length ? 'Sem pedido mínimo.' : 'Vale para qualquer pedido de entrega, mesmo nas lojas com frete a combinar.'}</p>`;
 }
 
 /** Lista de produtos com caixas de seleção, agrupada por categoria e filtrada pela busca. */
@@ -277,18 +291,24 @@ function updatePromotionForm(form = admin$('#promotion-form')) {
   if (!form) return;
   const type = promotionTypeValue(form);
   const freeShipping = type === 'free_shipping';
-  // Frete grátis: sem valor nem lista de produtos; só o pedido mínimo (padrão R$ 0 = qualquer pedido).
+  // Frete grátis: sem valor; pedido mínimo (padrão R$ 0 = qualquer pedido) e, opcional, os produtos
+  // (basta um deles na sacola). "Aplica em" muda de texto.
   admin$('#promotion-value-box')?.classList.toggle('hidden', freeShipping);
-  admin$('#promotion-scope')?.classList.toggle('hidden', freeShipping);
   admin$('#promotion-free-shipping')?.classList.toggle('hidden', !freeShipping);
+  const scopeLegend = admin$('#promotion-scope-legend');
+  if (scopeLegend) scopeLegend.textContent = freeShipping ? 'Frete grátis quando a sacola tiver' : 'Aplica em';
+  const scopeAll = admin$('#promotion-scope-all');
+  if (scopeAll) scopeAll.textContent = freeShipping ? '🛍️ Qualquer produto' : '🏪 Loja toda';
+  admin$('#promotion-scope-note')?.classList.toggle('hidden', !freeShipping);
   const valueField = promotionField(form, 'discountValue');
   if (valueField) valueField.required = !freeShipping;
   const note = admin$('#promotion-free-shipping-note');
   if (note && freeShipping) {
     const min = parsePromotionMinSubtotal(promotionField(form, 'minSubtotal')?.value);
+    const withProducts = promotionField(form, 'scope').value === 'products' ? ' com um dos produtos escolhidos' : '';
     note.textContent = min === null ? 'Valor inválido: use só números, como 80 ou 79,90.'
-      : min === 0 ? 'Com R$ 0, todo pedido de entrega sai com frete grátis.'
-        : `Entregas a partir de ${formatAdminCurrency(min)} (em produtos, já com as promoções e antes do cupom) saem com frete grátis.`;
+      : min === 0 ? `Com R$ 0, todo pedido de entrega${withProducts} sai com frete grátis.`
+        : `Entregas${withProducts} a partir de ${formatAdminCurrency(min)} (o pedido inteiro, em produtos, já com as promoções e antes do cupom) saem com frete grátis.`;
   }
   const fixed = type === 'fixed';
   admin$('#promotion-value-prefix').classList.toggle('hidden', !fixed);
