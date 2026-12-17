@@ -38,11 +38,11 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Ordem sugerida: I9b (só a escolha do usuário), I8 e I6. I7 e I9 feitos em 17/12/2026.
+Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Ordem sugerida: I8 e I6. I7 e I9 feitos em 17/12/2026.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
 - **I6:** perguntas respondidas em 17/12/2026 (ver o plano).
-- **I8 e I9b** (ideias de 17/12/2026): ver os planos abaixo. Feitos em 17/12/2026, das mesmas ideias: tamanhos no card do celular (I7), "Ver mais delícias" na janela do produto (I9) e, no celular, rolar para cima não traz mais nada no topo, e o botão "voltar ao topo".
+- **I8** (ideias de 17/12/2026): ver os planos abaixo. Feitos em 17/12/2026, das mesmas ideias: tamanhos no card do celular (I7), "Ver mais delícias" na janela do produto, com o carrinho à esquerda também na página (I9) e, no celular, rolar para cima não traz mais nada no topo, e o botão "voltar ao topo".
 - Feitos também em 17/12/2026: cardápio em 2 colunas no celular (o I4, decidido pelo usuário sem o experimento), ordem dos botões do Linktree (migration 0026) e a correção do "Lançar pedido" que aparecia para o cliente.
 - Ideias de 17/12/2026 (iFood e 99, portal de vendas): classificadas abaixo (itens 9 e 11), cada uma com as perguntas a responder. Feitos em 17/12/2026: o estoque (antigo item 10, migration 0028) e a página inicial com as lojas no topo (antigo I5).
 
@@ -69,10 +69,6 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Orde
 - Hoje: a promoção de frete grátis (`discount_type = 'free_shipping'`, migration 0023) vale para o pedido inteiro, a partir de `min_subtotal_cents`, sem produtos (`product_ids = '[]'`, exigido pela validação em `cloudflare/promotions.mjs`).
 - Fazer: no formulário do frete grátis (painel, `public/script/admin/promotions.js`), permitir escolher produtos com a mesma busca dos descontos. Com produtos escolhidos, a promoção só vale se a sacola tiver **pelo menos um** deles (recomendação; confirmar). Sem migration: `product_ids` já existe. Mudar juntos, iguais: `freeShippingPromotion` (Worker, recebe os ids dos itens) e `freeShippingFor` (cardápio), mais a validação do painel e do backup. No cardápio: cartão "Ofertas de hoje" com "Frete grátis levando <produto>" e a nota da entrega "Adicione <produto> para ganhar frete grátis". Testes no Worker e no cardápio (o teste que compara as duas contas), Ajuda e manual.
 - **Decidido com o usuário (17/12/2026):** basta **um** dos produtos escolhidos estar na sacola; o pedido mínimo conta o **pedido inteiro** (subtotal dos produtos com as promoções, antes do cupom, como hoje).
-
-### I9b. Lados dos botões redondos na página do cardápio, no celular (P) — falta só a decisão do usuário
-- Feito em 17/12/2026 (I7 e I9): tamanhos no card do celular só com o nome, sem o "Escolher"; na janela do produto, "Ver mais delícias →" à direita e o carrinho à esquerda (some com a sacola vazia), com pulso depois de "Adicionar".
-- Falta: o usuário escolher, pelas capturas, se na **página** (fora da janela) o carrinho redondo `#dock-bag` vai para a esquerda e o `#to-top` fica à direita, logo acima da busca (hoje os dois ficam à direita, um em cima do outro). Se sim: mudar as regras do `#dock-bag` e do `.to-top` no bloco "Voltar ao topo" e no da barra de busca flutuante do `style.css` (só até 767 px), atualizar AGENTS ("Barra de busca flutuante" e "Voltar ao topo") e o teste do "voltar ao topo".
 
 ### I6. Tela de descanso do painel (P)
 - Hoje: `#standby` (`admin.html`, `core.js`, CSS em `style.css`) aparece ao abrir o painel e depois de 20 min (`STANDBY_IDLE_MS`), com "Seja bem-vinda, Cléia Kochem", editável em "Boas-vindas do painel".

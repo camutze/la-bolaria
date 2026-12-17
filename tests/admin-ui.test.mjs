@@ -3947,6 +3947,9 @@ test('"voltar ao topo": shows after 2 screens, scrolls smoothly to the top and, 
   assert.match(html, /<button type="button" id="to-top" class="to-top" data-visible="false" aria-label="Voltar ao topo do cardápio">/);
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.to-top\[data-visible="true"\] \{[^}]*visibility: visible/);
+  // Celular: carrinho redondo à esquerda e ↑ à direita, na mesma altura (como na janela do produto).
+  assert.match(css, /\.dock-bag \{\s*position: fixed;\s*left: max\(1rem/);
+  assert.match(css, /@media \(max-width: 767px\) \{\s*\.to-top \{\s*right: max\(1\.25rem[^}]*bottom: calc\(1rem \+ 3\.125rem \+ 0\.75rem \+ 0\.25rem/);
   assert.match(css, /body:not\(:has\(\.filters-bar\[data-compact="true"\]\)\) \.to-top\[data-visible="true"\] \{[^}]*visibility: hidden/,
     'no celular, sem a busca embaixo, a barra "itens no pedido" ocupa o rodapé');
 });

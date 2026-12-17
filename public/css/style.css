@@ -744,9 +744,10 @@ html:has(.product-detail[open]) { overflow: hidden; }
     transition: transform 0.3s ease, opacity 0.25s ease, visibility 0s linear 0.3s;
   }
 
+  /* À esquerda, como o carrinho da janela do produto: o lado do polegar (direita) fica com o ↑. */
   .dock-bag {
     position: fixed;
-    right: 1rem;
+    left: max(1rem, env(safe-area-inset-left, 0px));
     bottom: calc(1rem + 3.125rem + 0.75rem + env(safe-area-inset-bottom, 0px));
     z-index: 30;
     display: flex;
@@ -775,7 +776,8 @@ html:has(.product-detail[open]) { overflow: hidden; }
   }
 }
 /* Voltar ao topo (cardapio.js: updateToTop). Computador: canto de baixo, à direita. Celular: só com a busca
-   embaixo, acima do carrinho redondo (sem ela, a barra "itens no pedido" ocupa o rodapé). */
+   embaixo, logo acima dela à direita, na mesma altura do carrinho redondo (que fica à esquerda); sem a busca
+   embaixo, a barra "itens no pedido" ocupa o rodapé. */
 .to-top {
   position: fixed;
   right: 1.5rem;
@@ -809,8 +811,8 @@ html:has(.product-detail[open]) { overflow: hidden; }
 }
 @media (max-width: 767px) {
   .to-top {
-    right: calc(1rem + 0.25rem);
-    bottom: calc(1rem + 3.125rem + 0.75rem + 3.25rem + 0.75rem + env(safe-area-inset-bottom, 0px));
+    right: max(1.25rem, env(safe-area-inset-right, 0px));
+    bottom: calc(1rem + 3.125rem + 0.75rem + 0.25rem + env(safe-area-inset-bottom, 0px));
   }
   body:not(:has(.filters-bar[data-compact="true"])) .to-top[data-visible="true"] {
     opacity: 0;
