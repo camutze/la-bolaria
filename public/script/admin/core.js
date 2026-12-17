@@ -197,9 +197,9 @@ function setAuthenticated(authenticated) {
   else markActivity();
 }
 
-// Tela de espera (#standby): só com sessão. Aparece ao abrir o painel e depois de 20 min sem uso;
+// Tela de descanso (#standby): só com sessão. Aparece ao abrir o painel e depois de 10 min sem uso;
 // some com qualquer movimento. O clique que a dispensa não chega ao que estava embaixo.
-const STANDBY_IDLE_MS = 20 * 60 * 1000;
+const STANDBY_IDLE_MS = 10 * 60 * 1000;
 const STANDBY_CHECK_MS = 30 * 1000;
 // Sem isso, o mousemove que o navegador dispara quando a tela aparece sob o cursor a fecharia na hora.
 const STANDBY_MOVE_GRACE_MS = 1000;
@@ -232,7 +232,7 @@ function markActivity(now = Date.now()) {
   standbyState.lastActivity = now;
 }
 
-/** Atividade do usuário: fecha a tela de espera ou só reinicia a contagem dos 20 min. */
+/** Atividade do usuário: fecha a tela de descanso ou só reinicia a contagem dos 10 min. */
 function handleStandbyActivity(event, now = Date.now()) {
   if (!isStandbyVisible()) {
     markActivity(now);
@@ -269,31 +269,34 @@ function startStandbyWatch() {
   setInterval(() => checkStandbyIdle(), STANDBY_CHECK_MS);
 }
 
-/** Saudação e nome de quem administra: cartão de login e tela de espera. Guarda uma cópia local
- *  para a tela de espera já abrir com o nome certo, sem trocar o texto na frente da pessoa. */
-function applyWelcome({ managerGreeting, managerName } = {}) {
-  for (const [selector, value] of [
-    ['#manager-greeting', managerGreeting], ['#standby-greeting', managerGreeting],
-    ['#manager-name', managerName], ['#standby-name', managerName],
-  ]) {
-    const node = admin$(selector);
-    if (node && value) node.textContent = value;
-  }
-  if (managerGreeting && managerName) {
-    try {
-      localStorage.setItem('labolaria-welcome', JSON.stringify({ managerGreeting, managerName }));
-    } catch {
-      // Só um atalho visual; sem armazenamento, o texto vem do servidor.
-    }
-  }
+// "<LOJA> · CURITIBA" no cartão de login e na tela de descanso (como o selo do Linktree): com uma
+// loja só, o nome dela; com várias (ou nenhuma), só "CURITIBA". Sem saudação nem nome de pessoa.
+const STORE_LABEL_KEY = 'labolaria-store-label';
+
+function storeLabelText(units = []) {
+  const names = (Array.isArray(units) ? units : []).map((unit) => String(unit?.nome || '').trim()).filter(Boolean);
+  return names.length === 1 ? `${names[0].toUpperCase()} · CURITIBA` : 'CURITIBA';
 }
 
-function readCachedWelcome() {
+/** Escreve o selo (só textContent) e guarda uma cópia para a próxima abertura já vir certa. */
+function applyStoreLabel(units) {
+  const text = typeof units === 'string' ? units : storeLabelText(units);
+  document.querySelectorAll?.('[data-store-label]').forEach((node) => { node.textContent = text; });
   try {
-    const cached = JSON.parse(localStorage.getItem('labolaria-welcome') || 'null');
-    return cached && typeof cached === 'object' ? cached : {};
+    localStorage.setItem(STORE_LABEL_KEY, text);
+    localStorage.removeItem('labolaria-welcome'); // saudação antiga, que não existe mais
   } catch {
-    return {};
+    // Só um atalho visual.
+  }
+  return text;
+}
+
+function readCachedStoreLabel() {
+  try {
+    const cached = localStorage.getItem(STORE_LABEL_KEY);
+    return typeof cached === 'string' && cached.endsWith('CURITIBA') && cached.length <= 80 ? cached : 'CURITIBA';
+  } catch {
+    return 'CURITIBA';
   }
 }
 

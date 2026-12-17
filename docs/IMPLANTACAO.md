@@ -147,7 +147,7 @@ Se você não usou `routes` no passo 5, ligue o domínio pelo painel: **Workers 
 
 ## 7. Primeiro acesso
 
-1. Abra `https://<novo domínio>/pages/admin` e entre com a conta do `ADMIN_GOOGLE_EMAIL`. Esse primeiro login vincula a conta ao painel, e depois disso só ela entra. Em seguida, troque o nome do cartão de boas-vindas (padrão "Cléia Kochem") na aba "Lojas e backup", em "Boas-vindas do painel". Para trocar de administrador mais tarde, veja "Problemas comuns".
+1. Abra `https://<novo domínio>/pages/admin` e entre com a conta do `ADMIN_GOOGLE_EMAIL`. Esse primeiro login vincula a conta ao painel, e depois disso só ela entra. Para trocar de administrador mais tarde, veja "Problemas comuns".
 2. Comece de um destes jeitos:
    - **do zero:** na aba Lojas, crie a loja e depois cadastre categorias e produtos na aba Cardápio;
    - **trazendo os dados da implantação antiga:** veja o passo 8.

@@ -904,11 +904,8 @@ test('Google login permanently binds the first authorized account and protects a
 test('Google sign-in config is public while login is disabled until configured', async () => {
   const configured = await worker.fetch(new Request('https://api.example.workers.dev/api/auth/google/config'), createEnv());
   assert.equal(configured.status, 200);
-  assert.deepEqual(await configured.json(), {
-    clientId: 'test-google-client',
-    managerGreeting: 'Seja bem-vinda,',
-    managerName: 'Cléia Kochem',
-  });
+  // Sem saudação nem nome de pessoa (I6, 17/12/2026): só o necessário para o botão do Google.
+  assert.deepEqual(await configured.json(), { clientId: 'test-google-client' });
 
   const missing = await worker.fetch(new Request('https://api.example.workers.dev/api/auth/google/config'), createEnv({
     GOOGLE_CLIENT_ID: '',
@@ -917,36 +914,19 @@ test('Google sign-in config is public while login is disabled until configured',
   assert.equal(missing.status, 503);
 });
 
-test('admin edits the welcome greeting and name, which the public sign-in config returns', async () => {
+test('the welcome greeting is gone: the panel route no longer exists and the config never names a person', async () => {
   const env = createEnv();
   const token = await login(env);
-  const save = (body, headers = { Origin: origin, Authorization: `Bearer ${token}` }) => worker.fetch(
-    new Request('https://api.example.workers.dev/api/admin/settings', {
-      method: 'PUT',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+  for (const method of ['GET', 'PUT']) {
+    const response = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/settings', {
+      method,
+      headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      ...(method === 'PUT' ? { body: JSON.stringify({ managerGreeting: 'Olá,', managerName: 'Ana' }) } : {}),
     }), env);
-  const config = async () => (await worker.fetch(new Request('https://api.example.workers.dev/api/auth/google/config'), env)).json();
-
-  assert.equal((await save({ managerGreeting: 'Olá,', managerName: 'Ana' }, { Origin: origin })).status, 401);
-  for (const body of [{ managerGreeting: '', managerName: 'Ana' }, { managerGreeting: 'Olá,', managerName: 'x'.repeat(61) }, {}]) {
-    const invalid = await save(body);
-    assert.equal(invalid.status, 400, JSON.stringify(body));
-    assert.match((await invalid.json()).error, /até 60 caracteres/);
+    assert.equal(response.status, 404, method);
   }
-  assert.equal((await config()).managerName, 'Cléia Kochem', 'nada foi gravado');
-
-  const saved = await save({ managerGreeting: '  Seja   bem-vindo, ', managerName: 'João Silva' });
-  assert.equal(saved.status, 200);
-  assert.deepEqual((await saved.json()).settings, { managerGreeting: 'Seja bem-vindo,', managerName: 'João Silva' });
-  const publicConfig = await config();
-  assert.equal(publicConfig.managerGreeting, 'Seja bem-vindo,');
-  assert.equal(publicConfig.managerName, 'João Silva');
-
-  const read = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/settings', {
-    headers: { Origin: origin, Authorization: `Bearer ${token}` },
-  }), env);
-  assert.equal((await read.json()).settings.managerName, 'João Silva');
+  const config = await (await worker.fetch(new Request('https://api.example.workers.dev/api/auth/google/config'), env)).json();
+  assert.equal(JSON.stringify(config).includes('Cléia'), false);
 });
 
 test('paid Maps config and quote endpoints are no longer available', async () => {

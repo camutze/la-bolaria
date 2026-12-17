@@ -26,7 +26,6 @@ import { handleSalesAdmin } from './sales.mjs';
 import { handleStockAdmin } from './stock.mjs';
 import { handleNoticeAdmin } from './notice.mjs';
 import { withSecurityHeaders } from './security-headers.mjs';
-import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
 /** Rotas administrativas: exigem sessão válida da conta Google vinculada. */
@@ -51,7 +50,7 @@ async function handleAdmin(request, env, url, origin, ctx) {
   }
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
   ]) {
     const response = await handle(request, env, url, origin, secret, ctx);
     if (response) return response;
@@ -138,8 +137,7 @@ async function route(request, env, ctx) {
       if (!env.GOOGLE_CLIENT_ID || !isValidEmail(env.ADMIN_GOOGLE_EMAIL)) {
         return responseJson({ error: 'O login Google ainda não foi configurado.' }, 503, origin);
       }
-      // Saudação e nome de quem administra aparecem no cartão de login do painel.
-      return responseJson({ clientId: env.GOOGLE_CLIENT_ID, ...(await readWelcome(env)) }, 200, origin);
+      return responseJson({ clientId: env.GOOGLE_CLIENT_ID }, 200, origin);
     }
 
     if (url.pathname === '/api/auth/google' && request.method === 'POST') {

@@ -25,8 +25,8 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] **Depois da auditoria de segurança (17/12/2026, [SEGURANCA.md](./SEGURANCA.md)):** entrar de novo no painel (as sessões antigas caíram) e conferir, com a CSP nova, o botão "Entrar com o Google", o "Sair" (outra aba logada deve cair na próxima ação), "Conectar o Google"/"Fazer backup agora" em "Lojas e backup" e uma foto nova de produto. Se algo for bloqueado, o console do navegador (F12) mostra "Content Security Policy" e a origem a liberar em `cloudflare/security-headers.mjs`.
 - [ ] **Estoque de pronta entrega (pronto desde 17/12/2026):** as regras foram decididas por padrão, sem perguntar: estoque por loja e por tamanho, baixa só ao aprovar pedido "o quanto antes" (encomenda com data não mexe), cancelar devolve, com 0 vira encomenda (ou "Esgotado" com a agenda desligada). Confirmar com a loja no uso real; se alguma regra mudar, o lugar é `cloudflare/stock.mjs` e `public/script/cardapio.js` (ver AGENTS, "Estoque de pronta entrega").
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
-  - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
-  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, nada volta no topo e o ↑ "voltar ao topo" aparece acima do carrinho (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, "Escolher" abrindo os tamanhos);
+  - painel com login Google: tela de descanso de 10 min (`#standby`, com o gradiente girando; ver se não pesa num computador antigo) e o filtro "Mostrar" do Histórico;
+  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, nada volta no topo e o ↑ "voltar ao topo" aparece à direita, na altura do carrinho, que fica à esquerda (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, tamanhos no próprio card);
   - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar;
   - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e na planilha do fechamento;
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
@@ -38,10 +38,10 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Ordem sugerida: I6. I7, I8 e I9 feitos em 17/12/2026.
+Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I6, I7, I8 e I9, e a seção está vazia: as próximas ideias entram por lá.
 
-**Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
-- **I6:** perguntas respondidas em 17/12/2026 (ver o plano).
+**Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Também feitos no mesmo dia:
+- **I6:** tela de descanso do painel (10 min, gradiente que gira, "La Bolaria · <LOJA> · CURITIBA", sem saudação nem logo), também no cartão de login.
 - Feitos em 17/12/2026, das ideias do dia: frete grátis por produto (I8), tamanhos no card do celular (I7), "Ver mais delícias" na janela do produto, com o carrinho à esquerda também na página (I9) e, no celular, rolar para cima não traz mais nada no topo, e o botão "voltar ao topo".
 - Feitos também em 17/12/2026: cardápio em 2 colunas no celular (o I4, decidido pelo usuário sem o experimento), ordem dos botões do Linktree (migration 0026) e a correção do "Lançar pedido" que aparecia para o cliente.
 - Ideias de 17/12/2026 (iFood e 99, portal de vendas): classificadas abaixo (itens 9 e 11), cada uma com as perguntas a responder. Feitos em 17/12/2026: o estoque (antigo item 10, migration 0028) e a página inicial com as lojas no topo (antigo I5).
@@ -65,11 +65,7 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Orde
 
 ## Implementar
 
-### I6. Tela de descanso do painel (P)
-- Hoje: `#standby` (`admin.html`, `core.js`, CSS em `style.css`) aparece ao abrir o painel e depois de 20 min (`STANDBY_IDLE_MS`), com "Seja bem-vinda, Cléia Kochem", editável em "Boas-vindas do painel".
-- Fazer: `STANDBY_IDLE_MS` para 10 min; o fundo vira um gradiente que gira devagar (ver abaixo); o texto vira "La Bolaria" e, embaixo, "<LOJA> · CURITIBA" no estilo do Linktree, também no cartão de login. Apagar a caixa "Boas-vindas do painel" e o que só ela usa (`setupWelcomeForm`, `PUT /api/admin/settings` dos dois campos, `settings.mjs` se não sobrar uso), deixando o backup aceitar as chaves antigas.
-- **Decidido com o usuário (17/12/2026):** a saudação pessoal acaba em tudo. O cartão de login (antes de entrar) e a tela de descanso mostram o mesmo texto: "La Bolaria" e, embaixo, "<LOJA> · CURITIBA" (com várias lojas, só "CURITIBA"), sem "Seja bem-vinda" nem nome de ninguém, e sem edição (sai a caixa "Boas-vindas do painel"; `GET /api/auth/google/config` deixa de mandar `managerGreeting`/`managerName`; o `localStorage` `labolaria-welcome` deixa de ser usado). Tempo: **10 min**. Fundo da tela de descanso: **gradiente que gira devagar e suave** (troca de cor contínua; `conic-gradient` ou `linear-gradient` girando só com `transform`/`@property` de ângulo, parado com `prefers-reduced-motion`), no lugar das manchas paradas. Como o cartão de login aparece antes da sessão, o nome da loja vem da lista pública de lojas (`/api/menu`) ou fica só "CURITIBA" se ela não carregar.
-- Atualizar AGENTS (Login e sessão), Ajuda (passo "A tela de boas-vindas" e a nota da saudação) e `manual.txt`; refazer a captura `tela-de-espera` com `npm run ajuda:capture --only=tela-de-espera`.
+Nada planejado no momento (17/12/2026). As próximas ideias do `ideias.md` entram aqui com o plano.
 
 ## Futuros
 

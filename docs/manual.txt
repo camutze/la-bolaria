@@ -72,18 +72,17 @@ Importante:
 ================================================================
 
 1. Abra https://la.bolaria.workers.dev/pages/admin
-2. Aparece o cartão "Seja bem-vinda, Cléia Kochem".
+2. Aparece o cartão "La Bolaria", com o nome da loja embaixo
+   (ex.: "HAUER · CURITIBA"; com várias lojas, só "CURITIBA").
 3. Clique no botão do Google e entre com a conta Google da loja
    (a mesma que foi vinculada ao painel). Nenhuma outra conta
    consegue entrar.
 
 - A sessão dura 12 horas. Depois disso, é só entrar de novo.
 - Para sair, clique em "Sair", no topo.
-- Depois de 20 minutos sem mexer, o painel mostra a tela de
-  boas-vindas. Mexa o mouse ou toque na tela para continuar. Nada
-  é perdido.
-- A frase de boas-vindas e o nome podem ser trocados em
-  "Lojas e backup" > "Boas-vindas do painel".
+- Depois de 10 minutos sem mexer, o painel mostra a tela de
+  descanso ("La Bolaria" sobre cores que giram devagar). Mexa o
+  mouse ou toque na tela para continuar. Nada é perdido.
 
 O painel tem quatro abas:
   Pedidos · Cardápio · Cupons · Lojas e backup

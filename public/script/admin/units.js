@@ -355,31 +355,6 @@ async function saveUnitAgenda(event) {
   await refreshMenu();
 }
 
-/** Boas-vindas do painel: saudação e nome de quem administra, exibidos no cartão de login. */
-async function loadWelcomeSettings() {
-  const { settings } = await adminRequest('/api/admin/settings');
-  const form = admin$('#welcome-form');
-  form.elements.namedItem('managerGreeting').value = settings.managerGreeting;
-  form.elements.namedItem('managerName').value = settings.managerName;
-  applyWelcome(settings);
-}
-
-async function saveWelcomeSettings(event) {
-  event.preventDefault();
-  const form = event.currentTarget || event.target;
-  const { settings } = await adminRequest('/api/admin/settings', {
-    method: 'PUT',
-    body: JSON.stringify({
-      managerGreeting: adminFormValue(form, 'managerGreeting').trim(),
-      managerName: adminFormValue(form, 'managerName').trim(),
-    }),
-  });
-  form.elements.namedItem('managerGreeting').value = settings.managerGreeting;
-  form.elements.namedItem('managerName').value = settings.managerName;
-  applyWelcome(settings);
-  showFeedback(`Boas-vindas salvas: "${settings.managerGreeting} ${settings.managerName}".`);
-}
-
 /* ---------- Faixa de aviso no topo (Worker: cloudflare/notice.mjs; site: public/script/aviso.js) ---------- */
 const NOTICE_MAX_LENGTH = 120;
 

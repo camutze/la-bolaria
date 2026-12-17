@@ -518,52 +518,102 @@ body {
 .admin-access svg { width: 0.9rem; height: 0.9rem; flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .admin-access { transition: none; } }
 
-/* ---------- Painel: tela de espera (#standby, controlada em script/admin/core.js) ---------- */
+/* ---------- Painel: tela de descanso (#standby, controlada em script/admin/core.js) ----------
+   Só texto ("La Bolaria" e "<LOJA> · CURITIBA"), sobre um gradiente cônico nas cores da marca que gira
+   devagar (só transform, na GPU) e fica bem desfocado, como uma aurora. Parado com prefers-reduced-motion. */
 .standby {
   position: fixed;
   inset: 0;
   z-index: 60;
   display: grid;
   place-items: center;
+  overflow: hidden;
   padding: 1.5rem;
-  background:
-    radial-gradient(circle at 20% 15%, rgba(245, 234, 200, 0.9), transparent 45%),
-    radial-gradient(circle at 85% 85%, rgba(150, 176, 138, 0.35), transparent 50%),
-    rgba(250, 251, 248, 0.96);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: #f7f3e6;
   cursor: pointer;
   animation: standby-in 0.6s ease both;
 }
 .standby.hidden { display: none; }
-.standby__card { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; text-align: center; }
-.standby__logo {
-  width: 8rem;
-  height: 8rem;
-  border-radius: 9999px;
-  background: #fff;
-  padding: 0.4rem;
-  box-shadow: 0 20px 40px -12px rgba(61, 82, 55, 0.3);
+.standby__aurora {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 160vmax;
+  height: 160vmax;
+  margin: -80vmax 0 0 -80vmax;
+  background: conic-gradient(from 0deg, #96b08a, #e3b45a, #f5eac8, #688048, #c8d8bd, #ebc377, #96b08a);
+  filter: blur(70px) saturate(1.15);
+  opacity: 0.85;
+  animation: standby-spin 28s linear infinite;
+  will-change: transform;
 }
+/* Véu claro no centro: o texto fica legível com qualquer cor passando por trás. */
+.standby::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.15) 45%, transparent 75%);
+  pointer-events: none;
+}
+.standby__card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1.1rem; text-align: center; }
 .standby__title {
   margin: 0;
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(2rem, 6vw, 3.75rem);
+  font-size: clamp(3.25rem, 12vw, 7.5rem);
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1;
+  letter-spacing: -0.01em;
   color: #3b4b26;
+  text-shadow: 0 2px 30px rgba(255, 255, 255, 0.6);
 }
-.standby__name { display: block; color: #688048; }
+.standby__store { margin: 0; }
 .standby__hint {
-  margin: 0.5rem 0 0;
+  margin: 1.25rem 0 0;
   font-size: 0.875rem;
-  color: rgba(61, 82, 55, 0.65);
+  color: rgba(47, 62, 30, 0.75);
   animation: standby-pulse 2.4s ease-in-out infinite;
 }
 @keyframes standby-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes standby-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes standby-spin { to { transform: rotate(1turn); } }
+
+/* "<LOJA> · CURITIBA": o mesmo selo do Linktree (cartão de login e tela de descanso). */
+.store-label {
+  display: inline-block;
+  border-radius: 9999px;
+  background: rgba(245, 234, 200, 0.9);
+  padding: 0.35rem 1.1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: #3b4b26;
+  box-shadow: 0 0 0 1px rgba(223, 201, 158, 0.8), 0 6px 16px -10px rgba(59, 75, 38, 0.4);
+}
+.store-label--glass {
+  background: rgba(255, 255, 255, 0.45);
+  padding: 0.5rem 1.4rem;
+  font-size: clamp(0.8rem, 2.4vw, 1rem);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7), 0 10px 30px -14px rgba(59, 75, 38, 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* Cartão de login: o mesmo gradiente da tela de descanso, menor e mais suave, atrás do texto. */
+.login-glow {
+  pointer-events: none;
+  position: absolute;
+  top: -60%;
+  left: 50%;
+  width: 140%;
+  aspect-ratio: 1;
+  margin-left: -70%;
+  background: conic-gradient(from 0deg, #96b08a, #e3b45a, #f5eac8, #688048, #c8d8bd, #ebc377, #96b08a);
+  filter: blur(60px);
+  opacity: 0.32;
+  animation: standby-spin 36s linear infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .standby, .standby__hint { animation: none; }
+  .standby, .standby__hint, .standby__aurora, .login-glow { animation: none; }
 }
 
 /* ---------- Cardápio: botão "Expandir" do card e janela de detalhes do produto ---------- */

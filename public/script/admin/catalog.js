@@ -266,6 +266,7 @@ async function refreshMenu() {
     };
   });
   applyMenu(menu);
+  applyStoreLabel(menu.units); // "<LOJA> · CURITIBA" na tela de descanso
 }
 
 function resetProductForm() {

@@ -1,5 +1,5 @@
 // Painel · inicialização: login Google, sair e os listeners da página. Carregue por último.
-// O login fica só aqui, no cartão "Seja bem-vinda, <nome>" (#login-panel).
+// O login fica só aqui, no cartão "La Bolaria · <LOJA> · CURITIBA" (#login-panel).
 async function handleGoogleCredential(credential) {
   if (typeof credential !== 'string' || !credential) {
     throw new Error('O Google não retornou uma credencial válida.');
@@ -13,7 +13,6 @@ async function handleGoogleCredential(credential) {
   setAuthenticated(true);
   showFeedback(`Acesso autorizado para ${result.email}.`);
   await refreshMenu();
-  loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
   loadNotice().catch((error) => showFeedback(error.message, true));
   loadCoupons().catch((error) => showFeedback(error.message, true));
   loadPromotions().catch((error) => showFeedback(error.message, true));
@@ -25,7 +24,8 @@ async function handleGoogleCredential(credential) {
 
 async function initializeGoogleSignIn() {
   const config = await adminRequest('/api/auth/google/config');
-  applyWelcome(config);
+  // Cartão de login: o nome da loja vem do cardápio público (sem sessão).
+  adminRequest('/api/menu').then((menu) => applyStoreLabel(menu.units)).catch(() => {});
   await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showFeedback('O painel precisa do endereço do Worker em script/config.js antes do primeiro acesso.', true);
     return;
   }
-  applyWelcome(readCachedWelcome());
+  applyStoreLabel(readCachedStoreLabel());
   startStandbyWatch();
   // Com sessão, o painel abre na tela de espera (menos quando chega pelo link de aprovação).
   // Na volta do Google (?google=…) também não: o aviso da conexão aparece direto.
@@ -84,9 +84,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   admin$('#category-form').addEventListener('submit', (event) => {
     addCategory(event).catch((error) => showFeedback(error.message, true));
-  });
-  admin$('#welcome-form').addEventListener('submit', (event) => {
-    saveWelcomeSettings(event).catch((error) => showFeedback(error.message, true));
   });
   setupNoticeForm();
   admin$('#create-unit-form').addEventListener('submit', (event) => {
@@ -391,7 +388,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       await adminRequest('/api/admin/session');
       setAuthenticated(true);
       await refreshMenu();
-      loadWelcomeSettings().catch((error) => showFeedback(error.message, true));
       loadNotice().catch((error) => showFeedback(error.message, true));
       loadCoupons().catch((error) => showFeedback(error.message, true));
       loadPromotions().catch((error) => showFeedback(error.message, true));

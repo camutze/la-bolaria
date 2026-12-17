@@ -27,7 +27,7 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
   - Mostra os descontos automáticos: faixa "Ofertas de hoje", filtro "Promoções", etiqueta na foto e preço riscado.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
   - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
-- **Painel (`/pages/admin`):** abre com o cartão "Seja bem-vinda, Cléia Kochem" (saudação e nome editáveis), entra só com a conta Google autorizada, mostra uma tela de espera depois de 20 minutos sem uso e tem quatro abas:
+- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", entra só com a conta Google autorizada, mostra uma tela de descanso (gradiente que gira) depois de 10 minutos sem uso e tem quatro abas:
   - **Pedidos:**
     - aprovar, rejeitar ou cancelar;
     - histórico filtrável por aprovados, cancelados ou rejeitados;
@@ -39,7 +39,7 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
   - **Cardápio:** produtos, tamanhos, fotos, disponibilidade rápida e categorias. Preços e disponibilidade também podem ser alterados numa planilha (baixar, editar e importar, com revisão antes de aplicar).
   - **Cupons:** cria cupons em % ou valor fixo, com pedido mínimo, loja e expiração por data, por número de usos ou pelas duas. O uso fica reservado enquanto o pedido está pendente, conta quando é aprovado e volta se for rejeitado. Cada cupom tem um link que já o aplica no cardápio.
     No seletor **Descontos**, cria descontos automáticos (sem código) para produtos escolhidos ou a loja toda, com período e dias da semana.
-  - **Lojas e backup:** boas-vindas do painel, links e agenda de encomendas de cada loja, apagar loja e backup ZIP do banco com as fotos.
+  - **Lojas e backup:** faixa de aviso, links e agenda de encomendas de cada loja, apagar loja e backup ZIP do banco com as fotos.
     Com a conta Google conectada (opcional), as encomendas aprovadas entram sozinhas no Google Agenda, e o backup vai para o Google Drive nos dias escolhidos, guardando sempre os 2 mais recentes.
 
 Pagamento online e chaves pagas do Google Maps estão fora do escopo.

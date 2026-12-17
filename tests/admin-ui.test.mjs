@@ -125,8 +125,11 @@ test('admin page signs in only with Google, on the welcome card', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();
 
-  assert.match(html, /id="login-panel"[\s\S]*id="manager-greeting"[\s\S]*id="manager-name"[\s\S]*id="google-signin-button"/);
-  assert.match(html, /id="welcome-form"/);
+  assert.match(html, /id="login-panel"[\s\S]*<h1 id="login-title"[^>]*>La Bolaria<\/h1>[\s\S]*data-store-label[\s\S]*id="google-signin-button"/);
+  // I6: sem saudação, sem nome de pessoa, sem logo e sem a caixa para editar.
+  assert.doesNotMatch(html, /id="welcome-form"|manager-greeting|manager-name|Seja bem-vinda|Cléia|standby__logo/);
+  const loginCard = html.slice(html.indexOf('<section id="login-panel"'), html.indexOf('<section id="admin-panel"'));
+  assert.doesNotMatch(loginCard, /<img/);
   assert.doesNotMatch(html, /type="password"|id="login-form"|password-recovery-form|account-setup-form|auth-redirect/);
   assert.match(script, /accounts\.google\.com\/gsi\/client/);
   assert.match(script, /\/api\/auth\/google/);
@@ -680,25 +683,35 @@ test('every public page has the "Área do franqueado" button to the admin page i
   }
 });
 
-test('without a session the panel shows the welcome card with the editable greeting and name', () => {
+test('without a session the panel shows the login card with "La Bolaria" and the store label', () => {
   const nodes = {};
   const node = (id) => (nodes[id] ||= { id, textContent: '', classList: fakeClassList() });
+  const labels = [{ textContent: '' }, { textContent: '' }];
+  const store = {};
   const context = loadAdminScripts({
     window: { LABOLARIA_API_URL: 'https://api.example.test', location: { replace() { assert.fail('não redireciona'); } } },
-    document: { addEventListener() {}, querySelector: (selector) => node(selector.slice(1)) },
+    document: { addEventListener() {}, querySelector: (selector) => node(selector.slice(1)), querySelectorAll: (selector) => (selector === '[data-store-label]' ? labels : []) },
+    localStorage: { getItem: (key) => store[key] ?? null, setItem: (key, value) => { store[key] = value; }, removeItem: (key) => { delete store[key]; } },
   });
   context.setAuthenticated(false);
   assert.equal(nodes['login-panel'].classList.contains('hidden'), false);
   assert.equal(nodes['admin-panel'].classList.contains('hidden'), true);
 
-  context.applyWelcome({ managerGreeting: 'Seja bem-vindo,', managerName: 'João Silva' });
-  assert.equal(nodes['manager-greeting'].textContent, 'Seja bem-vindo,');
-  assert.equal(nodes['manager-name'].textContent, 'João Silva');
-  context.applyWelcome({});
-  assert.equal(nodes['manager-name'].textContent, 'João Silva', 'sem valores, mantém o texto atual');
+  // Uma loja: o nome dela, em maiúsculas; várias ou nenhuma: só CURITIBA.
+  assert.equal(context.storeLabelText([{ nome: 'Hauer' }]), 'HAUER · CURITIBA');
+  assert.equal(context.storeLabelText([{ nome: 'Hauer' }, { nome: 'Batel' }]), 'CURITIBA');
+  assert.equal(context.storeLabelText([]), 'CURITIBA');
+  assert.equal(context.storeLabelText(undefined), 'CURITIBA');
+  store['labolaria-welcome'] = '{"managerGreeting":"Olá,"}';
+  context.applyStoreLabel([{ nome: 'Hauer' }]);
+  assert.deepEqual(labels.map((label) => label.textContent), ['HAUER · CURITIBA', 'HAUER · CURITIBA']);
+  assert.equal(context.readCachedStoreLabel(), 'HAUER · CURITIBA', 'guardado para a próxima abertura');
+  assert.equal(store['labolaria-welcome'], undefined, 'a saudação antiga sai do aparelho');
+  store['labolaria-store-label'] = '<b>x</b>';
+  assert.equal(context.readCachedStoreLabel(), 'CURITIBA', 'cópia estranha não é usada');
 });
 
-test('the panel standby screen shows after 20 idle minutes, only with a session, and wakes on movement', () => {
+test('the panel standby screen shows after 10 idle minutes, only with a session, and wakes on movement', () => {
   const nodes = {};
   const node = (id) => (nodes[id] ||= { id, textContent: '', classList: fakeClassList() });
   const store = {};
@@ -713,19 +726,19 @@ test('the panel standby screen shows after 20 idle minutes, only with a session,
   // Sem sessão, nunca aparece.
   vm.runInContext("adminState.token = ''", context);
   context.markActivity(t0);
-  assert.equal(context.checkStandbyIdle(t0 + 21 * 60_000), false);
+  assert.equal(context.checkStandbyIdle(t0 + 11 * 60_000), false);
   assert.equal(visible(), false);
 
   vm.runInContext("adminState.token = 'token'", context);
   context.markActivity(t0);
-  assert.equal(context.checkStandbyIdle(t0 + 19 * 60_000), false, 'antes dos 20 min');
-  context.handleStandbyActivity({ type: 'mousemove' }, t0 + 19 * 60_000);
-  assert.equal(context.checkStandbyIdle(t0 + 21 * 60_000), false, 'o uso reinicia a contagem');
-  assert.equal(context.checkStandbyIdle(t0 + 39 * 60_000), true, '20 min depois do último uso');
+  assert.equal(context.checkStandbyIdle(t0 + 9 * 60_000), false, 'antes dos 10 min');
+  context.handleStandbyActivity({ type: 'mousemove' }, t0 + 9 * 60_000);
+  assert.equal(context.checkStandbyIdle(t0 + 11 * 60_000), false, 'o uso reinicia a contagem');
+  assert.equal(context.checkStandbyIdle(t0 + 19 * 60_000), true, '10 min depois do último uso');
   assert.equal(visible(), true);
 
   // O mousemove logo depois de aparecer não fecha; o seguinte fecha.
-  const shown = t0 + 39 * 60_000;
+  const shown = t0 + 19 * 60_000;
   context.handleStandbyActivity({ type: 'mousemove' }, shown + 200);
   assert.equal(visible(), true);
   context.handleStandbyActivity({ type: 'mousemove' }, shown + 1500);
@@ -749,50 +762,23 @@ test('the panel standby screen shows after 20 idle minutes, only with a session,
   context.showStandby(shown + 9000);
   context.setAuthenticated(false);
   assert.equal(visible(), false);
-
-  // A saudação vale para o cartão de login e para a espera, e fica guardada para a próxima abertura.
-  context.applyWelcome({ managerGreeting: 'Olá,', managerName: 'Ana' });
-  assert.equal(nodes['standby-greeting'].textContent, 'Olá,');
-  assert.equal(nodes['standby-name'].textContent, 'Ana');
-  assert.deepEqual(JSON.parse(JSON.stringify(context.readCachedWelcome())), { managerGreeting: 'Olá,', managerName: 'Ana' });
 });
 
 test('admin page starts with the login card hidden (no flash) and has the standby screen', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.match(html, /<section id="login-panel" class="hidden /);
-  assert.match(html, /<div id="standby" class="standby hidden" role="dialog"[^>]*>/);
-  assert.match(html, /id="standby-name"/);
+  assert.match(html, /<div id="standby" class="standby hidden" role="dialog"[^>]*>\s*<div class="standby__aurora" aria-hidden="true"><\/div>/);
+  assert.match(html, /<h2 id="standby-title" class="standby__title">La Bolaria<\/h2>\s*<p class="standby__store"><span data-store-label/);
+  const standby = html.slice(html.indexOf('<div id="standby"'), html.indexOf('<script src="../script/config.js'));
+  assert.doesNotMatch(standby, /<img|standby-name|standby-greeting/);
+  // Gradiente cônico girando (só transform) e parado com prefers-reduced-motion.
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.standby__aurora \{[^}]*conic-gradient[^}]*animation: standby-spin/);
+  assert.match(css, /@keyframes standby-spin \{ to \{ transform: rotate\(1turn\); \} \}/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.standby, \.standby__hint, \.standby__aurora, \.login-glow \{ animation: none; \}/);
+  assert.match(readFileSync(new URL('../public/script/admin/core.js', import.meta.url), 'utf8'), /const STANDBY_IDLE_MS = 10 \* 60 \* 1000;/);
   const main = readFileSync(new URL('../public/script/admin/main.js', import.meta.url), 'utf8');
   assert.match(main, /if \(adminState\.token && !adminState\.approvalLinkOrderId && !\/\[\?&\]google=\/\.test\(window\.location\.search \|\| ''\)\) showStandby\(\);/);
-});
-
-test('the welcome form loads and saves the greeting and the name', async () => {
-  const fields = { managerGreeting: { value: '' }, managerName: { value: '' } };
-  const form = { elements: { namedItem: (name) => fields[name] } };
-  const context = loadAdminScripts({
-    window: { LABOLARIA_API_URL: 'https://api.example.test' },
-    document: { addEventListener() {}, querySelector: (selector) => (selector === '#welcome-form' ? form : null) },
-  });
-  const calls = [];
-  const feedback = [];
-  context.showFeedback = (message) => feedback.push(message);
-  context.adminRequest = async (path, options = {}) => {
-    calls.push([path, options.method || 'GET', options.body]);
-    if (options.method === 'PUT') return { settings: JSON.parse(options.body) };
-    return { settings: { managerGreeting: 'Seja bem-vinda,', managerName: 'Cléia Kochem' } };
-  };
-
-  await context.loadWelcomeSettings();
-  assert.equal(fields.managerName.value, 'Cléia Kochem');
-
-  fields.managerGreeting.value = ' Olá, ';
-  fields.managerName.value = 'Ana ';
-  let prevented = false;
-  await context.saveWelcomeSettings({ currentTarget: form, preventDefault() { prevented = true; } });
-  assert.equal(prevented, true);
-  assert.deepEqual(calls.at(-1).slice(0, 2), ['/api/admin/settings', 'PUT']);
-  assert.deepEqual(JSON.parse(calls.at(-1)[2]), { managerGreeting: 'Olá,', managerName: 'Ana' });
-  assert.match(feedback.at(-1), /Boas-vindas salvas/);
 });
 
 test('product availability toggle updates optimistically and reverts when the request fails', async () => {
