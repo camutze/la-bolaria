@@ -13,5 +13,3 @@
   Cache-Control: public, max-age=2592000
 /src/*
   Cache-Control: public, max-age=2592000
-/ajuda/*
-  Cache-Control: public, max-age=2592000

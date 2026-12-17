@@ -55,11 +55,11 @@ export function withSecurityHeaders(response) {
 }
 
 /**
- * Cache do navegador para CSS, JS, logo e imagens da Ajuda (desde 17/12/2026): 30 dias sem
+ * Cache do navegador para CSS, JS e logo (desde 17/12/2026): 30 dias sem
  * perguntar ao servidor. Toda página chama esses arquivos com ?v=N (há teste), e o HTML não entra
  * aqui: mudou o arquivo, suba o ?v=N e o endereço novo é baixado na hora.
  */
-export const STATIC_CACHE_PATHS = Object.freeze(['/css/*', '/script/*', '/src/*', '/ajuda/*']);
+export const STATIC_CACHE_PATHS = Object.freeze(['/css/*', '/script/*', '/src/*']);
 export const STATIC_CACHE_CONTROL = 'public, max-age=2592000';
 
 /** Conteúdo esperado do public/_headers (formato dos Static Assets da Cloudflare). */
