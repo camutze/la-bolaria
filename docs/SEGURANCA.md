@@ -1,6 +1,6 @@
 # Segurança e bugs · levantamento de 17/12/2026
 
-Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedido do usuário. Cada achado tem gravidade, onde está, o que pode acontecer e a correção. A coluna "Situação" diz se já foi corrigido. Regras de trabalho e arquitetura: [AGENTS.md](../AGENTS.md).
+Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedido do usuário. Cada achado tem gravidade, onde está, o que pode acontecer e a correção. A coluna "Situação" diz se já foi corrigido. Regras de trabalho e arquitetura: [AGENTS.md](../AGENTS.md). Uma segunda rodada, no mesmo dia, acrescentou S9 a S11 e a decisão sobre o endereço `workers.dev`.
 
 **Gravidade**
 - **Alta:** dá para alguém de fora prejudicar a loja ou os clientes, ou um erro comum vira falha de segurança.
@@ -34,6 +34,9 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 | S8 | Baixa | O cache das fotos repete o cabeçalho CORS do primeiro visitante | Corrigido |
 | B1 | Bug | Endereço de foto malformado (`/media/%E0%A4%A`) devolve erro 500 | Corrigido |
 | B2 | Bug | Frete do pedido lançado pelo painel e da aprovação sem teto (o frete fixo da loja para em R$ 500,00) | Corrigido |
+| S9 | Baixa | `ALLOWED_ORIGINS` da produção listava endereços `localhost` | Corrigido |
+| S10 | Baixa | Sem `CF-Connecting-IP`, todos os visitantes dividiriam um só contador de tentativas (`'unknown'`) | Corrigido |
+| S11 | Baixa | Não havia procedimento para trocar o `SESSION_SECRET` (o "botão de pânico") | Documentado |
 
 ### S1. Aspas sem escape no cardápio e no Linktree (alta)
 - **Onde:** `escapeHtml` em `public/script/cardapio.js` e `public/script/links.js`. Ele usa `textContent`/`innerHTML`, que escapa `&`, `<` e `>`, mas **não** `"` nem `'`. O resultado é usado dentro de atributos: `alt="…"`, `aria-label="…"`, `data-add="…"`.
@@ -86,9 +89,23 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 - **Onde:** `prepareOrder` (`panel: true`) e a aprovação de entrega (`deliveryFeeCents`) só exigiam inteiro ≥ 0. Um zero a mais digitado no painel virava um frete de milhares de reais no pedido e na mensagem ao cliente.
 - **Correção:** os dois usam o mesmo limite do frete fixo da loja (`MAX_DELIVERY_FEE_CENTS`, R$ 500,00) e respondem 400 acima dele.
 
+### S9. `localhost` no `ALLOWED_ORIGINS` da produção
+- **Onde:** `[vars]` do `wrangler.toml` (`http://localhost:8000`, `:8787` e os mesmos com `127.0.0.1`), lido por `allowedOrigin` em `cloudflare/http.mjs`.
+- **O que acontece:** quase nada, porque a sessão vai no cabeçalho `Authorization`, não em cookie, e uma página local não lê o `localStorage` do site. Mas qualquer programa rodando no computador de quem abre o site podia chamar a API pública (pedidos, cupons) pelo navegador como se fosse o próprio site. Superfície desnecessária.
+- **Correção:** a produção lista só `https://la.bolaria.workers.dev`. `allowedOrigin(origin, env, url)` aceita `http://localhost:<porta>` e `http://127.0.0.1:<porta>` **só quando o próprio Worker roda em localhost** (`wrangler dev`), a mesma regra que já liberava o segredo de desenvolvimento em `sessionSecret`. Teste "S9" (inclusive que o `wrangler.toml` não volte a listar endereço local).
+
+### S10. Contador de tentativas sem IP
+- **Onde:** o login (`authenticateGoogle`, em `auth.mjs`) e `checkOrderRateLimit` (pedidos, cupons e acompanhamento, em `orders.mjs`) usavam `CF-Connecting-IP || 'unknown'`.
+- **O que acontece:** na Cloudflare o cabeçalho sempre vem, então hoje nada. Se faltasse, todos cairiam no contador `'unknown'`: 10 logins errados de qualquer pessoa travariam o login de todos, e os pedidos idem.
+- **Correção:** `clientIp(request, url)` em `auth.mjs`. Sem o cabeçalho, a rota responde 400 "Não foi possível identificar a sua conexão. Tente de novo." e não grava nada; no `wrangler dev` (localhost), usa `'local'`. Teste "S10". Os testes do Worker simulam um visitante fixo (`TEST_CLIENT_IP`, no topo de `tests/cloudflare-worker.test.mjs`).
+
+### S11. Trocar o `SESSION_SECRET` (botão de pânico)
+Ver "Trocar o `SESSION_SECRET`" abaixo.
+
 ## Avaliados e mantidos (sem mudança)
 
-- **`ALLOWED_ORIGINS` com `localhost`:** serve ao `wrangler dev`. É inofensivo em produção porque a sessão vai no cabeçalho `Authorization`, não em cookie: uma página local não consegue ler o token do `localStorage` do site.
+- **Endereço `la.bolaria.workers.dev`, sem domínio próprio** (decisão do usuário, 17/12/2026): é tão seguro quanto um domínio próprio. HTTPS obrigatório com certificado da Cloudflare, mesma proteção contra DDoS, e o HSTS já vai em toda resposta. Um domínio próprio traria só confiança da marca, `includeSubDomains`/`preload` no HSTS (que não se aplicam ao `workers.dev`) e um endereço que não muda se a conta ou o nome do Worker mudarem (em 15/12/2026 o endereço mudou e os links impressos precisariam ser trocados). É questão de continuidade, não de segurança.
+- **`Cross-Origin-Opener-Policy`:** não foi posto. O login do Google abre uma janela que conversa com o site, e um COOP errado o quebraria; o ganho é pequeno sem cookie de sessão.
 - **Abrir o link `/a/<código>` aprova o pedido:** decisão de produto (AGENTS, "Pedidos"). O código tem 59 bits e o painel exige login.
 - **Sessão no `localStorage`:** continua. Com a CSP (S2) e os scripts no próprio site (S3), um XSS fica muito mais difícil, e "Sair" agora encerra de verdade (S4).
 - **Login do Google por script externo:** necessário; liberado na CSP só para `accounts.google.com/gsi/`.
@@ -104,9 +121,36 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 - **Falta conferir no uso real** (não dá para automatizar daqui): o login com o Google no painel e a conexão do Drive e da Agenda com a CSP ligada. Está no [TAREFAS.md](./TAREFAS.md).
 - **Comportamento antigo, mantido:** pedidos `HEAD` (`curl -I`) nas rotas do Worker (`/<slug>`, `/api/…`) dão 404; o `GET` funciona. Não é falha de segurança.
 
+## Trocar o `SESSION_SECRET`
+
+O `SESSION_SECRET` assina as sessões do painel, os links do PDF (`/r/…`) e o `state` do OAuth, cifra o refresh token do Google e embaralha os IPs dos contadores de tentativas. Trocá-lo é o jeito de **derrubar todas as sessões de uma vez**.
+
+**Quando trocar**
+- aparelho com o painel aberto foi perdido, roubado ou emprestado, e não dá para clicar em "Sair" nele (o "Sair" só derruba a sessão daquele aparelho; sem trocar o segredo, ela vale até 12 h);
+- suspeita de que o valor vazou (apareceu num print, num arquivo, num commit);
+- saída de alguém que tinha acesso à conta da Cloudflare.
+
+**Como trocar** (na pasta do projeto, com o `npx wrangler login` da conta da La Bolaria):
+
+```bash
+openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
+```
+
+Vale na hora, sem deploy. O valor não aparece na tela e não deve ser gravado em arquivo nenhum.
+
+**O que acontece depois**
+- todos saem do painel: entre de novo com a conta Google;
+- o Google Drive e a Agenda pedem "Conectar de novo" em "Lojas e backup" (o token guardado não abre mais com a chave nova). Até reconectar, o backup das 3h e os eventos da Agenda não acontecem;
+- os links de PDF (`/r/…`) já enviados aos clientes param de abrir. O link do acompanhamento (`/p/<código>`) continua, e o painel gera um link novo do PDF se o cliente pedir;
+- os contadores de tentativas recomeçam do zero (inofensivo).
+
+Se a desconfiança é sobre a **conta Google** (não só um aparelho), troque também a senha dela e confira em myaccount.google.com → Segurança os aparelhos conectados. Trocar o `SESSION_SECRET` não impede um novo login de quem tem a senha do Google.
+
 ## Como manter
 
 - **Nunca** use `innerHTML` com dado sem `escapeHtml` (público) ou `escapeAdminHtml` (painel); para texto puro, prefira `textContent`.
 - **Script embutido novo ou alterado:** o teste "security headers" mostra o hash que falta; atualize a CSP em `cloudflare/security-headers.mjs` (a fonte) e rode `npm test`, que confere que o `public/_headers` está igual.
 - **Biblioteca nova:** baixe a versão fixa para `public/script/vendor/`, com a licença no topo; não carregue de CDN.
 - **Origem externa nova** (fonte, API, imagem): libere só ela na CSP, no menor escopo possível.
+- **`ALLOWED_ORIGINS`:** só endereços públicos (o `wrangler dev` já é aceito sozinho, S9). Domínio novo entra aqui.
+- **Limite de tentativas novo:** pegue o IP com `clientIp(request, url)` e recuse quando vier `null` (S10); nunca use um valor fixo como `'unknown'`.

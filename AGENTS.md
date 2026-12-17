@@ -129,6 +129,10 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Le
 - **Cache do navegador** (desde 17/12/2026): `/css/*`, `/script/*` e `/src/*` ficam 30 dias no navegador (`/ajuda/*` passa pelo Worker, onde o `_headers` não vale) (`STATIC_CACHE_PATHS` em `security-headers.mjs`, gerado no `_headers`). Por isso toda página chama CSS e JS com `?v=N` (há teste) e **subir o `?v=N` ao mudar o arquivo é obrigatório**; o HTML não tem esse cache. O logo das páginas é o `src/logo.webp` (448 px, 14 KB); o `logo.png` (600 px) fica só para o `og:image` da prévia no WhatsApp. Logo novo: nome de arquivo novo.
 - De fora do site vêm só o Google Fonts e o login do Google; o resto (Lucide, fflate) fica em `public/script/vendor/`, não em CDN.
 - Texto do cadastro entra no HTML só por `escapeHtml`/`escapeAdminHtml` (escapam também `"` e `'`) ou `textContent`.
+- `ALLOWED_ORIGINS` (no `[vars]`) lista só o endereço público; `allowedOrigin` aceita `http://localhost:<porta>`/`127.0.0.1` sozinho quando o Worker roda em localhost (desde 17/12/2026, S9).
+- Limites de tentativas (login, pedidos, cupons, acompanhamento) usam `clientIp(request, url)` (`auth.mjs`): sem `CF-Connecting-IP` fora do localhost, a rota responde 400, em vez de juntar todos num contador só (desde 17/12/2026, S10). Os testes do Worker põem um IP fixo (`TEST_CLIENT_IP`).
+- Trocar o `SESSION_SECRET` derruba todas as sessões (aparelho perdido, vazamento): procedimento e efeitos em [docs/SEGURANCA.md](./docs/SEGURANCA.md), "Trocar o `SESSION_SECRET`".
+- Endereço `workers.dev` sem domínio próprio (decisão do usuário, 17/12/2026): tão seguro quanto um domínio próprio; ver SEGURANCA.md.
 
 **Catálogo** ([cloudflare/catalog.mjs](./cloudflare/catalog.mjs))
 - Vem 100% do cadastro, sem nada fixo no código. Produto sem foto mostra o ícone e a cor da categoria.

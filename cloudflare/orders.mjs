@@ -1,5 +1,5 @@
 // Pedidos públicos, decisões administrativas e PDF com link assinado.
-import { isLocalDevelopment, sessionSecret, signature } from './auth.mjs';
+import { clientIp, isLocalDevelopment, MISSING_CLIENT_IP_ERROR, sessionSecret, signature } from './auth.mjs';
 import { groupVariants, invalidateMenuCache } from './catalog.mjs';
 import {
   addCorsHeaders,
@@ -108,11 +108,10 @@ async function checkOrderRateLimit(request, env, url, {
   if (!secret || (!isLocalDevelopment(url) && secret.length < 32)) {
     return { error: 'O cadastro de pedidos ainda não está configurado.', status: 503 };
   }
+  const ip = clientIp(request, url);
+  if (!ip) return { error: MISSING_CLIENT_IP_ERROR, status: 400 };
   // O escopo separa as contagens (pedidos e cupons) na mesma tabela.
-  const ipHash = base64UrlEncode(await signature(
-    `${scope}${request.headers.get('CF-Connecting-IP') || 'unknown'}`,
-    secret,
-  ));
+  const ipHash = base64UrlEncode(await signature(`${scope}${ip}`, secret));
   const now = Math.floor(Date.now() / 1000);
   await env.DB.prepare('DELETE FROM order_rate_limits WHERE attempted_at < ?')
     .bind(now - 86400)

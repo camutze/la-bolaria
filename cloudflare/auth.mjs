@@ -1,5 +1,5 @@
 // Login Google (Identity Services), vínculo da conta administradora e sessão assinada.
-import { base64UrlDecode, base64UrlEncode, readLimitedBody, responseJson } from './http.mjs';
+import { base64UrlDecode, base64UrlEncode, isLocalHostname, readLimitedBody, responseJson } from './http.mjs';
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
@@ -27,8 +27,21 @@ export async function signature(payload, secret) {
 }
 
 export function isLocalDevelopment(url) {
-  return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  return isLocalHostname(url.hostname);
 }
+
+/**
+ * IP de quem pediu, para os limites de tentativas. Na Cloudflare o CF-Connecting-IP sempre vem;
+ * sem ele (fora do `wrangler dev`), devolve null e a rota recusa, em vez de juntar todo mundo
+ * num contador só (docs/SEGURANCA.md, S10).
+ */
+export function clientIp(request, url) {
+  const ip = request.headers.get('CF-Connecting-IP')?.trim();
+  if (ip) return ip;
+  return isLocalDevelopment(url) ? 'local' : null;
+}
+
+export const MISSING_CLIENT_IP_ERROR = 'Não foi possível identificar a sua conexão. Tente de novo.';
 
 export function sessionSecret(env, url) {
   return env.SESSION_SECRET || (isLocalDevelopment(url) ? 'local-development-session-secret-do-not-use-in-production' : '');
@@ -143,8 +156,9 @@ export async function authenticateGoogle(request, env, origin, url) {
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const ipHash = base64UrlEncode(await signature(clientIp, secret));
+  const ip = clientIp(request, url);
+  if (!ip) return responseJson({ error: MISSING_CLIENT_IP_ERROR }, 400, origin);
+  const ipHash = base64UrlEncode(await signature(ip, secret));
   await env.DB.prepare('DELETE FROM login_attempts WHERE attempted_at < ?').bind(now - 86400).run();
   const recentAttempts = await env.DB.prepare(
     'SELECT COUNT(*) AS count FROM login_attempts WHERE ip_hash = ? AND attempted_at > ?',

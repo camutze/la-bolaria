@@ -2,7 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { strToU8 } from 'fflate';
-import worker from '../cloudflare/worker.mjs';
+import realWorker from '../cloudflare/worker.mjs';
+
+// Na Cloudflare toda requisição traz o CF-Connecting-IP; sem ele, o Worker recusa login, pedidos e
+// cupons (docs/SEGURANCA.md, S10). Os testes simulam um visitante fixo; quem quiser outro IP, ou
+// nenhum, chama realWorker.fetch.
+const TEST_CLIENT_IP = '203.0.113.10';
+const worker = {
+  ...realWorker,
+  fetch(request, env, ctx) {
+    if (!request.headers.has('CF-Connecting-IP')) {
+      const headers = new Headers(request.headers);
+      headers.set('CF-Connecting-IP', TEST_CLIENT_IP);
+      request = new Request(request, { headers });
+    }
+    return realWorker.fetch(request, env, ctx);
+  },
+};
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { closingDrivePath, uniqueClosingName } from '../cloudflare/drive-closing.mjs';
 import { salesSheetRequests, salesSheetTables } from '../cloudflare/google-sheets.mjs';
@@ -4689,6 +4705,48 @@ test('B1/S8: malformed media path is 404 and cached photos get the CORS header o
     if (originalCaches === undefined) delete globalThis.caches;
     else globalThis.caches = originalCaches;
   }
+});
+
+test('S9: localhost origins are accepted only when the Worker itself runs on localhost', async () => {
+  const env = createEnv();
+  const preflight = (base, requestOrigin) => realWorker.fetch(new Request(`${base}/api/menu`, {
+    method: 'OPTIONS', headers: { Origin: requestOrigin, 'CF-Connecting-IP': TEST_CLIENT_IP },
+  }), env);
+  assert.equal((await preflight('https://api.example.workers.dev', origin)).status, 204, 'a origem listada continua');
+  assert.equal((await preflight('https://api.example.workers.dev', 'http://localhost:8787')).status, 403, 'produção não aceita localhost');
+  assert.equal((await preflight('https://api.example.workers.dev', 'http://127.0.0.1:8000')).status, 403);
+  assert.equal((await preflight('http://localhost:8787', 'http://localhost:8787')).status, 204, 'wrangler dev aceita localhost');
+  assert.equal((await preflight('http://127.0.0.1:8787', 'http://127.0.0.1:8000')).status, 204);
+  assert.equal((await preflight('http://localhost:8787', 'https://evil.example')).status, 403, 'mesmo local, só localhost');
+  assert.equal((await preflight('http://localhost:8787', 'http://localhost.evil.example')).status, 403);
+  assert.equal((await preflight('http://localhost:8787', 'https://localhost:8787')).status, 403, 'local é só http');
+
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const allowed = toml.match(/^ALLOWED_ORIGINS = "([^"]*)"/m)?.[1] || '';
+  assert.ok(allowed, 'ALLOWED_ORIGINS no wrangler.toml');
+  assert.doesNotMatch(allowed, /localhost|127\.0\.0\.1/, 'a produção não lista endereços locais');
+});
+
+test('S10: login, orders, coupons and tracking refuse requests without CF-Connecting-IP outside localhost', async () => {
+  const env = createEnv();
+  const call = (base, path, init = {}) => realWorker.fetch(new Request(`${base}${path}`, {
+    ...init, headers: { Origin: base.startsWith('http://localhost') ? base : origin, 'Content-Type': 'application/json' },
+  }), env, { waitUntil() {} });
+  const post = (base, path, body) => call(base, path, { method: 'POST', body: JSON.stringify(body) });
+  const prod = 'https://api.example.workers.dev';
+  for (const response of [
+    await post(prod, '/api/auth/google', { credential: 'x' }),
+    await post(prod, '/api/orders', {}),
+    await post(prod, '/api/coupons/validate', { unitId: 'u', code: 'ABC' }),
+    await call(prod, '/api/orders/by-code/ABCDEFGHJK'),
+  ]) {
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, 'Não foi possível identificar a sua conexão. Tente de novo.');
+  }
+
+  // No wrangler dev o IP pode faltar: o login segue e recusa só o token inválido.
+  const local = await post('http://localhost:8787', '/api/auth/google', { credential: 'x' });
+  assert.equal(local.status, 401);
 });
 
 test('S2/S3: security headers on every response, CSP on HTML, _headers in sync and inline scripts hashed', async () => {

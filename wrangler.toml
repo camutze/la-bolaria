@@ -33,7 +33,9 @@ binding = "IMAGES"
 bucket_name = "la-bolaria-cardapio"
 
 [vars]
-ALLOWED_ORIGINS = "https://la.bolaria.workers.dev,http://localhost:8000,http://127.0.0.1:8000,http://localhost:8787,http://127.0.0.1:8787"
+# Só o endereço público. No `wrangler dev` (localhost), o Worker aceita http://localhost:<porta>
+# sozinho (allowedOrigin em cloudflare/http.mjs; docs/SEGURANCA.md, S9).
+ALLOWED_ORIGINS = "https://la.bolaria.workers.dev"
 GOOGLE_CLIENT_ID = "654111692373-db36egthptf8utk3o1vcme8v60u8m3rm.apps.googleusercontent.com"
 ADMIN_GOOGLE_EMAIL = "labolariahauer@gmail.com"
 

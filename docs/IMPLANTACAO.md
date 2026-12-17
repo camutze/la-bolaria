@@ -106,12 +106,12 @@ No bloco `[vars]`:
 
 ```toml
 [vars]
-ALLOWED_ORIGINS = "https://<novo domínio>,http://localhost:8787,http://127.0.0.1:8787"
+ALLOWED_ORIGINS = "https://<novo domínio>"
 GOOGLE_CLIENT_ID = "<ID do cliente do passo 4>"
 ADMIN_GOOGLE_EMAIL = "<e-mail Google de quem administra>"
 ```
 
-- `ALLOWED_ORIGINS`: sem o novo domínio aqui, o cardápio recebe "Origem não autorizada" ao enviar pedidos. Os endereços `localhost:8787` servem para o `npx wrangler dev`.
+- `ALLOWED_ORIGINS`: sem o novo domínio aqui, o cardápio recebe "Origem não autorizada" ao enviar pedidos. Não liste `localhost`: o `npx wrangler dev` já é aceito sozinho ([SEGURANCA.md](./SEGURANCA.md), S9).
 - `ADMIN_GOOGLE_EMAIL`: só essa conta consegue o primeiro acesso ao painel.
 
 Para o domínio ficar registrado no próprio código, acrescente ao `wrangler.toml`, antes do `[assets]`:
@@ -141,7 +141,7 @@ Depois do primeiro deploy, crie o segredo que assina as sessões e os links do P
 openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
 ```
 
-Ele precisa ter pelo menos 32 caracteres. Não grave esse valor em arquivo nenhum. Se ele for trocado depois, todos saem do painel e os links de PDF já enviados param de abrir.
+Ele precisa ter pelo menos 32 caracteres. Não grave esse valor em arquivo nenhum. Se ele for trocado depois, todos saem do painel, o Google pede "Conectar de novo" e os links de PDF já enviados param de abrir (quando e como trocar: [SEGURANCA.md](./SEGURANCA.md), "Trocar o `SESSION_SECRET`").
 
 Se você não usou `routes` no passo 5, ligue o domínio pelo painel: **Workers e Pages → la → Configurações → Domínios e rotas → Adicionar → Domínio personalizado**.
 

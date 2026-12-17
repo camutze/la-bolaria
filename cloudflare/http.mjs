@@ -17,13 +17,30 @@ export function addCorsHeaders(headers, origin) {
   headers.set('Access-Control-Max-Age', '86400');
 }
 
-export function allowedOrigin(origin, env) {
+/** localhost ou 127.0.0.1: o `wrangler dev`. Em produção a Cloudflare nunca entrega esse host ao Worker. */
+export function isLocalHostname(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+/**
+ * Origem aceita: as do ALLOWED_ORIGINS e, só quando o próprio Worker roda em localhost
+ * (`wrangler dev`), qualquer http://localhost:<porta> ou http://127.0.0.1:<porta>. Assim a
+ * produção não precisa listar endereços locais (docs/SEGURANCA.md, S9).
+ */
+export function allowedOrigin(origin, env, url) {
   if (!origin) return true;
   const allowed = (env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
-  return allowed.includes(origin);
+  if (allowed.includes(origin)) return true;
+  if (!url || !isLocalHostname(url.hostname)) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === 'http:' && isLocalHostname(parsed.hostname) && parsed.origin === origin;
+  } catch {
+    return false;
+  }
 }
 
 export function base64UrlEncode(value) {

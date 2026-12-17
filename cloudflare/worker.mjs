@@ -90,14 +90,14 @@ export default {
 
 async function route(request, env, ctx) {
   const origin = request.headers.get('Origin');
-  if (!allowedOrigin(origin, env)) return responseJson({ error: 'Origem não autorizada.' }, 403, null);
+  const url = new URL(request.url);
+  if (!allowedOrigin(origin, env, url)) return responseJson({ error: 'Origem não autorizada.' }, 403, null);
   if (request.method === 'OPTIONS') {
     const headers = new Headers();
     addCorsHeaders(headers, origin);
     return new Response(null, { status: 204, headers });
   }
 
-  const url = new URL(request.url);
   try {
     if (url.pathname.startsWith('/media/') && request.method === 'GET') {
       let key;
