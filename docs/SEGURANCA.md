@@ -121,6 +121,8 @@ Ver "Trocar o `SESSION_SECRET`" abaixo.
 - **Falta conferir no uso real** (não dá para automatizar daqui): o login com o Google no painel e a conexão do Drive e da Agenda com a CSP ligada. Está no [TAREFAS.md](./TAREFAS.md).
 - **Comportamento antigo, mantido:** pedidos `HEAD` (`curl -I`) nas rotas do Worker (`/<slug>`, `/api/…`) dão 404; o `GET` funciona. Não é falha de segurança.
 
+**Segunda rodada (S9 a S11), mesmo dia:** commit `9bb7e17`, sem migration; Worker publicado (versão `45ebc246-…`). Conferido por `curl` na produção: `OPTIONS` com `Origin: http://localhost:8787` dá 403 e com a origem do site dá 204; `/api/menu` e `/` dão 200; `POST /api/coupons/validate` vazio responde "Informe o cupom e a loja." (o `CF-Connecting-IP` chega, então o S10 não recusa visitantes reais). O usuário confirmou que o login e a conexão do Google funcionam com a CSP.
+
 ## Trocar o `SESSION_SECRET`
 
 O `SESSION_SECRET` assina as sessões do painel, os links do PDF (`/r/…`) e o `state` do OAuth, cifra o refresh token do Google e embaralha os IPs dos contadores de tentativas. Trocá-lo é o jeito de **derrubar todas as sessões de uma vez**.
