@@ -17,6 +17,7 @@ import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validLinkOrder, validUnitSlug } from './units.mjs';
 import { normalizeCouponCode } from './coupons.mjs';
+import { MAX_STOCK_QUANTITY } from './stock.mjs';
 import { validProgress, validPublicCode } from './order-tracking.mjs';
 
 const MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024;
@@ -40,8 +41,9 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // antes, fica vazio.
 // Versão 10 (desde a migration 0026) traz a ordem dos botões do Linktree (`units.link_order`, JSON);
 // antes, a ordem padrão ('[]').
-const BACKUP_VERSION = 10;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+// Versão 11 (desde a migration 0028) traz o estoque de pronta entrega (`product_stock`); antes, sem controle.
+const BACKUP_VERSION = 11;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -66,9 +68,11 @@ function validBackupRows(backup) {
     product_variants: variants = [],
     product_units: productUnits = [],
     product_sales: productSales = [],
+    product_stock: productStock = [],
     coupons = [],
     promotions = [],
   } = backup.tables;
+  if (!Array.isArray(productStock)) return 'O estoque do backup é inválido.';
   if (!Array.isArray(productUnits)) return 'As lojas dos produtos do backup são inválidas.';
   if (!Array.isArray(productSales)) return 'A contagem dos mais vendidos do backup é inválida.';
   if (!Array.isArray(variants)) return 'Os tamanhos dos produtos do backup são inválidos.';
@@ -201,6 +205,20 @@ function validBackupRows(backup) {
       return 'A contagem dos mais vendidos do backup é inválida.';
     }
     saleKeys.add(key);
+  }
+
+  // Estoque (versão 11): loja e produto precisam existir; o tamanho é '' ou um id do produto.
+  const variantOwner = new Map(variants.map((variant) => [variant?.id, variant?.product_id]));
+  const stockKeys = new Set();
+  for (const row of productStock) {
+    const key = `${row?.unit_id}|${row?.product_id}|${row?.variant_id}`;
+    if (!row || !unitIds.has(row.unit_id) || !productIds.has(row.product_id)
+      || typeof row.variant_id !== 'string' || (row.variant_id && variantOwner.get(row.variant_id) !== row.product_id)
+      || !Number.isSafeInteger(row.quantity) || row.quantity < 0 || row.quantity > MAX_STOCK_QUANTITY
+      || !Number.isSafeInteger(row.counted_at) || row.counted_at < 0 || stockKeys.has(key)) {
+      return 'O estoque do backup é inválido.';
+    }
+    stockKeys.add(key);
   }
 
   const variantIds = new Set();
@@ -385,6 +403,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     product_variants: variants = [],
     product_units: productUnits = [],
     product_sales: productSales = [],
+    product_stock: productStock = [],
     coupons = [],
     promotions = [],
   } = backup.tables;
@@ -398,6 +417,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare('DELETE FROM coupons'),
     env.DB.prepare('DELETE FROM promotions'),
     env.DB.prepare('DELETE FROM product_sales'),
+    env.DB.prepare('DELETE FROM product_stock'),
     env.DB.prepare('DELETE FROM product_units'),
     env.DB.prepare('DELETE FROM product_variants'),
     env.DB.prepare('DELETE FROM products'),
@@ -423,6 +443,9 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare(
       'INSERT INTO product_sales (sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents) SELECT json_extract(value, \'$.sale_date\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.product_name\'), json_extract(value, \'$.size\'), json_extract(value, \'$.quantity\'), json_extract(value, \'$.revenue_cents\') FROM json_each(?)',
     ).bind(JSON.stringify(productSales)),
+    env.DB.prepare(
+      'INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) SELECT json_extract(value, \'$.unit_id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.variant_id\'), json_extract(value, \'$.quantity\'), json_extract(value, \'$.counted_at\') FROM json_each(?)',
+    ).bind(JSON.stringify(productStock)),
     env.DB.prepare(
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
@@ -455,7 +478,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
  * `checkImages` confere no R2 se cada foto existe (o painel confere sozinho ao baixar pelo /media).
  */
 export async function collectBackup(env, { checkImages = true } = {}) {
-  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales] = await Promise.all([
+  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales, productStock] = await Promise.all([
     env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
@@ -466,6 +489,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
     env.DB.prepare('SELECT * FROM promotions ORDER BY created_at').all(),
     env.DB.prepare('SELECT * FROM product_units ORDER BY product_id, unit_id').all(),
     env.DB.prepare('SELECT * FROM product_sales ORDER BY sale_date, unit_id, product_id, size').all(),
+    env.DB.prepare('SELECT * FROM product_stock ORDER BY unit_id, product_id, variant_id').all(),
   ]);
   const backup = {
     format: 'la-bolaria-d1-backup',
@@ -480,6 +504,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
       product_variants: variants.results || [],
       product_units: productUnits.results || [],
       product_sales: productSales.results || [],
+      product_stock: productStock.results || [],
       coupons: coupons.results || [],
       promotions: promotions.results || [],
     },

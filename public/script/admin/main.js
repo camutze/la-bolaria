@@ -130,6 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCouponForm();
   setupPromotionForm();
   setupMenuSheet();
+  setupStock();
   setupGoogleCard();
   setupSalesTab();
   setupManualOrder();

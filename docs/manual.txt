@@ -350,6 +350,36 @@ cliente não consegue pedir. Use para quando acabar no dia.
 Use "Pesquisar produtos" e "Filtrar por categoria" para achar um
 produto rapidamente.
 
+7.6 Estoque de hoje
+-------------------
+Na aba Cardápio, em "📦 Estoque de hoje", você anota quantas
+unidades há PRONTAS em cada loja (produto com tamanhos: uma
+quantidade por tamanho).
+
+1. Escolha a loja (só aparece com mais de uma loja).
+2. Digite a quantidade de cada item. Vazio = sem controle (o
+   item funciona como antes, sem limite).
+3. Clique em "Salvar estoque". O cardápio mostra em até 1 minuto.
+
+Como funciona:
+- Pedido "o quanto antes" aprovado (ou lançado no painel)
+  DESCONTA do estoque. Cancelar um pedido aprovado DEVOLVE, a não
+  ser que o estoque tenha sido contado de novo depois da
+  aprovação (aí a contagem nova já vale).
+- Pedido pendente e pedido rejeitado não mexem no estoque.
+- Encomendas com data NÃO mexem no estoque: são feitas para o dia.
+- O cliente não consegue pedir para agora mais do que há. Com
+  poucas unidades, o cardápio mostra "Últimas 2", "Última!".
+- Com 0: se a loja aceita encomendas (agenda ligada), o item
+  aparece como "Acabou hoje · encomende" e o pedido passa a exigir
+  uma data. Com a agenda desligada, aparece "Esgotado".
+- "Só os controlados" mostra só os itens com quantidade.
+  "Zerar a lista" e "Tirar o controle da lista" valem para os
+  itens que estão na tela (use a busca para escolher) e só mudam
+  depois de "Salvar estoque".
+- "🔄 Atualizar" busca as quantidades de novo (elas mudam a cada
+  aprovação).
+
 
 ================================================================
 8. PREÇOS PELA PLANILHA

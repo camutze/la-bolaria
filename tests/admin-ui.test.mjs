@@ -15,7 +15,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'stock', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -659,11 +659,13 @@ test('home page presents the Curitiba franchise stores, the official site and th
   const script = readFileSync(new URL('../public/script/stores.js', import.meta.url), 'utf8');
 
   assert.match(html, /La Bolaria\s*<span[^>]*>Curitiba<\/span>/);
+  // A escolha da loja vem antes da apresentação das lojas franqueadas.
+  assert.ok(html.indexOf('id="store-list"') < html.indexOf('id="franchise-heading"'));
   assert.match(html, /<title>La Bolaria Curitiba/);
   assert.match(html, /lojas franqueadas da La Bolaria em Curitiba/);
   assert.match(html, /<a href="https:\/\/labolaria\.com\.br\/"[^>]*>\s*Site oficial La Bolaria/);
   assert.match(html, /<a href="\/pages\/admin"[^>]*>[\s\S]*?Área do franqueado/);
-  assert.match(html, /id="stores-heading"[^>]*>Lojas cadastradas/);
+  assert.match(html, /<h1 id="stores-heading"[^>]*>Escolha sua loja/);
   assert.match(html, /script\/stores\.js\?v=\d+/);
   assert.doesNotMatch(html, /Cléia|google-signin-button|acesso-administrativo/);
   assert.doesNotMatch(script, /accounts\.google\.com|\/api\/auth\/google|labolaria-admin-token/);
@@ -978,26 +980,30 @@ test('Linktree renders only links with a non-empty URL', () => {
     ['menu', 'location', '99', 'ifood', 'yooga', 'instagram', 'facebook', 'review'], 'sem ordem salva, a padrão');
 });
 
-test('store selector renders large links to each configured store slug', () => {
+test('home page: each store gets a card with "Fazer pedido", the Linktree link and whether it opens today', () => {
   const container = {
     children: [],
     replaceChildren(...children) { this.children = children; },
     appendChild(child) { this.children.push(child); },
   };
+  const node = (tagName, text) => ({
+    tagName,
+    children: [],
+    append(...children) { this.children.push(...children); },
+    setAttribute(name, value) { this[name] = value; },
+    className: '',
+    set textContent(value) { this.text = value; },
+    get textContent() { return this.text ?? this.children.map((child) => child.textContent).join(''); },
+    ...(text !== undefined ? { text } : {}),
+  });
   const document = {
     getElementById: (id) => ['store-list', 'year'].includes(id) ? container : null,
-    createElement: (tagName) => ({
-      tagName,
-      children: [],
-      append(...children) { this.children.push(...children); },
-      setAttribute(name, value) { this[name] = value; },
-      className: '',
-      set textContent(value) { this.text = value; },
-      get textContent() { return this.text || this.children.map((child) => child.textContent).join(''); },
-    }),
+    createElement: (tagName) => node(tagName),
+    createTextNode: (text) => node('#text', text),
   };
   const context = loadScript('../public/script/stores.js', {
     URLSearchParams,
+    Intl,
     document,
     fetch: () => new Promise(() => {}),
     AbortController: class { signal = {}; abort() {} },
@@ -1005,17 +1011,32 @@ test('store selector renders large links to each configured store slug', () => {
     clearTimeout() {},
     window: { location: { origin: 'https://bolaria.example' } },
   });
+  const find = (root, predicate) => (predicate(root) ? root : root.children?.map((child) => find(child, predicate)).find(Boolean));
 
+  // Terça, 15/12/2026, 12:00 em Brasília.
+  const now = Date.UTC(2026, 11, 15, 15);
   context.renderStores([
-    { nome: 'Loja Centro', slug: 'centro' },
-    { nome: 'Loja São José', slug: 'sao-jose' },
-  ]);
+    { id: 'u-1', nome: 'Centro', slug: 'centro', agenda: { closedWeekdays: [] } },
+    { id: 'u-2', nome: 'São José', slug: 'sao-jose', agenda: { enabled: true, closedWeekdays: [2] } },
+    { id: 'u-3', nome: 'Batel', slug: 'batel', agenda: { closedWeekdays: [], blockedDates: ['2026-12-15'] } },
+  ], now);
 
-  assert.equal(container.children.length, 2);
-  assert.deepEqual(container.children.map((link) => [link.href, link.textContent, link['aria-label']]), [
-    ['/centro', 'Loja CentroVer loja e cardápio↗', 'Visitar Loja Centro'],
-    ['/sao-jose', 'Loja São JoséVer loja e cardápio↗', 'Visitar Loja São José'],
-  ]);
+  assert.equal(container.children.length, 3);
+  const [centro, saoJose, batel] = container.children;
+  assert.equal(find(centro, (n) => n.tagName === 'h2').textContent, 'Centro');
+  const anchors = (card) => {
+    const found = [];
+    const walk = (n) => { if (n.tagName === 'a') found.push([n.href, n.textContent]); n.children?.forEach(walk); };
+    walk(card);
+    return found;
+  };
+  assert.deepEqual(anchors(saoJose), [['/pages/cardapio?unidade=u-2', '🛒 Fazer pedido'], ['/sao-jose', 'Links da loja ↗']]);
+  assert.equal(find(centro, (n) => /store-status/.test(n.className)).textContent, 'Aberta hoje');
+  assert.equal(find(saoJose, (n) => /store-status/.test(n.className)).textContent, 'Fechada hoje · aceita encomendas');
+  assert.equal(find(batel, (n) => /store-status/.test(n.className)).textContent, 'Fechada hoje', 'data bloqueada');
+
+  context.renderStores([]);
+  assert.match(container.children[0].textContent, /Em breve, uma loja pertinho de você/);
 });
 
 test('selected product images are converted to WebP without retaining the source file', async () => {
@@ -3821,4 +3842,73 @@ test('S1: public escapeHtml also escapes quotes, so a product name cannot break 
   const card = context.cardHtml({ id: 'b1', nome: evil, categoria: 'x', preco: 10, imagem: '/media/a.webp' }, 0);
   assert.doesNotMatch(card, /" onerror="/, 'o nome não fecha o atributo');
   assert.match(card, /alt="Bolo &quot;Especial&quot; x&#39; onerror=&quot;alert\(1\)"/);
+});
+
+/* ---------- Estoque de pronta entrega ---------- */
+test('stock in the panel: rows per product or size of the chosen store, and only the changes are saved', () => {
+  const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] } });
+  vm.runInContext(`
+    adminState.categories = [{ id: 'bolos', nome: 'Bolos' }];
+    adminState.products = [
+      { id: 'broa', nome: 'Broa', categoria: 'bolos', disponivel: true, tamanhos: [], lojas: ['store-2'] },
+      { id: 'cenoura', nome: 'Cenoura', categoria: 'bolos', disponivel: true, tamanhos: [{ id: 'm', nome: 'Médio' }, { id: 'g', nome: 'Grande' }] },
+      { id: 'fuba', nome: 'Fubá', categoria: 'bolos', disponivel: true, tamanhos: [] },
+    ];
+    adminState.units = [{ id: 'store-1', nome: 'Hauer', estoque: { fuba: 4, 'cenoura|m': 0 } }];
+  `, context);
+  const rows = [...context.stockRowsFor('store-1')].map((row) => row.key);
+  assert.deepEqual(rows, ['cenoura|m', 'cenoura|g', 'fuba'], 'a Broa é só da outra loja');
+  assert.equal(context.parseStockInput(' 7 ', 'x'), 7);
+  assert.equal(context.parseStockInput('', 'x'), null);
+  assert.throws(() => context.parseStockInput('-1', 'Fubá'), /"Fubá": use um número inteiro de 0 a 99999/);
+  assert.throws(() => context.parseStockInput('2,5', 'Fubá'), /número inteiro/);
+  vm.runInContext(`
+    stockDraft.set('store-1|fuba', '4');
+    stockDraft.set('store-1|cenoura|m', '');
+    stockDraft.set('store-1|cenoura|g', '12');
+  `, context);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.stockChanges('store-1'))), [
+    { productId: 'cenoura', variantId: 'm', quantity: null },
+    { productId: 'cenoura', variantId: 'g', quantity: 12 },
+  ], 'o Fubá não mudou (4 → 4)');
+});
+
+test('stock in the menu: over the stock becomes made to order with the agenda on, and is blocked with it off', () => {
+  const { context } = loadMenuWithPromotions();
+  const toasts = [];
+  context.showToast = (message) => toasts.push(message);
+  vm.runInContext(`
+    unidades = [{ id: 'store-1', nome: 'Hauer', agenda: { enabled: true }, estoque: { 'cake-1': 2, 'cake-3|p': 0 } }];
+    promocoes = [];
+  `, context);
+  const product = (id) => vm.runInContext(`bolos.find((b) => b.id === '${id}')`, context);
+  assert.equal(context.stockOf('cake-1'), 2);
+  assert.equal(context.stockOf('cake-2'), null, 'sem controle');
+  assert.equal(context.stockLabel('cake-1'), 'Últimas 2');
+  assert.equal(context.stockLabel('cake-3|p'), 'Só encomenda');
+  assert.equal(context.productStockBadge(product('cake-1')), 'Últimas 2');
+  assert.equal(context.productStockBadge(product('cake-3')), '', 'a Média ainda não acabou');
+
+  // Agenda ligada: passar do estoque vira encomenda (com aviso) e a sacola exige data.
+  assert.equal(context.canIncrease('cake-1', 2), true);
+  assert.equal(context.canIncrease('cake-1', 3), true);
+  assert.match(toasts.at(-1), /acabou a pronta entrega/);
+  vm.runInContext("state.sacola = { 'cake-1': 3, 'cake-2': 5 }", context);
+  const madeToOrder = context.bagMadeToOrder();
+  assert.equal(madeToOrder.required, true);
+  assert.deepEqual([...madeToOrder.soldOut], ['Cenoura']);
+  assert.equal(context.madeToOrderMessage(madeToOrder, true), 'Cenoura: acabou a pronta entrega de hoje. Escolha uma data para encomendar.');
+  assert.match(context.bagStockNote('cake-1', 3), /Hoje só restam 2: o resto vai como encomenda/);
+  assert.equal(context.bagStockNote('cake-1', 2), '');
+  assert.equal(context.isOrderable(product('cake-3')), true);
+
+  // Agenda desligada: não deixa passar, o tamanho esgotado sai da escolha e "Esgotado" aparece.
+  vm.runInContext("unidades[0].agenda = { enabled: false }; unidades[0].estoque['cake-3|m'] = 0; state.sacola = {}", context);
+  assert.equal(context.canIncrease('cake-1', 3), false);
+  assert.match(toasts.at(-1), /Só temos 2 de Cenoura hoje/);
+  assert.equal(context.isOrderable(product('cake-3')), false);
+  assert.equal(context.productStockBadge(product('cake-3')), 'Esgotado hoje');
+  assert.match(context.actionHtml(product('cake-3')), />Esgotado</);
+  assert.equal(context.madeToOrderMessage({ madeToOrder: false, soldOut: ['Cenoura'], leadHours: 0 }, false),
+    'Cenoura: acabou para hoje. Diminua a quantidade ou tire da sacola.');
 });

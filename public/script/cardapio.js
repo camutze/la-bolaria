@@ -97,6 +97,55 @@ function availableSizes(product) {
   return (product.tamanhos || []).filter((size) => size.disponivel !== false && isValidPrice(size.preco));
 }
 
+/* ---------- Estoque de pronta entrega ---------- */
+// unidade.estoque (do /api/menu): "produto" ou "produto|tamanho" → quantidade de hoje; sem a chave,
+// sem controle. Acima do estoque, o item vira encomenda (exige data); com a agenda da loja
+// desligada, não pode ser pedido. O Worker confere de novo (cloudflare/stock.mjs).
+function stockOf(key, unit = unidadeAtiva()) {
+  const value = unit?.estoque?.[key];
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/** Acabou e não dá para encomendar (agenda desligada): o item não pode ser pedido. */
+function soldOutBlocked(key) {
+  return stockOf(key) === 0 && !scheduleEnabled();
+}
+
+/** Itens da sacola acima do estoque de hoje (viram encomenda). */
+function overStockEntries() {
+  return Object.entries(state.sacola)
+    .filter(([key, quantity]) => {
+      const stock = stockOf(key);
+      return stock !== null && quantity > stock;
+    })
+    .map(([key]) => bagEntry(key))
+    .filter(Boolean);
+}
+
+/** Selo de estoque de um tamanho ou produto: "esgotado", "últimas 2"… (vazio sem controle ou com folga). */
+function stockLabel(key) {
+  const stock = stockOf(key);
+  if (stock === null || stock > 3) return '';
+  if (stock === 0) return scheduleEnabled() ? 'Só encomenda' : 'Esgotado';
+  return stock === 1 ? 'Última!' : `Últimas ${stock}`;
+}
+
+/**
+ * Pode somar mais um? Sem controle ou dentro do estoque, sim. Acima: com a agenda ligada, sim (vira
+ * encomenda, com aviso uma vez); desligada, não.
+ */
+function canIncrease(key, next) {
+  const stock = stockOf(key);
+  if (stock === null || next <= stock) return true;
+  const nome = bagEntry(key)?.nome || 'Este produto';
+  if (!scheduleEnabled()) {
+    showToast(stock === 0 ? `${nome} acabou por hoje 😢` : `Só temos ${stock} de ${nome} hoje.`);
+    return false;
+  }
+  if (next === stock + 1) showToast(`${nome}: acabou a pronta entrega. O pedido vira encomenda, com data 📅`);
+  return true;
+}
+
 /** "Médio", "Média", "Medio (12 fatias)"… : o tamanho que já vem marcado quando o produto tem vários. */
 function isMediumSize(size) {
   return /^medi[oa]\b/.test(normalize(size?.nome));
@@ -104,7 +153,7 @@ function isMediumSize(size) {
 
 /** Tamanho selecionado no card: o escolhido pelo cliente, senão o médio (se disponível), senão o primeiro disponível. */
 function selectedSize(product) {
-  const sizes = availableSizes(product);
+  const sizes = availableSizes(product).filter((size) => !soldOutBlocked(bagKey(product.id, size.id)));
   return sizes.find((size) => size.id === state.tamanhoEscolhido[product.id])
     || sizes.find(isMediumSize)
     || sizes[0]
@@ -112,7 +161,20 @@ function selectedSize(product) {
 }
 
 function isOrderable(product) {
-  return product.disponivel !== false && ((product.tamanhos || []).length ? availableSizes(product).length > 0 : true);
+  if (product.disponivel === false) return false;
+  return (product.tamanhos || []).length
+    ? availableSizes(product).some((size) => !soldOutBlocked(bagKey(product.id, size.id)))
+    : !soldOutBlocked(product.id);
+}
+
+/** Acabou de vez hoje (todos os tamanhos com 0): selo na foto do card e na janela do produto. */
+function productStockBadge(product) {
+  const sizes = availableSizes(product);
+  const keys = sizes.length ? sizes.map((size) => bagKey(product.id, size.id)) : [product.id];
+  const stocks = keys.map((key) => stockOf(key));
+  if (stocks.every((stock) => stock === 0)) return scheduleEnabled() ? 'Acabou hoje · encomende' : 'Esgotado hoje';
+  if (!sizes.length) return stockLabel(product.id);
+  return '';
 }
 
 function loadBag() {
@@ -145,6 +207,16 @@ function bagSubtotalCents() {
     const entry = bagEntry(key);
     return sum + (entry ? Math.round(entry.preco * 100) * quantity : 0);
   }, 0);
+}
+
+/** Linha do item na sacola quando passa do estoque de hoje. */
+function bagStockNote(key, quantity) {
+  const stock = stockOf(key);
+  if (stock === null || quantity <= stock) return '';
+  const text = stock === 0
+    ? (scheduleEnabled() ? 'Acabou hoje: vai como encomenda' : 'Acabou hoje')
+    : `Hoje só ${stock === 1 ? 'resta 1' : `restam ${stock}`}${scheduleEnabled() ? ': o resto vai como encomenda' : ''}`;
+  return `<p class="stock-mini">📦 ${escapeHtml(text)}</p>`;
 }
 
 function setQty(key, qtd) {
@@ -215,7 +287,8 @@ function filteredBolos() {
 /* ---------- Cards ---------- */
 function actionHtml(bolo) {
   if (!isOrderable(bolo)) {
-    return `<span class="rounded-full bg-bolaria-sageLight px-4 py-2 text-xs font-semibold uppercase tracking-wide text-bolaria-forest/60">Indisponível</span>`;
+    const label = bolo.disponivel !== false && productStockBadge(bolo) ? 'Esgotado' : 'Indisponível';
+    return `<span class="rounded-full bg-bolaria-sageLight px-4 py-2 text-xs font-semibold uppercase tracking-wide text-bolaria-forest/60">${label}</span>`;
   }
   const size = selectedSize(bolo);
   const key = bagKey(bolo.id, size?.id);
@@ -249,14 +322,17 @@ function sizePickerHtml(bolo) {
   return `
     <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tamanho de ${escapeHtml(bolo.nome)}">
       ${sizes.map((size) => {
-        const available = size.disponivel !== false && isValidPrice(size.preco);
+        const sizeKey = bagKey(bolo.id, size.id);
+        const available = size.disponivel !== false && isValidPrice(size.preco) && !soldOutBlocked(sizeKey);
         const checked = chosen?.id === size.id;
-        const inBag = state.sacola[bagKey(bolo.id, size.id)] || 0;
+        const inBag = state.sacola[sizeKey] || 0;
+        const stockNote = stockLabel(sizeKey);
         return `
           <button type="button" role="radio" aria-checked="${checked}" ${available ? '' : 'disabled'}
             data-size-product="${escapeHtml(bolo.id)}" data-size="${escapeHtml(size.id)}"
             class="size-option rounded-xl border px-3 py-1.5 text-left text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-gold">
             <span class="block">${escapeHtml(size.nome)}${inBag ? ` · ${inBag}×` : ''}</span>
+            ${stockNote ? `<span class="stock-note block text-[10px] font-bold uppercase tracking-wide">${escapeHtml(stockNote)}</span>` : ''}
             <span class="block font-normal ${available ? '' : 'line-through'}">${isValidPrice(size.preco) ? sizePriceHtml(bolo, size) : ''}</span>
           </button>`;
       }).join('')}
@@ -300,7 +376,7 @@ function cardHtml(bolo, index) {
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
           <i data-lucide="maximize-2" class="h-3.5 w-3.5" aria-hidden="true"></i><span>Expandir</span>
         </button>
-        <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${tags}</div>
+        <div class="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-1.5">${productStockBadge(bolo) ? `<span class="stock-badge rounded-full px-2.5 py-1 text-[11px] font-bold shadow-sm">${escapeHtml(productStockBadge(bolo))}</span>` : ''}${bolo.sobEncomenda ? '<span class="rounded-full bg-bolaria-oliveDark/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">Sob encomenda</span>' : ''}${tags}</div>
         ${promo ? promoTagHtml(promo) : ''}
       </div>
       <div class="card-accent h-1 w-full"></div>
@@ -370,6 +446,7 @@ function productDetailHtml(bolo) {
   const categoria = categoriaDe(bolo);
   const lead = Number(bolo.antecedenciaHoras) || 0;
   const badges = [
+    productStockBadge(bolo) ? `<span class="stock-badge rounded-full px-3 py-1 text-xs font-bold">${escapeHtml(productStockBadge(bolo))}</span>` : '',
     bolo.sobEncomenda ? `<span class="rounded-full bg-bolaria-oliveDark px-3 py-1 text-xs font-bold text-white">Sob encomenda${lead ? ` · ${lead} h de antecedência` : ''}</span>` : '',
     ...(bolo.tags || []).map((t) => `<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-bold text-bolaria-oliveDark">${escapeHtml(t)}</span>`),
   ].join('');
@@ -666,10 +743,28 @@ function bagProductIds() {
 /** Itens sob encomenda na sacola obrigam o agendamento; devolve também a maior antecedência. */
 function bagMadeToOrder() {
   const products = bagProductIds().map((id) => bolos.find((bolo) => bolo.id === id)).filter((bolo) => bolo?.sobEncomenda);
+  // Acima do estoque de hoje, o item também vira encomenda (sem antecedência própria).
+  const soldOut = overStockEntries();
   return {
-    required: products.length > 0,
+    required: products.length > 0 || soldOut.length > 0,
     leadHours: Math.max(0, ...products.map((bolo) => Number(bolo.antecedenciaHoras) || 0)),
+    madeToOrder: products.length > 0,
+    soldOut: soldOut.map((entry) => entry.nome),
   };
+}
+
+/** Aviso da sacola sobre encomenda: item sob encomenda ou acima do estoque de hoje. */
+function madeToOrderMessage(madeToOrder, enabled) {
+  const names = madeToOrder.soldOut.join(', ');
+  if (!enabled) {
+    return madeToOrder.madeToOrder
+      ? 'Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.'
+      : `${names}: acabou para hoje. Diminua a quantidade ou tire da sacola.`;
+  }
+  const lead = madeToOrder.leadHours ? ` Antecedência mínima: ${leadTimeLabel(madeToOrder.leadHours)}.` : '';
+  return madeToOrder.madeToOrder
+    ? `Este pedido tem item sob encomenda: escolha uma data.${lead}`
+    : `${names}: acabou a pronta entrega de hoje. Escolha uma data para encomendar.`;
 }
 
 function leadTimeLabel(hours) {
@@ -706,11 +801,7 @@ function updateWhenOptions() {
   const notice = $('#bag-made-to-order');
   const showNotice = madeToOrder.required;
   notice.classList.toggle('hidden', !showNotice);
-  notice.textContent = showNotice
-    ? enabled
-      ? `Este pedido tem item sob encomenda: escolha uma data.${madeToOrder.leadHours ? ` Antecedência mínima: ${leadTimeLabel(madeToOrder.leadHours)}.` : ''}`
-      : 'Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.'
-    : '';
+  notice.textContent = showNotice ? madeToOrderMessage(madeToOrder, enabled) : '';
 
   $('#bag-schedule').classList.toggle('hidden', !scheduled);
   if (!scheduled) return;
@@ -1424,6 +1515,7 @@ function renderBag() {
                 ? `<s>${formatCurrency(entry.precoTabela)}</s> <strong class="promo-new">${formatCurrency(entry.preco)}</strong>`
                 : formatCurrency(entry.preco)} cada</p>
               ${entry.promo ? `<p class="promo-mini"><i data-lucide="tag" class="h-3 w-3" aria-hidden="true"></i> ${escapeHtml(entry.promo.name)}</p>` : ''}
+              ${bagStockNote(id, qtd)}
             </div>
             <div class="flex items-center gap-1 rounded-full bg-bolaria-creamWarm p-1">
               <button type="button" data-dec="${escapeHtml(id)}" class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-bolaria-oliveDark hover:bg-bolaria-oliveDark hover:text-white" aria-label="Diminuir ${escapeHtml(entry.nome)}">
@@ -1872,11 +1964,14 @@ function bindEvents() {
       scope.querySelector(`[data-sizes="${CSS.escape(productId)}"] [data-size="${CSS.escape(sizeButton.dataset.size)}"]`)?.focus();
     } else if (add) {
       const key = add.dataset.add;
+      if (!canIncrease(key, 1)) return;
       setQty(key, 1);
       showToast(`${bagEntry(key)?.nome || 'Produto'} adicionado ao pedido 🍰`);
       scope.querySelector(`[data-action="${CSS.escape(key.split('|')[0])}"] [data-inc]`)?.focus();
     } else if (inc) {
-      setQty(inc.dataset.inc, (state.sacola[inc.dataset.inc] || 0) + 1);
+      const next = (state.sacola[inc.dataset.inc] || 0) + 1;
+      if (!canIncrease(inc.dataset.inc, next)) return;
+      setQty(inc.dataset.inc, next);
     } else if (dec) {
       setQty(dec.dataset.dec, (state.sacola[dec.dataset.dec] || 0) - 1);
     }
@@ -1952,7 +2047,7 @@ function collectOrderForm() {
   const availability = unitAvailabilityState();
   const madeToOrder = bagMadeToOrder();
   if (madeToOrder.required && !scheduleEnabled()) {
-    throw new Error('Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.');
+    throw new Error(madeToOrderMessage(madeToOrder, false));
   }
   if (!availability.openToday && state.quando !== 'scheduled') {
     throw new Error(availability.scheduleEnabled
@@ -2022,6 +2117,15 @@ function resetBagAfterOrder() {
   renderGrid();
 }
 
+/** O Worker recusou por estoque (409, stock: 'short'): atualiza a quantidade daquele item na tela. */
+function applyStockShortage(payload) {
+  const unit = unidadeAtiva();
+  if (payload?.stock !== 'short' || !unit || typeof payload.stockKey !== 'string' || !Number.isSafeInteger(payload.available)) return;
+  unit.estoque = { ...(unit.estoque || {}), [payload.stockKey]: payload.available };
+  updateCardAction(payload.stockKey.split('|')[0]);
+  renderBag();
+}
+
 async function submitOrder() {
   if (orderSubmitting || !bagCount() || !unidadeAtiva().whatsapp) return;
   const { fulfillment, customerName, customerPhone, body } = collectOrderForm();
@@ -2054,6 +2158,7 @@ async function submitOrder() {
       agendaState.key = null;
       updateWhenOptions();
     }
+    applyStockShortage(order);
     if (!response.ok && order.coupon === 'invalid') {
       // Nunca envia sem o desconto prometido: tira o cupom e pede para conferir o novo total.
       removeCoupon();
@@ -2223,6 +2328,7 @@ async function launchOrder() {
       agendaState.key = null;
       updateWhenOptions();
     }
+    applyStockShortage(order);
     if (!response.ok && order.coupon === 'invalid') {
       removeCoupon();
       throw new Error(`${order.error} O cupom foi removido; confira o total e lance de novo.`);

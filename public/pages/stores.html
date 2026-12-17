@@ -30,7 +30,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="../css/style.css?v=29" />
+  <link rel="stylesheet" href="../css/style.css?v=30" />
 </head>
 <body class="relative min-h-screen overflow-x-hidden bg-bolaria-cream font-sans text-bolaria-forest">
   <div class="hero-wave pointer-events-none absolute inset-x-0 top-0 h-[27rem] md:h-[31rem]"></div>
@@ -44,27 +44,38 @@
         <img src="../src/logo.png" alt="" width="52" height="52" class="h-12 w-12 rounded-full bg-white p-0.5 shadow-md ring-2 ring-white/70" />
         <span class="font-serif text-xl font-semibold tracking-wide sm:text-2xl">La Bolaria</span>
       </a>
-      <span class="hidden rounded-full border border-white/35 bg-white/15 px-4 py-2 text-xs font-semibold tracking-wide text-white backdrop-blur sm:inline-flex">
-        BOLOS MINEIROS COM SABOR DE CASA
-      </span>
+      <a href="/pages/admin" class="hidden items-center gap-2 rounded-full border border-white/35 bg-white/15 px-4 py-2 text-xs font-semibold tracking-wide text-white backdrop-blur transition hover:bg-white/25 sm:inline-flex">Área do franqueado</a>
     </header>
 
-    <section class="relative mt-4 overflow-hidden rounded-[2rem] bg-white/95 shadow-xl shadow-bolaria-forest/15 ring-1 ring-white/70 md:mt-10">
+    <!-- Escolha da loja: no topo e no centro (stores.js: renderStores). -->
+    <section class="relative mt-6 text-center md:mt-10" aria-labelledby="stores-heading">
+      <p class="text-xs font-bold uppercase tracking-[0.22em] text-white/90">Bolos mineiros com sabor de casa</p>
+      <h1 id="stores-heading" class="mt-2 font-serif text-4xl font-semibold text-white drop-shadow-sm sm:text-5xl">Escolha sua loja</h1>
+      <p class="mx-auto mt-2 max-w-md text-sm leading-relaxed text-white/90 sm:text-base">Faça seu pedido pelo cardápio ou veja os contatos da loja mais perto de você.</p>
+      <div id="store-list" class="store-list mt-6 flex flex-wrap justify-center gap-5 text-left md:mt-8" aria-live="polite">
+        <p class="w-full max-w-md rounded-[1.75rem] bg-white/95 px-5 py-8 text-center text-sm text-bolaria-forest/70 shadow-xl shadow-bolaria-forest/15">Carregando lojas...</p>
+      </div>
+    </section>
+
+    <section class="relative mt-12 flex-1 overflow-hidden rounded-[2rem] bg-white/90 shadow-sm ring-1 ring-bolaria-sage/20 sm:mt-16" aria-labelledby="franchise-heading">
       <div class="pointer-events-none absolute -right-14 -top-20 h-56 w-56 rounded-full bg-bolaria-creamWarm/70 blur-2xl" aria-hidden="true"></div>
-      <div class="relative grid items-center gap-8 px-6 py-6 sm:px-9 sm:py-10 md:grid-cols-[minmax(0,1fr)_auto] md:px-12 md:py-12">
+      <div class="relative grid items-center gap-6 px-6 py-6 sm:px-9 sm:py-8 md:grid-cols-[auto_minmax(0,1fr)] md:px-10">
+        <a href="https://labolaria.com.br/" target="_blank" rel="noopener" aria-label="Site oficial da La Bolaria (abre em nova aba)" class="hidden rounded-full transition hover:scale-[1.03] focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50 motion-reduce:transition-none motion-reduce:hover:scale-100 md:block">
+          <img src="../src/logo.png" alt="Logo La Bolaria" width="112" height="112" class="h-24 w-24 rounded-full bg-white p-1 shadow-md ring-1 ring-bolaria-sage/25" />
+        </a>
         <div>
           <p class="inline-flex items-center gap-2 rounded-full bg-bolaria-sageLight px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-bolaria-forest sm:text-[11px] sm:tracking-[0.18em]">
             <span class="h-2 w-2 rounded-full bg-bolaria-gold"></span>
             Lojas franqueadas
           </p>
-          <h1 class="mt-3 max-w-2xl font-serif text-3xl font-semibold leading-tight text-bolaria-oliveDark sm:mt-5 sm:text-4xl md:text-5xl">
+          <h2 id="franchise-heading" class="mt-3 font-serif text-2xl font-semibold leading-tight text-bolaria-oliveDark sm:text-3xl">
             La Bolaria
-            <span class="block text-bolaria-olive">Curitiba</span>
-          </h1>
-          <p class="mt-3 max-w-xl text-sm leading-relaxed text-bolaria-forest/75 sm:mt-4 sm:text-base">
+            <span class="text-bolaria-olive">Curitiba</span>
+          </h2>
+          <p class="mt-2 max-w-2xl text-sm leading-relaxed text-bolaria-forest/75">
             Este site foi desenvolvido para as lojas franqueadas da La Bolaria em Curitiba: cardápio, pedidos e links de cada unidade. Para conhecer a marca, visite o site oficial.
           </p>
-          <div class="mt-5 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:items-center">
+          <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <a href="https://labolaria.com.br/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 rounded-full bg-bolaria-oliveDark px-6 py-3 text-sm font-bold text-white shadow-md shadow-bolaria-oliveDark/25 transition hover:bg-bolaria-forest focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50">
               Site oficial La Bolaria <span aria-hidden="true">↗</span>
             </a>
@@ -77,28 +88,6 @@
             </a>
           </div>
         </div>
-        <div class="relative mx-auto hidden w-fit md:mr-2 md:block">
-          <span class="absolute -left-4 top-4 h-10 w-10 rounded-full bg-bolaria-gold/50 blur-sm" aria-hidden="true"></span>
-          <span class="absolute -bottom-2 -right-4 h-14 w-14 rounded-full bg-bolaria-sage/45 blur-sm" aria-hidden="true"></span>
-          <div class="relative rounded-full bg-white p-2.5 shadow-xl shadow-bolaria-forest/20 ring-1 ring-bolaria-sage/25">
-            <a href="https://labolaria.com.br/" target="_blank" rel="noopener" aria-label="Site oficial da La Bolaria (abre em nova aba)" class="block rounded-full transition hover:scale-[1.03] focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50 motion-reduce:transition-none motion-reduce:hover:scale-100">
-              <img src="../src/logo.png" alt="Logo La Bolaria" width="184" height="184" class="h-32 w-32 rounded-full sm:h-40 sm:w-40 md:h-44 md:w-44" />
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="relative mt-8 flex-1 sm:mt-12" aria-labelledby="stores-heading">
-      <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <p class="text-xs font-bold uppercase tracking-[0.2em] text-bolaria-goldDark">Encontre sua unidade</p>
-          <h2 id="stores-heading" class="mt-1 font-serif text-3xl font-semibold text-bolaria-oliveDark sm:text-4xl">Lojas cadastradas</h2>
-        </div>
-        <p class="max-w-md text-sm leading-relaxed text-bolaria-forest/70">Cada loja tem seus próprios links e atendimento. Toque em uma unidade para conhecer.</p>
-      </div>
-      <div id="store-list" class="mt-5 grid gap-4 sm:grid-cols-2" aria-live="polite">
-        <p class="rounded-2xl bg-white/80 px-5 py-6 text-center text-sm text-bolaria-forest/70 ring-1 ring-bolaria-sage/20 sm:col-span-2">Carregando lojas...</p>
       </div>
     </section>
 
@@ -109,7 +98,7 @@
     </footer>
   </main>
   <script src="../script/config.js?v=3"></script>
-  <script src="../script/stores.js?v=7"></script>
+  <script src="../script/stores.js?v=8"></script>
   <script src="../script/aviso.js?v=2"></script>
 </body>
 </html>

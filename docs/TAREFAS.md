@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 16/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0027; a próxima é a 0028).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0028; a próxima é a 0029).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -23,6 +23,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] Domínio próprio: aguardando a Cléia comprar. Ele entra na publicação acima.
 - [ ] Link de avaliação do Google de cada loja (pronto desde 17/12/2026): no painel, cartão da loja → "Avaliação no Google", colar o link de "Pedir avaliações" do Perfil da Empresa (`https://g.page/r/…/review`). Conferir o botão "⭐ Avalie a gente no Google" no Linktree e o cartão "Gostou?" no `/p/` de um pedido entregue.
 - [ ] **Depois da auditoria de segurança (17/12/2026, [SEGURANCA.md](./SEGURANCA.md)):** entrar de novo no painel (as sessões antigas caíram) e conferir, com a CSP nova, o botão "Entrar com o Google", o "Sair" (outra aba logada deve cair na próxima ação), "Conectar o Google"/"Fazer backup agora" em "Lojas e backup" e uma foto nova de produto. Se algo for bloqueado, o console do navegador (F12) mostra "Content Security Policy" e a origem a liberar em `cloudflare/security-headers.mjs`.
+- [ ] **Estoque de pronta entrega (pronto desde 17/12/2026):** as regras foram decididas por padrão, sem perguntar: estoque por loja e por tamanho, baixa só ao aprovar pedido "o quanto antes" (encomenda com data não mexe), cancelar devolve, com 0 vira encomenda (ou "Esgotado" com a agenda desligada). Confirmar com a loja no uso real; se alguma regra mudar, o lugar é `cloudflare/stock.mjs` e `public/script/cardapio.js` (ver AGENTS, "Estoque de pronta entrega").
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
   - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, o cabeçalho volta e a busca continua embaixo (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, "Escolher" abrindo os tamanhos);
@@ -37,20 +38,18 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I6 (rápido) e I5.
+Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026. Falta só o I6.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
 - **I6:** confirmar que o cartão de login continua "Seja bem-vinda, Cléia Kochem", fixo (recomendado: sim).
-- **I5:** nada a responder antes; mostrar um esboço para aprovar antes de publicar.
 - Feitos também em 17/12/2026: cardápio em 2 colunas no celular (o I4, decidido pelo usuário sem o experimento), ordem dos botões do Linktree (migration 0026) e a correção do "Lançar pedido" que aparecia para o cliente.
-- Ideias de 17/12/2026 (iFood e 99, estoque, portal de vendas): classificadas abaixo (itens 9, 10 e 11), cada uma com as perguntas a responder.
+- Ideias de 17/12/2026 (iFood e 99, portal de vendas): classificadas abaixo (itens 9 e 11), cada uma com as perguntas a responder. Feitos em 17/12/2026: o estoque (antigo item 10, migration 0028) e a página inicial com as lojas no topo (antigo I5).
 
 | # | Item | Tamanho | Depende de | Observação |
 |---|---|---|---|---|
 | 1 | Pix (Itaú) | P a G | — | Depende de decisões do usuário e da API liberada no Itaú (conta PJ). |
 | 2–3 | WhatsApp automático | M | — | Depende da Meta (coexistência, template) e de conferir o preço. |
 | 5 | Motoboys: despacho, itinerário e app | G, em fases | — | Viável e gratuito; faltam as perguntas do item. |
-| 10 | Estoque (acabou, vira encomenda) | M | — | Gratuito; faltam as perguntas do item. |
 | 9 | iFood e 99 | M a G | — | Depende das plataformas (cadastro de desenvolvedor, homologação). |
 | 4, 6–7 | Demais futuros | — | — | Sem pressa; cada um tem perguntas abertas. |
 | 8, 11 | Sonho | G | — | Precisam de conversa antes de virar plano. |
@@ -64,11 +63,6 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são tod
 
 
 ## Implementar
-
-### I5. Página inicial pensada para o cliente escolher a loja (M)
-- Hoje: `/` (`public/pages/stores.html`, `stores.js`) é institucional para franqueados; a lista de lojas fica embaixo, com o rótulo "Ver loja e cardápio" e link para o Linktree.
-- Fazer: inverter a ordem: no topo, "Escolha sua loja" com cartões grandes de cada loja (nome, bairro/endereço se houver, selo "Aberta hoje"/"Fechada hoje" pelos dias de funcionamento, botões "🛒 Fazer pedido" → `/pages/cardapio?unidade=<id>` e "Links" → `/<slug>`); com uma loja só, um cartão grande em destaque. A apresentação para franqueados, "Site oficial" e "Área do franqueado" descem para baixo. Manter a faixa de aviso.
-- Antes de codar: mostrar um esboço (captura local) para aprovar o visual.
 
 ### I6. Tela de descanso do painel (P)
 - Hoje: `#standby` (`admin.html`, `core.js`, CSS em `style.css`) aparece ao abrir o painel e depois de 20 min (`STANDBY_IDLE_MS`), com "Seja bem-vinda, Cléia Kochem", editável em "Boas-vindas do painel".
@@ -238,21 +232,7 @@ Hoje cada loja já tem os botões iFood e 99 no Linktree (só links). Integrar d
 **Defina com o usuário antes de planejar**
 - O que mais incomoda hoje: digitar o pedido do iFood em outro lugar, manter dois cardápios ou não ver tudo no mesmo caixa?
 - A loja aceita esperar a homologação do iFood (semanas) ou começamos pela (c)?
-- Se vier o controle de estoque (item 10), os pedidos das plataformas precisam baixar o estoque também.
-
-### 10. Controle de estoque: acabou, só por encomenda (M)
-
-**Ideia do usuário (17/12/2026):** "ter controle de estoque, que quando acabar, só por encomenda".
-
-**Esboço** (gratuito, sem terceiros): quantidade em estoque por produto (ou por tamanho) e por loja; aprovar um pedido baixa o estoque no mesmo `env.DB.batch` da aprovação (como os Mais vendidos, `countSaleStatements`), cancelar devolve. Com 0, o produto passa a valer como "sob encomenda" (o cardápio obriga o agendamento, como o `made_to_order` já faz) em vez de sumir. Campo vazio = sem controle (como hoje). No painel, a quantidade no cartão do produto e na planilha de preços.
-
-**Defina com o usuário antes de planejar**
-- O estoque é por loja (cada loja tem o seu) ou um só?
-- Conta por produto ou por tamanho (Baby, Médio, Grande)?
-- Baixa ao aprovar (recomendado) ou já ao fazer o pedido (reserva, como o cupom)?
-- Quem atualiza a quantidade e quando (de manhã, ao assar)? Vale um "zerar o dia"?
-- Pedido feito em loja física ou no iFood não passa pelo site: lançar com "Lançar pedido" para baixar o estoque?
-- Pedido agendado para outro dia também baixa o estoque de hoje?
+- O estoque de pronta entrega (pronto desde 17/12/2026) só conta pedidos do site e do painel: pedidos das plataformas precisariam baixar o estoque também.
 
 ## Sonho
 

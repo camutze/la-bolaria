@@ -23,6 +23,7 @@ import {
 import { completeStaleProgress } from './order-tracking.mjs';
 import { handlePromotionsAdmin } from './promotions.mjs';
 import { handleSalesAdmin } from './sales.mjs';
+import { handleStockAdmin } from './stock.mjs';
 import { handleNoticeAdmin } from './notice.mjs';
 import { withSecurityHeaders } from './security-headers.mjs';
 import { handleSettingsAdmin, readWelcome } from './settings.mjs';
@@ -50,7 +51,7 @@ async function handleAdmin(request, env, url, origin, ctx) {
   }
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleSettingsAdmin, handleNoticeAdmin,
   ]) {
     const response = await handle(request, env, url, origin, secret, ctx);
     if (response) return response;

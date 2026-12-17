@@ -1,6 +1,6 @@
 // Pedidos públicos, decisões administrativas e PDF com link assinado.
 import { isLocalDevelopment, sessionSecret, signature } from './auth.mjs';
-import { groupVariants } from './catalog.mjs';
+import { groupVariants, invalidateMenuCache } from './catalog.mjs';
 import {
   addCorsHeaders,
   base64UrlDecode,
@@ -35,6 +35,9 @@ import {
 import { bestPromotion, freeShippingPromotion, loadCurrentPromotions } from './promotions.mjs';
 import { countSaleStatements, loadSalesReset, uncountSaleStatements } from './sales.mjs';
 import { MAX_DELIVERY_FEE_CENTS } from './units.mjs';
+import {
+  loadUnitStock, returnStockStatements, stockShortage, stockShortageMessage, takeStockStatements, touchesStock,
+} from './stock.mjs';
 import {
   addDays,
   availableDays,
@@ -429,6 +432,15 @@ async function prepareOrder(env, body, { panel = false } = {}) {
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
       : 'A loja está fechada hoje e não está aceitando agendamentos no momento.';
     return orderError(error, 409);
+  } else {
+    // Pronta entrega: não passa do estoque da loja (stock.mjs). Encomenda agendada não usa estoque.
+    const shortage = stockShortage(await loadUnitStock(env, unit.id), catalog.snapshots);
+    if (shortage) {
+      // O cardápio atualiza a quantidade daquele item com stockKey e available.
+      return orderError(stockShortageMessage(shortage, scheduleConfig.enabled), 409, {
+        stock: 'short', stockKey: shortage.key, available: shortage.available,
+      });
+    }
   }
   let deliveryAddress = '';
   let routeUrl = '';
@@ -570,6 +582,7 @@ async function insertOrder(env, { order, schedule, coupon }, { approved = false 
          WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)`,
       ).bind(order.id, order.createdAt),
       ...countSaleStatements(env, approvedOrder, order.createdAt),
+      ...takeStockStatements(env, approvedOrder, order.createdAt),
     ]);
   } else {
     inserted = await insert.run();
@@ -746,6 +759,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     if (prepared.error) return responseJson({ error: prepared.error, ...prepared.extra }, prepared.status, origin);
     const created = await insertOrder(env, prepared, { approved: true });
     if (created.error) return responseJson({ error: created.error, ...created.extra }, created.status, origin);
+    if (!created.order.scheduledDate) await invalidateMenuCache(url.origin);
     if (created.order.scheduledDate && ctx?.waitUntil) {
       ctx.waitUntil(syncOrderCalendar(env, created.order.id).catch((error) => console.error('Calendar sync failed', error)));
     }
@@ -938,6 +952,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
         ).bind(orderId, updatedAt),
         // Mais vendidos: soma os itens, só se esta ação aprovou mesmo.
         ...countSaleStatements(env, current, updatedAt),
+        // Estoque: baixa os itens do pedido imediato, só se esta ação aprovou mesmo.
+        ...takeStockStatements(env, current, updatedAt),
       ]);
     } else if (action === 'reject') {
       if (current.status !== 'pending') {
@@ -966,6 +982,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
           ).bind(orderId, updatedAt),
           // Mais vendidos: desconta o que a aprovação somou (na data da venda).
           ...uncountSaleStatements(env, current, current.status_updated_at, updatedAt, salesReset),
+          // Estoque: devolve o que a aprovação baixou (se não houve contagem nova depois).
+          ...returnStockStatements(env, current, current.status_updated_at, updatedAt),
         ]);
       } else {
         result = await cancel.run();
@@ -973,6 +991,10 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     }
     if (!result.meta?.changes) {
       return responseJson({ error: 'O pedido foi alterado por outra ação. Atualize a lista antes de continuar.' }, 409, origin);
+    }
+    // O estoque mudou: o cardápio deste POP mostra a quantidade nova (nos outros, até 60 s).
+    if (action !== 'reject' && (action === 'approve' || current.status === 'approved') && touchesStock(current)) {
+      await invalidateMenuCache(url.origin);
     }
     // Google Agenda (se conectado): aprovar cria o evento da encomenda, cancelar o remove. Em segundo
     // plano: uma falha não desfaz a decisão, fica em calendar_sync_error.

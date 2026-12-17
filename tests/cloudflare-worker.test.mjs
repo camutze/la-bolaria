@@ -22,6 +22,7 @@ class MockDatabase {
     this.variants = [];
     this.productUnits = [];
     this.productSales = [];
+    this.productStock = [];
     this.orders = [];
     this.orderRateLimits = [];
     this.settings = [];
@@ -66,6 +67,11 @@ class MockDatabase {
           return { results: [...groups.values()] };
         }
         if (query.includes('FROM product_sales')) return { results: [...database.productSales] };
+        if (query.startsWith('SELECT product_id, variant_id, quantity FROM product_stock WHERE unit_id = ?')
+          || query.startsWith('SELECT product_id, variant_id, quantity, counted_at FROM product_stock WHERE unit_id = ?')) {
+          return { results: database.productStock.filter((row) => row.unit_id === values[0]) };
+        }
+        if (query.includes('FROM product_stock')) return { results: [...database.productStock] };
         if (query.includes('FROM product_units')) return { results: [...database.productUnits] };
         if (query.includes('FROM promotions')) {
           const rows = query.includes('WHERE active = 1')
@@ -241,6 +247,38 @@ class MockDatabase {
       },
       async run() {
         database.lastBindings = values;
+        // Estoque: baixa na aprovação e devolve no cancelamento, só se o pedido bate.
+        if (query.startsWith('UPDATE product_stock SET quantity = MAX(quantity - ?, 0)')) {
+          const [quantity, unit_id, product_id, variant_id, orderId, at] = values;
+          const order = database.orders.find((item) => item.id === orderId);
+          const row = database.productStock.find((item) => item.unit_id === unit_id && item.product_id === product_id && item.variant_id === variant_id);
+          if (!order || order.status !== 'approved' || order.status_updated_at !== at || !row) return { meta: { changes: 0 } };
+          row.quantity = Math.max(row.quantity - quantity, 0);
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('UPDATE product_stock SET quantity = MIN(quantity + ?')) {
+          const [quantity, unit_id, product_id, variant_id, approvedAt, orderId, at] = values;
+          const order = database.orders.find((item) => item.id === orderId);
+          const row = database.productStock.find((item) => item.unit_id === unit_id && item.product_id === product_id && item.variant_id === variant_id);
+          if (!order || order.status !== 'cancelled' || order.status_updated_at !== at || !row || !(row.counted_at < approvedAt)) {
+            return { meta: { changes: 0 } };
+          }
+          row.quantity = Math.min(row.quantity + quantity, 99999);
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) VALUES')) {
+          const [unit_id, product_id, variant_id, quantity, counted_at] = values;
+          const row = database.productStock.find((item) => item.unit_id === unit_id && item.product_id === product_id && item.variant_id === variant_id);
+          if (row) Object.assign(row, { quantity, counted_at });
+          else database.productStock.push({ unit_id, product_id, variant_id, quantity, counted_at });
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('DELETE FROM product_stock WHERE unit_id = ? AND product_id = ?')) {
+          const [unit_id, product_id, variant_id] = values;
+          const before = database.productStock.length;
+          database.productStock = database.productStock.filter((item) => !(item.unit_id === unit_id && item.product_id === product_id && item.variant_id === variant_id));
+          return { meta: { changes: before - database.productStock.length } };
+        }
         // Mais vendidos: soma na aprovação e desconta no cancelamento, só se o pedido bate.
         if (query.startsWith('INSERT INTO product_sales')) {
           const [sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents, orderId, at] = values;
@@ -548,6 +586,15 @@ class MockDatabase {
         if (product) product.all_units = values[0];
       }
       if (query === 'DELETE FROM product_sales') this.productSales = [];
+      if (query === 'DELETE FROM product_stock') this.productStock = [];
+      if (query.startsWith('INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) SELECT')) {
+        this.productStock = JSON.parse(values[0]);
+      }
+      if (query.startsWith('INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) VALUES')
+        || query.startsWith('DELETE FROM product_stock WHERE unit_id = ? AND product_id = ?')) {
+        // Painel "Salvar estoque": roda de verdade (o mesmo código do run()).
+        statement.run();
+      }
       if (query.startsWith('DELETE FROM product_sales WHERE unit_id = ?')) {
         this.productSales = this.productSales.filter((row) => row.unit_id !== values[0]);
       }
@@ -1497,7 +1544,7 @@ test('admin can export and replace validated database backups', async () => {
   const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 10);
+  assert.equal(exportedBackup.version, 11);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1585,11 +1632,12 @@ test('admin can export and replace validated database backups', async () => {
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 11), [
+  assert.deepEqual(env.DB.batchQueries.slice(0, 12), [
     'DELETE FROM orders',
     'DELETE FROM coupons',
     'DELETE FROM promotions',
     'DELETE FROM product_sales',
+    'DELETE FROM product_stock',
     'DELETE FROM product_units',
     'DELETE FROM product_variants',
     'DELETE FROM products',
@@ -1598,14 +1646,14 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 21);
-  assert.equal(JSON.parse(env.DB.batchStatements[11].boundValues[0])[0].slug, 'nova-loja');
-  assert.equal(JSON.parse(env.DB.batchStatements[13].boundValues[0])[0].name, 'Bolo de Cenoura');
-  assert.match(env.DB.batchStatements[13].query, /all_units\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\)/);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[14].boundValues[0]), []);
-  assert.match(env.DB.batchStatements[15].query, /^INSERT INTO product_units/);
-  assert.match(env.DB.batchStatements[16].query, /^INSERT INTO product_sales/);
-  assert.equal(JSON.parse(env.DB.batchStatements[18].boundValues[0])[0].customer_phone, '');
+  assert.equal(env.DB.batchLength, 23);
+  assert.equal(JSON.parse(env.DB.batchStatements[12].boundValues[0])[0].slug, 'nova-loja');
+  assert.equal(JSON.parse(env.DB.batchStatements[14].boundValues[0])[0].name, 'Bolo de Cenoura');
+  assert.match(env.DB.batchStatements[14].query, /all_units\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\)/);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[15].boundValues[0]), []);
+  assert.match(env.DB.batchStatements[16].query, /^INSERT INTO product_units/);
+  assert.match(env.DB.batchStatements[17].query, /^INSERT INTO product_sales/);
+  assert.equal(JSON.parse(env.DB.batchStatements[20].boundValues[0])[0].customer_phone, '');
 
   const productId = backup.tables.products[0].id;
   const variant = { id: 'v-1', product_id: productId, name: 'Baby', price_cents: 2200, available: 1, position: 0 };
@@ -1622,7 +1670,7 @@ test('admin can export and replace validated database backups', async () => {
   const withSizes = await importBackup({ ...backup, tables: { ...backup.tables, product_variants: [variant] } });
   assert.equal(withSizes.status, 200);
   assert.equal((await withSizes.json()).imported.variants, 1);
-  assert.equal(JSON.parse(env.DB.batchStatements[14].boundValues[0])[0].name, 'Baby');
+  assert.equal(JSON.parse(env.DB.batchStatements[15].boundValues[0])[0].name, 'Baby');
 
   // Cardápio por loja: as lojas de cada produto precisam existir no próprio backup.
   const unitId = backup.tables.units[0].id;
@@ -1641,7 +1689,7 @@ test('admin can export and replace validated database backups', async () => {
     ...backup, tables: { ...backup.tables, products: [restricted], product_units: [{ product_id: productId, unit_id: unitId }] },
   });
   assert.equal(perStore.status, 200);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[15].boundValues[0]), [{ product_id: productId, unit_id: unitId }]);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[16].boundValues[0]), [{ product_id: productId, unit_id: unitId }]);
 
   // Mais vendidos: a loja precisa existir no backup; o produto pode ter sido apagado.
   const sale = { sale_date: '2027-01-16', unit_id: unitId, product_id: 'apagado', product_name: 'Bolo antigo', size: '', quantity: 3, revenue_cents: 9000 };
@@ -1654,7 +1702,7 @@ test('admin can export and replace validated database backups', async () => {
   }
   const withSales = await importBackup({ ...backup, tables: { ...backup.tables, product_sales: [sale] } });
   assert.equal(withSales.status, 200);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[16].boundValues[0]), [sale]);
+  assert.deepEqual(JSON.parse(env.DB.batchStatements[17].boundValues[0]), [sale]);
 });
 
 test('ZIP backup restores every included image and rejects missing photos before replacing data', async () => {
@@ -1758,7 +1806,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 10);
+  assert.equal(exported.backup.version, 11);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2499,7 +2547,7 @@ test('admin can delete a store without orders and gets 409 when orders exist', a
     assert.equal(db.units.some((unit) => unit.id === 'unit-empty'), false);
     assert.deepEqual(db.batchQueries, [
       'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?',
-      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM product_sales WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
+      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM product_sales WHERE unit_id = ?', 'DELETE FROM product_stock WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
     ]);
     assert.deepEqual(deletedCacheUrls, ['https://api.example.workers.dev/api/menu']);
   } finally {
@@ -2960,7 +3008,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 10);
+  assert.equal(backup.version, 11);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3256,7 +3304,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 10);
+  assert.equal(backup.version, 11);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -3411,7 +3459,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 10);
+  assert.equal(backup.version, 11);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
@@ -4206,7 +4254,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 10);
+  assert.equal(exported.backup.version, 11);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4371,7 +4419,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 10);
+  assert.equal(exported.backup.version, 11);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -4588,4 +4636,115 @@ test('S2/S3: security headers on every response, CSP on HTML, _headers in sync a
     assert.doesNotMatch(html, / on[a-z]+="/, `${name}: atributo on…= é bloqueado pela CSP`);
   }
   assert.deepEqual([...INLINE_SCRIPT_HASHES].sort(), [...new Set(found)].sort(), 'hash sobrando na CSP');
+});
+
+/* ---------- Estoque de pronta entrega (migration 0028) ---------- */
+test('stock: the panel counts it per store and size, the menu shows it, orders respect it, approving takes and cancelling returns', async () => {
+  const env = couponEnv();
+  env.DB.products.push({ id: 'cake-2', name: 'Bolo Grande', price_cents: 3000, available: 1 });
+  env.DB.variants.push(
+    { id: 'size-m', product_id: 'cake-2', name: 'Médio', price_cents: 3000, available: 1, position: 0 },
+    { id: 'size-g', product_id: 'cake-2', name: 'Grande', price_cents: 4500, available: 1, position: 1 },
+  );
+  const token = await login(env);
+  const api = (path, { method = 'GET', body, auth = true } = {}) => worker.fetch(new Request(`https://api.example.workers.dev${path}`, {
+    method,
+    headers: { Origin: origin, 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${token}` } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }), env);
+  const save = (items, unitId = 'store-1') => api('/api/admin/stock', { method: 'PUT', body: { unitId, items } });
+
+  // Painel: exige sessão, valida quantidade, tamanho e loja.
+  assert.equal((await api('/api/admin/stock?unit=store-1', { auth: false })).status, 401);
+  assert.equal((await save([{ productId: 'cake-1', quantity: -1 }])).status, 400);
+  assert.equal((await save([{ productId: 'cake-1', quantity: 1.5 }])).status, 400);
+  assert.equal((await save([{ productId: 'cake-1', quantity: 1 }, { productId: 'cake-1', quantity: 2 }])).status, 400, 'repetido');
+  assert.equal((await save([{ productId: 'cake-2', quantity: 3 }])).status, 409, 'produto com tamanhos conta por tamanho');
+  assert.equal((await save([{ productId: 'cake-1', variantId: 'size-m', quantity: 3 }])).status, 409, 'tamanho de outro produto');
+  assert.equal((await save([{ productId: 'nope', quantity: 3 }])).status, 409);
+  assert.equal((await save([{ productId: 'cake-1', quantity: 3 }], 'missing')).status, 404);
+  assert.equal(env.DB.productStock.length, 0, 'nada gravado com erro');
+
+  const saved = await save([
+    { productId: 'cake-1', quantity: 3 },
+    { productId: 'cake-2', variantId: 'size-m', quantity: 0 },
+  ]);
+  assert.equal(saved.status, 200);
+  const listed = await (await api('/api/admin/stock?unit=store-1')).json();
+  assert.deepEqual(listed.items.map((item) => [item.productId, item.variantId, item.quantity]).sort(),
+    [['cake-1', null, 3], ['cake-2', 'size-m', 0]]);
+  assert.equal((await api('/api/admin/stock?unit=missing')).status, 404);
+
+  // Cardápio: o estoque vai por loja, com a chave da sacola; a outra loja fica sem controle.
+  const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu', { headers: { Authorization: `Bearer ${token}` } }), env)).json();
+  assert.deepEqual(menu.units.find((unit) => unit.id === 'store-1').estoque, { 'cake-1': 3, 'cake-2|size-m': 0 });
+  assert.deepEqual(menu.units.find((unit) => unit.id === 'store-2').estoque, {});
+
+  const order = (items, unitId = 'store-1') => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unitId, customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'pickup', items }),
+  }), env);
+  // Pronta entrega: acima do estoque é recusado, com a mensagem certa (agenda desligada).
+  const tooMany = await order([{ productId: 'cake-1', quantity: 4 }]);
+  assert.equal(tooMany.status, 409);
+  const tooManyBody = await tooMany.json();
+  assert.equal(tooManyBody.stock, 'short');
+  assert.equal(tooManyBody.stockKey, 'cake-1');
+  assert.equal(tooManyBody.available, 3);
+  assert.match(tooManyBody.error, /Só restam 3 de "Bolo" para hoje\. Diminua a quantidade\./);
+  const soldOut = await order([{ productId: 'cake-2', variantId: 'size-m', quantity: 1 }]);
+  assert.equal(soldOut.status, 409);
+  assert.match((await soldOut.json()).error, /"Bolo Grande · Médio" acabou para hoje\. Tire da sacola/);
+  assert.equal((await order([{ productId: 'cake-2', variantId: 'size-g', quantity: 5 }])).status, 201, 'tamanho sem controle');
+  assert.equal((await order([{ productId: 'cake-1', quantity: 9 }], 'store-2')).status, 201, 'outra loja sem controle');
+
+  // Pendente não baixa; aprovar baixa (só esta loja e este item); cancelar devolve.
+  const created = await order([{ productId: 'cake-1', quantity: 2 }]);
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  assert.equal(env.DB.productStock.find((row) => row.product_id === 'cake-1').quantity, 3);
+  assert.equal((await api(`/api/admin/orders/${id}/approve`, { method: 'POST', body: {} })).status, 200);
+  assert.equal(env.DB.productStock.find((row) => row.product_id === 'cake-1').quantity, 1);
+  assert.equal((await order([{ productId: 'cake-1', quantity: 2 }])).status, 409, 'agora só resta 1');
+  assert.equal((await api(`/api/admin/orders/${id}/cancel`, { method: 'POST' })).status, 200);
+  assert.equal(env.DB.productStock.find((row) => row.product_id === 'cake-1').quantity, 3, 'cancelar devolve');
+
+  // Lançar pelo painel também baixa (já nasce aprovado) e nunca deixa negativo.
+  const panel = await api('/api/admin/orders', {
+    method: 'POST',
+    body: { unitId: 'store-1', customerName: 'Bia', customerPhone: '41999990002', fulfillment: 'pickup', items: [{ productId: 'cake-1', quantity: 3 }] },
+  });
+  assert.equal(panel.status, 201);
+  const panelOrder = await panel.json();
+  assert.equal(env.DB.productStock.find((row) => row.product_id === 'cake-1').quantity, 0);
+
+  // Uma contagem nova depois da aprovação: cancelar não devolve (a contagem já considerou o que saiu).
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  assert.equal((await save([{ productId: 'cake-1', quantity: 5 }])).status, 200);
+  assert.equal((await api(`/api/admin/orders/${panelOrder.id}/cancel`, { method: 'POST' })).status, 200);
+  assert.equal(env.DB.productStock.find((row) => row.product_id === 'cake-1').quantity, 5);
+
+  // null tira o controle.
+  assert.equal((await save([{ productId: 'cake-1', quantity: null }])).status, 200);
+  assert.equal(env.DB.productStock.some((row) => row.product_id === 'cake-1'), false);
+  assert.equal((await order([{ productId: 'cake-1', quantity: 50 }])).status, 201);
+});
+
+test('stock rules: scheduled orders never touch the stock, and the messages offer a date when the agenda is on', async () => {
+  const { stockRows, stockShortage, stockShortageMessage, takeStockStatements, returnStockStatements } = await import('../cloudflare/stock.mjs');
+  const items = JSON.stringify([
+    { productId: 'a', name: 'Bolo', quantity: 2 },
+    { productId: 'b', variantId: 'm', name: 'Torta · Média', quantity: 1 },
+  ]);
+  assert.deepEqual(stockRows(items).map((row) => [row.productId, row.variantId, row.quantity]), [['a', '', 2], ['b', 'm', 1]]);
+  const env = { DB: { prepare: () => ({ bind: () => ({}) }) } };
+  assert.equal(takeStockStatements(env, { id: 'o', unit_id: 'u', items, scheduled_date: '2026-12-20' }, 1).length, 0);
+  assert.equal(returnStockStatements(env, { id: 'o', unit_id: 'u', items, scheduled_date: '2026-12-20' }, 1, 2).length, 0);
+  assert.equal(takeStockStatements(env, { id: 'o', unit_id: 'u', items, scheduled_date: null }, 1).length, 2);
+  const stock = new Map([['a', 5], ['b|m', 0]]);
+  assert.deepEqual(stockShortage(stock, JSON.parse(items)), { key: 'b|m', name: 'Torta · Média', available: 0 });
+  assert.equal(stockShortage(new Map(), JSON.parse(items)), null, 'sem controle');
+  assert.equal(stockShortageMessage({ name: 'Torta', available: 0 }, true), '"Torta" acabou para hoje. Escolha uma data para encomendar.');
+  assert.equal(stockShortageMessage({ name: 'Bolo', available: 1 }, true), 'Só resta 1 de "Bolo" para hoje. Diminua a quantidade ou escolha uma data para encomendar.');
 });

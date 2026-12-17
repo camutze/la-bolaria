@@ -247,6 +247,7 @@ function applyMenu(menu) {
   renderProductUnitOptions(productForm ? readProductUnits(productForm) || [] : []);
   renderProductList();
   renderUnitList();
+  renderStockList();
   admin$('#empty-catalog').classList.toggle('hidden', adminState.products.length > 0);
 }
 

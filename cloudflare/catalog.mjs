@@ -4,6 +4,7 @@ import { publicNotice, readNotice } from './notice.mjs';
 import { loadCurrentPromotions, publicPromotion } from './promotions.mjs';
 import { MAX_LEAD_TIME_HOURS, normalizeScheduleConfig, publicScheduleConfig } from './schedule.mjs';
 import { parseLinkOrder } from './units.mjs';
+import { groupStockByUnit } from './stock.mjs';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -159,7 +160,7 @@ export function groupVariants(rows) {
 }
 
 export async function getMenu(env, apiOrigin) {
-  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult, notice] = await Promise.all([
+  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult, notice, stockResult] = await Promise.all([
     env.DB.prepare('SELECT id, name, icon, color, description, position FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, review_url, link_order, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
@@ -167,7 +168,9 @@ export async function getMenu(env, apiOrigin) {
     loadCurrentPromotions(env),
     env.DB.prepare('SELECT product_id, unit_id FROM product_units ORDER BY product_id, unit_id').all(),
     readNotice(env),
+    env.DB.prepare('SELECT unit_id, product_id, variant_id, quantity FROM product_stock').all(),
   ]);
+  const stockByUnit = groupStockByUnit(stockResult.results);
   const variantsByProduct = groupVariants(variantResult.results);
   const unitsByProduct = groupProductUnits(productUnitResult.results);
   return {
@@ -208,6 +211,8 @@ export async function getMenu(env, apiOrigin) {
         deliveryFeeCents: row.delivery_fee_cents ?? null,
         // Agenda de encomendas sem os limites de vagas.
         agenda: publicScheduleConfig(normalizeScheduleConfig(row.schedule_config)),
+        // Estoque de pronta entrega ("produto" ou "produto|tamanho" → quantidade); sem a chave = sem controle.
+        estoque: stockByUnit.get(row.id) || {},
       };
     }),
     // Descontos automáticos ativos e não encerrados. O cardápio decide, pelo relógio de Brasília,

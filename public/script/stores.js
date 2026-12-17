@@ -1,45 +1,74 @@
-// Página inicial: apresenta as lojas franqueadas de Curitiba e lista as lojas cadastradas.
-// O login do painel fica em /pages/admin (botão "Área do franqueado").
+// Página inicial: o cliente escolhe a loja no topo (cartões com "Fazer pedido" e "Links da loja");
+// a apresentação das lojas franqueadas fica embaixo. O login do painel fica em /pages/admin.
 const storesContainer = document.getElementById('store-list');
 
-function renderStores(units) {
+const WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/** A loja abre hoje? Dias fechados e datas bloqueadas da agenda, no dia de Brasília (como o cardápio). */
+function storeOpenToday(unit, now = Date.now()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
+  const agenda = unit?.agenda || {};
+  const closed = Array.isArray(agenda.closedWeekdays) ? agenda.closedWeekdays : [];
+  const blocked = Array.isArray(agenda.blockedDates) ? agenda.blockedDates : [];
+  return !closed.includes(WEEKDAYS[parts.weekday]) && !blocked.includes(`${parts.year}-${parts.month}-${parts.day}`);
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function storeCard(unit, now) {
+  const card = element('article', 'store-card w-full max-w-md rounded-[1.75rem] bg-white p-6 shadow-xl shadow-bolaria-forest/15 ring-1 ring-white/70 sm:p-7');
+  const head = element('div', 'flex items-center gap-4');
+  const logo = element('img', 'h-14 w-14 shrink-0 rounded-full bg-white p-0.5 shadow-md ring-2 ring-bolaria-sage/30');
+  logo.src = '../src/logo.png';
+  logo.alt = '';
+  logo.width = 56;
+  logo.height = 56;
+  const title = element('div', 'min-w-0');
+  title.append(
+    element('p', 'text-[11px] font-bold uppercase tracking-[0.18em] text-bolaria-olive', 'La Bolaria'),
+    element('h2', 'truncate font-serif text-2xl font-semibold text-bolaria-oliveDark sm:text-3xl', unit.nome),
+  );
+  head.append(logo, title);
+
+  const open = storeOpenToday(unit, now);
+  const status = element('p', `store-status mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${open ? 'store-status--open' : 'store-status--closed'}`);
+  status.append(element('span', 'h-2 w-2 rounded-full bg-current'), document.createTextNode(
+    open ? 'Aberta hoje' : unit.agenda?.enabled ? 'Fechada hoje · aceita encomendas' : 'Fechada hoje',
+  ));
+
+  const actions = element('div', 'mt-5 grid gap-2 sm:grid-cols-2');
+  const order = element('a', 'inline-flex items-center justify-center gap-2 rounded-full bg-bolaria-gold px-5 py-3 text-sm font-bold text-bolaria-oliveDark shadow-md shadow-bolaria-gold/40 transition hover:-translate-y-0.5 hover:bg-[#EBC377] focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50', '🛒 Fazer pedido');
+  order.href = `/pages/cardapio?unidade=${encodeURIComponent(unit.id)}`;
+  order.setAttribute('aria-label', `Fazer pedido na loja ${unit.nome}`);
+  const links = element('a', 'inline-flex items-center justify-center gap-2 rounded-full border border-bolaria-sage/60 bg-white px-5 py-3 text-sm font-bold text-bolaria-oliveDark transition hover:bg-bolaria-sageLight focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50', 'Links da loja ↗');
+  links.href = `/${encodeURIComponent(unit.slug)}`;
+  links.setAttribute('aria-label', `Links e contatos da loja ${unit.nome}`);
+  actions.append(order, links);
+
+  card.append(head, status, actions);
+  return card;
+}
+
+function renderStores(units, now = Date.now()) {
   storesContainer.replaceChildren();
-  const stores = units.filter((unit) => typeof unit.nome === 'string' && typeof unit.slug === 'string');
+  const stores = units.filter((unit) => typeof unit.nome === 'string' && typeof unit.slug === 'string' && typeof unit.id === 'string');
   if (!stores.length) {
-    const empty = document.createElement('div');
-    empty.className = 'rounded-3xl border border-dashed border-bolaria-sage/50 bg-white/75 px-6 py-9 text-center sm:col-span-2';
-    const title = document.createElement('p');
-    title.className = 'font-serif text-xl font-semibold text-bolaria-oliveDark';
-    title.textContent = 'Em breve, uma loja pertinho de você';
-    const message = document.createElement('p');
-    message.className = 'mt-2 text-sm text-bolaria-forest/65';
-    message.textContent = 'As lojas cadastradas aparecerão aqui para você escolher.';
-    empty.append(title, message);
+    const empty = element('div', 'w-full max-w-md rounded-[1.75rem] bg-white/95 px-6 py-9 text-center shadow-xl shadow-bolaria-forest/15');
+    empty.append(
+      element('p', 'font-serif text-xl font-semibold text-bolaria-oliveDark', 'Em breve, uma loja pertinho de você'),
+      element('p', 'mt-2 text-sm text-bolaria-forest/65', 'As lojas cadastradas aparecerão aqui para você escolher.'),
+    );
     storesContainer.appendChild(empty);
     return;
   }
-
-  for (const unit of stores) {
-    const link = document.createElement('a');
-    link.href = `/${encodeURIComponent(unit.slug)}`;
-    link.setAttribute('aria-label', `Visitar ${unit.nome}`);
-    link.className = 'group flex min-h-24 items-center justify-between gap-4 rounded-3xl bg-white px-5 py-5 text-left shadow-sm ring-1 ring-bolaria-sage/20 transition hover:-translate-y-0.5 hover:bg-bolaria-sageLight hover:shadow-md focus:outline-none focus:ring-4 focus:ring-bolaria-sage/40';
-    const copy = document.createElement('span');
-    copy.className = 'flex min-w-0 flex-col';
-    const name = document.createElement('span');
-    name.className = 'truncate font-serif text-xl font-semibold text-bolaria-oliveDark sm:text-2xl';
-    name.textContent = unit.nome;
-    const label = document.createElement('span');
-    label.className = 'mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-bolaria-olive/75';
-    label.textContent = 'Ver loja e cardápio';
-    copy.append(name, label);
-    const arrow = document.createElement('span');
-    arrow.className = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bolaria-creamWarm text-lg text-bolaria-oliveDark transition group-hover:translate-x-0.5 group-hover:bg-bolaria-gold';
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '↗';
-    link.append(copy, arrow);
-    storesContainer.appendChild(link);
-  }
+  for (const unit of stores) storesContainer.appendChild(storeCard(unit, now));
 }
 
 async function loadStores() {
@@ -55,9 +84,8 @@ async function loadStores() {
     window.labolariaAviso?.mostrar({ pagina: 'inicio', notice: menu.notice, promotions: menu.promotions });
   } catch (error) {
     console.error('Não foi possível carregar as lojas.', error);
-    const message = document.createElement('p');
-    message.className = 'rounded-2xl bg-red-50 px-5 py-6 text-center text-sm text-red-800 ring-1 ring-red-200 sm:col-span-2';
-    message.textContent = 'Não foi possível carregar as lojas. Tente novamente mais tarde.';
+    const message = element('p', 'w-full max-w-md rounded-[1.75rem] bg-red-50 px-5 py-6 text-center text-sm text-red-800 ring-1 ring-red-200',
+      'Não foi possível carregar as lojas. Tente novamente mais tarde.');
     storesContainer.replaceChildren(message);
   } finally {
     clearTimeout(timeout);
