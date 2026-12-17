@@ -65,29 +65,61 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ## Implementar
 
-### I11. "🔄 Sincronizar com o Google Planilhas": planilha do cardápio (M, sem migration)
+### I13. Estoque direto na lista de produtos: zerado = "Esgotado", com "Sem controle" e "Somente agendado" (M a G, migration 0030)
 
-**Ideia do usuário (17/12/2026):** abrir e editar a planilha do cardápio no Google Planilhas, sem baixar arquivo. **Respostas (17/12/2026):**
-- direto no Drive, com a conta Google já conectada no painel; **só a conta da loja** abre (sem compartilhar com outros e-mails);
-- **um botão só, "🔄 Sincronizar"**, em vez de "Abrir" e "Importar" separados;
-- **uma cópia de histórico**, a "anterior", e ao lado do Sincronizar o botão **"↩️ Voltar à anterior"**; **na primeira sincronização, a anterior é uma cópia igual à atual**;
-- nada é automático: toda mudança no cardápio passa pela conferência "de → para" e pelo OK, como na importação de hoje (segurança contra erro de digitação; o estoque muda a cada aprovação e não pode ser "devolvido" pela planilha).
+**Decisão do usuário (17/12/2026):** desistiu de sincronizar o cardápio com o Google; **toda alteração é feita direto pelo site**. Cada produto (ou tamanho), **se zerado, fica fora de estoque**, e há **duas caixas para marcar: "Sem controle" e "Somente agendado"**. Respostas:
+- zerado: aparece **"Esgotado"**, apagado, **sem poder pedir nem agendar**;
+- o estoque e as duas caixas ficam **na lista de produtos** da aba Cardápio (salvam na hora); a tela "📦 Estoque de hoje" deixa de existir;
+- **estoque por loja**; as duas caixas valem **para o produto em todas as lojas**;
+- **sai a planilha do cardápio** (Baixar e Importar): sai a seção "📊 Preços pela planilha".
 
-**Como funciona para a loja**
-- **1ª vez:** "Sincronizar" cria a planilha "La Bolaria · Cardápio" (link fixo, que dá para salvar nos favoritos) e a "La Bolaria · Cardápio (anterior)", iguais, na pasta "La Bolaria · Planilhas", e abre a atual numa aba nova.
-- **Depois:** edita-se a planilha no Google; "Sincronizar" lê a atual e, se houver diferenças com o painel, mostra a conferência "de → para". Com o OK: (1) aplica no cardápio; (2) copia para a "anterior" o que a atual tinha **antes** destas mudanças (o cardápio como estava); (3) reescreve a atual com o cardápio de agora (com o estoque já descontado pelos pedidos). Sem diferenças, só faz o passo 3 (a planilha fica em dia) e abre o link.
-- **"↩️ Voltar à anterior"** (com a data dela, ex.: "anterior · 17/12 14:32"): lê a anterior, mostra a conferência "de → para" do que voltaria (preço, venda e estoque) e, com o OK, aplica; a anterior e a atual trocam de conteúdo (dá para desfazer o "voltar" com o mesmo botão). Avisa que o estoque volta ao número da anterior (pedidos aprovados depois disso não são descontados de novo): por padrão, a volta **não mexe no estoque** e há uma caixa "Voltar também o estoque" desmarcada.
-- Mudanças feitas no painel depois da última sincronização: a conferência mostra cada linha da planilha que está diferente do painel; para não desfazer sem querer uma mudança do painel, a linha avisa "mudou no painel depois da última sincronização" (compara com a anterior) e vem **desmarcada**.
+Isso substitui parte do I10 (seletor "Venda" de 3 opções e a planilha com Venda e estoque) e a regra do estoque de 17/12/2026 ("com 0 vira encomenda"). Em produção (conferido em 17/12/2026): nenhum produto ou tamanho indisponível ou só agendado, e nenhum estoque lançado; a migração não muda nada para o cliente.
 
-**Plano técnico**
-1. **API do Google Sheets** (gratuita), no lugar de upload e export de .xlsx: escreve valores, formatação (fundo amarelo nas colunas editáveis, "—" cinza, cabeçalho fixo, filtro, largura), a lista de 3 opções da Venda (`setDataValidation`) e lê os valores (`values.get`, sem formatação). O escopo `drive.file` já dá acesso às planilhas criadas pelo site. **Passo do usuário (uma vez):** ativar a "Google Sheets API" no Google Cloud do projeto `la-bolaria-517803` (anotar no IMPLANTACAO, passo 11).
-2. **Worker** (`cloudflare/google-sheets.mjs`, novo): `POST /api/admin/google/sheets/menu/read` (lê atual e anterior → linhas), `PUT …/menu {rows, keepPrevious}` (reescreve a atual; com `keepPrevious`, copia antes a atual para a anterior) e `POST …/menu/swap`. As planilhas são criadas na 1ª chamada (Drive `files.create` com `mimeType` de planilha, na pasta achada como a de backups em `drive-backup.mjs`). Ids e datas em `admin_settings.google_sheets` (`{menu: {currentId, previousId, syncedAt, previousAt}, sales: {…}}`); arquivo apagado no Drive (404) é recriado. O Worker só repassa JSON (CPU baixa; até cerca de 8 subrequisições). Erros 401 e 403 do Google voltam como 502.
-3. **Painel** (`catalog-sheet.js`): as linhas continuam vindo de `menuSheetWorkbook` e voltam por `planMenuSheetImport` (o mesmo código do .xlsx, então as regras não divergem); a aplicação continua `POST /api/admin/catalog/prices`. Botões em "📊 Preços pela planilha": "🔄 Sincronizar com o Google Planilhas" e "↩️ Voltar à anterior · <data>" (escondido antes da 1ª vez). "Baixar planilha" e "Importar planilha" (.xlsx/.csv) continuam. Sem o Google conectado (ou com `token_error`), os botões do Google ficam desabilitados com a dica "Conecte o Google em Lojas e backup".
-4. Testes com `fetch` simulado do Google (1ª sincronização com cópia igual, sincronizar com e sem mudanças, voltar e trocar, 404 recria, sem conexão), AGENTS ("Google Drive e Agenda" e "Planilha do cardápio"), Ajuda (cena `planilha` e texto) e manual.
+**Regras**
+| Caixas | O que o cliente vê | Pedido |
+|---|---|---|
+| ☑ Sem controle | Como hoje, sem limite | "O quanto antes" ou agendado |
+| ☐ Sem controle, estoque > 0 | "Últimas 3", "Última!" (até 3) | Até a quantidade, em qualquer pedido (imediato ou agendado); a aprovação desconta e o cancelamento devolve |
+| ☐ Sem controle, estoque 0 ou vazio | **"Esgotado"**, apagado, sem botão | Não dá para pedir |
+| ☑ Somente agendado | "Sob encomenda" | Só com data e horário; o estoque não vale (o campo fica desabilitado) |
 
-### I12. Mais vendidos no Google Planilhas, com gráficos (M, sem migration; depois do I11, que cria a base)
+**Decisões tomadas por padrão (confirmar):**
+- **Produto novo** nasce com "Sem controle" **desmarcado** e estoque 0 em todas as lojas: aparece "Esgotado" até alguém lançar o estoque. O formulário avisa.
+- Os produtos que **já existem** começam com **"Sem controle" marcado** (nada muda no dia da publicação).
+- O estoque passa a valer **também para pedidos agendados** de itens com controle: antes só valia para "o quanto antes", e as encomendas não mexiam no estoque. O que é feito para o dia é marcado "Somente agendado".
+- **Não há mais "Fora do cardápio".** Para tirar um produto de vez, use "Excluir"; para tirar por um tempo, desmarque "Sem controle" e deixe o estoque em 0 ("Esgotado").
 
-**Ideia do usuário (17/12/2026):** o mesmo da planilha do cardápio para os Mais vendidos, com gráficos. **Respostas (17/12/2026):** o conteúdo é **o que está na tela** (período e loja escolhidos); **todos os gráficos, muito bem feitos**; os gráficos ficam **no Google, sincronizados**, com o mesmo "🔄 Sincronizar" e "↩️ Voltar à anterior" (o "Baixar planilha" .xlsx continua só com as tabelas).
+**Plano**
+1. **Migration 0030:** `products.track_stock` e `product_variants.track_stock` (`INTEGER NOT NULL DEFAULT 0`, 0 = sem controle). Os existentes ficam com 0 (sem controle). Por segurança, um `available = 0` vira `available = 1, track_stock = 1` sem estoque, ou seja, "Esgotado". A coluna `available` fica sem uso: sai numa migration futura, depois do deploy. Backup **versão 13** (aceita da 1 à 12; nas antigas, `track_stock` = 0).
+2. **Worker** (`stock.mjs`, `catalog.mjs`, `orders.mjs`):
+   - o `/api/menu` leva `controlaEstoque` no produto e no tamanho; no `unit.estoque`, um item com controle e sem linha vale 0;
+   - `prepareOrder` recusa (409, `stock: 'short'`) a quantidade acima do estoque de qualquer pedido com item controlado, imediato ou agendado, exceto "Somente agendado";
+   - a aprovação (e o "Lançar pedido") desconta, e o cancelamento devolve, em qualquer pedido. Continua no mesmo `batch` e com a mesma condição do `status_updated_at`;
+   - `PATCH /api/admin/products/<id>/stock-flags {variantId?, trackStock?, madeToOrder?}` substitui o `…/availability`. O `PUT /api/admin/stock` continua, para gravar uma linha por vez;
+   - produto novo: `track_stock = 1` no produto e nos tamanhos;
+   - **removidos:** `POST /api/admin/catalog/prices`, `SALE_MODES` e o `…/availability`.
+3. **Painel:**
+   - **Lista de produtos** (`catalog.js`), com a loja escolhida nos botões de loja que já existem (com uma loja só, ela já vem escolhida):
+     - cada produto (ou cada tamanho, numa sublinha) tem o campo do estoque e as caixas ☐ Sem controle e ☐ Somente agendado;
+     - salva ao sair do campo ou ao marcar, com o aviso "Bolo de Cenoura · Médio: 3 na Hauer.";
+     - em "Todas as lojas", o campo dá lugar a "escolha a loja para o estoque";
+     - selo vermelho "Esgotado" quando o estoque é 0;
+     - filtro "Só os esgotados".
+   - **Formulário do produto:** as duas caixas no produto e em cada tamanho, no lugar do seletor "Venda". A antecedência aparece com "Somente agendado".
+   - **Removidos:** `catalog-sheet.js` e a seção da planilha, `stock.js` e a tela "Estoque de hoje", e o seletor Venda (`saleSelectHtml` e o resto). O `sheets.js` continua (fechamento de caixa e Mais vendidos).
+4. **Cardápio** (`cardapio.js`):
+   - **"Esgotado"** no card e na janela: foto apagada, sem "Adicionar". Num tamanho esgotado, o botão do tamanho fica desabilitado com "Esgotado". Com todos os tamanhos esgotados, o card inteiro fica esgotado;
+   - **saem:** "Acabou hoje · encomende", "Só encomenda" por estoque, o `overStockEntries` e o caminho "passar do estoque vira encomenda";
+   - `canIncrease` respeita o estoque sempre; o 409 do Worker atualiza a tela (`applyStockShortage`, como hoje).
+5. **Testes:**
+   - Worker: migração dos valores, pedido imediato e agendado com estoque, "Somente agendado" sem estoque, aprovação desconta e cancelamento devolve no agendado, produto novo controlado, backup v13 e v12, rotas removidas dão 404;
+   - painel: lista com campos e caixas, sem loja, salvar na hora, filtro de esgotados;
+   - cardápio: Esgotado no card, no tamanho e na janela, limite da sacola.
+6. **Documentação:** AGENTS ("Estoque de pronta entrega", "Venda", "Planilha do cardápio" saem ou mudam), Ajuda (o passo a passo do estoque e do produto, a pergunta "Acabou um produto", o tutorial da planilha sai, as cenas `produto-lista` e `produto-form`, a cena `planilha` e a imagem dela saem), manual (seções 7.4, 7.6 e 8) e a política de privacidade (sem mudança). Publicar: backup, migration 0030 e depois o deploy.
+
+### I12. Mais vendidos no Google Planilhas, com gráficos (M a G, sem migration; depois do I13)
+
+**Ideia do usuário (17/12/2026):** a planilha dos Mais vendidos no Google Planilhas, com gráficos. É **a única planilha sincronizada com o Google** (o cardápio não: decisão de 17/12/2026, ver I13). O sentido é **só do sistema para o Google**: nada volta da planilha para o sistema. **Respostas (17/12/2026):** o conteúdo é **o que está na tela** (período e loja escolhidos); **todos os gráficos, muito bem feitos**; "🔄 Sincronizar" e "↩️ Voltar à anterior", com **uma cópia de histórico** (na 1ª vez, igual à atual); o "Baixar planilha" (.xlsx) continua só com as tabelas.
 
 **Como funciona:** "🔄 Sincronizar com o Google Planilhas" na aba Vendas reescreve "La Bolaria · Mais vendidos" com o período e a loja da tela (o título diz qual, ex.: "Dezembro de 2026 · Todas as lojas") e abre o link fixo. A seleção anterior fica na "(anterior)"; "↩️ Voltar à anterior" troca as duas (só leitura: não mexe em nada do sistema). Na 1ª vez, a anterior é igual à atual.
 
@@ -101,8 +133,8 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 **Plano técnico**
 1. `GET /api/admin/reports/sales` passa a devolver também `daily` (por `sale_date`), `byCategory` (categoria atual do produto; produto apagado = "Sem categoria") e `byUnit`, a partir de `product_sales` (que já tem dia e loja). O ranking e o zeramento não mudam.
-2. Mesmo `cloudflare/google-sheets.mjs` do I11: `PUT /api/admin/google/sheets/sales {title, tabs, charts}` e `…/sales/swap`. Os gráficos são recriados a cada sincronização (`deleteEmbeddedObject` e `addChart`, `BASIC_CHART` para barras, linha e combinado, `PIE_CHART` com buraco para a rosca), apontando para as abas de dados.
-3. Painel (`sales.js`): monta as abas a partir do relatório da tela; botões ao lado de "Baixar planilha". Testes do Worker (novas somas, pedidos ao Sheets simulado, gráficos por tipo, com e sem várias lojas), AGENTS ("Mais vendidos"), Ajuda (nova cena, com dados fictícios) e manual.
+2. **Google Sheets API** (gratuita; o escopo `drive.file` já dá acesso às planilhas criadas pelo site). **Passo do usuário (uma vez):** ativar a "Google Sheets API" no Google Cloud do projeto `la-bolaria-517803` (anotar no IMPLANTACAO, passo 11). Arquivo novo `cloudflare/google-sheets.mjs`: na 1ª vez cria "La Bolaria · Mais vendidos" e a "(anterior)" na pasta "La Bolaria · Planilhas" (achada como a de backups, em `drive-backup.mjs`); guarda ids e datas em `admin_settings.google_sheets` (arquivo apagado no Drive, 404, é recriado); `PUT /api/admin/google/sheets/sales {title, tabs, charts}` (copia a atual para a anterior e reescreve a atual) e `POST …/sales/swap` (troca as duas). Erros 401 e 403 do Google voltam como 502; até cerca de 8 subrequisições; o Worker só repassa JSON. Os gráficos são recriados a cada sincronização (`deleteEmbeddedObject` e `addChart`, `BASIC_CHART` para barras, linha e combinado, `PIE_CHART` com buraco para a rosca), apontando para as abas de dados.
+3. Painel (`sales.js`): monta as abas a partir do relatório da tela; botões "🔄 Sincronizar com o Google Planilhas" e "↩️ Voltar à anterior · <data e seleção>" ao lado de "Baixar planilha"; sem o Google conectado, desabilitados com a dica "Conecte o Google em Lojas e backup". Testes do Worker (novas somas, pedidos ao Sheets simulado, gráficos por tipo, com e sem várias lojas), AGENTS ("Mais vendidos"), Ajuda (nova cena, com dados fictícios) e manual.
 
 ## Futuros
 
