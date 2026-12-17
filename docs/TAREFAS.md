@@ -65,18 +65,44 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ## Implementar
 
-### I11. "Abrir no Google Planilhas" e "Importar do Google Planilhas" (M, sem migration)
+### I11. "🔄 Sincronizar com o Google Planilhas": planilha do cardápio (M, sem migration)
 
-**Ideia do usuário (17/12/2026):** ao lado de "Baixar planilha", um botão para abrir no Google Planilhas. **Respostas (17/12/2026):** direto no Drive, usando a conta Google já conectada no painel, e o caminho de volta também é direto, sem baixar arquivo; **guardar as últimas 5** planilhas; **só a conta da loja** abre (sem compartilhar com outros e-mails). Gratuito. É o próximo item (o usuário pôs antes dos motoboys).
+**Ideia do usuário (17/12/2026):** abrir e editar a planilha do cardápio no Google Planilhas, sem baixar arquivo. **Respostas (17/12/2026):**
+- direto no Drive, com a conta Google já conectada no painel; **só a conta da loja** abre (sem compartilhar com outros e-mails);
+- **um botão só, "🔄 Sincronizar"**, em vez de "Abrir" e "Importar" separados;
+- **uma cópia de histórico**, a "anterior", e ao lado do Sincronizar o botão **"↩️ Voltar à anterior"**; **na primeira sincronização, a anterior é uma cópia igual à atual**;
+- nada é automático: toda mudança no cardápio passa pela conferência "de → para" e pelo OK, como na importação de hoje (segurança contra erro de digitação; o estoque muda a cada aprovação e não pode ser "devolvido" pela planilha).
 
-**Plano** (as colunas são as do I10: Venda e uma coluna de estoque por loja)
-1. **Criar** (`POST /api/admin/google/menu-sheet`, corpo: o mesmo .xlsx do "Baixar planilha", até 5 MB): o Worker envia ao Drive convertendo em Planilha Google (upload multipart com `mimeType: application/vnd.google-apps.spreadsheet`), na pasta "La Bolaria · Planilhas" (criada pelo site; achada como a de backups, em `drive-backup.mjs`), com o nome `Cardápio AAAA-MM-DD HHhMM` (Brasília). Guarda a lista em `admin_settings.menu_sheet` (`{files: [{id, name, createdAt, importedAt}]}`, a mais nova primeiro) e devolve o link (`webViewLink`), que o painel abre numa aba nova.
-2. **Guardar as últimas 5:** ao criar a 6ª, a mais antiga vai para a lixeira do Drive (`trashed: true`, como a rotação dos backups) e sai da lista. Arquivo que sumiu do Drive (404) só sai da lista.
-3. **Aviso antes de criar:** se a mais nova foi alterada depois de criada (`modifiedTime` > `createdAt` + 1 min) e não foi importada depois disso, o painel pergunta: "A planilha de <data> tem mudanças que não foram importadas. Importar antes?" (Importar / Criar mesmo assim / Cancelar).
-4. **Importar** (`GET /api/admin/google/menu-sheet?id=<id>`, padrão: a mais nova): o Worker exporta como .xlsx (`files/<id>/export`) e devolve os bytes; o navegador usa a mesma importação de hoje (`readXlsx`, `planMenuSheetImport`, revisão "de → para" e OK). Depois de aplicar, `POST …/menu-sheet/imported {id}` grava `importedAt`. Um seletor mostra as 5 (data e "importada" ou "com mudanças"), para importar uma mais antiga se precisar.
-5. **Botões** em "📊 Preços pela planilha": "🟩 Abrir no Google Planilhas" e "📥 Importar do Google". Sem o Google conectado (ou com `token_error`), ficam desabilitados, com a dica "Conecte o Google em Lojas e backup".
-6. **Cuidados:** escopo `drive.file` já basta (os arquivos são criados pelo site; nada muda na tela de consentimento); erros 401 e 403 do Google voltam como 502; no máximo cerca de 6 subrequisições por chamada (token, pasta, upload, lixeira); o Worker só repassa bytes (CPU baixa). **Conferir no teste real** se o Google mantém a lista da coluna Venda (validação de dados) e o fundo amarelo na conversão; se não mantiver, a importação aceita o texto digitado do mesmo jeito.
-7. Testes com `fetch` simulado do Drive (criar, girar a 6ª, 404, exportar, aviso de mudanças), AGENTS ("Google Drive e Agenda" e "Planilha do cardápio"), Ajuda (cena `planilha`) e manual.
+**Como funciona para a loja**
+- **1ª vez:** "Sincronizar" cria a planilha "La Bolaria · Cardápio" (link fixo, que dá para salvar nos favoritos) e a "La Bolaria · Cardápio (anterior)", iguais, na pasta "La Bolaria · Planilhas", e abre a atual numa aba nova.
+- **Depois:** edita-se a planilha no Google; "Sincronizar" lê a atual e, se houver diferenças com o painel, mostra a conferência "de → para". Com o OK: (1) aplica no cardápio; (2) copia para a "anterior" o que a atual tinha **antes** destas mudanças (o cardápio como estava); (3) reescreve a atual com o cardápio de agora (com o estoque já descontado pelos pedidos). Sem diferenças, só faz o passo 3 (a planilha fica em dia) e abre o link.
+- **"↩️ Voltar à anterior"** (com a data dela, ex.: "anterior · 17/12 14:32"): lê a anterior, mostra a conferência "de → para" do que voltaria (preço, venda e estoque) e, com o OK, aplica; a anterior e a atual trocam de conteúdo (dá para desfazer o "voltar" com o mesmo botão). Avisa que o estoque volta ao número da anterior (pedidos aprovados depois disso não são descontados de novo): por padrão, a volta **não mexe no estoque** e há uma caixa "Voltar também o estoque" desmarcada.
+- Mudanças feitas no painel depois da última sincronização: a conferência mostra cada linha da planilha que está diferente do painel; para não desfazer sem querer uma mudança do painel, a linha avisa "mudou no painel depois da última sincronização" (compara com a anterior) e vem **desmarcada**.
+
+**Plano técnico**
+1. **API do Google Sheets** (gratuita), no lugar de upload e export de .xlsx: escreve valores, formatação (fundo amarelo nas colunas editáveis, "—" cinza, cabeçalho fixo, filtro, largura), a lista de 3 opções da Venda (`setDataValidation`) e lê os valores (`values.get`, sem formatação). O escopo `drive.file` já dá acesso às planilhas criadas pelo site. **Passo do usuário (uma vez):** ativar a "Google Sheets API" no Google Cloud do projeto `la-bolaria-517803` (anotar no IMPLANTACAO, passo 11).
+2. **Worker** (`cloudflare/google-sheets.mjs`, novo): `POST /api/admin/google/sheets/menu/read` (lê atual e anterior → linhas), `PUT …/menu {rows, keepPrevious}` (reescreve a atual; com `keepPrevious`, copia antes a atual para a anterior) e `POST …/menu/swap`. As planilhas são criadas na 1ª chamada (Drive `files.create` com `mimeType` de planilha, na pasta achada como a de backups em `drive-backup.mjs`). Ids e datas em `admin_settings.google_sheets` (`{menu: {currentId, previousId, syncedAt, previousAt}, sales: {…}}`); arquivo apagado no Drive (404) é recriado. O Worker só repassa JSON (CPU baixa; até cerca de 8 subrequisições). Erros 401 e 403 do Google voltam como 502.
+3. **Painel** (`catalog-sheet.js`): as linhas continuam vindo de `menuSheetWorkbook` e voltam por `planMenuSheetImport` (o mesmo código do .xlsx, então as regras não divergem); a aplicação continua `POST /api/admin/catalog/prices`. Botões em "📊 Preços pela planilha": "🔄 Sincronizar com o Google Planilhas" e "↩️ Voltar à anterior · <data>" (escondido antes da 1ª vez). "Baixar planilha" e "Importar planilha" (.xlsx/.csv) continuam. Sem o Google conectado (ou com `token_error`), os botões do Google ficam desabilitados com a dica "Conecte o Google em Lojas e backup".
+4. Testes com `fetch` simulado do Google (1ª sincronização com cópia igual, sincronizar com e sem mudanças, voltar e trocar, 404 recria, sem conexão), AGENTS ("Google Drive e Agenda" e "Planilha do cardápio"), Ajuda (cena `planilha` e texto) e manual.
+
+### I12. Mais vendidos no Google Planilhas, com gráficos (M, sem migration; depois do I11, que cria a base)
+
+**Ideia do usuário (17/12/2026):** o mesmo da planilha do cardápio para os Mais vendidos, com gráficos. **Respostas (17/12/2026):** o conteúdo é **o que está na tela** (período e loja escolhidos); **todos os gráficos, muito bem feitos**; os gráficos ficam **no Google, sincronizados**, com o mesmo "🔄 Sincronizar" e "↩️ Voltar à anterior" (o "Baixar planilha" .xlsx continua só com as tabelas).
+
+**Como funciona:** "🔄 Sincronizar com o Google Planilhas" na aba Vendas reescreve "La Bolaria · Mais vendidos" com o período e a loja da tela (o título diz qual, ex.: "Dezembro de 2026 · Todas as lojas") e abre o link fixo. A seleção anterior fica na "(anterior)"; "↩️ Voltar à anterior" troca as duas (só leitura: não mexe em nada do sistema). Na 1ª vez, a anterior é igual à atual.
+
+**Abas e gráficos** (cores da marca: oliva, dourado, sálvia; títulos, R$ nos eixos e rótulos de valor)
+- **Painel:** título, período e loja, e os números-resumo em cartões (receita, itens vendidos, produtos diferentes, média por dia, produto campeão); embaixo, os 4 gráficos:
+  1. **Top 10 produtos:** barras horizontais por quantidade, com a receita como rótulo;
+  2. **Vendas por dia:** linha da receita (eixo da esquerda) e colunas da quantidade (eixo da direita), um ponto por dia do período (no "Ano", por mês);
+  3. **Por categoria:** rosca com a parte de cada categoria na receita;
+  4. **Por loja:** barras de receita e quantidade por loja (só com "Todas as lojas"; com uma loja, o espaço mostra os tamanhos mais vendidos).
+- **Ranking** (a tabela de hoje, com tamanhos), **Por dia**, **Por categoria**, **Por loja** e **Parados no período**: as tabelas que alimentam os gráficos (com filtro e cabeçalho fixo).
+
+**Plano técnico**
+1. `GET /api/admin/reports/sales` passa a devolver também `daily` (por `sale_date`), `byCategory` (categoria atual do produto; produto apagado = "Sem categoria") e `byUnit`, a partir de `product_sales` (que já tem dia e loja). O ranking e o zeramento não mudam.
+2. Mesmo `cloudflare/google-sheets.mjs` do I11: `PUT /api/admin/google/sheets/sales {title, tabs, charts}` e `…/sales/swap`. Os gráficos são recriados a cada sincronização (`deleteEmbeddedObject` e `addChart`, `BASIC_CHART` para barras, linha e combinado, `PIE_CHART` com buraco para a rosca), apontando para as abas de dados.
+3. Painel (`sales.js`): monta as abas a partir do relatório da tela; botões ao lado de "Baixar planilha". Testes do Worker (novas somas, pedidos ao Sheets simulado, gráficos por tipo, com e sem várias lojas), AGENTS ("Mais vendidos"), Ajuda (nova cena, com dados fictícios) e manual.
 
 ## Futuros
 
