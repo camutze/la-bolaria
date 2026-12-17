@@ -1,10 +1,14 @@
-// Estoque de pronta entrega (migration 0028): quantidade por loja, produto e tamanho.
-// - Sem linha em product_stock = sem controle (como antes do estoque).
-// - Só pedidos "o quanto antes" (sem data) usam o estoque: o Worker recusa quantidade acima do que
-//   há (prepareOrder) e a aprovação baixa, no mesmo env.DB.batch, só se esta ação aprovou mesmo
-//   (como os Mais vendidos). Encomendas agendadas são feitas para a data e não mexem no estoque.
-// - Com 0, o item acabou para hoje: no cardápio vira encomenda (exige data) ou, com a agenda da loja
-//   desligada, fica "Esgotado".
+// Estoque (migrations 0028 e 0030, I13): quantidade por loja, produto e tamanho.
+// - Cada item (produto sem tamanhos, ou cada tamanho) tem "Sem controle" (track_stock = 0, sem
+//   limite) ou é controlado (track_stock = 1): aí a quantidade é a de product_stock daquela loja e,
+//   sem linha, 0 ("Esgotado": não dá para pedir nem agendar). "Somente agendado" (made_to_order, no
+//   produto ou no tamanho) ignora o estoque.
+// - Só existe linha para item controlado e não "Somente agendado": marcar "Sem controle" ou
+//   "Somente agendado" (ou tirar o tamanho) apaga as linhas dele (keepStockStatement). Assim a baixa
+//   e a devolução mexem só nas linhas que existem.
+// - Todo pedido (imediato ou agendado) respeita o estoque: o Worker recusa quantidade acima do que há
+//   (prepareOrder) e a aprovação baixa, no mesmo env.DB.batch, só se esta ação aprovou mesmo (como
+//   os Mais vendidos).
 // - Cancelar um pedido aprovado devolve a quantidade, a não ser que o estoque tenha sido contado de
 //   novo no painel depois da aprovação (counted_at): a contagem nova já considerou o que saiu.
 import { readJson, responseJson } from './http.mjs';
@@ -54,30 +58,29 @@ export function groupStockByUnit(rows) {
 }
 
 /**
- * Primeiro item do pedido imediato que passa do estoque: { key, name, available } ou null.
- * `snapshots` são os itens já recalculados do catálogo (nome com o tamanho).
+ * Primeiro item do pedido que passa do estoque: { key, name, available } ou null.
+ * `snapshots` são os itens já recalculados do catálogo (nome com o tamanho); `tracked` são as chaves
+ * controladas (sem "Sem controle" e sem "Somente agendado"), que sem linha valem 0.
  */
-export function stockShortage(stock, snapshots) {
+export function stockShortage(stock, snapshots, tracked) {
   for (const row of stockRows(snapshots)) {
-    const available = stock.get(stockKey(row.productId, row.variantId));
-    if (available !== undefined && row.quantity > available) {
-      return { key: stockKey(row.productId, row.variantId), name: row.name, available };
-    }
+    const key = stockKey(row.productId, row.variantId);
+    if (!tracked.has(key)) continue;
+    const available = stock.get(key) ?? 0;
+    if (row.quantity > available) return { key, name: row.name, available };
   }
   return null;
 }
 
-/** Mensagem para o cliente quando o pedido imediato passa do estoque. */
-export function stockShortageMessage(shortage, scheduleEnabled) {
-  const next = scheduleEnabled ? 'Escolha uma data para encomendar' : 'Tire da sacola ou diminua a quantidade';
+/** Mensagem para o cliente quando o pedido passa do estoque. */
+export function stockShortageMessage(shortage) {
   return shortage.available === 0
-    ? `"${shortage.name}" acabou para hoje. ${next}.`
-    : `Só ${shortage.available === 1 ? 'resta 1' : `restam ${shortage.available}`} de "${shortage.name}" para hoje. ${scheduleEnabled ? 'Diminua a quantidade ou escolha uma data para encomendar' : 'Diminua a quantidade'}.`;
+    ? `"${shortage.name}" esgotou. Tire da sacola para continuar.`
+    : `Só ${shortage.available === 1 ? 'resta 1' : `restam ${shortage.available}`} de "${shortage.name}". Diminua a quantidade.`;
 }
 
-/** Baixa o estoque de um pedido imediato que esta ação acabou de aprovar. Encomenda: nada. */
+/** Baixa o estoque de um pedido que esta ação acabou de aprovar (só as linhas que existem). */
 export function takeStockStatements(env, order, approvedAt) {
-  if (order.scheduled_date) return [];
   return stockRows(order.items).map((row) => env.DB.prepare(
     `UPDATE product_stock SET quantity = MAX(quantity - ?, 0)
      WHERE unit_id = ? AND product_id = ? AND variant_id = ?
@@ -86,11 +89,10 @@ export function takeStockStatements(env, order, approvedAt) {
 }
 
 /**
- * Devolve ao estoque um pedido imediato aprovado que esta ação acabou de cancelar, se o estoque não
- * foi contado de novo depois da aprovação.
+ * Devolve ao estoque um pedido aprovado que esta ação acabou de cancelar, se o estoque não foi
+ * contado de novo depois da aprovação.
  */
 export function returnStockStatements(env, order, approvedAt, cancelledAt) {
-  if (order.scheduled_date) return [];
   return stockRows(order.items).map((row) => env.DB.prepare(
     `UPDATE product_stock SET quantity = MIN(quantity + ?, ${MAX_STOCK_QUANTITY})
      WHERE unit_id = ? AND product_id = ? AND variant_id = ? AND counted_at < ?
@@ -98,16 +100,40 @@ export function returnStockStatements(env, order, approvedAt, cancelledAt) {
   ).bind(row.quantity, order.unit_id, row.productId, row.variantId, approvedAt, order.id, cancelledAt));
 }
 
-/** O pedido usa estoque? (Imediato e com algum item controlado.) Decide se o cache do cardápio cai. */
+/** O pedido pode ter mexido no estoque? Decide se o cache do cardápio cai. */
 export function touchesStock(order) {
-  return !order.scheduled_date && stockRows(order.items).length > 0;
+  return stockRows(order.items).length > 0;
+}
+
+/**
+ * Chaves controladas de um produto: as que podem ter estoque. "Somente agendado" no produto: nenhuma;
+ * com tamanhos, os tamanhos controlados e não "Somente agendado"; sem tamanhos, o produto, se
+ * controlado. `product` e `variants` são linhas do D1 (track_stock, made_to_order).
+ */
+export function trackedKeys(product, variants = []) {
+  if (product.made_to_order === 1) return [];
+  if (variants.length) {
+    return variants.filter((variant) => variant.track_stock === 1 && variant.made_to_order !== 1)
+      .map((variant) => stockKey(product.id, variant.id));
+  }
+  return product.track_stock === 1 ? [product.id] : [];
+}
+
+/** Apaga as linhas de estoque do produto que não são de um item controlado (em todas as lojas). */
+export function keepStockStatement(env, productId, keys) {
+  const variantIds = keys.map((key) => (key.includes('|') ? key.split('|')[1] : ''));
+  return variantIds.length
+    ? env.DB.prepare(`DELETE FROM product_stock WHERE product_id = ? AND variant_id NOT IN (${variantIds.map(() => '?').join(', ')})`)
+      .bind(productId, ...variantIds)
+    : env.DB.prepare('DELETE FROM product_stock WHERE product_id = ?').bind(productId);
 }
 
 /**
  * GET /api/admin/stock?unit=<id>: { items: [{ productId, variantId, quantity, countedAt }] }.
  * PUT /api/admin/stock { unitId, items: [{ productId, variantId?, quantity: número | null }] }:
- *   número grava a contagem (counted_at = agora); null tira o controle. Produto com tamanhos é
- *   controlado por tamanho. Tudo num batch; um item inválido recusa tudo.
+ *   número grava a contagem (counted_at = agora); null apaga a linha (item controlado sem linha vale
+ *   0). Produto com tamanhos é contado por tamanho; só item controlado. Tudo num batch; um item
+ *   inválido recusa tudo.
  */
 export async function handleStockAdmin(request, env, url, origin) {
   if (url.pathname !== '/api/admin/stock') return null;
@@ -138,7 +164,7 @@ export async function handleStockAdmin(request, env, url, origin) {
       || (item.variantId != null && (typeof item.variantId !== 'string' || !item.variantId || item.variantId.length > 100))
       || (item.quantity !== null && (!Number.isSafeInteger(item.quantity) || item.quantity < 0 || item.quantity > MAX_STOCK_QUANTITY))
       || seen.has(key)) {
-      return responseJson({ error: `Confira as quantidades: use números inteiros de 0 a ${MAX_STOCK_QUANTITY}, ou deixe vazio para não controlar.` }, 400, origin);
+      return responseJson({ error: `Confira as quantidades: use números inteiros de 0 a ${MAX_STOCK_QUANTITY}.` }, 400, origin);
     }
     seen.add(key);
   }
@@ -148,20 +174,24 @@ export async function handleStockAdmin(request, env, url, origin) {
   const productIds = [...new Set(body.items.map((item) => item.productId))];
   const placeholders = productIds.map(() => '?').join(', ');
   const [products, variants] = await Promise.all([
-    env.DB.prepare(`SELECT id FROM products WHERE id IN (${placeholders})`).bind(...productIds).all(),
-    env.DB.prepare(`SELECT id, product_id FROM product_variants WHERE product_id IN (${placeholders})`).bind(...productIds).all(),
+    env.DB.prepare(`SELECT id, name, track_stock, made_to_order FROM products WHERE id IN (${placeholders})`).bind(...productIds).all(),
+    env.DB.prepare(`SELECT id, product_id, track_stock, made_to_order FROM product_variants WHERE product_id IN (${placeholders})`).bind(...productIds).all(),
   ]);
-  const existing = new Set((products.results || []).map((row) => row.id));
+  const existing = new Map((products.results || []).map((row) => [row.id, row]));
   const variantsOf = new Map();
   for (const row of variants.results || []) {
-    if (!variantsOf.has(row.product_id)) variantsOf.set(row.product_id, new Set());
-    variantsOf.get(row.product_id).add(row.id);
+    if (!variantsOf.has(row.product_id)) variantsOf.set(row.product_id, []);
+    variantsOf.get(row.product_id).push(row);
   }
   for (const item of body.items) {
-    const sizes = variantsOf.get(item.productId);
-    if (!existing.has(item.productId)
-      || (sizes ? !item.variantId || !sizes.has(item.variantId) : item.variantId != null)) {
+    const product = existing.get(item.productId);
+    const sizes = variantsOf.get(item.productId) || [];
+    if (!product || (sizes.length ? !sizes.some((size) => size.id === item.variantId) : item.variantId != null)) {
       return responseJson({ error: 'Um produto ou tamanho mudou desde que a lista foi aberta. Atualize a página e confira.' }, 409, origin);
+    }
+    // Só item controlado tem estoque; "Sem controle" e "Somente agendado" não guardam quantidade.
+    if (item.quantity !== null && !trackedKeys(product, sizes).includes(stockKey(item.productId, item.variantId || ''))) {
+      return responseJson({ error: `"${product.name}" está como "Sem controle" ou "Somente agendado": não tem estoque.` }, 409, origin);
     }
   }
 

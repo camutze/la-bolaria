@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../css/style.css?v=34" />
+  <link rel="stylesheet" href="../css/style.css?v=35" />
   <link rel="stylesheet" href="../css/tailwind.css?v=1" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
@@ -443,51 +443,7 @@
       </div>
 
       <div data-admin-tab="cardapio" class="hidden">
-      <p class="mt-6 text-sm text-bolaria-forest/70">Produtos e preços são compartilhados entre todas as lojas cadastradas.</p>
-      <section class="menu-sheet mt-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="menu-sheet-title">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 id="menu-sheet-title" class="font-serif text-xl font-semibold">📊 Preços pela planilha</h2>
-            <p class="mt-1 text-sm text-bolaria-forest/70">Baixe o cardápio, mude preços, venda e estoque no Excel ou no Google Planilhas e importe de volta. Você confere tudo antes de aplicar.</p>
-          </div>
-          <div class="flex shrink-0 flex-wrap gap-2">
-            <button id="menu-sheet-download" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">📤 Baixar planilha</button>
-            <label class="cursor-pointer rounded-full bg-bolaria-olive px-4 py-2 text-sm font-bold text-white hover:bg-bolaria-oliveDark focus-within:ring-4 focus-within:ring-bolaria-sage/40">
-              📥 Importar planilha
-              <input id="menu-sheet-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="sr-only" />
-            </label>
-          </div>
-        </div>
-        <div id="menu-sheet-review" class="hidden mt-4" aria-live="polite"></div>
-      </section>
-      <!-- Estoque de pronta entrega por loja (stock.js; Worker: cloudflare/stock.mjs). -->
-      <section id="stock-section" class="mt-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="stock-title">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 id="stock-title" class="font-serif text-xl font-semibold">📦 Estoque de hoje</h2>
-            <p class="mt-1 text-sm text-bolaria-forest/70">Quantas unidades há <strong>prontas</strong> em cada loja. Pedido "o quanto antes" aprovado desconta; cancelado devolve. Com <strong>0</strong>, o produto vira <strong>só encomenda</strong> no cardápio (ou "Esgotado", com a agenda desligada). <strong>Vazio</strong> = sem controle, como antes. Encomendas com data não mexem no estoque.</p>
-          </div>
-          <button id="stock-refresh" type="button" class="shrink-0 rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">🔄 Atualizar</button>
-        </div>
-        <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <label class="text-sm font-semibold">Loja
-            <select id="stock-unit" class="ml-1 rounded-full border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal"></select>
-          </label>
-          <label for="stock-search" class="sr-only">Pesquisar no estoque</label>
-          <input id="stock-search" type="search" autocomplete="off" placeholder="Pesquisar… ex.: cenoura, médio"
-            class="w-full flex-1 rounded-full border border-bolaria-sage/40 bg-bolaria-cream px-4 py-2 text-sm placeholder:text-bolaria-forest/40 focus:border-bolaria-sage focus:outline-none focus:ring-4 focus:ring-bolaria-sage/25 sm:w-auto" />
-          <label class="flex items-center gap-2 text-sm"><input id="stock-only-tracked" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> Só os controlados</label>
-        </div>
-        <ul id="stock-list" class="stock-list mt-3" aria-live="polite"></ul>
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-          <button id="stock-save" type="button" disabled class="rounded-full bg-bolaria-olive px-5 py-2.5 text-sm font-bold text-white hover:bg-bolaria-oliveDark disabled:cursor-not-allowed disabled:opacity-50">Nada para salvar</button>
-          <button id="stock-discard" type="button" class="hidden rounded-full border border-bolaria-sage px-5 py-2.5 text-sm font-semibold hover:bg-bolaria-sageLight">Descartar</button>
-          <span class="ml-auto flex flex-wrap gap-2 text-xs">
-            <button type="button" data-stock-fill="0" class="rounded-full border border-bolaria-sage/50 px-3 py-1.5 font-semibold hover:bg-bolaria-sageLight">Zerar a lista</button>
-            <button type="button" data-stock-fill="" class="rounded-full border border-bolaria-sage/50 px-3 py-1.5 font-semibold hover:bg-bolaria-sageLight">Tirar o controle da lista</button>
-          </span>
-        </div>
-      </section>
+      <p class="mt-6 text-sm text-bolaria-forest/70">Produtos e preços são compartilhados entre todas as lojas cadastradas. O estoque é de cada loja.</p>
       <div id="empty-catalog" class="hidden mt-6 rounded-2xl border border-bolaria-creamBorder bg-bolaria-creamWarm p-5">
         <p class="font-semibold text-bolaria-oliveDark">Nenhum produto cadastrado.</p>
         <p class="mt-1 text-sm text-bolaria-oliveDark/80">Cadastre as categorias e os produtos manualmente. Todo produto precisa de preço; use R$ 0,00 se for gratuito.</p>
@@ -510,6 +466,12 @@
           </div>
           <!-- Cardápio por loja (catalog.js: renderProductUnitFilter); só com duas lojas ou mais. -->
           <div id="product-unit-filter" role="group" aria-label="Filtrar por loja" class="mt-2 hidden flex flex-wrap gap-2"></div>
+          <!-- Estoque na lista (catalog.js: productStockHtml). Controlado e sem estoque = "Esgotado" no cardápio. -->
+          <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <label class="flex items-center gap-2 text-sm"><input id="product-soldout-only" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> Só os esgotados</label>
+            <p id="product-stock-hint" class="hidden text-xs font-semibold text-bolaria-goldDark">Escolha a loja acima para ver e mudar o estoque.</p>
+          </div>
+          <p class="mt-1 text-xs text-bolaria-forest/60">📦 Estoque: quantas unidades há em cada loja; cada pedido aprovado desconta e o cancelado devolve. Com <b>0</b>, o cardápio mostra <b>Esgotado</b>. <b>Sem controle</b> = sem limite. <b>Somente agendado</b> = o cliente escolhe data e horário (sem estoque).</p>
           <p id="product-search-count" class="mt-2 text-xs text-bolaria-forest/60" aria-live="polite"></p>
           <div id="product-list" class="mt-2 divide-y divide-bolaria-sage/15"></div>
         </section>
@@ -559,14 +521,10 @@
                 <button id="remove-image" type="button" class="mt-1 text-xs font-semibold text-red-700 underline">Remover foto</button>
               </div>
               <div class="rounded-2xl border border-bolaria-sage/30 p-3">
-                <label class="block text-sm font-semibold">Venda
-                  <select name="venda" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal">
-                    <option value="ready" selected>Pronta entrega</option>
-                    <option value="scheduled">Só agendado</option>
-                    <option value="off">Fora do cardápio</option>
-                  </select>
-                </label>
-                <p class="mt-1 text-xs text-bolaria-forest/60"><b>Pronta entrega:</b> o cliente pede para hoje (quanto há fica em "📦 Estoque de hoje"). <b>Só agendado:</b> o cliente escolhe data e horário. <b>Fora do cardápio:</b> não aparece para o cliente. Com tamanhos, cada tamanho tem a sua venda também.</p>
+                <p class="text-sm font-semibold">Estoque</p>
+                <label id="product-untracked-field" class="mt-1 flex items-center gap-2 text-sm"><input name="semControle" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> Sem controle <span class="text-xs text-bolaria-forest/60">(sem limite de quantidade)</span></label>
+                <label class="mt-1 flex items-center gap-2 text-sm"><input name="sobEncomenda" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> Somente agendado <span class="text-xs text-bolaria-forest/60">(o cliente escolhe data e horário)</span></label>
+                <p class="mt-1 text-xs text-bolaria-forest/60">Com estoque, a quantidade de cada loja fica na lista de produtos. <b>Produto novo começa com 0 (Esgotado)</b> até você lançar o estoque. Com tamanhos, cada tamanho tem as suas caixas.</p>
                 <div id="lead-time-field" class="mt-2 hidden">
                   <label class="block text-sm font-semibold">Antecedência (horas)
                     <input name="antecedenciaHoras" type="number" min="0" max="720" step="1" placeholder="Em branco: usa a da loja" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-normal" />
@@ -621,11 +579,9 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
-  <script src="../script/admin/core.js?v=23"></script>
-  <script src="../script/admin/sheets.js?v=2"></script>
-  <script src="../script/admin/catalog.js?v=10"></script>
-  <script src="../script/admin/catalog-sheet.js?v=5"></script>
-  <script src="../script/admin/stock.js?v=1"></script>
+  <script src="../script/admin/core.js?v=24"></script>
+  <script src="../script/admin/sheets.js?v=3"></script>
+  <script src="../script/admin/catalog.js?v=11"></script>
   <script src="../script/admin/units.js?v=16"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
@@ -634,6 +590,6 @@
   <script src="../script/admin/google.js?v=2"></script>
   <script src="../script/admin/sales.js?v=1"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=24"></script>
+  <script src="../script/admin/main.js?v=25"></script>
 </body>
 </html>

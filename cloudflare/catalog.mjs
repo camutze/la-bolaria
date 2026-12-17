@@ -4,7 +4,7 @@ import { publicNotice, readNotice } from './notice.mjs';
 import { loadCurrentPromotions, publicPromotion } from './promotions.mjs';
 import { MAX_LEAD_TIME_HOURS, normalizeScheduleConfig, publicScheduleConfig } from './schedule.mjs';
 import { parseLinkOrder } from './units.mjs';
-import { groupStockByUnit, MAX_STOCK_QUANTITY } from './stock.mjs';
+import { groupStockByUnit, keepStockStatement, trackedKeys } from './stock.mjs';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -89,15 +89,11 @@ function variantForClient(row) {
     nome: row.name,
     preco: row.price_cents / 100,
     disponivel: row.available === 1,
-    // "Só agendado" do tamanho (migration 0029): pede data mesmo com o produto de pronta entrega.
+    // "Somente agendado" do tamanho (migration 0029): pede data mesmo com o produto de pronta entrega.
     ...(row.made_to_order === 1 ? { sobEncomenda: true } : {}),
+    // Estoque controlado (migration 0030): sem a chave no estoque da loja, vale 0 ("Esgotado").
+    ...(row.track_stock === 1 ? { controlaEstoque: true } : {}),
   };
-}
-
-/** Venda de um produto ou tamanho: 'ready' (pronta entrega), 'scheduled' (só agendado) ou 'off'. */
-export const SALE_MODES = Object.freeze(['ready', 'scheduled', 'off']);
-export function saleColumns(sale) {
-  return { available: sale === 'off' ? 0 : 1, madeToOrder: sale === 'scheduled' ? 1 : 0 };
 }
 
 function productForClient(row, apiOrigin, variants = [], unitIds = []) {
@@ -118,6 +114,8 @@ function productForClient(row, apiOrigin, variants = [], unitIds = []) {
     disponivel: row.available === 1,
     tamanhos: variants.map(variantForClient),
     sobEncomenda: row.made_to_order === 1,
+    // Produto sem tamanhos com estoque controlado (com tamanhos, vale o de cada tamanho).
+    controlaEstoque: row.track_stock === 1,
     antecedenciaHoras: row.lead_time_hours ?? null,
     // Só nos produtos restritos a algumas lojas; sem o campo, o produto aparece em todas.
     ...(row.all_units === 0 ? { lojas: unitIds } : {}),
@@ -172,7 +170,7 @@ export async function getMenu(env, apiOrigin) {
     env.DB.prepare('SELECT id, name, icon, color, description, position FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, review_url, link_order, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
-    env.DB.prepare('SELECT id, product_id, name, price_cents, available, made_to_order, position FROM product_variants ORDER BY position, name').all(),
+    env.DB.prepare('SELECT id, product_id, name, price_cents, available, made_to_order, track_stock, position FROM product_variants ORDER BY position, name').all(),
     loadCurrentPromotions(env),
     env.DB.prepare('SELECT product_id, unit_id FROM product_units ORDER BY product_id, unit_id').all(),
     readNotice(env),
@@ -219,7 +217,7 @@ export async function getMenu(env, apiOrigin) {
         deliveryFeeCents: row.delivery_fee_cents ?? null,
         // Agenda de encomendas sem os limites de vagas.
         agenda: publicScheduleConfig(normalizeScheduleConfig(row.schedule_config)),
-        // Estoque de pronta entrega ("produto" ou "produto|tamanho" → quantidade); sem a chave = sem controle.
+        // Estoque ("produto" ou "produto|tamanho" → quantidade); item controlado sem a chave = 0.
         estoque: stockByUnit.get(row.id) || {},
       };
     }),
@@ -249,7 +247,8 @@ function validateProduct(body) {
       }
       if (!validPrice(variant.preco)) return `Informe um preço válido para o tamanho "${name}".`;
       if (variant.disponivel !== undefined && typeof variant.disponivel !== 'boolean') return 'Disponibilidade do tamanho inválida.';
-      if (variant.sobEncomenda !== undefined && typeof variant.sobEncomenda !== 'boolean') return 'Venda do tamanho inválida.';
+      if (variant.sobEncomenda !== undefined && typeof variant.sobEncomenda !== 'boolean') return '"Somente agendado" do tamanho inválido.';
+      if (variant.controlaEstoque !== undefined && typeof variant.controlaEstoque !== 'boolean') return '"Sem controle" do tamanho inválido.';
       if (variant.id !== undefined && (typeof variant.id !== 'string' || !UUID_PATTERN.test(variant.id))) return 'Tamanho inválido.';
       names.add(name.toLowerCase());
     }
@@ -260,6 +259,9 @@ function validateProduct(body) {
   if (body.imageKey && !/^products\/[a-f0-9-]+\.(jpg|png|webp)$/.test(body.imageKey)) return 'Imagem inválida.';
   if (body.sobEncomenda !== undefined && typeof body.sobEncomenda !== 'boolean') {
     return 'Informe se o produto é sob encomenda usando true ou false.';
+  }
+  if (body.controlaEstoque !== undefined && typeof body.controlaEstoque !== 'boolean') {
+    return 'Informe se o produto controla o estoque usando true ou false.';
   }
   if (body.antecedenciaHoras !== undefined && body.antecedenciaHoras !== null
     && !(Number.isSafeInteger(body.antecedenciaHoras) && body.antecedenciaHoras >= 0
@@ -273,16 +275,23 @@ function validPrice(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100000;
 }
 
-/** Linhas de tamanho prontas para gravar e o preço "a partir de" do produto. */
-function productVariantRows(body, existingIds = new Set()) {
-  const variants = (body.tamanhos || []).map((variant, position) => ({
-    id: variant.id && existingIds.has(variant.id) ? variant.id : crypto.randomUUID(),
-    name: variant.nome.trim(),
-    priceCents: Math.round(variant.preco * 100),
-    available: variant.disponivel === false ? 0 : 1,
-    madeToOrder: variant.sobEncomenda === true ? 1 : 0,
-    position,
-  }));
+/**
+ * Linhas de tamanho prontas para gravar e o preço "a partir de" do produto. `existing`: os tamanhos
+ * atuais (id → linha). Sem `controlaEstoque`, o tamanho mantém o que tinha; tamanho novo é controlado.
+ */
+function productVariantRows(body, existing = new Map()) {
+  const variants = (body.tamanhos || []).map((variant, position) => {
+    const current = variant.id ? existing.get(variant.id) : undefined;
+    return {
+      id: current ? variant.id : crypto.randomUUID(),
+      name: variant.nome.trim(),
+      priceCents: Math.round(variant.preco * 100),
+      available: variant.disponivel === false ? 0 : 1,
+      madeToOrder: variant.sobEncomenda === true ? 1 : 0,
+      trackStock: typeof variant.controlaEstoque === 'boolean' ? (variant.controlaEstoque ? 1 : 0) : (current?.track_stock ?? 1),
+      position,
+    };
+  });
   const priceCents = variants.length
     ? Math.min(...variants.map((variant) => variant.priceCents))
     : Math.round(body.preco * 100);
@@ -291,118 +300,16 @@ function productVariantRows(body, existingIds = new Set()) {
 
 function insertVariantStatements(env, productId, variants) {
   return variants.map((variant) => env.DB.prepare(
-    'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).bind(variant.id, productId, variant.name, variant.priceCents, variant.available, variant.madeToOrder, variant.position));
+    'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, track_stock, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(variant.id, productId, variant.name, variant.priceCents, variant.available, variant.madeToOrder, variant.trackStock, variant.position));
 }
 
-const MAX_BULK_CHANGES = 2000;
-
-/**
- * Importação da planilha do cardápio: preço, venda e estoque, num único batch (tudo ou nada).
- * Corpo: {
- *   changes: [{ productId, variantId?, priceCents?, available?, madeToOrder? }],
- *   stock: [{ unitId, productId, variantId?, quantity: número | null }],
- * }
- * Venda: Pronta entrega = available true + madeToOrder false; Só agendado = available true +
- * madeToOrder true; Fora do cardápio = available false. Produto com tamanhos só muda de preço pelos
- * tamanhos; o "a partir de" (products.price_cents) é recalculado. Estoque: número grava a contagem
- * (counted_at = agora), null tira o controle; produto com tamanhos é contado por tamanho, e só nas
- * lojas onde o produto aparece.
- */
-async function applyCatalogChanges(env, body, url, origin) {
-  const changes = body?.changes ?? [];
-  const stock = body?.stock ?? [];
-  if (!Array.isArray(changes) || !Array.isArray(stock) || (!changes.length && !stock.length)
-    || changes.length > MAX_BULK_CHANGES || stock.length > MAX_BULK_CHANGES) {
-    return responseJson({ error: 'Nenhuma alteração para aplicar.' }, 400, origin);
-  }
-  const [productResult, variantResult, unitResult, productUnitResult] = await Promise.all([
-    env.DB.prepare('SELECT id, name, all_units FROM products').all(),
-    env.DB.prepare('SELECT id, product_id FROM product_variants').all(),
-    stock.length ? env.DB.prepare('SELECT id FROM units').all() : { results: [] },
-    stock.length ? env.DB.prepare('SELECT product_id, unit_id FROM product_units').all() : { results: [] },
-  ]);
-  const products = new Map((productResult.results || []).map((row) => [row.id, row]));
-  const variants = new Map((variantResult.results || []).map((row) => [row.id, row]));
-  const productsWithVariants = new Set([...variants.values()].map((row) => row.product_id));
-  const stale = () => responseJson({ error: 'Um ou mais produtos mudaram desde que a planilha foi lida. Importe de novo.' }, 409, origin);
-  const seen = new Set();
-  const statements = [];
-  const repriced = new Set();
-  for (const change of changes) {
-    const key = `${change?.productId}|${change?.variantId ?? ''}`;
-    const hasPrice = change?.priceCents !== undefined;
-    const hasAvailability = change?.available !== undefined;
-    const hasMadeToOrder = change?.madeToOrder !== undefined;
-    if (!change || typeof change.productId !== 'string' || seen.has(key) || (!hasPrice && !hasAvailability && !hasMadeToOrder)
-      || (hasPrice && !(Number.isSafeInteger(change.priceCents) && change.priceCents >= 0 && change.priceCents <= 10_000_000))
-      || (hasAvailability && typeof change.available !== 'boolean')
-      || (hasMadeToOrder && typeof change.madeToOrder !== 'boolean')
-      || (change.variantId !== undefined && typeof change.variantId !== 'string')) {
-      return responseJson({ error: 'A lista de alterações é inválida.' }, 400, origin);
-    }
-    seen.add(key);
-    if (!products.has(change.productId)
-      || (change.variantId !== undefined && variants.get(change.variantId)?.product_id !== change.productId)) {
-      return stale();
-    }
-    const price = hasPrice ? change.priceCents : null;
-    const available = hasAvailability ? (change.available ? 1 : 0) : null;
-    const madeToOrder = hasMadeToOrder ? (change.madeToOrder ? 1 : 0) : null;
-    if (change.variantId !== undefined) {
-      statements.push(env.DB.prepare(
-        'UPDATE product_variants SET price_cents = COALESCE(?, price_cents), available = COALESCE(?, available), made_to_order = COALESCE(?, made_to_order) WHERE id = ? AND product_id = ?',
-      ).bind(price, available, madeToOrder, change.variantId, change.productId));
-      if (hasPrice) repriced.add(change.productId);
-    } else {
-      if (hasPrice && productsWithVariants.has(change.productId)) {
-        return responseJson({ error: `"${products.get(change.productId).name}" tem tamanhos: mude o preço de cada tamanho.` }, 400, origin);
-      }
-      statements.push(env.DB.prepare(
-        'UPDATE products SET price_cents = COALESCE(?, price_cents), available = COALESCE(?, available), made_to_order = COALESCE(?, made_to_order) WHERE id = ?',
-      ).bind(price, available, madeToOrder, change.productId));
-    }
-  }
-  // O preço "a partir de" do produto acompanha o menor preço dos tamanhos (como ao salvar o produto).
-  for (const productId of repriced) {
-    statements.push(env.DB.prepare(
-      'UPDATE products SET price_cents = (SELECT MIN(price_cents) FROM product_variants WHERE product_id = ?) WHERE id = ?',
-    ).bind(productId, productId));
-  }
-
-  const units = new Set((unitResult.results || []).map((row) => row.id));
-  const restricted = new Set((productUnitResult.results || []).map((row) => `${row.product_id}|${row.unit_id}`));
-  const stockSeen = new Set();
-  const now = Date.now();
-  for (const item of stock) {
-    const key = `${item?.unitId}|${item?.productId}|${item?.variantId ?? ''}`;
-    if (!item || typeof item.unitId !== 'string' || typeof item.productId !== 'string'
-      || (item.variantId !== undefined && typeof item.variantId !== 'string')
-      || (item.quantity !== null && (!Number.isSafeInteger(item.quantity) || item.quantity < 0 || item.quantity > MAX_STOCK_QUANTITY))
-      || stockSeen.has(key)) {
-      return responseJson({ error: `Confira o estoque: use números inteiros de 0 a ${MAX_STOCK_QUANTITY}, ou deixe vazio para não controlar.` }, 400, origin);
-    }
-    stockSeen.add(key);
-    const product = products.get(item.productId);
-    const hasSizes = productsWithVariants.has(item.productId);
-    if (!units.has(item.unitId) || !product
-      || (hasSizes ? variants.get(item.variantId)?.product_id !== item.productId : item.variantId !== undefined)) {
-      return stale();
-    }
-    if (product.all_units === 0 && !restricted.has(`${item.productId}|${item.unitId}`)) {
-      return responseJson({ error: `"${product.name}" não aparece numa das lojas da planilha: o estoque dela fica vazio.` }, 400, origin);
-    }
-    statements.push(item.quantity === null
-      ? env.DB.prepare('DELETE FROM product_stock WHERE unit_id = ? AND product_id = ? AND variant_id = ?')
-        .bind(item.unitId, item.productId, item.variantId || '')
-      : env.DB.prepare(
-        `INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (unit_id, product_id, variant_id) DO UPDATE SET quantity = excluded.quantity, counted_at = excluded.counted_at`,
-      ).bind(item.unitId, item.productId, item.variantId || '', item.quantity, now));
-  }
-  await env.DB.batch(statements);
-  await invalidateMenuCache(url.origin);
-  return responseJson({ updated: changes.length, stock: stock.length }, 200, origin);
+/** Itens controlados do produto como vai ficar (para apagar o estoque dos que deixaram de ser). */
+function productStockKeys(productId, madeToOrder, trackStock, variants) {
+  return trackedKeys(
+    { id: productId, made_to_order: madeToOrder, track_stock: trackStock },
+    variants.map((variant) => ({ id: variant.id, made_to_order: variant.madeToOrder, track_stock: variant.trackStock })),
+  );
 }
 
 export function validCategoryId(value) {
@@ -485,7 +392,7 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     const { variants, priceCents } = productVariantRows(body);
     await env.DB.batch([
       env.DB.prepare(
-        'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM products WHERE category_id = ?))',
+        'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, track_stock, lead_time_hours, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM products WHERE category_id = ?))',
       ).bind(
         id,
         body.categoria,
@@ -496,6 +403,8 @@ export async function handleCatalogAdmin(request, env, url, origin) {
         body.imageKey || null,
         body.disponivel === false ? 0 : 1,
         body.sobEncomenda ? 1 : 0,
+        // Produto novo nasce controlado: "Esgotado" até alguém lançar o estoque (I13).
+        body.controlaEstoque === false ? 0 : 1,
         body.antecedenciaHoras ?? null,
         body.categoria,
       ),
@@ -506,32 +415,36 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     return responseJson({ id }, 201, origin);
   }
 
-  if (url.pathname === '/api/admin/catalog/prices' && request.method === 'POST') {
-    return applyCatalogChanges(env, await readJson(request), url, origin);
-  }
-
-  const productAvailabilityMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)\/availability$/i);
-  if (productAvailabilityMatch && request.method === 'PATCH') {
-    // { sale: 'ready' | 'scheduled' | 'off' } (seletor "Venda" do painel) ou o antigo { available }.
+  // Caixas "Sem controle" e "Somente agendado" da lista de produtos (I13), do produto ou de um tamanho.
+  // Body: { variantId?, controlaEstoque?, sobEncomenda? }. Deixar de controlar apaga o estoque do item.
+  const stockFlagsMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)\/stock-flags$/i);
+  if (stockFlagsMatch && request.method === 'PATCH') {
     const body = await readJson(request);
-    if (body && SALE_MODES.includes(body.sale)) {
-      const { available, madeToOrder } = saleColumns(body.sale);
-      const result = await env.DB.prepare(
-        'UPDATE products SET available = ?, made_to_order = ? WHERE id = ?',
-      ).bind(available, madeToOrder, productAvailabilityMatch[1]).run();
-      if (!result.meta?.changes) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
-      await invalidateMenuCache(url.origin);
-      return responseJson({ ok: true, sale: body.sale }, 200, origin);
+    const hasTrack = typeof body?.controlaEstoque === 'boolean';
+    const hasMadeToOrder = typeof body?.sobEncomenda === 'boolean';
+    if (!body || (!hasTrack && !hasMadeToOrder)
+      || (body.controlaEstoque !== undefined && !hasTrack) || (body.sobEncomenda !== undefined && !hasMadeToOrder)
+      || (body.variantId !== undefined && (typeof body.variantId !== 'string' || !UUID_PATTERN.test(body.variantId)))) {
+      return responseJson({ error: 'Marque ou desmarque "Sem controle" ou "Somente agendado".' }, 400, origin);
     }
-    if (!body || typeof body.available !== 'boolean') {
-      return responseJson({ error: 'Escolha a venda do produto: pronta entrega, só agendado ou fora do cardápio.' }, 400, origin);
-    }
-    const result = await env.DB.prepare(
-      'UPDATE products SET available = ? WHERE id = ?',
-    ).bind(body.available ? 1 : 0, productAvailabilityMatch[1]).run();
-    if (!result.meta?.changes) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
+    const productId = stockFlagsMatch[1];
+    const [product, variantResult] = await Promise.all([
+      env.DB.prepare('SELECT id, made_to_order, track_stock FROM products WHERE id = ?').bind(productId).first(),
+      env.DB.prepare('SELECT id, made_to_order, track_stock FROM product_variants WHERE product_id = ?').bind(productId).all(),
+    ]);
+    if (!product) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
+    const variants = (variantResult.results || []).map((variant) => ({ ...variant }));
+    const target = body.variantId === undefined ? product : variants.find((variant) => variant.id === body.variantId);
+    if (!target) return responseJson({ error: 'Este tamanho não existe mais. Atualize a página.' }, 409, origin);
+    if (hasTrack) target.track_stock = body.controlaEstoque ? 1 : 0;
+    if (hasMadeToOrder) target.made_to_order = body.sobEncomenda ? 1 : 0;
+    const update = body.variantId === undefined
+      ? env.DB.prepare('UPDATE products SET track_stock = ?, made_to_order = ? WHERE id = ?').bind(target.track_stock, target.made_to_order, productId)
+      : env.DB.prepare('UPDATE product_variants SET track_stock = ?, made_to_order = ? WHERE id = ? AND product_id = ?')
+        .bind(target.track_stock, target.made_to_order, body.variantId, productId);
+    await env.DB.batch([update, keepStockStatement(env, productId, trackedKeys(product, variants))]);
     await invalidateMenuCache(url.origin);
-    return responseJson({ ok: true, available: body.available }, 200, origin);
+    return responseJson({ ok: true, controlaEstoque: target.track_stock === 1, sobEncomenda: target.made_to_order === 1 }, 200, origin);
   }
 
   const productMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)$/i);
@@ -539,18 +452,19 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     const body = await readJson(request);
     const error = validateProduct(body);
     if (error) return responseJson({ error }, 400, origin);
-    const current = await env.DB.prepare('SELECT image_key FROM products WHERE id = ?').bind(productMatch[1]).first();
+    const current = await env.DB.prepare('SELECT image_key, track_stock FROM products WHERE id = ?').bind(productMatch[1]).first();
     if (!current) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
-    const existing = await env.DB.prepare('SELECT id FROM product_variants WHERE product_id = ?')
+    const existing = await env.DB.prepare('SELECT id, track_stock FROM product_variants WHERE product_id = ?')
       .bind(productMatch[1]).all();
     const { variants, priceCents } = productVariantRows(
       body,
-      new Set((existing.results || []).map((variant) => variant.id)),
+      new Map((existing.results || []).map((variant) => [variant.id, variant])),
     );
+    const trackStock = typeof body.controlaEstoque === 'boolean' ? (body.controlaEstoque ? 1 : 0) : (current.track_stock ?? 0);
     // Manter os ids dos tamanhos preserva sacolas já abertas no cardápio.
     await env.DB.batch([
       env.DB.prepare(
-        'UPDATE products SET category_id = ?, name = ?, description = ?, tags = ?, price_cents = ?, image_key = ?, available = ?, made_to_order = ?, lead_time_hours = ? WHERE id = ?',
+        'UPDATE products SET category_id = ?, name = ?, description = ?, tags = ?, price_cents = ?, image_key = ?, available = ?, made_to_order = ?, track_stock = ?, lead_time_hours = ? WHERE id = ?',
       ).bind(
         body.categoria,
         body.nome.trim(),
@@ -560,11 +474,14 @@ export async function handleCatalogAdmin(request, env, url, origin) {
         body.imageKey || null,
         body.disponivel === false ? 0 : 1,
         body.sobEncomenda ? 1 : 0,
+        trackStock,
         body.antecedenciaHoras ?? null,
         productMatch[1],
       ),
       env.DB.prepare('DELETE FROM product_variants WHERE product_id = ?').bind(productMatch[1]),
       ...insertVariantStatements(env, productMatch[1], variants),
+      // Estoque só de itens controlados: tamanho removido, "Sem controle" ou "Somente agendado" perdem o dele.
+      keepStockStatement(env, productMatch[1], productStockKeys(productMatch[1], body.sobEncomenda ? 1 : 0, trackStock, variants)),
       ...(body.lojas !== undefined ? productUnitStatements(env, productMatch[1], body.lojas) : []),
     ]);
     if (current.image_key && current.image_key !== body.imageKey) await env.IMAGES.delete(current.image_key);

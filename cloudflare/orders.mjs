@@ -36,7 +36,7 @@ import { bestPromotion, freeShippingPromotion, loadCurrentPromotions } from './p
 import { countSaleStatements, loadSalesReset, uncountSaleStatements } from './sales.mjs';
 import { MAX_DELIVERY_FEE_CENTS } from './units.mjs';
 import {
-  loadUnitStock, returnStockStatements, stockShortage, stockShortageMessage, takeStockStatements, touchesStock,
+  loadUnitStock, returnStockStatements, stockShortage, stockShortageMessage, takeStockStatements, touchesStock, trackedKeys,
 } from './stock.mjs';
 import {
   addDays,
@@ -176,10 +176,10 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   const placeholders = ids.map(() => '?').join(', ');
   const [result, variantResult, promotions, unitProductResult] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, name, price_cents, available, made_to_order, lead_time_hours, all_units FROM products WHERE id IN (${placeholders})`,
+      `SELECT id, name, price_cents, available, made_to_order, track_stock, lead_time_hours, all_units FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
     env.DB.prepare(
-      `SELECT id, product_id, name, price_cents, available, made_to_order FROM product_variants WHERE product_id IN (${placeholders})`,
+      `SELECT id, product_id, name, price_cents, available, made_to_order, track_stock FROM product_variants WHERE product_id IN (${placeholders})`,
     ).bind(...ids).all(),
     loadCurrentPromotions(env, now),
     unitId
@@ -199,8 +199,10 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   }
   const variantsByProduct = groupVariants(variantResult.results);
   const snapshots = [];
-  // Produtos com algum item sob encomenda: o produto inteiro ou o tamanho escolhido ("Só agendado").
+  // Produtos com algum item sob encomenda: o produto inteiro ou o tamanho escolhido ("Somente agendado").
   const madeToOrderIds = new Set();
+  // Itens com estoque controlado (stock.mjs): sem linha na loja, valem 0.
+  const tracked = new Set();
   let subtotalCents = 0;
   let promotionSavingsCents = 0;
   for (const item of items) {
@@ -220,6 +222,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       return { error: `O produto "${product.name}" não tem opções de tamanho.` };
     }
     if (product.made_to_order === 1 || variant?.made_to_order === 1) madeToOrderIds.add(product.id);
+    for (const key of trackedKeys(product, variants)) tracked.add(key);
     const listPriceCents = variant ? variant.price_cents : product.price_cents;
     if (!Number.isSafeInteger(listPriceCents) || listPriceCents < 0) {
       return { error: `O produto "${product.name}" está indisponível para pedidos.` };
@@ -253,6 +256,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     freeShipping: freeShippingPromotion(promotions, {
       unitId, subtotalCents, productIds: snapshots.map((item) => item.productId), now,
     }),
+    tracked,
     hasMadeToOrder: madeToOrder.length > 0,
     leadTimes: madeToOrder.map((product) => product.lead_time_hours ?? null),
   };
@@ -448,12 +452,13 @@ async function prepareOrder(env, body, { panel = false } = {}) {
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
       : 'A loja está fechada hoje e não está aceitando agendamentos no momento.';
     return orderError(error, 409);
-  } else {
-    // Pronta entrega: não passa do estoque da loja (stock.mjs). Encomenda agendada não usa estoque.
-    const shortage = stockShortage(await loadUnitStock(env, unit.id), catalog.snapshots);
+  }
+  // Estoque (stock.mjs): nenhum pedido, imediato ou agendado, passa do que há na loja.
+  if (catalog.tracked.size) {
+    const shortage = stockShortage(await loadUnitStock(env, unit.id), catalog.snapshots, catalog.tracked);
     if (shortage) {
       // O cardápio atualiza a quantidade daquele item com stockKey e available.
-      return orderError(stockShortageMessage(shortage, scheduleConfig.enabled), 409, {
+      return orderError(stockShortageMessage(shortage), 409, {
         stock: 'short', stockKey: shortage.key, available: shortage.available,
       });
     }

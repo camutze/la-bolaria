@@ -4,7 +4,7 @@
 // (/backup/data; as fotos vêm de /media, com cache) e recebe cada foto separada (/import/image) antes
 // dos dados (/import/apply). As antigas /export e /import (ZIP inteiro no Worker) foram removidas em
 // 17/12/2026: não cabiam no plano grátis.
-import { invalidateMenuCache, validCategoryId } from './catalog.mjs';
+import { groupVariants, invalidateMenuCache, validCategoryId } from './catalog.mjs';
 import {
   IMAGE_SIGNATURES, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson,
 } from './http.mjs';
@@ -12,7 +12,7 @@ import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validLinkOrder, validUnitSlug } from './units.mjs';
 import { normalizeCouponCode } from './coupons.mjs';
-import { MAX_STOCK_QUANTITY } from './stock.mjs';
+import { MAX_STOCK_QUANTITY, stockKey, trackedKeys } from './stock.mjs';
 import { validProgress, validPublicCode } from './order-tracking.mjs';
 
 const MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024;
@@ -48,8 +48,12 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // antes, a ordem padrão ('[]').
 // Versão 11 (desde a migration 0028) traz o estoque de pronta entrega (`product_stock`); antes, sem controle.
 // Versão 12 (desde a migration 0029) traz o "Só agendado" de cada tamanho (`product_variants.made_to_order`); antes, 0.
-const BACKUP_VERSION = 12;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+// Versão 13 (desde a migration 0030) traz o "Sem controle" do estoque (`track_stock` em produtos e
+// tamanhos); antes, controlado só o item que tinha estoque. Em qualquer versão, o que estava indisponível (`available = 0`)
+// volta controlado e sem estoque ("Esgotado"), como na migration, e o estoque de item sem controle
+// ou somente agendado é descartado.
+const BACKUP_VERSION = 13;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -185,6 +189,9 @@ function validBackupRows(backup) {
     if (product.all_units !== undefined && ![0, 1].includes(product.all_units)) {
       return 'As lojas de um ou mais produtos do backup são inválidas.';
     }
+    if (product.track_stock !== undefined && ![0, 1].includes(product.track_stock)) {
+      return 'O controle de estoque de um ou mais produtos do backup é inválido.';
+    }
     productIds.add(product.id);
   }
 
@@ -238,6 +245,7 @@ function validBackupRows(backup) {
       || !Number.isSafeInteger(variant.price_cents) || variant.price_cents < 0 || variant.price_cents > 10000000
       || ![0, 1].includes(variant.available)
       || (variant.made_to_order !== undefined && ![0, 1].includes(variant.made_to_order))
+      || (variant.track_stock !== undefined && ![0, 1].includes(variant.track_stock))
       || !Number.isSafeInteger(variant.position) || variant.position < 0) {
       return 'Um ou mais tamanhos de produtos do backup são inválidos.';
     }
@@ -415,10 +423,28 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     promotions = [],
   } = backup.tables;
   const imageKeyMap = new Map(stagedImages);
-  const restoredProducts = products.map((product) => ({
+  // Como a migration 0030: no backup antigo (sem track_stock), ter estoque era ser controlado; sem
+  // "Fora do cardápio", indisponível vira controlado e sem estoque ("Esgotado").
+  const stockedKeys = new Set(productStock.map((row) => stockKey(row.product_id, row.variant_id)));
+  const withStockControl = (row, key) => (row.available === 0
+    ? { ...row, available: 1, track_stock: 1 }
+    : { ...row, track_stock: row.track_stock ?? (stockedKeys.has(key) ? 1 : 0) });
+  const restoredProducts = products.map((product) => withStockControl({
     ...product,
     image_key: imageKeyMap.get(product.image_key) || product.image_key,
-  }));
+  }, stockKey(product.id)));
+  const restoredVariants = variants.map((variant) => withStockControl(variant, stockKey(variant.product_id, variant.id)));
+  // Estoque só de item controlado e não somente agendado (stock.mjs), e nunca de item que estava indisponível.
+  const variantsOf = groupVariants(restoredVariants);
+  const allowed = new Set(restoredProducts.flatMap((product) => trackedKeys(product, variantsOf.get(product.id) || [])));
+  const wasOff = new Set([
+    ...products.filter((product) => product.available === 0).map((product) => stockKey(product.id)),
+    ...variants.filter((variant) => variant.available === 0).map((variant) => stockKey(variant.product_id, variant.id)),
+  ]);
+  const restoredStock = productStock.filter((row) => {
+    const key = stockKey(row.product_id, row.variant_id);
+    return allowed.has(key) && !wasOff.has(key);
+  });
   const statements = [
     env.DB.prepare('DELETE FROM orders'),
     env.DB.prepare('DELETE FROM coupons'),
@@ -439,11 +465,11 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO categories (id, name, icon, color, description, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\') FROM json_each(?)',
     ).bind(JSON.stringify(categories)),
     env.DB.prepare(
-      'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1) FROM json_each(?)',
+      'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units, track_stock) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1), COALESCE(json_extract(value, \'$.track_stock\'), 0) FROM json_each(?)',
     ).bind(JSON.stringify(restoredProducts)),
     env.DB.prepare(
-      'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.position\') FROM json_each(?)',
-    ).bind(JSON.stringify(variants)),
+      'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, position, track_stock) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.track_stock\'), 0) FROM json_each(?)',
+    ).bind(JSON.stringify(restoredVariants)),
     env.DB.prepare(
       'INSERT INTO product_units (product_id, unit_id) SELECT json_extract(value, \'$.product_id\'), json_extract(value, \'$.unit_id\') FROM json_each(?)',
     ).bind(JSON.stringify(productUnits)),
@@ -452,7 +478,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     ).bind(JSON.stringify(productSales)),
     env.DB.prepare(
       'INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) SELECT json_extract(value, \'$.unit_id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.variant_id\'), json_extract(value, \'$.quantity\'), json_extract(value, \'$.counted_at\') FROM json_each(?)',
-    ).bind(JSON.stringify(productStock)),
+    ).bind(JSON.stringify(restoredStock)),
     env.DB.prepare(
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),

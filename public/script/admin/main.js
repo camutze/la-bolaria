@@ -126,8 +126,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }, true);
   setupCouponForm();
   setupPromotionForm();
-  setupMenuSheet();
-  setupStock();
   setupGoogleCard();
   setupSalesTab();
   setupManualOrder();
@@ -360,17 +358,32 @@ document.addEventListener('DOMContentLoaded', async () => {
       showFeedback(error.message, true);
     }
   });
-  // Seletor "Venda" de cada produto da lista (Pronta entrega, Só agendado, Fora do cardápio).
+  // Estoque e caixas "Sem controle" / "Somente agendado" de cada item da lista: gravam na hora.
   admin$('#product-list').addEventListener('change', async (event) => {
-    const select = event.target.closest?.('[data-product-sale]');
-    const product = select && adminState.products.find((item) => item.id === select.dataset.productSale);
-    if (!product) return;
+    const input = event.target.closest?.('[data-stock-input]');
+    const box = event.target.closest?.('[data-stock-flag]');
     try {
-      await changeProductSale(product, select);
-      showFeedback(`${product.nome}: ${saleLabel(select.value)}.`);
+      const message = input ? await saveListStock(input) : box ? await saveStockFlag(box) : '';
+      if (message) showFeedback(message);
     } catch (error) {
+      if (box) box.checked = !box.checked;
       showFeedback(error.message, true);
     }
+  });
+  // Enter no campo do estoque grava e passa para o próximo.
+  admin$('#product-list').addEventListener('keydown', (event) => {
+    const input = event.target.closest?.('[data-stock-input]');
+    if (!input || event.key !== 'Enter') return;
+    event.preventDefault();
+    const fields = [...admin$('#product-list').querySelectorAll('[data-stock-input]')];
+    const next = fields[fields.indexOf(input) + 1];
+    input.blur();
+    next?.focus();
+    next?.select?.();
+  });
+  admin$('#product-soldout-only').addEventListener('change', (event) => {
+    adminState.productSoldOutOnly = event.target.checked;
+    renderProductList();
   });
   admin$('#category-list').addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete-category]');
@@ -383,12 +396,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       showFeedback(error.message, true);
     }
   });
-  admin$('#product-form').elements.namedItem('venda').addEventListener('change', updateLeadTimeField);
+  admin$('#product-form').elements.namedItem('sobEncomenda').addEventListener('change', updateLeadTimeField);
   admin$('#size-rows').addEventListener('change', (event) => {
-    const select = event.target.closest?.('[data-size-sale]');
-    if (!select) return;
-    paintSaleSelect(select, select.value);
-    updateLeadTimeField();
+    if (event.target.closest?.('[data-size-scheduled]')) updateLeadTimeField();
   });
   admin$('#product-form').elements.namedItem('image').addEventListener('change', (event) => {
     const file = event.target.files[0];

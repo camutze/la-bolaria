@@ -1,4 +1,4 @@
-// Painel · catálogo: produtos, tamanhos, categorias, disponibilidade e fotos.
+// Painel · catálogo: produtos, tamanhos, categorias, estoque (I13) e fotos.
 function categoryName(id) {
   return adminState.categories.find((category) => category.id === id)?.nome || 'Categoria removida';
 }
@@ -101,6 +101,78 @@ function readProductUnits(form) {
   return [...form.querySelectorAll('input[name="lojas"]:checked')].map((box) => box.value);
 }
 
+/* ---------- Estoque na lista de produtos (I13) ---------- */
+// Cada item (produto sem tamanhos, ou cada tamanho) tem o estoque da loja escolhida e as caixas
+// "Sem controle" e "Somente agendado" (para todas as lojas). Controlado e sem estoque = "Esgotado".
+// Tudo salva na hora: PUT /api/admin/stock e PATCH /api/admin/products/<id>/stock-flags.
+const STOCK_MAX = 99999;
+
+/** Loja do estoque na lista: a escolhida nos botões de loja; com uma loja só, ela. */
+function stockUnitId() {
+  if (adminState.units.length === 1) return adminState.units[0].id;
+  return adminState.productUnitFilter || '';
+}
+
+/** O item tem estoque? (Controlado e não "Somente agendado".) `size` = null no produto sem tamanhos. */
+function itemTracksStock(product, size = null) {
+  if (product.sobEncomenda === true) return false;
+  return size ? size.controlaEstoque === true && size.sobEncomenda !== true : product.controlaEstoque === true;
+}
+
+/** Quantidade do item na loja; null = sem controle. Controlado sem lançamento vale 0. */
+function itemStock(product, size, unitId) {
+  if (!itemTracksStock(product, size)) return null;
+  const value = adminState.units.find((unit) => unit.id === unitId)?.estoque?.[size ? `${product.id}|${size.id}` : product.id];
+  return Number.isSafeInteger(value) ? value : 0;
+}
+
+/** Itens do produto: o próprio produto (sem tamanhos) ou cada tamanho. */
+function productStockItems(product) {
+  const sizes = product.tamanhos || [];
+  return sizes.length ? sizes.map((size) => ({ size, label: size.nome })) : [{ size: null, label: '' }];
+}
+
+/** Esgotado (alguma loja, ou a escolhida): algum item controlado com 0. */
+function productSoldOut(product, unitId = stockUnitId()) {
+  const units = unitId ? [unitId] : adminState.units.filter((unit) => productInUnit(product, unit.id)).map((unit) => unit.id);
+  return productStockItems(product).some(({ size }) => units.some((id) => itemStock(product, size, id) === 0));
+}
+
+function stockLineHtml(product, { size, label }, unitId) {
+  const key = size ? `${product.id}|${size.id}` : product.id;
+  const scope = `data-stock-product="${escapeAdminHtml(product.id)}"${size ? ` data-stock-size="${escapeAdminHtml(size.id)}"` : ''}`;
+  const whole = product.sobEncomenda === true;
+  const untracked = size ? size.controlaEstoque !== true : product.controlaEstoque !== true;
+  const madeToOrder = whole || size?.sobEncomenda === true;
+  const quantity = unitId ? itemStock(product, size, unitId) : null;
+  const name = `${product.nome}${label ? ` · ${label}` : ''}`;
+  let field;
+  if (madeToOrder) field = '<span class="stock-line__hint">sob encomenda</span>';
+  else if (untracked) field = '<span class="stock-line__hint">sem limite</span>';
+  else if (!unitId) field = '<span class="stock-line__hint">escolha a loja</span>';
+  else {
+    field = `<input data-stock-input="${escapeAdminHtml(key)}" ${scope} type="number" inputmode="numeric" min="0" max="${STOCK_MAX}" step="1" value="${quantity}" aria-label="Estoque de ${escapeAdminHtml(name)}" class="stock-input" />${quantity === 0 ? '<span class="stock-out">Esgotado</span>' : ''}`;
+  }
+  return `
+    <div class="stock-line" data-stock-line="${escapeAdminHtml(key)}">
+      ${label ? `<span class="stock-line__name">${escapeAdminHtml(label)}</span>` : ''}
+      <span class="stock-line__field">${field}</span>
+      <label class="stock-flag"><input type="checkbox" data-stock-flag="untracked" ${scope} ${untracked ? 'checked' : ''} ${madeToOrder ? 'disabled' : ''} class="h-4 w-4 accent-bolaria-olive" /> Sem controle</label>
+      <label class="stock-flag"><input type="checkbox" data-stock-flag="scheduled" ${scope} ${madeToOrder ? 'checked' : ''} ${whole && size ? 'disabled' : ''} class="h-4 w-4 accent-bolaria-olive" /> Somente agendado</label>
+    </div>`;
+}
+
+function productStockHtml(product, unitId) {
+  const sizes = product.tamanhos || [];
+  // Com tamanhos, "Somente agendado" do produto inteiro fica acima dos tamanhos.
+  const whole = sizes.length ? `
+    <div class="stock-line stock-line--whole">
+      <span class="stock-line__name">Todos os tamanhos</span>
+      <label class="stock-flag"><input type="checkbox" data-stock-flag="scheduled" data-stock-product="${escapeAdminHtml(product.id)}" ${product.sobEncomenda ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Somente agendado</label>
+    </div>` : '';
+  return `<div class="stock-lines">${whole}${productStockItems(product).map((item) => stockLineHtml(product, item, unitId)).join('')}</div>`;
+}
+
 function renderProductList() {
   const list = admin$('#product-list');
   const count = admin$('#product-search-count');
@@ -109,33 +181,119 @@ function renderProductList() {
     if (count) count.textContent = '';
     return;
   }
-  const products = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);
-  const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter);
+  const unitId = stockUnitId();
+  let products = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);
+  if (adminState.productSoldOutOnly) products = products.filter((product) => productSoldOut(product, unitId));
+  const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter || adminState.productSoldOutOnly);
   if (count) {
     count.textContent = filtering
       ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 ? ' · Enter abre a edição' : ''}`
       : `${adminState.products.length} produtos`;
   }
+  const hint = admin$('#product-stock-hint');
+  if (hint) hint.classList.toggle('hidden', Boolean(unitId));
   if (!products.length) {
-    list.innerHTML = '<p class="py-6 text-center text-sm text-bolaria-forest/60">Nenhum produto encontrado. Tente outra palavra ou limpe o filtro.</p>';
+    list.innerHTML = `<p class="py-6 text-center text-sm text-bolaria-forest/60">${adminState.productSoldOutOnly ? 'Nenhum produto esgotado. 🎉' : 'Nenhum produto encontrado. Tente outra palavra ou limpe o filtro.'}</p>`;
     return;
   }
   list.innerHTML = products.map((product) => `
-    <article data-product-row="${escapeAdminHtml(product.id)}" class="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap">
-      <div class="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-bolaria-sageLight">
-        ${product.imagem ? `<img src="${escapeAdminHtml(product.imagem)}" alt="" class="h-full w-full object-cover" loading="lazy" />` : ''}
+    <article data-product-row="${escapeAdminHtml(product.id)}" class="py-3">
+      <div class="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+        <div class="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-bolaria-sageLight">
+          ${product.imagem ? `<img src="${escapeAdminHtml(product.imagem)}" alt="" class="h-full w-full object-cover" loading="lazy" />` : ''}
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}</p>
+          <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
+        </div>
+        <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
+          <button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>
+          <button type="button" data-delete-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Excluir</button>
+        </div>
       </div>
-      <div class="min-w-0 flex-1">
-        <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}</p>
-        <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
-      </div>
-      <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
-        <button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>
-        ${saleSelectHtml(`data-product-sale="${escapeAdminHtml(product.id)}" aria-label="Venda de ${escapeAdminHtml(product.nome)}"`, saleOf(product))}
-        <button type="button" data-delete-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Excluir</button>
-      </div>
+      ${productStockHtml(product, unitId)}
     </article>
   `).join('');
+}
+
+/** Texto do campo do estoque → quantidade (vazio = 0). Lança erro com o nome do item. */
+function parseStockQuantity(text, name) {
+  const value = String(text ?? '').trim();
+  if (!value) return 0;
+  if (!/^\d+$/.test(value) || Number(value) > STOCK_MAX) throw new Error(`"${name}": use um número inteiro de 0 a ${STOCK_MAX}.`);
+  return Number(value);
+}
+
+/** Campo do estoque da lista: grava na hora para a loja escolhida. */
+async function saveListStock(input) {
+  const unitId = stockUnitId();
+  const product = adminState.products.find((item) => item.id === input.dataset.stockProduct);
+  if (!unitId || !product) return;
+  const size = input.dataset.stockSize ? (product.tamanhos || []).find((item) => item.id === input.dataset.stockSize) : null;
+  const name = `${product.nome}${size ? ` · ${size.nome}` : ''}`;
+  const unit = adminState.units.find((item) => item.id === unitId);
+  const key = input.dataset.stockInput;
+  const previous = itemStock(product, size, unitId);
+  let quantity;
+  try {
+    quantity = parseStockQuantity(input.value, name);
+  } catch (error) {
+    input.value = previous;
+    throw error;
+  }
+  if (quantity === previous) return;
+  input.disabled = true;
+  try {
+    await adminRequest('/api/admin/stock', {
+      method: 'PUT',
+      body: JSON.stringify({ unitId, items: [{ productId: product.id, ...(size ? { variantId: size.id } : {}), quantity }] }),
+    });
+    unit.estoque = { ...(unit.estoque || {}), [key]: quantity };
+  } catch (error) {
+    input.value = previous;
+    throw error;
+  } finally {
+    input.disabled = false;
+  }
+  // Sem redesenhar a lista (o Enter já levou o foco ao próximo campo): só o selo "Esgotado".
+  input.value = quantity;
+  input.parentElement.querySelector('.stock-out')?.remove();
+  if (quantity === 0) input.insertAdjacentHTML('afterend', '<span class="stock-out">Esgotado</span>');
+  if (adminState.productSoldOutOnly) renderProductList();
+  return `${name}: ${quantity === 0 ? 'esgotado' : quantity} na ${unit.nome}.`;
+}
+
+/** Caixas "Sem controle" e "Somente agendado" da lista: gravam na hora (valem em todas as lojas). */
+async function saveStockFlag(box) {
+  const product = adminState.products.find((item) => item.id === box.dataset.stockProduct);
+  if (!product) return;
+  const size = box.dataset.stockSize ? (product.tamanhos || []).find((item) => item.id === box.dataset.stockSize) : null;
+  const target = size || product;
+  const body = box.dataset.stockFlag === 'untracked' ? { controlaEstoque: !box.checked } : { sobEncomenda: box.checked };
+  box.disabled = true;
+  try {
+    const result = await adminRequest(`/api/admin/products/${encodeURIComponent(product.id)}/stock-flags`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...(size ? { variantId: size.id } : {}), ...body }),
+    });
+    target.controlaEstoque = result.controlaEstoque;
+    target.sobEncomenda = result.sobEncomenda;
+    // O Worker apaga o estoque de quem deixou de ser controlado: a lista acompanha.
+    if (!itemTracksStock(product, size) || (!size && product.sobEncomenda)) {
+      const keys = size ? [`${product.id}|${size.id}`] : [product.id, ...(product.tamanhos || []).filter(() => product.sobEncomenda).map((item) => `${product.id}|${item.id}`)];
+      for (const unit of adminState.units) {
+        if (!unit.estoque) continue;
+        unit.estoque = Object.fromEntries(Object.entries(unit.estoque).filter(([key]) => !keys.includes(key)));
+      }
+    }
+  } finally {
+    box.disabled = false;
+  }
+  renderProductList();
+  if (adminState.editingProductId === product.id) editProduct(product, { scroll: false });
+  const name = `${product.nome}${size ? ` · ${size.nome}` : ''}`;
+  if (body.sobEncomenda !== undefined) return `${name}: ${body.sobEncomenda ? 'somente agendado' : 'volta para pronta entrega'}.`;
+  return `${name}: ${body.controlaEstoque ? 'com controle de estoque (sem lançamento = esgotado)' : 'sem controle de estoque'}.`;
 }
 
 function productPriceSummary(product) {
@@ -145,47 +303,6 @@ function productPriceSummary(product) {
     return `${sizes.length} ${sizes.length === 1 ? 'tamanho' : 'tamanhos'} · a partir de ${formatAdminPrice(lowest)}`;
   }
   return product.preco == null ? 'Sem preço' : formatAdminPrice(product.preco);
-}
-
-/* ---------- Venda: Pronta entrega, Só agendado ou Fora do cardápio (I10) ---------- */
-// Grava disponivel (available) e sobEncomenda (made_to_order) juntos; o mesmo vale na planilha.
-const SALE_OPTIONS = Object.freeze([
-  ['ready', 'Pronta entrega'],
-  ['scheduled', 'Só agendado'],
-  ['off', 'Fora do cardápio'],
-]);
-const SALE_CLASSES = Object.freeze({
-  ready: 'border-bolaria-olive bg-bolaria-sageLight text-bolaria-oliveDark',
-  scheduled: 'border-bolaria-gold bg-bolaria-creamWarm text-bolaria-goldDark',
-  off: 'border-gray-300 bg-gray-100 text-gray-600',
-});
-
-function saleOf(item) {
-  if (item?.disponivel === false) return 'off';
-  return item?.sobEncomenda === true ? 'scheduled' : 'ready';
-}
-
-function saleFields(sale) {
-  return { disponivel: sale !== 'off', sobEncomenda: sale === 'scheduled' };
-}
-
-function saleLabel(sale) {
-  return SALE_OPTIONS.find(([value]) => value === sale)?.[1] || '';
-}
-
-function saleSelectHtml(attributes, sale) {
-  return `<select ${attributes} data-sale="${sale}" class="sale-select rounded-full border px-2.5 py-1.5 text-xs font-semibold ${SALE_CLASSES[sale]} disabled:opacity-60">
-    ${SALE_OPTIONS.map(([value, label]) => `<option value="${value}" ${value === sale ? 'selected' : ''}>${label}</option>`).join('')}
-  </select>`;
-}
-
-/** Cores do seletor conforme a opção (verde, dourado ou cinza). */
-function paintSaleSelect(select, sale) {
-  select.value = sale;
-  select.dataset.sale = sale;
-  for (const [value, classes] of Object.entries(SALE_CLASSES)) {
-    for (const name of classes.split(' ')) select.classList?.toggle(name, value === sale);
-  }
 }
 
 /* ---------- Tamanhos do produto ---------- */
@@ -206,7 +323,7 @@ function collectProductSizes(rows) {
       || Math.abs(preco * 100 - Math.round(preco * 100)) > 1e-6) {
       throw new Error(`Informe o preço do tamanho "${nome}" entre R$ 0,00 e R$ 100.000,00.`);
     }
-    return { ...(row.id ? { id: row.id } : {}), nome, preco, disponivel: row.disponivel !== false, sobEncomenda: row.sobEncomenda === true };
+    return { ...(row.id ? { id: row.id } : {}), nome, preco, controlaEstoque: row.controlaEstoque !== false, sobEncomenda: row.sobEncomenda === true };
   });
 }
 
@@ -215,7 +332,8 @@ function sizeRowHtml(size = {}) {
     <div data-size-row data-size-id="${escapeAdminHtml(size.id || '')}" class="flex flex-wrap items-center gap-2 rounded-xl bg-bolaria-sageLight/50 p-2">
       <input data-size-name aria-label="Nome do tamanho" maxlength="40" placeholder="Ex.: Médio" value="${escapeAdminHtml(size.nome || '')}" class="min-w-[8rem] flex-1 rounded-lg border border-bolaria-sage/40 px-2.5 py-2 text-sm" />
       <input data-size-price aria-label="Preço do tamanho em reais" type="number" min="0" max="100000" step="0.01" placeholder="R$" value="${size.preco ?? ''}" class="w-24 rounded-lg border border-bolaria-sage/40 px-2.5 py-2 text-sm" />
-      ${saleSelectHtml('data-size-sale aria-label="Venda do tamanho"', saleOf(size))}
+      <label class="stock-flag"><input type="checkbox" data-size-untracked ${size.id && size.controlaEstoque !== true ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Sem controle</label>
+      <label class="stock-flag"><input type="checkbox" data-size-scheduled ${size.sobEncomenda === true ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Somente agendado</label>
       <button type="button" data-remove-size class="rounded-full px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50" aria-label="Remover tamanho">Remover</button>
     </div>`;
 }
@@ -225,7 +343,8 @@ function readSizeRows() {
     id: row.dataset.sizeId || '',
     nome: row.querySelector('[data-size-name]').value,
     preco: row.querySelector('[data-size-price]').value,
-    ...saleFields(row.querySelector('[data-size-sale]').value),
+    controlaEstoque: !row.querySelector('[data-size-untracked]').checked,
+    sobEncomenda: row.querySelector('[data-size-scheduled]').checked,
   }));
 }
 
@@ -235,6 +354,8 @@ function updatePriceFieldForSizes() {
   price.required = !hasSizes;
   price.disabled = hasSizes;
   admin$('#add-default-sizes').classList.toggle('hidden', hasSizes);
+  // Com tamanhos, "Sem controle" vale em cada tamanho.
+  admin$('#product-untracked-field')?.classList.toggle('hidden', hasSizes);
 }
 
 function renderSizeRows(sizes = []) {
@@ -288,7 +409,6 @@ function applyMenu(menu) {
   renderProductUnitOptions(productForm ? readProductUnits(productForm) || [] : []);
   renderProductList();
   renderUnitList();
-  renderStockList();
   admin$('#empty-catalog').classList.toggle('hidden', adminState.products.length > 0);
 }
 
@@ -326,7 +446,7 @@ function resetProductForm() {
   admin$('#new-product').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function editProduct(product) {
+function editProduct(product, { scroll = true } = {}) {
   const form = admin$('#product-form');
   adminState.editingProductId = product.id;
   adminState.imageKey = product.imageKey || '';
@@ -336,9 +456,9 @@ function editProduct(product) {
   form.elements.namedItem('descricao').value = product.descricao || '';
   form.elements.namedItem('preco').value = product.preco ?? '';
   form.elements.namedItem('tags').value = (product.tags || []).join(', ');
-  form.elements.namedItem('venda').value = saleOf(product);
+  form.elements.namedItem('semControle').checked = product.controlaEstoque !== true;
+  form.elements.namedItem('sobEncomenda').checked = product.sobEncomenda === true;
   form.elements.namedItem('antecedenciaHoras').value = product.antecedenciaHoras ?? '';
-  updateLeadTimeField();
   form.elements.namedItem('image').value = '';
   renderSizeRows(product.tamanhos || []);
   updateLeadTimeField();
@@ -347,32 +467,7 @@ function editProduct(product) {
   admin$('#cancel-product-edit').classList.remove('hidden');
   admin$('#image-preview').classList.toggle('hidden', !adminState.imageUrl);
   if (adminState.imageUrl) admin$('#image-preview img').src = adminState.imageUrl;
-  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-/** Seletor "Venda" da lista: grava na hora; se falhar, volta ao que era. */
-async function changeProductSale(product, select) {
-  const previous = saleOf(product);
-  const sale = select.value;
-  Object.assign(product, saleFields(sale));
-  paintSaleSelect(select, sale);
-  select.disabled = true;
-  try {
-    await adminRequest(`/api/admin/products/${encodeURIComponent(product.id)}/availability`, {
-      method: 'PATCH',
-      body: JSON.stringify({ sale }),
-    });
-    if (adminState.editingProductId === product.id) {
-      admin$('#product-form').elements.namedItem('venda').value = sale;
-      updateLeadTimeField();
-    }
-  } catch (error) {
-    Object.assign(product, saleFields(previous));
-    paintSaleSelect(select, previous);
-    throw error;
-  } finally {
-    select.disabled = false;
-  }
+  if (scroll) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function convertImageToWebP(file) {
@@ -405,13 +500,13 @@ async function convertImageToWebP(file) {
   }
 }
 
-/** Algum agendamento: o produto ou um dos tamanhos "Só agendado". */
+/** Algum agendamento: o produto ou um dos tamanhos "Somente agendado". */
 function productNeedsLeadTime(form = admin$('#product-form')) {
-  return form.elements.namedItem('venda').value === 'scheduled'
-    || [...(admin$('#size-rows')?.querySelectorAll?.('[data-size-sale]') || [])].some((select) => select.value === 'scheduled');
+  return form.elements.namedItem('sobEncomenda').checked
+    || [...(admin$('#size-rows')?.querySelectorAll?.('[data-size-scheduled]') || [])].some((box) => box.checked);
 }
 
-/** A antecedência só aparece quando o produto ou um tamanho é "Só agendado". */
+/** A antecedência só aparece quando o produto ou um tamanho é "Somente agendado". */
 function updateLeadTimeField() {
   admin$('#lead-time-field').classList.toggle('hidden', !productNeedsLeadTime());
 }
@@ -460,7 +555,8 @@ async function saveProduct(event) {
     tamanhos,
     tags: adminFormValue(form, 'tags').split(',').map((tag) => tag.trim()).filter(Boolean),
     imageKey: adminState.imageKey,
-    ...saleFields(adminFormValue(form, 'venda')),
+    controlaEstoque: !form.elements.namedItem('semControle').checked,
+    sobEncomenda: form.elements.namedItem('sobEncomenda').checked,
     antecedenciaHoras,
     lojas,
   };

@@ -97,53 +97,66 @@ function availableSizes(product) {
   return (product.tamanhos || []).filter((size) => size.disponivel !== false && isValidPrice(size.preco));
 }
 
-/* ---------- Estoque de pronta entrega ---------- */
-// unidade.estoque (do /api/menu): "produto" ou "produto|tamanho" → quantidade de hoje; sem a chave,
-// sem controle. Acima do estoque, o item vira encomenda (exige data); com a agenda da loja
-// desligada, não pode ser pedido. O Worker confere de novo (cloudflare/stock.mjs).
+/* ---------- Estoque (I13) ---------- */
+// Item controlado (controlaEstoque no produto sem tamanhos, ou no tamanho; nunca "Somente agendado"):
+// a quantidade é a de unidade.estoque ("produto" ou "produto|tamanho") e, sem a chave, 0. Zerado
+// fica "Esgotado": não dá para pedir nem agendar. O Worker confere de novo (cloudflare/stock.mjs).
+function stockTracked(key) {
+  const [productId, sizeId] = String(key).split('|');
+  const product = bolos.find((bolo) => bolo.id === productId);
+  if (!product || product.sobEncomenda === true) return false;
+  if (sizeId) {
+    const size = (product.tamanhos || []).find((item) => item.id === sizeId);
+    return size?.controlaEstoque === true && size.sobEncomenda !== true;
+  }
+  return !(product.tamanhos || []).length && product.controlaEstoque === true;
+}
+
+/** Quantidade de um item controlado (0 sem lançamento); null = sem controle (sem limite). */
 function stockOf(key, unit = unidadeAtiva()) {
+  if (!stockTracked(key)) return null;
   const value = unit?.estoque?.[key];
-  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
-/** Acabou e não dá para encomendar (agenda desligada): o item não pode ser pedido. */
+/** Esgotado: o item não pode ser pedido. */
 function soldOutBlocked(key) {
-  return stockOf(key) === 0 && !scheduleEnabled();
+  return stockOf(key) === 0;
 }
 
-/** Itens da sacola acima do estoque de hoje (viram encomenda). */
+/** Itens da sacola acima do estoque (o pedido não sai até ajustar). */
 function overStockEntries() {
   return Object.entries(state.sacola)
     .filter(([key, quantity]) => {
       const stock = stockOf(key);
       return stock !== null && quantity > stock;
     })
-    .map(([key]) => bagEntry(key))
-    .filter(Boolean);
+    .map(([key]) => ({ key, entry: bagEntry(key), stock: stockOf(key) }))
+    .filter((item) => item.entry);
 }
 
-/** Selo de estoque de um tamanho ou produto: "esgotado", "últimas 2"… (vazio sem controle ou com folga). */
+/** "Só restam 2 de …" ou "… esgotou", o mesmo texto do Worker. */
+function stockShortageText(nome, stock) {
+  return stock === 0
+    ? `"${nome}" esgotou. Tire da sacola para continuar.`
+    : `Só ${stock === 1 ? 'resta 1' : `restam ${stock}`} de "${nome}". Diminua a quantidade.`;
+}
+
+/** Selo de estoque de um tamanho ou produto: "Esgotado", "Últimas 2"… (vazio sem controle ou com folga). */
 function stockLabel(key) {
   const stock = stockOf(key);
   if (stock === null || stock > 3) return '';
-  if (stock === 0) return scheduleEnabled() ? 'Só encomenda' : 'Esgotado';
+  if (stock === 0) return 'Esgotado';
   return stock === 1 ? 'Última!' : `Últimas ${stock}`;
 }
 
-/**
- * Pode somar mais um? Sem controle ou dentro do estoque, sim. Acima: com a agenda ligada, sim (vira
- * encomenda, com aviso uma vez); desligada, não.
- */
+/** Pode somar mais um? Sem controle ou dentro do estoque, sim; acima, não (com aviso). */
 function canIncrease(key, next) {
   const stock = stockOf(key);
   if (stock === null || next <= stock) return true;
   const nome = bagEntry(key)?.nome || 'Este produto';
-  if (!scheduleEnabled()) {
-    showToast(stock === 0 ? `${nome} acabou por hoje 😢` : `Só temos ${stock} de ${nome} hoje.`);
-    return false;
-  }
-  if (next === stock + 1) showToast(`${nome}: acabou a pronta entrega. O pedido vira encomenda, com data 📅`);
-  return true;
+  showToast(stock === 0 ? `${nome} esgotou 😢` : `Só temos ${stock} de ${nome}.`);
+  return false;
 }
 
 /** "Médio", "Média", "Medio (12 fatias)"… : o tamanho que já vem marcado quando o produto tem vários. */
@@ -167,12 +180,12 @@ function isOrderable(product) {
     : !soldOutBlocked(product.id);
 }
 
-/** Acabou de vez hoje (todos os tamanhos com 0): selo na foto do card e na janela do produto. */
+/** Esgotado de vez (todos os tamanhos com 0): selo na foto do card e na janela do produto. */
 function productStockBadge(product) {
   const sizes = availableSizes(product);
   const keys = sizes.length ? sizes.map((size) => bagKey(product.id, size.id)) : [product.id];
   const stocks = keys.map((key) => stockOf(key));
-  if (stocks.every((stock) => stock === 0)) return scheduleEnabled() ? 'Acabou hoje · encomende' : 'Esgotado hoje';
+  if (stocks.every((stock) => stock === 0)) return 'Esgotado';
   if (!sizes.length) return stockLabel(product.id);
   return '';
 }
@@ -207,7 +220,7 @@ function bagProductIds() {
   return [...new Set(bagKeys().map((key) => key.split('|')[0]))].sort();
 }
 
-/** Chaves da sacola ("produto" ou "produto|tamanho"): a agenda confere o "Só agendado" do tamanho. */
+/** Chaves da sacola ("produto" ou "produto|tamanho"): a agenda confere o "Somente agendado" do tamanho. */
 function bagKeys() {
   return Object.entries(state.sacola).filter(([, quantity]) => quantity > 0).map(([key]) => key).sort();
 }
@@ -219,13 +232,11 @@ function bagSubtotalCents() {
   }, 0);
 }
 
-/** Linha do item na sacola quando passa do estoque de hoje. */
+/** Linha do item na sacola quando passa do estoque. */
 function bagStockNote(key, quantity) {
   const stock = stockOf(key);
   if (stock === null || quantity <= stock) return '';
-  const text = stock === 0
-    ? (scheduleEnabled() ? 'Acabou hoje: vai como encomenda' : 'Acabou hoje')
-    : `Hoje só ${stock === 1 ? 'resta 1' : `restam ${stock}`}${scheduleEnabled() ? ': o resto vai como encomenda' : ''}`;
+  const text = stock === 0 ? 'Esgotou: tire da sacola' : `Só ${stock === 1 ? 'resta 1' : `restam ${stock}`}: diminua a quantidade`;
   return `<p class="stock-mini">📦 ${escapeHtml(text)}</p>`;
 }
 
@@ -297,7 +308,7 @@ function filteredBolos() {
 /* ---------- Cards ---------- */
 function actionHtml(bolo) {
   if (!isOrderable(bolo)) {
-    const label = bolo.disponivel !== false && productStockBadge(bolo) ? 'Esgotado' : 'Indisponível';
+    const label = productStockBadge(bolo) === 'Esgotado' ? 'Esgotado' : 'Indisponível';
     return `<span class="rounded-full bg-bolaria-sageLight px-4 py-2 text-xs font-semibold uppercase tracking-wide text-bolaria-forest/60">${label}</span>`;
   }
   const size = selectedSize(bolo);
@@ -372,7 +383,7 @@ function cardHtml(bolo, index) {
   const promo = productPromotion(bolo);
 
   return `
-    <article class="menu-card ${promo ? 'menu-card--promo' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
+    <article class="menu-card ${promo ? 'menu-card--promo' : ''} ${productStockBadge(bolo) === 'Esgotado' ? 'menu-card--soldout' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
       <div class="menu-card__photo relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand-photo block h-full w-full focus:outline-none" tabindex="-1" aria-hidden="true">${productVisual(bolo)}</button>
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
@@ -748,7 +759,7 @@ function refreshClosedState() {
   updateWhenOptions();
 }
 
-/** Produto ou tamanho "Só agendado" (sob encomenda): exige data. */
+/** Produto ou tamanho "Somente agendado" (sob encomenda): exige data. */
 function isMadeToOrder(product, size) {
   return product?.sobEncomenda === true || size?.sobEncomenda === true;
 }
@@ -761,28 +772,17 @@ function bagMadeToOrder() {
     const size = sizeId ? (product?.tamanhos || []).find((item) => item.id === sizeId) : null;
     return isMadeToOrder(product, size) ? product : null;
   }).filter(Boolean))];
-  // Acima do estoque de hoje, o item também vira encomenda (sem antecedência própria).
-  const soldOut = overStockEntries();
   return {
-    required: products.length > 0 || soldOut.length > 0,
+    required: products.length > 0,
     leadHours: Math.max(0, ...products.map((bolo) => Number(bolo.antecedenciaHoras) || 0)),
-    madeToOrder: products.length > 0,
-    soldOut: soldOut.map((entry) => entry.nome),
   };
 }
 
-/** Aviso da sacola sobre encomenda: item sob encomenda ou acima do estoque de hoje. */
+/** Aviso da sacola sobre item sob encomenda. */
 function madeToOrderMessage(madeToOrder, enabled) {
-  const names = madeToOrder.soldOut.join(', ');
-  if (!enabled) {
-    return madeToOrder.madeToOrder
-      ? 'Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.'
-      : `${names}: acabou para hoje. Diminua a quantidade ou tire da sacola.`;
-  }
+  if (!enabled) return 'Este item exige agendamento, mas a loja não está aceitando pedidos agendados no momento.';
   const lead = madeToOrder.leadHours ? ` Antecedência mínima: ${leadTimeLabel(madeToOrder.leadHours)}.` : '';
-  return madeToOrder.madeToOrder
-    ? `Este pedido tem item sob encomenda: escolha uma data.${lead}`
-    : `${names}: acabou a pronta entrega de hoje. Escolha uma data para encomendar.`;
+  return `Este pedido tem item sob encomenda: escolha uma data.${lead}`;
 }
 
 function leadTimeLabel(hours) {
@@ -1273,8 +1273,8 @@ function openPromotion(promoId) {
 /** Todos + Promoções (só com desconto no ar) + as categorias cadastradas. */
 /** Cardápio por loja: sem `lojas`, o produto aparece em todas; com a lista, só nas lojas dela. */
 /**
- * "Fora do cardápio" (painel e planilha): o produto ou o tamanho não aparece. Produto que tinha
- * tamanhos e ficou sem nenhum também sai.
+ * Produto ou tamanho indisponível (available = 0) não aparece. Desde a migration 0030 o painel não
+ * marca mais isso (zerado fica "Esgotado"); fica só por segurança. Produto sem nenhum tamanho sai.
  */
 function withoutOffSizes(product) {
   const sizes = product.tamanhos || [];
@@ -2145,6 +2145,9 @@ function collectOrderForm() {
   if (madeToOrder.required && !scheduleEnabled()) {
     throw new Error(madeToOrderMessage(madeToOrder, false));
   }
+  // Nenhum item passa do estoque (o Worker confere de novo).
+  const [short] = overStockEntries();
+  if (short) throw new Error(stockShortageText(short.entry.nome, short.stock));
   if (!availability.openToday && state.quando !== 'scheduled') {
     throw new Error(availability.scheduleEnabled
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'

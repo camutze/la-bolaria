@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { readXlsx } from './helpers/read-xlsx.mjs';
 
 function loadScript(file, globals = {}) {
   const context = vm.createContext({
@@ -15,7 +16,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'catalog-sheet', 'stock', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -515,15 +516,15 @@ test('admin size rows are validated and the product list shows the starting pric
   const context = loadAdminScripts();
   assert.deepEqual(
     JSON.parse(JSON.stringify(context.collectProductSizes([
-      { id: 'v-1', nome: ' Baby ', preco: '22', disponivel: true },
-      { id: '', nome: 'Grande', preco: '36.5', disponivel: false },
-      { id: '', nome: 'Festa', preco: '90', disponivel: true, sobEncomenda: true },
-      { id: '', nome: '', preco: '', disponivel: true },
+      { id: 'v-1', nome: ' Baby ', preco: '22', controlaEstoque: true },
+      { id: '', nome: 'Grande', preco: '36.5', controlaEstoque: false },
+      { id: '', nome: 'Festa', preco: '90', controlaEstoque: true, sobEncomenda: true },
+      { id: '', nome: '', preco: '' },
     ]))),
     [
-      { id: 'v-1', nome: 'Baby', preco: 22, disponivel: true, sobEncomenda: false },
-      { nome: 'Grande', preco: 36.5, disponivel: false, sobEncomenda: false },
-      { nome: 'Festa', preco: 90, disponivel: true, sobEncomenda: true },
+      { id: 'v-1', nome: 'Baby', preco: 22, controlaEstoque: true, sobEncomenda: false },
+      { nome: 'Grande', preco: 36.5, controlaEstoque: false, sobEncomenda: false },
+      { nome: 'Festa', preco: 90, controlaEstoque: true, sobEncomenda: true },
     ],
   );
   assert.equal(context.collectProductSizes([{ nome: 'Pote', preco: '0.29' }])[0].preco, 0.29);
@@ -784,77 +785,123 @@ test('admin page starts with the login card hidden (no flash) and has the standb
   assert.match(main, /if \(adminState\.token && !adminState\.approvalLinkOrderId && !\/\[\?&\]google=\/\.test\(window\.location\.search \|\| ''\)\) showStandby\(\);/);
 });
 
-test('I10: the "Venda" selector of the list saves at once and goes back if the request fails', async () => {
-  const context = loadAdminScripts();
-  const product = { id: 'product-1', nome: 'Bolo', disponivel: true, sobEncomenda: false };
-  const classes = new Set();
-  const select = {
-    value: 'scheduled', disabled: false, dataset: {},
-    classList: { toggle(name, force) { if (force) classes.add(name); else classes.delete(name); } },
-  };
-  vm.runInContext(`adminState.products = [${JSON.stringify(product)}]`, context);
-  assert.deepEqual([...[product, { disponivel: false }, { sobEncomenda: true }].map((item) => context.saleOf(item))], ['ready', 'off', 'scheduled']);
-  assert.deepEqual({ ...context.saleFields('off') }, { disponivel: false, sobEncomenda: false });
-
-  const bodies = [];
-  context.adminRequest = async (path, options) => {
-    bodies.push([path, JSON.parse(options.body)]);
-    assert.equal(select.disabled, true);
-  };
-  await context.changeProductSale(product, select);
-  assert.deepEqual(bodies, [['/api/admin/products/product-1/availability', { sale: 'scheduled' }]]);
-  assert.equal(product.sobEncomenda, true);
-  assert.equal(select.dataset.sale, 'scheduled');
-  assert.ok(classes.has('bg-bolaria-creamWarm'));
-  assert.equal(select.disabled, false);
-
-  select.value = 'off';
-  context.adminRequest = async () => { throw new Error('servidor indisponível'); };
-  await assert.rejects(context.changeProductSale(product, select), /servidor indisponível/);
-  assert.equal(select.value, 'scheduled', 'volta ao que era');
-  assert.equal(product.disponivel, true);
-  assert.equal(product.sobEncomenda, true);
-  assert.ok(!classes.has('bg-gray-100'));
-});
-
-test('product list renders the "Venda" selector beside Edit', () => {
+/** Painel com a lista de produtos num elemento falso (#product-list e o aviso da loja). */
+function loadProductList() {
   const list = { innerHTML: '' };
-  const context = loadAdminScripts( {
+  const hint = { hidden: true, classList: { toggle(_name, force) { hint.hidden = force; } } };
+  const context = loadAdminScripts({
     document: {
       addEventListener() {},
-      createElement() {
-        return {
-          set textContent(value) { this.value = value; },
-          get innerHTML() {
-            return String(this.value || '')
-              .replaceAll('&', '&amp;')
-              .replaceAll('<', '&lt;')
-              .replaceAll('>', '&gt;');
-          },
-        };
-      },
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); } }),
       querySelector(selector) {
-        return selector === '#product-list' ? list : null;
+        if (selector === '#product-list') return list;
+        if (selector === '#product-stock-hint') return hint;
+        return null;
       },
     },
   });
-  vm.runInContext(`adminState.categories = [{ id: 'bolos', nome: 'Bolos' }]`, context);
-  vm.runInContext(`adminState.products = [{
-    id: 'product-1',
-    nome: 'Bolo',
-    categoria: 'bolos',
-    preco: 10,
-    disponivel: true,
-  }]`, context);
+  vm.runInContext(`adminState.categories = [{ id: 'bolos', nome: 'Bolos' }];
+  adminState.units = [
+    { id: 'hauer', nome: 'Hauer', estoque: { broa: 0, 'bolo|m': 3 } },
+    { id: 'centro', nome: 'Centro', estoque: {} },
+  ];
+  adminState.products = [
+    { id: 'broa', nome: 'Broa', categoria: 'bolos', preco: 10, controlaEstoque: true, tamanhos: [] },
+    { id: 'bolo', nome: 'Bolo', categoria: 'bolos', preco: 30, controlaEstoque: false, tamanhos: [
+      { id: 'm', nome: 'Médio', preco: 30, controlaEstoque: true },
+      { id: 'g', nome: 'Grande', preco: 40, controlaEstoque: true, sobEncomenda: true },
+      { id: 'b', nome: 'Baby', preco: 20 },
+    ] },
+    { id: 'pudim', nome: 'Pudim', categoria: 'bolos', preco: 12, controlaEstoque: false, tamanhos: [] },
+  ];`, context);
+  return { context, list, hint };
+}
 
+test('I13: the product list shows the stock of the chosen store, "Esgotado" at 0, and the two boxes per item', () => {
+  const { context, list, hint } = loadProductList();
+  // "Todas as lojas", com duas lojas: as caixas aparecem, o estoque pede a loja.
   context.renderProductList();
+  assert.equal(hint.hidden, false);
+  assert.doesNotMatch(list.innerHTML, /data-stock-input/);
+  assert.match(list.innerHTML, /escolha a loja/);
 
-  assert.match(list.innerHTML, /data-edit-product="product-1"/);
-  assert.match(list.innerHTML, /<select data-product-sale="product-1" aria-label="Venda de Bolo" data-sale="ready"/);
-  assert.match(list.innerHTML, /<option value="ready" selected>Pronta entrega<\/option>/);
-  assert.match(list.innerHTML, /<option value="scheduled" >Só agendado<\/option>/);
-  assert.match(list.innerHTML, /<option value="off" >Fora do cardápio<\/option>/);
-  assert.doesNotMatch(list.innerHTML, /role="switch"|Indisponível/);
+  vm.runInContext("adminState.productUnitFilter = 'hauer'", context);
+  context.renderProductList();
+  assert.equal(hint.hidden, true);
+  const html = list.innerHTML;
+  // Broa: controlada, 0 na Hauer = Esgotado.
+  assert.match(html, /data-stock-input="broa" data-stock-product="broa" type="number"[^>]*value="0"[^>]*\/><span class="stock-out">Esgotado<\/span>/);
+  // Médio: 3; Grande somente agendado (sem campo, sem controle desabilitado); Baby sem controle.
+  assert.match(html, /data-stock-input="bolo\|m"[^>]*value="3"/);
+  assert.match(html, /data-stock-line="bolo\|g">[\s\S]*?sob encomenda[\s\S]*?data-stock-flag="untracked"[^>]*disabled/);
+  assert.match(html, /data-stock-line="bolo\|b">[\s\S]*?sem limite[\s\S]*?data-stock-flag="untracked" data-stock-product="bolo" data-stock-size="b" checked/);
+  assert.match(html, /Todos os tamanhos[\s\S]*?data-stock-flag="scheduled" data-stock-product="bolo"  class/);
+  assert.match(html, /data-stock-line="pudim">[\s\S]*?sem limite/);
+  assert.doesNotMatch(html, /data-product-sale|Pronta entrega|Fora do cardápio/);
+
+  // "Só os esgotados": só a Broa (na Hauer); no Centro, a Broa e o Médio (sem lançamento = 0).
+  vm.runInContext('adminState.productSoldOutOnly = true', context);
+  context.renderProductList();
+  assert.deepEqual([...list.innerHTML.matchAll(/data-product-row="([^"]+)"/g)].map((match) => match[1]), ['broa']);
+  vm.runInContext("adminState.productUnitFilter = 'centro'", context);
+  context.renderProductList();
+  assert.deepEqual([...list.innerHTML.matchAll(/data-product-row="([^"]+)"/g)].map((match) => match[1]), ['broa', 'bolo']);
+});
+
+test('I13: the stock field and the boxes of the list save at once, and go back if the request fails', async () => {
+  const { context } = loadProductList();
+  vm.runInContext("adminState.productUnitFilter = 'hauer'", context);
+  const requests = [];
+  context.adminRequest = async (path, options) => {
+    const body = JSON.parse(options.body);
+    requests.push([path, options.method, body]);
+    if (path.endsWith('/stock-flags')) {
+      return { ok: true, controlaEstoque: body.controlaEstoque ?? true, sobEncomenda: body.sobEncomenda ?? false };
+    }
+    return { ok: true };
+  };
+  const field = (key, value, product, size) => ({
+    value, disabled: false, dataset: { stockInput: key, stockProduct: product, ...(size ? { stockSize: size } : {}) },
+    parentElement: { querySelector: () => null }, insertAdjacentHTML() { this.badge = true; },
+  });
+
+  const medio = field('bolo|m', '5', 'bolo', 'm');
+  assert.match(await context.saveListStock(medio), /Bolo · Médio: 5 na Hauer\./);
+  assert.deepEqual(requests.at(-1), ['/api/admin/stock', 'PUT', { unitId: 'hauer', items: [{ productId: 'bolo', variantId: 'm', quantity: 5 }] }]);
+  assert.equal(vm.runInContext("adminState.units[0].estoque['bolo|m']", context), 5);
+
+  // Vazio = 0 (Esgotado), com o selo na hora.
+  const broa = field('broa', '', 'broa');
+  vm.runInContext("adminState.units[0].estoque.broa = 2", context);
+  assert.match(await context.saveListStock(broa), /Broa: esgotado na Hauer\./);
+  assert.equal(broa.badge, true);
+  // Igual ao salvo: nada é enviado. Inválido: volta ao que era.
+  const count = requests.length;
+  assert.equal(await context.saveListStock(field('broa', '0', 'broa')), undefined);
+  assert.equal(requests.length, count);
+  const bad = field('broa', '-2', 'broa');
+  await assert.rejects(context.saveListStock(bad), /"Broa": use um número inteiro/);
+  assert.equal(bad.value, 0);
+  // Falha no servidor: o campo volta.
+  context.adminRequest = async () => { throw new Error('servidor indisponível'); };
+  const failed = field('bolo|m', '9', 'bolo', 'm');
+  await assert.rejects(context.saveListStock(failed), /servidor indisponível/);
+  assert.equal(failed.value, 5);
+
+  // "Sem controle" do Médio: o estoque dele sai da lista (o Worker apaga).
+  context.adminRequest = async (path, options) => {
+    const body = JSON.parse(options.body);
+    requests.push([path, options.method, body]);
+    return { ok: true, controlaEstoque: body.controlaEstoque ?? true, sobEncomenda: body.sobEncomenda ?? false };
+  };
+  const box = (flag, checked, product, size) => ({ checked, disabled: false, dataset: { stockFlag: flag, stockProduct: product, ...(size ? { stockSize: size } : {}) } });
+  assert.match(await context.saveStockFlag(box('untracked', true, 'bolo', 'm')), /Bolo · Médio: sem controle de estoque\./);
+  assert.deepEqual(requests.at(-1), ['/api/admin/products/bolo/stock-flags', 'PATCH', { variantId: 'm', controlaEstoque: false }]);
+  assert.equal(vm.runInContext("'bolo|m' in adminState.units[0].estoque", context), false);
+  // "Somente agendado" do produto inteiro.
+  assert.match(await context.saveStockFlag(box('scheduled', true, 'broa')), /Broa: somente agendado\./);
+  assert.deepEqual(requests.at(-1), ['/api/admin/products/broa/stock-flags', 'PATCH', { sobEncomenda: true }]);
+  assert.equal(vm.runInContext("adminState.products[0].sobEncomenda", context), true);
 });
 
 test('Linktree keeps its first actions visible on a compact mobile screen', () => {
@@ -1414,7 +1461,7 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   // O Drive recebe exatamente a planilha baixada.
   assert.equal(driveBodies[0].type, blob.type);
   assert.deepEqual([...driveBodies[0].bytes], [...blob.bytes]);
-  const sheets = context.readXlsx(blob.bytes);
+  const sheets = readXlsx(blob.bytes);
   assert.deepEqual([...sheets.map((sheet) => sheet.name)], ['Resumo', 'Pedidos', 'Itens', 'Produtos']);
   const [summary, ordersSheet, itemsSheet, productsSheet] = sheets.map((sheet) => sheet.rows.map((row) => [...row]));
   const summaryValue = (label) => summary.find((row) => row[0] === label)?.[1];
@@ -2122,7 +2169,7 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   const fields = {
     nome: { value: 'Bolo de festa' }, categoria: { value: 'bolos' }, descricao: { value: '' }, preco: { value: '120' },
     tags: { value: '' }, image: { value: '', files: [] },
-    venda: { value: 'scheduled' }, antecedenciaHoras: { value: '48' },
+    semControle: { checked: false }, sobEncomenda: { checked: true }, antecedenciaHoras: { value: '48' },
   };
   // "Aparece em": rádios Todas/Só nestas e as caixas das lojas.
   const unitRadios = { todas: { checked: true }, algumas: { checked: false } };
@@ -2165,24 +2212,28 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   assert.equal(JSON.parse(calls[1][1].body).antecedenciaHoras, null);
   fields.antecedenciaHoras.value = '1.5';
   await assert.rejects(context.saveProduct({ preventDefault() {}, currentTarget: form }), /horas inteiras/);
-  fields.venda.value = 'ready';
+  fields.sobEncomenda.checked = false;
+  fields.semControle.checked = true;
   fields.antecedenciaHoras.value = '72';
   await context.saveProduct({ preventDefault() {}, currentTarget: form });
   const plain = JSON.parse(calls[2][1].body);
   assert.equal(plain.sobEncomenda, false);
-  assert.equal(plain.disponivel, true);
+  assert.equal(plain.controlaEstoque, false, '"Sem controle" marcado');
   assert.equal(plain.antecedenciaHoras, null);
-  fields.venda.value = 'off';
+  assert.equal('disponivel' in plain, false, 'não há mais "Fora do cardápio"');
+  fields.semControle.checked = false;
   await context.saveProduct({ preventDefault() {}, currentTarget: form });
-  assert.deepEqual([JSON.parse(calls[3][1].body).disponivel, JSON.parse(calls[3][1].body).sobEncomenda], [false, false]);
+  assert.equal(JSON.parse(calls[3][1].body).controlaEstoque, true);
   calls.length = 3;
 
-  context.editProduct({ id: 'p1', nome: 'Bolo', categoria: 'bolos', preco: 10, sobEncomenda: true, antecedenciaHoras: 24 });
-  assert.equal(fields.venda.value, 'scheduled');
+  context.editProduct({ id: 'p1', nome: 'Bolo', categoria: 'bolos', preco: 10, sobEncomenda: true, controlaEstoque: false, antecedenciaHoras: 24 });
+  assert.equal(fields.sobEncomenda.checked, true);
+  assert.equal(fields.semControle.checked, true);
   assert.equal(fields.antecedenciaHoras.value, 24);
   assert.equal(leadField.classList.contains('hidden'), false);
-  context.editProduct({ id: 'p2', nome: 'Torta', categoria: 'bolos', preco: 10, sobEncomenda: false, antecedenciaHoras: null });
-  assert.equal(fields.venda.value, 'ready');
+  context.editProduct({ id: 'p2', nome: 'Torta', categoria: 'bolos', preco: 10, sobEncomenda: false, controlaEstoque: true, antecedenciaHoras: null });
+  assert.equal(fields.sobEncomenda.checked, false);
+  assert.equal(fields.semControle.checked, false);
   assert.equal(fields.antecedenciaHoras.value, '');
   assert.equal(leadField.classList.contains('hidden'), true);
 
@@ -2875,157 +2926,6 @@ test('admin promotion form: products or whole store, weekdays and a live preview
   assert.equal(context.promotionWeekdaysText([0]), 'todo domingo');
   assert.equal(context.promotionWeekdaysText([1, 2, 3, 4, 5, 6]), 'todos os dias, exceto domingo');
   assert.match(context.couponMenuUrl('NATAL10', 'store-1', 'https://cleia.example'), /^https:\/\/cleia\.example\/pages\/cardapio\?unidade=store-1&cupom=NATAL10$/);
-});
-
-test('menu sheet: export, edit in Excel and import back with a reviewed plan; unknown rows are ignored', async () => {
-  const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null } });
-  const categories = [{ id: 'bolos', nome: 'Bolos' }, { id: 'salgados', nome: 'Salgados' }];
-  const units = [{ id: 'store-1', nome: 'Hauer' }, { id: 'store-2', nome: 'Centro' }];
-  const products = [
-    { id: 'broa', nome: 'Broa', categoria: 'salgados', preco: 12, disponivel: true, tamanhos: [], lojas: ['store-2'] },
-    { id: 'cenoura', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 40, disponivel: true, tamanhos: [
-      { id: 'v-p', nome: 'Pequeno', preco: 40, disponivel: true },
-      { id: 'v-m', nome: 'Médio', preco: 60, disponivel: false },
-    ] },
-  ];
-  const stockByUnit = new Map([['store-1', new Map([['cenoura|v-p', 5]])], ['store-2', new Map([['broa', 0]])]]);
-  const workbook = context.menuSheetWorkbook(products, categories, units, stockByUnit);
-  const bytes = context.buildXlsx(workbook);
-  const [sheet] = context.readXlsx(bytes);
-  const rows = sheet.rows.map((row) => [...row]);
-  // Ordem das categorias; a linha "Todos os tamanhos" não tem preço nem estoque ("—"); estoque por
-  // loja só onde o produto aparece; vazio = sem controle.
-  assert.deepEqual(JSON.parse(JSON.stringify(rows)), [
-    ['Categoria', 'Produto', 'Tamanho', 'Preço', 'Venda', 'Estoque Hauer', 'Estoque Centro', 'Código (não altere)', 'Lojas (só leitura)'],
-    ['Bolos', 'Bolo de Cenoura', 'Todos os tamanhos', '—', 'Pronta entrega', '—', '—', 'cenoura', 'Todas'],
-    ['Bolos', 'Bolo de Cenoura', 'Pequeno', 40, 'Pronta entrega', 5, '', 'cenoura|v-p', 'Todas'],
-    ['Bolos', 'Bolo de Cenoura', 'Médio', 60, 'Fora do cardápio', '', '', 'cenoura|v-m', 'Todas'],
-    ['Salgados', 'Broa', '', 12, 'Pronta entrega', '—', 0, 'broa', 'Centro'],
-  ]);
-  // Colunas editáveis em amarelo, cabeçalho dourado e a lista das 3 vendas na célula.
-  const xml = new TextDecoder().decode(vm.runInContext('fflate', context).unzipSync(bytes)['xl/worksheets/sheet1.xml']);
-  assert.match(xml, /<dataValidation type="list"[^>]*sqref="E2:E5"><formula1>"Pronta entrega,Só agendado,Fora do cardápio"<\/formula1>/);
-  assert.match(xml, /<c r="F4" s="13"\/>/, 'estoque vazio também pintado');
-  assert.match(xml, /<c r="E1" t="inlineStr" s="15">/);
-  assert.match(xml, /<c r="F2" t="inlineStr" s="14">/, '"—" cinza');
-
-  // Edição: preço, venda do produto inteiro e do tamanho, estoque das duas lojas, e um estoque que não se aplica.
-  rows[1][4] = 'Só agendado';
-  rows[2][3] = 42;
-  rows[2][5] = 3;
-  rows[3][4] = 'só agendado';
-  rows[3][6] = '4';
-  rows[4][3] = 'R$ 20,00';
-  rows[4][5] = 2;
-  rows[4][6] = '';
-  rows.push(['Bolos', 'Bolo de Morango', '', 50, 'Pronta entrega', '', '', 'morango']);
-  rows.push(['', 'Pudim', '', 10, 'Pronta entrega', '', '', '']);
-  rows.push(['', 'broa', '', 'caro', 'Pronta entrega', '', '', '']);
-  rows.push(['', '', '', '', '', '', '', '']);
-  const plan = context.planMenuSheetImport([{ name: 'Cardápio', rows }], products, units, stockByUnit);
-  assert.equal(plan.unchanged, 0);
-  assert.deepEqual(JSON.parse(JSON.stringify(plan.changes)), [
-    { productId: 'cenoura', name: 'Bolo de Cenoura', size: 'Todos os tamanhos', sale: 'scheduled', oldPriceCents: null, oldSale: 'ready', big: false },
-    { productId: 'cenoura', name: 'Bolo de Cenoura', size: 'Pequeno', variantId: 'v-p', priceCents: 4200, oldPriceCents: 4000, oldSale: 'ready', big: false },
-    { productId: 'cenoura', name: 'Bolo de Cenoura', size: 'Médio', variantId: 'v-m', sale: 'scheduled', oldPriceCents: 6000, oldSale: 'off', big: false },
-    { productId: 'broa', name: 'Broa', size: '', priceCents: 2000, oldPriceCents: 1200, oldSale: 'ready', big: true },
-  ]);
-  assert.deepEqual(JSON.parse(JSON.stringify(plan.stock)), [
-    { unitId: 'store-1', unitName: 'Hauer', productId: 'cenoura', variantId: 'v-p', name: 'Bolo de Cenoura', size: 'Pequeno', oldQuantity: 5, quantity: 3 },
-    { unitId: 'store-2', unitName: 'Centro', productId: 'cenoura', variantId: 'v-m', name: 'Bolo de Cenoura', size: 'Médio', oldQuantity: null, quantity: 4 },
-    { unitId: 'store-2', unitName: 'Centro', productId: 'broa', name: 'Broa', size: '', oldQuantity: 0, quantity: null },
-  ]);
-  assert.deepEqual([...plan.ignored.map((item) => item.reason)], [
-    'estoque da Hauer não se aplica aqui (ignorado)',
-    'código que não existe no cardápio', 'produto que não existe no cardápio', 'linha repetida (vale a primeira)',
-  ]);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.menuSheetRequestBody(plan))), {
-    changes: [
-      { productId: 'cenoura', available: true, madeToOrder: true },
-      { productId: 'cenoura', variantId: 'v-p', priceCents: 4200 },
-      { productId: 'cenoura', variantId: 'v-m', available: true, madeToOrder: true },
-      { productId: 'broa', priceCents: 2000 },
-    ],
-    stock: [
-      { unitId: 'store-1', productId: 'cenoura', variantId: 'v-p', quantity: 3 },
-      { unitId: 'store-2', productId: 'cenoura', variantId: 'v-m', quantity: 4 },
-      { unitId: 'store-2', productId: 'broa', quantity: null },
-    ],
-  });
-
-  // Planilha antiga (CSV do Excel brasileiro, ";", coluna "Disponível", sem Código): casa pelo nome e tamanho.
-  const csv = context.parseCsv('Produto;Tamanho;Preço;Disponível\r\nbolo de cenoura;medio;"1.234,50";N\r\nBROA;;12;não\r\n');
-  const csvPlan = context.planMenuSheetImport([{ name: 'x.csv', rows: csv }], products, units);
-  assert.deepEqual([...csvPlan.changes.map((change) => [change.variantId || change.productId, change.priceCents, change.available, change.big])],
-    [['v-m', 123450, undefined, true], ['broa', undefined, false, false]]);
-  // Venda ou estoque que não dá para entender, e coluna de loja que não existe.
-  const odd = context.parseCsv('Produto;Venda;Estoque Hauer;Estoque Batel\r\nBroa;talvez;;\r\nBolo de Cenoura;;;\r\n');
-  const oddPlan = context.planMenuSheetImport([{ name: 'x.csv', rows: odd }], products, units);
-  assert.deepEqual([...oddPlan.ignored.map((item) => item.reason)], [
-    'coluna de uma loja que não existe (ignorada)', 'venda "talvez" (use Pronta entrega, Só agendado ou Fora do cardápio)',
-  ]);
-  const badStock = context.parseCsv('Código;Estoque Hauer\r\ncenoura|v-p;2,5\r\n');
-  assert.match(context.planMenuSheetImport([{ name: 'x.csv', rows: badStock }], products, units).ignored[0].reason, /estoque "2,5" da Hauer/);
-
-  assert.equal(context.parseSheetPrice('22.5'), 2250);
-  assert.equal(context.parseSheetPrice('1.234'), 123400);
-  assert.equal(context.parseSheetPrice('1.234,5'), 123450);
-  assert.equal(context.parseSheetPrice(''), null);
-  assert.ok(Number.isNaN(context.parseSheetPrice('-3')));
-  assert.equal(context.parseSheetAvailable('Disponível'), true);
-  assert.equal(context.parseSheetAvailable('talvez'), undefined);
-  assert.deepEqual(['Pronta entrega', 'SÓ AGENDADO', 'sob encomenda', 'Fora do cardápio', '', 'x'].map((value) => context.parseSheetSale(value)),
-    ['ready', 'scheduled', 'scheduled', 'off', null, undefined]);
-  assert.deepEqual(['', '—', 0, '12', '-1', 1.5].map((value) => context.parseSheetStock(value)), [null, 'skip', 0, 12, NaN, NaN]);
-  assert.throws(() => context.planMenuSheetImport([{ name: 'x', rows: [['a', 'b']] }], products), /Não achei as colunas/);
-});
-
-test('menu sheet: applying asks for confirmation, and big price changes need APLICAR typed', async () => {
-  const prompts = [];
-  let confirmAnswer = true;
-  let promptAnswer = 'aplicar';
-  const context = loadAdminScripts({
-    window: { confirm: () => confirmAnswer, prompt: (message) => { prompts.push(message); return promptAnswer; } },
-    document: { addEventListener() {}, querySelector: () => null },
-  });
-  const requests = [];
-  context.adminRequest = async (path, options) => { requests.push([path, JSON.parse(options.body)]); return { updated: 2 }; };
-  context.refreshMenu = async () => { context.refreshed = true; };
-  context.showFeedback = () => {};
-  const plan = () => ({ fileName: 'x.xlsx', unchanged: 0, ignored: [], changes: [
-    { productId: 'broa', name: 'Broa', size: '', priceCents: 2000, oldPriceCents: 1200, oldSale: 'ready', big: true },
-    { productId: 'cenoura', variantId: 'v-m', name: 'Bolo', size: 'Médio', sale: 'off', oldPriceCents: 6000, oldSale: 'scheduled', big: false },
-  ], stock: [
-    { unitId: 'store-1', unitName: 'Hauer', productId: 'broa', name: 'Broa', size: '', oldQuantity: null, quantity: 5 },
-  ] });
-
-  const adminState = vm.runInContext('adminState', context);
-  adminState.menuSheetPlan = plan();
-  confirmAnswer = false;
-  await context.applyMenuSheet();
-  assert.equal(requests.length, 0);
-
-  confirmAnswer = true;
-  promptAnswer = 'sim';
-  await assert.rejects(context.applyMenuSheet(), /Confirmação incorreta/);
-  assert.equal(requests.length, 0);
-  assert.match(prompts.at(-1), /Broa: R\$\s*12,00 → R\$\s*20,00/);
-
-  promptAnswer = ' aplicar ';
-  await context.applyMenuSheet();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [['/api/admin/catalog/prices', {
-    changes: [
-      { productId: 'broa', priceCents: 2000 }, { productId: 'cenoura', variantId: 'v-m', available: false, madeToOrder: false },
-    ],
-    stock: [{ unitId: 'store-1', productId: 'broa', quantity: 5 }],
-  }]]);
-  assert.equal(adminState.menuSheetPlan, null);
-  assert.equal(context.refreshed, true);
-
-  // Só estoque (sem preço nem venda) também se aplica.
-  adminState.menuSheetPlan = { ...plan(), changes: [] };
-  await context.applyMenuSheet();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests[1][1])), { changes: [], stock: [{ unitId: 'store-1', productId: 'broa', quantity: 5 }] });
 });
 
 test('google card: setup hint, connect button and the connected Drive and Agenda controls', () => {
@@ -3950,75 +3850,56 @@ test('S1: public escapeHtml also escapes quotes, so a product name cannot break 
 });
 
 /* ---------- Estoque de pronta entrega ---------- */
-test('stock in the panel: rows per product or size of the chosen store, and only the changes are saved', () => {
-  const context = loadAdminScripts({ document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] } });
-  vm.runInContext(`
-    adminState.categories = [{ id: 'bolos', nome: 'Bolos' }];
-    adminState.products = [
-      { id: 'broa', nome: 'Broa', categoria: 'bolos', disponivel: true, tamanhos: [], lojas: ['store-2'] },
-      { id: 'cenoura', nome: 'Cenoura', categoria: 'bolos', disponivel: true, tamanhos: [{ id: 'm', nome: 'Médio' }, { id: 'g', nome: 'Grande' }] },
-      { id: 'fuba', nome: 'Fubá', categoria: 'bolos', disponivel: true, tamanhos: [] },
-    ];
-    adminState.units = [{ id: 'store-1', nome: 'Hauer', estoque: { fuba: 4, 'cenoura|m': 0 } }];
-  `, context);
-  const rows = [...context.stockRowsFor('store-1')].map((row) => row.key);
-  assert.deepEqual(rows, ['cenoura|m', 'cenoura|g', 'fuba'], 'a Broa é só da outra loja');
-  assert.equal(context.parseStockInput(' 7 ', 'x'), 7);
-  assert.equal(context.parseStockInput('', 'x'), null);
-  assert.throws(() => context.parseStockInput('-1', 'Fubá'), /"Fubá": use um número inteiro de 0 a 99999/);
-  assert.throws(() => context.parseStockInput('2,5', 'Fubá'), /número inteiro/);
-  vm.runInContext(`
-    stockDraft.set('store-1|fuba', '4');
-    stockDraft.set('store-1|cenoura|m', '');
-    stockDraft.set('store-1|cenoura|g', '12');
-  `, context);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.stockChanges('store-1'))), [
-    { productId: 'cenoura', variantId: 'm', quantity: null },
-    { productId: 'cenoura', variantId: 'g', quantity: 12 },
-  ], 'o Fubá não mudou (4 → 4)');
-});
-
-test('stock in the menu: over the stock becomes made to order with the agenda on, and is blocked with it off', () => {
+test('I13 in the menu: a tracked item at 0 is "Esgotado" (no order, no schedule), the stock caps the bag, untracked has no limit', () => {
   const { context } = loadMenuWithPromotions();
   const toasts = [];
   context.showToast = (message) => toasts.push(message);
   vm.runInContext(`
     unidades = [{ id: 'store-1', nome: 'Hauer', agenda: { enabled: true }, estoque: { 'cake-1': 2, 'cake-3|p': 0 } }];
     promocoes = [];
+    bolos.find((b) => b.id === 'cake-1').controlaEstoque = true;
+    const torta = bolos.find((b) => b.id === 'cake-3');
+    torta.tamanhos[0].controlaEstoque = true;
+    torta.tamanhos[1].controlaEstoque = true;
   `, context);
   const product = (id) => vm.runInContext(`bolos.find((b) => b.id === '${id}')`, context);
   assert.equal(context.stockOf('cake-1'), 2);
-  assert.equal(context.stockOf('cake-2'), null, 'sem controle');
+  assert.equal(context.stockOf('cake-2'), null, 'sem controle: sem limite');
+  assert.equal(context.stockOf('cake-3|m'), 0, 'controlado sem lançamento = 0');
   assert.equal(context.stockLabel('cake-1'), 'Últimas 2');
-  assert.equal(context.stockLabel('cake-3|p'), 'Só encomenda');
+  assert.equal(context.stockLabel('cake-3|p'), 'Esgotado');
   assert.equal(context.productStockBadge(product('cake-1')), 'Últimas 2');
-  assert.equal(context.productStockBadge(product('cake-3')), '', 'a Média ainda não acabou');
-
-  // Agenda ligada: passar do estoque vira encomenda (com aviso) e a sacola exige data.
-  assert.equal(context.canIncrease('cake-1', 2), true);
-  assert.equal(context.canIncrease('cake-1', 3), true);
-  assert.match(toasts.at(-1), /acabou a pronta entrega/);
-  vm.runInContext("state.sacola = { 'cake-1': 3, 'cake-2': 5 }", context);
-  const madeToOrder = context.bagMadeToOrder();
-  assert.equal(madeToOrder.required, true);
-  assert.deepEqual([...madeToOrder.soldOut], ['Cenoura']);
-  assert.equal(context.madeToOrderMessage(madeToOrder, true), 'Cenoura: acabou a pronta entrega de hoje. Escolha uma data para encomendar.');
-  assert.match(context.bagStockNote('cake-1', 3), /Hoje só restam 2: o resto vai como encomenda/);
-  assert.equal(context.bagStockNote('cake-1', 2), '');
-  assert.equal(context.isOrderable(product('cake-3')), true);
-
-  // Agenda desligada: não deixa passar, o tamanho esgotado sai da escolha e "Esgotado" aparece.
-  vm.runInContext("unidades[0].agenda = { enabled: false }; unidades[0].estoque['cake-3|m'] = 0; state.sacola = {}", context);
-  assert.equal(context.canIncrease('cake-1', 3), false);
-  assert.match(toasts.at(-1), /Só temos 2 de Cenoura hoje/);
+  assert.equal(context.productStockBadge(product('cake-3')), 'Esgotado', 'os dois tamanhos zerados');
   assert.equal(context.isOrderable(product('cake-3')), false);
-  assert.equal(context.productStockBadge(product('cake-3')), 'Esgotado hoje');
   assert.match(context.actionHtml(product('cake-3')), />Esgotado</);
-  assert.equal(context.madeToOrderMessage({ madeToOrder: false, soldOut: ['Cenoura'], leadHours: 0 }, false),
-    'Cenoura: acabou para hoje. Diminua a quantidade ou tire da sacola.');
+
+  // Mesmo com a agenda ligada, passar do estoque não vira encomenda: bloqueia.
+  assert.equal(context.canIncrease('cake-1', 2), true);
+  assert.equal(context.canIncrease('cake-1', 3), false);
+  assert.equal(toasts.at(-1), 'Só temos 2 de Cenoura.');
+  assert.equal(context.canIncrease('cake-2', 50), true);
+  vm.runInContext("unidades[0].estoque['cake-3|m'] = 4", context);
+  assert.equal(context.isOrderable(product('cake-3')), true);
+  assert.equal(context.selectedSize(product('cake-3')).id, 'm', 'a Pequena esgotada sai da escolha');
+  assert.equal(context.canIncrease('cake-3|p', 1), false);
+  assert.equal(toasts.at(-1), 'Torta · Pequena esgotou 😢');
+
+  // A sacola guardada acima do estoque (o estoque baixou depois): aviso no item e o pedido não sai.
+  vm.runInContext("state.sacola = { 'cake-1': 3, 'cake-2': 5 }", context);
+  assert.equal(context.bagMadeToOrder().required, false, 'estoque não vira encomenda');
+  assert.match(context.bagStockNote('cake-1', 3), /Só restam 2: diminua a quantidade/);
+  assert.equal(context.bagStockNote('cake-1', 2), '');
+  assert.equal(context.bagStockNote('cake-2', 99), '');
+  assert.deepEqual(JSON.parse(JSON.stringify(context.overStockEntries().map((item) => [item.key, item.stock]))), [['cake-1', 2]]);
+  assert.equal(context.stockShortageText('Cenoura', 2), 'Só restam 2 de "Cenoura". Diminua a quantidade.');
+  assert.equal(context.stockShortageText('Cenoura', 0), '"Cenoura" esgotou. Tire da sacola para continuar.');
+
+  // "Somente agendado" nunca tem estoque, mesmo com controlaEstoque.
+  vm.runInContext("bolos.find((b) => b.id === 'cake-1').sobEncomenda = true", context);
+  assert.equal(context.stockOf('cake-1'), null);
 });
 
-test('I10: a size marked "Só agendado" asks for a date, shows "Sob encomenda" and brings its key to the agenda', () => {
+test('I10: a size marked "Somente agendado" asks for a date, shows "Sob encomenda" and brings its key to the agenda', () => {
   const { context } = loadMenuWithPromotions();
   vm.runInContext(`
     unidades = [{ id: 'store-1', nome: 'Hauer', agenda: { enabled: true } }];
@@ -4026,15 +3907,17 @@ test('I10: a size marked "Só agendado" asks for a date, shows "Sob encomenda" a
     const cake = bolos.find((b) => b.id === 'cake-3');
     cake.antecedenciaHoras = 48;
     cake.tamanhos.find((size) => size.id === 'm').sobEncomenda = true;
+    cake.tamanhos.find((size) => size.id === 'm').controlaEstoque = true;
   `, context);
   const product = vm.runInContext("bolos.find((b) => b.id === 'cake-3')", context);
+  assert.equal(context.stockOf('cake-3|m'), null, 'somente agendado não tem estoque');
   vm.runInContext("state.sacola = { 'cake-3|p': 1 }", context);
   assert.equal(context.bagMadeToOrder().required, false, 'o outro tamanho é pronta entrega');
   vm.runInContext("state.sacola = { 'cake-3|p': 1, 'cake-3|m': 2 }", context);
   const madeToOrder = context.bagMadeToOrder();
   assert.equal(madeToOrder.required, true);
-  assert.equal(madeToOrder.madeToOrder, true);
   assert.equal(madeToOrder.leadHours, 48);
+  assert.equal(context.madeToOrderMessage(madeToOrder, true), 'Este pedido tem item sob encomenda: escolha uma data. Antecedência mínima: 2 dias.');
   assert.deepEqual([...context.bagKeys()], ['cake-3|m', 'cake-3|p']);
   assert.match(context.sizePickerHtml(product), /data-size="m"[\s\S]*?Sob encomenda/);
 });

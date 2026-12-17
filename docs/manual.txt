@@ -26,7 +26,7 @@ SUMÁRIO
  5. Encomendas (pedidos agendados)
  6. Fechar caixa e mais vendidos
  7. Cardápio: produtos, tamanhos, fotos e categorias
- 8. Preços pela planilha
+ 8. Estoque (Esgotado, Sem controle, Somente agendado)
  9. Cupons de desconto
 10. Descontos automáticos (promoções)
 11. Lojas: links, botões, funcionamento e agenda
@@ -229,8 +229,8 @@ Com a agenda de encomendas ligada, o cliente escolhe no cardápio
 entre "O quanto antes" e "Agendar" (dia e faixa de horário com
 vaga).
 
-- Produtos (ou tamanhos) com a Venda "Só agendado" só podem ser
-  pedidos com agendamento.
+- Produtos (ou tamanhos) marcados "Somente agendado" só podem ser
+  pedidos com agendamento (seção 8).
 - A antecedência exigida é a maior entre a da loja e a do
   produto.
 - Cada faixa de horário tem um limite de pedidos por dia. Quando
@@ -317,112 +317,71 @@ um ícone e uma cor, usados nos produtos sem foto.
 2. Preencha nome, categoria, descrição e preço.
    Em "Aparece em", deixe "Todas as lojas" (vale também para lojas
    novas) ou escolha "Só nestas lojas" e marque as lojas. Preço,
-   tamanhos, foto e Venda são os mesmos em todas.
+   tamanhos, foto e as caixas do estoque são os mesmos em todas.
    Com duas lojas ou mais, os botões com o nome de cada loja, acima
    da lista, mostram só os produtos daquela loja.
 3. Foto (opcional): JPG, PNG ou WebP de até 5 MB. O painel
    converte sozinho. "Remover foto" tira a foto.
-4. Escolha a Venda: "Pronta entrega", "Só agendado" (o cliente
-   precisa escolher data e horário) ou "Fora do cardápio". Com
-   "Só agendado" (no produto ou num tamanho), dá para informar uma
-   antecedência própria do produto (em branco, usa a da loja).
+4. Em "Estoque", marque "Sem controle" (sem limite de quantidade)
+   ou "Somente agendado" (o cliente precisa escolher data e
+   horário), se for o caso (seção 8). Sem as duas, o produto novo
+   começa com 0 (Esgotado) até você lançar o estoque na lista. Com
+   "Somente agendado" (no produto ou num tamanho), dá para informar
+   uma antecedência própria do produto (em branco, usa a da loja).
 5. Clique em "Salvar produto".
 
 7.3 Tamanhos
 ------------
-- "+ Adicionar tamanho" cria tamanhos com preço e Venda próprios
-  (até 10 por produto). Exemplo: Médio em "Pronta entrega" e
-  Grande em "Só agendado".
+- "+ Adicionar tamanho" cria tamanhos com preço e as caixas
+  "Sem controle" e "Somente agendado" próprios (até 10 por
+  produto). Exemplo: Grande "Somente agendado".
 - "Usar Baby, Médio e Grande" cria os três de uma vez.
 - No cardápio, o tamanho "Médio" já vem marcado quando está
   disponível.
 - O preço "a partir de" mostrado é o do menor tamanho.
 
-7.4 Venda (Pronta entrega, Só agendado, Fora do cardápio)
----------------------------------------------------------
-Cada produto e cada tamanho tem a sua Venda:
-- "Pronta entrega": o cliente pede para hoje (quanto há fica no
-  estoque de hoje, seção 7.6).
-- "Só agendado": continua no cardápio, mas o cliente precisa
-  escolher data e horário.
-- "Fora do cardápio": continua cadastrado, mas some do cardápio.
-
-- Produto inteiro: escolha no seletor ao lado de "Editar", na
-  lista. Vale na hora.
-- Só um tamanho: "Editar", escolha a Venda no tamanho e salve.
-- Se acabou só por hoje, prefira o estoque com 0 (seção 7.6).
+7.4 Tirar um produto do cardápio
+--------------------------------
+Acabou? Ponha 0 no estoque dele, na lista (seção 8): o cardápio
+mostra "Esgotado" e ninguém consegue pedir. Para o cliente só
+poder encomendar, marque "Somente agendado".
 
 7.5 Buscar
 ----------
 Use "Pesquisar produtos" e "Filtrar por categoria" para achar um
 produto rapidamente.
 
-7.6 Estoque de hoje
--------------------
-Na aba Cardápio, em "📦 Estoque de hoje", você anota quantas
-unidades há PRONTAS em cada loja (produto com tamanhos: uma
-quantidade por tamanho).
 
-1. Escolha a loja (só aparece com mais de uma loja).
-2. Digite a quantidade de cada item. Vazio = sem controle (o
-   item funciona como antes, sem limite).
-3. Clique em "Salvar estoque". O cardápio mostra em até 1 minuto.
+================================================================
+8. ESTOQUE (ESGOTADO, SEM CONTROLE, SOMENTE AGENDADO)
+================================================================
+
+O estoque fica na própria lista de produtos da aba Cardápio. Cada
+produto (ou cada tamanho) tem:
+- o campo da quantidade, POR LOJA: com mais de uma loja, escolha
+  a loja nos botões acima da lista;
+- a caixa "Sem controle": sem limite de quantidade, sem estoque;
+- a caixa "Somente agendado": o cliente precisa escolher data e
+  horário; também sem estoque. Em "Todos os tamanhos", vale para
+  o produto inteiro.
+As duas caixas valem para TODAS as lojas e salvam na hora.
+
+Lançar o estoque: digite a quantidade e aperte Enter (ou saia do
+campo). Salva na hora; o cardápio mostra em até 1 minuto. Vazio
+vale 0. Produto novo começa com 0 (Esgotado).
 
 Como funciona:
-- Pedido "o quanto antes" aprovado (ou lançado no painel)
-  DESCONTA do estoque. Cancelar um pedido aprovado DEVOLVE, a não
-  ser que o estoque tenha sido contado de novo depois da
-  aprovação (aí a contagem nova já vale).
+- Pedido aprovado (ou lançado no painel) DESCONTA do estoque,
+  seja para agora ou agendado. Cancelar um pedido aprovado
+  DEVOLVE, a não ser que o estoque tenha sido mudado depois da
+  aprovação (aí a quantidade nova já vale).
 - Pedido pendente e pedido rejeitado não mexem no estoque.
-- Encomendas com data NÃO mexem no estoque: são feitas para o dia.
-- O cliente não consegue pedir para agora mais do que há. Com
-  poucas unidades, o cardápio mostra "Últimas 2", "Última!".
-- Com 0: se a loja aceita encomendas (agenda ligada), o item
-  aparece como "Acabou hoje · encomende" e o pedido passa a exigir
-  uma data. Com a agenda desligada, aparece "Esgotado".
-- "Só os controlados" mostra só os itens com quantidade.
-  "Zerar a lista" e "Tirar o controle da lista" valem para os
-  itens que estão na tela (use a busca para escolher) e só mudam
-  depois de "Salvar estoque".
-- "🔄 Atualizar" busca as quantidades de novo (elas mudam a cada
-  aprovação).
-
-
-================================================================
-8. PREÇOS PELA PLANILHA
-================================================================
-
-Para mudar muitos preços, vendas ou estoques de uma vez, na aba
-Cardápio, em "📊 Preços pela planilha":
-
-1. Clique em "📤 Baixar planilha". Vem um .xlsx com Categoria,
-   Produto, Tamanho, Preço, Venda, uma coluna "Estoque <loja>"
-   para cada loja, "Código (não altere)" e Lojas.
-2. Abra no Excel e mude só as colunas em AMARELO:
-   - PREÇO;
-   - VENDA: escolha na lista da célula (Pronta entrega, Só
-     agendado ou Fora do cardápio);
-   - ESTOQUE de cada loja: quantas unidades há prontas hoje.
-     Vazio = sem controle. "—" = não se aplica (produto que não
-     aparece naquela loja, ou a linha "Todos os tamanhos").
-   Não mexa na coluna de código.
-3. Volte ao painel e use "Importar planilha" (aceita .xlsx ou
-   .csv).
-4. O painel mostra a revisão "de > para" de cada mudança (preços
-   e vendas numa lista, estoques em outra). Nada muda antes de
-   você clicar em OK.
-5. Preço que muda 30% ou mais (ou vai a R$ 0,00) pede ainda que
-   você digite APLICAR, para evitar erros de digitação.
-
-- Linhas que não batem com o cardápio são ignoradas e listadas
-  em "Ver linhas ignoradas".
-- A planilha NÃO cria produtos novos. Produtos novos são
-  cadastrados no painel (seção 7.2).
-- Na linha "Todos os tamanhos", só a coluna Venda vale: ela muda
-  o produto inteiro.
-- Planilhas antigas, com a coluna "Disponível" (Sim/Não), ainda
-  são aceitas.
-
+- O cliente não consegue pedir mais do que há. Com poucas
+  unidades, o cardápio mostra "Últimas 2", "Última!".
+- Com 0, o item aparece "Esgotado": não dá para pedir nem
+  agendar. Produto com tamanhos: só o tamanho zerado fica
+  "Esgotado"; os outros continuam.
+- "Só os esgotados", acima da lista, mostra o que falta repor.
 
 ================================================================
 9. CUPONS DE DESCONTO

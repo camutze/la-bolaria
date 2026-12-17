@@ -42,6 +42,7 @@ const adminState = {
   productQuery: '',
   productCategoryFilter: '',
   productUnitFilter: '', // loja escolhida nos botões da lista de produtos ('' = todas)
+  productSoldOutOnly: false, // "Só os esgotados" na lista de produtos (I13)
   imageKey: '',
   imageUrl: '',
 };

@@ -374,11 +374,31 @@ export function scenes({ base, token, info }) {
       async setup(page) {
         await openTab(page, 'cardapio');
         await page.waitFor('[data-product-row]');
+        // Exemplo da Ajuda (só no banco local): o Médio do primeiro produto com 4 e o Grande esgotado.
+        await page.evaluate(`(async () => {
+          const product = adminState.products.find((item) => (item.tamanhos || []).length >= 3);
+          const [, medio, grande] = product.tamanhos;
+          for (const size of [medio, grande]) {
+            await adminRequest('/api/admin/products/' + product.id + '/stock-flags', { method: 'PATCH', body: JSON.stringify({ variantId: size.id, controlaEstoque: true }) });
+          }
+          await adminRequest('/api/admin/stock', { method: 'PUT', body: JSON.stringify({ unitId: adminState.units[0].id, items: [
+            { productId: product.id, variantId: medio.id, quantity: 4 }, { productId: product.id, variantId: grande.id, quantity: 0 },
+          ] }) });
+          adminState.productQuery = product.nome;
+          await refreshMenu();
+          return true;
+        })()`);
+        await page.waitFor('#product-list [data-stock-input]');
+        await scrollTo(page, '#product-list', 140);
+        await page.sleep(400);
       },
-      clip: span('#product-list [data-product-row]:nth-child(1)', '#product-list [data-product-row]:nth-child(2)', 6),
+      clip: span('#product-list [data-product-row]:nth-child(1)', '#product-list [data-product-row]:nth-child(1)', 6),
       pins: [
         { n: 1, selector: '#product-list [data-product-row]:nth-child(1) [data-edit-product]' },
-        { n: 2, selector: '#product-list [data-product-row]:nth-child(1) [data-product-sale]' },
+        { n: 2, selector: '#product-list [data-product-row]:nth-child(1) [data-stock-input]' },
+        { n: 3, selector: '#product-list [data-product-row]:nth-child(1) .stock-out' },
+        { n: 4, selector: '#product-list [data-product-row]:nth-child(1) .stock-line:not(.stock-line--whole) [data-stock-flag="untracked"]' },
+        { n: 5, selector: '#product-list [data-product-row]:nth-child(1) .stock-line--whole [data-stock-flag="scheduled"]' },
       ],
     },
     {
@@ -390,11 +410,11 @@ export function scenes({ base, token, info }) {
         await page.evaluate(`(() => {
           const product = adminState.products.find((item) => item.nome === 'Bolo de Cenoura');
           document.querySelector('[data-edit-product="' + product.id + '"]').click();
-          // Exemplo da Ajuda: o Grande só agendado (nada é salvo).
+          // Exemplo da Ajuda: o Grande somente agendado (nada é salvo).
           const grande = [...document.querySelectorAll('#size-rows [data-size-row]')]
             .find((row) => row.querySelector('[data-size-name]').value === 'Grande');
-          const select = grande?.querySelector('[data-size-sale]');
-          if (select) { select.value = 'scheduled'; select.dispatchEvent(new Event('change', { bubbles: true })); }
+          const box = grande?.querySelector('[data-size-scheduled]');
+          if (box) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }
           return true;
         })()`);
         await page.sleep(600);
@@ -411,39 +431,10 @@ export function scenes({ base, token, info }) {
         { n: 1, selector: '#product-form [name="nome"]' },
         { n: 2, selector: '#size-rows' },
         { n: 3, selector: '#product-form [name="image"]' },
-        { n: 4, selector: '#product-form [name="venda"]' },
+        { n: 4, selector: '#product-form [name="sobEncomenda"]' },
         { n: 5, selector: '#product-form button:not([type])' },
       ],
     },
-    {
-      // Simula a importação de uma planilha com preço, venda e estoque (nada é aplicado).
-      name: 'planilha',
-      device: DESKTOP,
-      async setup(page) {
-        await openTab(page, 'cardapio');
-        await page.waitFor('[data-product-row]');
-        await page.evaluate(`(() => {
-          const csv = ['Produto;Tamanho;Preço;Venda;Estoque Exemplo',
-            'Bolo de Cenoura;Médio;28,00;Pronta entrega;4',
-            'Bolo de Cenoura;Grande;40,00;Só agendado;',
-            'Torta Red Velvet;;;;2',
-            'Torta Banoffee;;120,00;Fora do cardápio;'].join('\\n');
-          return importMenuSheet(new File([csv], 'cardapio-precos.csv', { type: 'text/csv' })).then(() => true);
-        })()`);
-        await page.waitFor('[data-menu-sheet-apply]');
-        await scrollTo(page, '.menu-sheet', 20);
-        await page.sleep(500);
-      },
-      clip: '.menu-sheet',
-      pad: 6,
-      pins: [
-        { n: 1, selector: '#menu-sheet-download' },
-        { n: 2, selector: 'label:has(#menu-sheet-file)' },
-        { n: 3, selector: '#menu-sheet-review table' },
-        { n: 4, selector: '[data-menu-sheet-apply]' },
-      ],
-    },
-
     // ── Cupons e promoções ───────────────────────────────────────────
     {
       name: 'cupom-form',

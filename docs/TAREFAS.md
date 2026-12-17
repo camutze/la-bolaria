@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 17/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0029; a próxima é a 0030).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0030; a próxima é a 0031).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -31,7 +31,6 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
   - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e na planilha do fechamento;
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
   - descontos: criar um para um produto e outro para a loja toda; conferir a etiqueta, o preço riscado, a faixa "Ofertas de hoje" e o pedido no WhatsApp.
-  - planilha do cardápio: baixar, abrir no Excel e no Google Planilhas, mudar um preço, salvar e importar de volta (no Google Planilhas, baixar como .xlsx ou .csv).
   - Google Agenda: ver os passos 3 e 6 do primeiro item desta lista.
 
 Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/12/2026 faltavam 16 fotos, e só 2 dos 116 produtos tinham descrição (o botão "Expandir" mostra a descrição inteira).
@@ -65,61 +64,9 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ## Implementar
 
-### I13. Estoque direto na lista de produtos: zerado = "Esgotado", com "Sem controle" e "Somente agendado" (M a G, migration 0030)
+### I12. Mais vendidos no Google Planilhas, com gráficos (M a G, sem migration)
 
-**Decisão do usuário (17/12/2026):** desistiu de sincronizar o cardápio com o Google; **toda alteração é feita direto pelo site**. Cada produto (ou tamanho), **se zerado, fica fora de estoque**, e há **duas caixas para marcar: "Sem controle" e "Somente agendado"**. Respostas:
-- zerado: aparece **"Esgotado"**, apagado, **sem poder pedir nem agendar**;
-- o estoque e as duas caixas ficam **na lista de produtos** da aba Cardápio (salvam na hora); a tela "📦 Estoque de hoje" deixa de existir;
-- **estoque por loja**; as duas caixas valem **para o produto em todas as lojas**;
-- **sai a planilha do cardápio** (Baixar e Importar): sai a seção "📊 Preços pela planilha".
-
-Isso substitui parte do I10 (seletor "Venda" de 3 opções e a planilha com Venda e estoque) e a regra do estoque de 17/12/2026 ("com 0 vira encomenda"). Em produção (conferido em 17/12/2026): nenhum produto ou tamanho indisponível ou só agendado, e nenhum estoque lançado; a migração não muda nada para o cliente.
-
-**Regras**
-| Caixas | O que o cliente vê | Pedido |
-|---|---|---|
-| ☑ Sem controle | Como hoje, sem limite | "O quanto antes" ou agendado |
-| ☐ Sem controle, estoque > 0 | "Últimas 3", "Última!" (até 3) | Até a quantidade, em qualquer pedido (imediato ou agendado); a aprovação desconta e o cancelamento devolve |
-| ☐ Sem controle, estoque 0 ou vazio | **"Esgotado"**, apagado, sem botão | Não dá para pedir |
-| ☑ Somente agendado | "Sob encomenda" | Só com data e horário; o estoque não vale (o campo fica desabilitado) |
-
-**Decisões tomadas por padrão (confirmar):**
-- **Produto novo** nasce com "Sem controle" **desmarcado** e estoque 0 em todas as lojas: aparece "Esgotado" até alguém lançar o estoque. O formulário avisa.
-- Os produtos que **já existem** começam com **"Sem controle" marcado** (nada muda no dia da publicação).
-- O estoque passa a valer **também para pedidos agendados** de itens com controle: antes só valia para "o quanto antes", e as encomendas não mexiam no estoque. O que é feito para o dia é marcado "Somente agendado".
-- **Não há mais "Fora do cardápio".** Para tirar um produto de vez, use "Excluir"; para tirar por um tempo, desmarque "Sem controle" e deixe o estoque em 0 ("Esgotado").
-
-**Plano**
-1. **Migration 0030:** `products.track_stock` e `product_variants.track_stock` (`INTEGER NOT NULL DEFAULT 0`, 0 = sem controle). Os existentes ficam com 0 (sem controle). Por segurança, um `available = 0` vira `available = 1, track_stock = 1` sem estoque, ou seja, "Esgotado". A coluna `available` fica sem uso: sai numa migration futura, depois do deploy. Backup **versão 13** (aceita da 1 à 12; nas antigas, `track_stock` = 0).
-2. **Worker** (`stock.mjs`, `catalog.mjs`, `orders.mjs`):
-   - o `/api/menu` leva `controlaEstoque` no produto e no tamanho; no `unit.estoque`, um item com controle e sem linha vale 0;
-   - `prepareOrder` recusa (409, `stock: 'short'`) a quantidade acima do estoque de qualquer pedido com item controlado, imediato ou agendado, exceto "Somente agendado";
-   - a aprovação (e o "Lançar pedido") desconta, e o cancelamento devolve, em qualquer pedido. Continua no mesmo `batch` e com a mesma condição do `status_updated_at`;
-   - `PATCH /api/admin/products/<id>/stock-flags {variantId?, trackStock?, madeToOrder?}` substitui o `…/availability`. O `PUT /api/admin/stock` continua, para gravar uma linha por vez;
-   - produto novo: `track_stock = 1` no produto e nos tamanhos;
-   - **removidos:** `POST /api/admin/catalog/prices`, `SALE_MODES` e o `…/availability`.
-3. **Painel:**
-   - **Lista de produtos** (`catalog.js`), com a loja escolhida nos botões de loja que já existem (com uma loja só, ela já vem escolhida):
-     - cada produto (ou cada tamanho, numa sublinha) tem o campo do estoque e as caixas ☐ Sem controle e ☐ Somente agendado;
-     - salva ao sair do campo ou ao marcar, com o aviso "Bolo de Cenoura · Médio: 3 na Hauer.";
-     - em "Todas as lojas", o campo dá lugar a "escolha a loja para o estoque";
-     - selo vermelho "Esgotado" quando o estoque é 0;
-     - filtro "Só os esgotados".
-   - **Formulário do produto:** as duas caixas no produto e em cada tamanho, no lugar do seletor "Venda". A antecedência aparece com "Somente agendado".
-   - **Removidos:** `catalog-sheet.js` e a seção da planilha, `stock.js` e a tela "Estoque de hoje", e o seletor Venda (`saleSelectHtml` e o resto). O `sheets.js` continua (fechamento de caixa e Mais vendidos).
-4. **Cardápio** (`cardapio.js`):
-   - **"Esgotado"** no card e na janela: foto apagada, sem "Adicionar". Num tamanho esgotado, o botão do tamanho fica desabilitado com "Esgotado". Com todos os tamanhos esgotados, o card inteiro fica esgotado;
-   - **saem:** "Acabou hoje · encomende", "Só encomenda" por estoque, o `overStockEntries` e o caminho "passar do estoque vira encomenda";
-   - `canIncrease` respeita o estoque sempre; o 409 do Worker atualiza a tela (`applyStockShortage`, como hoje).
-5. **Testes:**
-   - Worker: migração dos valores, pedido imediato e agendado com estoque, "Somente agendado" sem estoque, aprovação desconta e cancelamento devolve no agendado, produto novo controlado, backup v13 e v12, rotas removidas dão 404;
-   - painel: lista com campos e caixas, sem loja, salvar na hora, filtro de esgotados;
-   - cardápio: Esgotado no card, no tamanho e na janela, limite da sacola.
-6. **Documentação:** AGENTS ("Estoque de pronta entrega", "Venda", "Planilha do cardápio" saem ou mudam), Ajuda (o passo a passo do estoque e do produto, a pergunta "Acabou um produto", o tutorial da planilha sai, as cenas `produto-lista` e `produto-form`, a cena `planilha` e a imagem dela saem), manual (seções 7.4, 7.6 e 8) e a política de privacidade (sem mudança). Publicar: backup, migration 0030 e depois o deploy.
-
-### I12. Mais vendidos no Google Planilhas, com gráficos (M a G, sem migration; depois do I13)
-
-**Ideia do usuário (17/12/2026):** a planilha dos Mais vendidos no Google Planilhas, com gráficos. É **a única planilha sincronizada com o Google** (o cardápio não: decisão de 17/12/2026, ver I13). O sentido é **só do sistema para o Google**: nada volta da planilha para o sistema. **Respostas (17/12/2026):** o conteúdo é **o que está na tela** (período e loja escolhidos); **todos os gráficos, muito bem feitos**; "🔄 Sincronizar" e "↩️ Voltar à anterior", com **uma cópia de histórico** (na 1ª vez, igual à atual); o "Baixar planilha" (.xlsx) continua só com as tabelas.
+**Ideia do usuário (17/12/2026):** a planilha dos Mais vendidos no Google Planilhas, com gráficos. É **a única planilha sincronizada com o Google** (o cardápio não: decisão de 17/12/2026; o estoque é editado na lista de produtos). O sentido é **só do sistema para o Google**: nada volta da planilha para o sistema. **Respostas (17/12/2026):** o conteúdo é **o que está na tela** (período e loja escolhidos); **todos os gráficos, muito bem feitos**; "🔄 Sincronizar" e "↩️ Voltar à anterior", com **uma cópia de histórico** (na 1ª vez, igual à atual); o "Baixar planilha" (.xlsx) continua só com as tabelas.
 
 **Como funciona:** "🔄 Sincronizar com o Google Planilhas" na aba Vendas reescreve "La Bolaria · Mais vendidos" com o período e a loja da tela (o título diz qual, ex.: "Dezembro de 2026 · Todas as lojas") e abre o link fixo. A seleção anterior fica na "(anterior)"; "↩️ Voltar à anterior" troca as duas (só leitura: não mexe em nada do sistema). Na 1ª vez, a anterior é igual à atual.
 
