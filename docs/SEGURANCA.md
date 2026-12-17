@@ -53,7 +53,7 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 ### S3. Scripts de terceiros (alta)
 - **Onde:** `https://cdn.tailwindcss.com` (sem versão: o conteúdo pode mudar a qualquer hora) no painel, cardápio, Linktree e página inicial; Lucide pelo `unpkg.com` no cardápio e no Linktree.
 - **O que acontece:** se um desses serviços for invadido ou trocar o arquivo, o código novo roda dentro do painel, com acesso à sessão. O Tailwind fixado (3.4.17) não manda o cabeçalho CORS, então não dá para usar SRI (`integrity`).
-- **Correção:** os dois passam a ser servidos pelo próprio site, em versão fixa, em `public/script/vendor/` (`tailwind-3.4.17.js`, licença MIT; `lucide-0.468.0.min.js`, licença ISC), como já era o `fflate.js`. Só o login do Google (`accounts.google.com/gsi/client`) continua de fora: o Google não oferece versão fixa dele.
+- **Correção:** os dois passam a ser servidos pelo próprio site, em versão fixa, em `public/script/vendor/` (`tailwind-3.4.17.js`, licença MIT; `lucide-0.468.0.min.js`, licença ISC), como já era o `fflate.js`. Só o login do Google (`accounts.google.com/gsi/client`) continua de fora: o Google não oferece versão fixa dele. Em 17/12/2026 o Tailwind deixou de rodar no navegador: o CSS é compilado no build (`public/css/tailwind.css`), e os 4 scripts embutidos de configuração (e os hashes deles na CSP) saíram. O Lucide virou um pacote só com os ícones usados (`public/script/icons.js`).
 
 ### S4. "Sair" não encerra a sessão no servidor (média)
 - **Onde:** `cloudflare/auth.mjs` (sessão sem identificador) e o botão "Sair" do painel (só apagava o `localStorage`).

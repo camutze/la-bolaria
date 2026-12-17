@@ -26,7 +26,7 @@ function storeCard(unit, now) {
   const card = element('article', 'store-card w-full max-w-md rounded-[1.75rem] bg-white p-6 shadow-xl shadow-bolaria-forest/15 ring-1 ring-white/70 sm:p-7');
   const head = element('div', 'flex items-center gap-4');
   const logo = element('img', 'h-14 w-14 shrink-0 rounded-full bg-white p-0.5 shadow-md ring-2 ring-bolaria-sage/30');
-  logo.src = '../src/logo.png';
+  logo.src = '../src/logo.webp';
   logo.alt = '';
   logo.width = 56;
   logo.height = 56;

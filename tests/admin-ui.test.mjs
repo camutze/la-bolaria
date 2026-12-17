@@ -1269,9 +1269,9 @@ test('selected size keeps its contrast on hover and the home logo links to the o
 
   // O hover não pode trocar o fundo do tamanho escolhido (a letra branca sumia).
   assert.match(css, /\.size-option\[aria-checked='true'\],\s*\.size-option\[aria-checked='true'\]:hover:not\(:disabled\)\s*\{[^}]*background: var\(--accent\);[^}]*color: white;/);
-  assert.match(stores, /<a href="https:\/\/labolaria\.com\.br\/" target="_blank" rel="noopener" aria-label="Site oficial da La Bolaria[^"]*"[^>]*>\s*<img src="\.\.\/src\/logo\.png" alt="Logo La Bolaria"/);
+  assert.match(stores, /<a href="https:\/\/labolaria\.com\.br\/" target="_blank" rel="noopener" aria-label="Site oficial da La Bolaria[^"]*"[^>]*>\s*<img src="\.\.\/src\/logo\.webp" alt="Logo La Bolaria"/);
   // A logo pequena do topo também leva ao site oficial.
-  assert.match(stores, /<a href="https:\/\/labolaria\.com\.br\/" target="_blank" rel="noopener" class="[^"]*" aria-label="Site oficial da La Bolaria[^"]*">\s*<img src="\.\.\/src\/logo\.png" alt="" width="52"/);
+  assert.match(stores, /<a href="https:\/\/labolaria\.com\.br\/" target="_blank" rel="noopener" class="[^"]*" aria-label="Site oficial da La Bolaria[^"]*">\s*<img src="\.\.\/src\/logo\.webp" alt="" width="52"/);
   assert.doesNotMatch(stores, /aria-label="La Bolaria — página inicial"/);
 });
 
@@ -3137,7 +3137,7 @@ test('the developer signature opens the developer page with LinkedIn, Instagram 
   assert.match(developer, /href="mailto:camutze@gmail\.com\?subject=/);
   assert.match(developer, /<a href="\/">← Voltar para a La Bolaria<\/a>/);
   // Identidade da loja: logo, Playfair e a paleta da marca; nada do visual escuro antigo.
-  assert.match(developer, /<img class="logo" src="\/src\/logo\.png"/);
+  assert.match(developer, /<img class="logo" src="\/src\/logo\.webp"/);
   assert.match(developer, /Playfair\+Display/);
   assert.match(developer, /<meta name="theme-color" content="#96B08A" \/>/);
   assert.doesNotMatch(developer, /Orbitron|#0f1712/);
@@ -3300,7 +3300,7 @@ test('the tracking page reads the code from /p/<code> and follows the steps of e
   const html = readFileSync(new URL('../public/pages/pedido.html', import.meta.url), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex, nofollow" \/>/);
   assert.match(html, /<script src="\/script\/pedido\.js\?v=\d+"><\/script>/);
-  assert.match(html, /<img class="logo" src="\/src\/logo\.png"/);
+  assert.match(html, /<img class="logo" src="\/src\/logo\.webp"/);
   assert.doesNotMatch(html, /<(script|link)[^>]+tailwind/i);
   const script = readFileSync(new URL('../public/script/pedido.js', import.meta.url), 'utf8');
   assert.doesNotMatch(script, /innerHTML/, 'dados do pedido entram só como texto');

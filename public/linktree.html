@@ -17,29 +17,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
-  <script src="/script/vendor/tailwind-3.4.17.js"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            bolaria: {
-              sage: '#96B08A', forest: '#3D5237', sageLight: '#E6EDE2',
-              cream: '#FAFBF8', caramel: '#C89D54', olive: '#688048',
-              oliveDark: '#3B4B26', creamWarm: '#F5EAC8', creamBorder: '#DFC99E',
-              gold: '#E3B45A', goldDark: '#916E2A',
-            },
-          },
-          fontFamily: {
-            serif: ['"Playfair Display"', 'Georgia', 'serif'],
-            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-          },
-        },
-      },
-    };
-  </script>
-  <script src="/script/vendor/lucide-0.468.0.min.js"></script>
+  <script src="/script/icons.js?v=1"></script>
   <link rel="stylesheet" href="css/style.css?v=34" />
+  <link rel="stylesheet" href="css/tailwind.css?v=1" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-oliveDark antialiased">
@@ -57,7 +37,7 @@
     <header class="flex flex-col items-center text-center">
       <div>
         <div class="fade-in-up floaty rounded-full bg-white p-1 shadow-xl shadow-bolaria-forest/25 md:p-2">
-          <img src="src/logo.png" alt="Logo La Bolaria" width="224" height="224"
+          <img src="src/logo.webp" alt="Logo La Bolaria" width="224" height="224"
             class="h-24 w-24 rounded-full md:h-48 md:w-48 lg:h-56 lg:w-56" />
         </div>
       </div>

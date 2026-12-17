@@ -9,8 +9,7 @@
 //   (no máximo DRIVE_PHOTOS_PER_RUN por vez; a chave de uma foto no R2 nunca muda de conteúdo).
 // Ficam os DRIVE_BACKUP_KEEP mais recentes de cada tipo (ZIP e dados); os antigos vão para a lixeira do Drive.
 // Restaurar um automático: baixar a pasta inteira no Drive (ele gera um ZIP) e importar no painel.
-import { BackupArchiveError } from './backup-archive.mjs';
-import { collectBackup } from './backup.mjs';
+import { BackupArchiveError, collectBackup } from './backup.mjs';
 import {
   googleAccessToken, googleApi, GoogleApiError, googleIntegrationConfigured, googleStatus, hasScope,
   parseWeekdays, readGoogleConnection,

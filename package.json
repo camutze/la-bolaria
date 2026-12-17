@@ -1,17 +1,20 @@
 {
-  "name": "link-tree-cleia",
+  "name": "la-bolaria",
   "private": true,
   "scripts": {
     "test": "node --test",
     "deploy:worker": "test -z \"$(git status --porcelain)\" || { echo 'Deploy recusado: há alterações sem commit. Faça commit e push antes de publicar.'; exit 1; } && wrangler deploy",
     "db:migrate:remote": "wrangler d1 migrations apply la-bolaria-cardapio --remote",
-    "ajuda:capture": "node scripts/ajuda/run.mjs"
+    "ajuda:capture": "node scripts/ajuda/run.mjs",
+    "css:build": "tailwindcss -c tailwind.config.cjs -o public/css/tailwind.css --minify",
+    "icons:build": "node scripts/build-icons.mjs"
   },
   "devDependencies": {
+    "fflate": "^0.8.4",
+    "tailwindcss": "3.4.17",
     "wrangler": "^4.0.0"
   },
   "dependencies": {
-    "fflate": "^0.8.4",
     "qrcode-generator": "^2.0.4"
   }
 }

@@ -2,16 +2,11 @@
 // O painel monta e lê o ZIP no navegador: no plano grátis, o Worker tem só 10 ms de CPU por requisição,
 // e montar ou abrir um ZIP com ~100 fotos gasta de 40 a 100 ms. Por isso o Worker só entrega os dados
 // (/backup/data; as fotos vêm de /media, com cache) e recebe cada foto separada (/import/image) antes
-// dos dados (/import/apply). As rotas /export e /import (ZIP inteiro no Worker) ficam para scripts e testes.
-import {
-  BackupArchiveError,
-  createBackupZipStream,
-  MAX_BACKUP_ARCHIVE_BYTES,
-  readBackupZip,
-} from './backup-archive.mjs';
+// dos dados (/import/apply). As antigas /export e /import (ZIP inteiro no Worker) foram removidas em
+// 17/12/2026: não cabiam no plano grátis.
 import { invalidateMenuCache, validCategoryId } from './catalog.mjs';
 import {
-  addCorsHeaders, IMAGE_SIGNATURES, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson,
+  IMAGE_SIGNATURES, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson,
 } from './http.mjs';
 import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
@@ -21,6 +16,16 @@ import { MAX_STOCK_QUANTITY } from './stock.mjs';
 import { validProgress, validPublicCode } from './order-tracking.mjs';
 
 const MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024;
+export const MAX_BACKUP_ARCHIVE_BYTES = 150 * 1024 * 1024;
+
+/** Erro do backup com o status HTTP (tamanho, foto ausente): vira resposta JSON no painel e no Drive. */
+export class BackupArchiveError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = 'BackupArchiveError';
+    this.status = status;
+  }
+}
 
 const MAX_BACKUP_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DISCARD_KEYS = 1000;
@@ -598,63 +603,6 @@ export async function handleBackupAdmin(request, env, url, origin) {
     const removable = keys.filter((key) => !inUse.has(key));
     await Promise.allSettled(removable.map((key) => env.IMAGES.delete(key)));
     return responseJson({ deleted: removable.length }, 200, origin);
-  }
-
-  if (url.pathname === '/api/admin/backup/export' && request.method === 'GET') {
-    let collected;
-    try {
-      collected = await collectBackup(env);
-    } catch (error) {
-      if (error instanceof BackupArchiveError) return responseJson({ error: error.message }, error.status, origin);
-      throw error;
-    }
-    const { backupJson, imageKeys } = collected;
-    const headers = new Headers({
-      'Content-Type': 'application/zip',
-      'Content-Disposition': `attachment; filename="la-bolaria-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
-      'Cache-Control': 'no-store',
-    });
-    addCorsHeaders(headers, origin);
-    return new Response(createBackupZipStream(backupJson, imageKeys, env.IMAGES), { status: 200, headers });
-  }
-
-  if (url.pathname === '/api/admin/backup/import' && request.method === 'POST') {
-    const contentType = request.headers.get('Content-Type') || '';
-    let backup;
-    let archive;
-    if (/^application\/(x-)?zip(?:;|$)/i.test(contentType)) {
-      try {
-        archive = await readBackupZip(
-          request.body,
-          Number(request.headers.get('Content-Length') || 0),
-          env.IMAGES,
-          validBackupRows,
-        );
-        backup = archive.backup;
-      } catch (error) {
-        if (error instanceof BackupArchiveError) return responseJson({ error: error.message }, error.status, origin);
-        throw error;
-      }
-    } else {
-      const result = await readBackup(request);
-      if (result.error) return responseJson({ error: result.error }, 400, origin);
-      backup = result.backup;
-    }
-
-    const validationError = validBackupRows(backup);
-    if (validationError) {
-      if (archive) await archive.cleanup();
-      return responseJson({ error: validationError }, 400, origin);
-    }
-    let keepImages = false;
-    try {
-      const imported = await replaceBackup(env, backup, archive?.stagedImages);
-      keepImages = true;
-      await invalidateMenuCache(url.origin);
-      return responseJson({ ok: true, imported }, 200, origin);
-    } finally {
-      if (archive) await archive.cleanup(keepImages);
-    }
   }
 
   return null;

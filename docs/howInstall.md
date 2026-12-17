@@ -71,7 +71,7 @@ git config --global user.email "email-da-conta-do-github@exemplo.com"
 cd ~                       # pasta do usuário
 git clone https://github.com/camutze/la-bolaria.git
 cd la-bolaria
-npm install                # baixa as bibliotecas (wrangler, fflate e qrcode-generator)
+npm install                # baixa as bibliotecas (wrangler, tailwindcss, fflate e qrcode-generator)
 npm test                   # todos os testes devem passar
 ```
 

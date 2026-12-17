@@ -5,18 +5,15 @@
 // sha256 de cada <script> embutido nas páginas (o conteúdo exato entre <script> e </script>).
 // Mudou um script embutido? O teste mostra o hash novo: troque aqui e no public/_headers.
 export const INLINE_SCRIPT_HASHES = Object.freeze([
-  'Iaul7M7VMP6N0UXxMhf1VjswEBFr9x7l0wmAs7vOqrs=', // linktree.html (configuração do Tailwind)
-  '2FcZwx4PuNF1X+WKWEqqfF8/qOVTBue9LKgsA2c2XIs=', // pages/admin.html (configuração do Tailwind)
-  'Ahevp2BYfpyt2Ra47v+ViOp7cJXT8iP0yAQm2zJY7dg=', // pages/cardapio.html (configuração do Tailwind)
   'q8VFTe69Qm05fKctvm4vsIgVf8P7uNhkjIupfcU0BbM=', // pages/desenvolvedor.html ("Copiar e-mail")
   'LhmIjdHr4/VITQHXMISvAhrvxkP7qNWOm4auStaziW8=', // pages/loja-nao-encontrada.html (endereço digitado)
   'XzgUe5OFqmw92fRcUj4AjwYpGUNdPyxTpzMkUICgemM=', // pages/privacidade.html (ano do rodapé)
-  'jzFFiqQkbnh9aJvYHJb+KJ3DtV/fmQH2zVWNALMVaHU=', // pages/stores.html (configuração do Tailwind)
 ]);
 
 /**
  * Scripts: só do próprio site, os embutidos acima e o login do Google. Sem 'unsafe-inline' nem
- * 'unsafe-eval' em scripts. Estilos aceitam inline: o Tailwind gera o CSS na página.
+ * 'unsafe-eval' em scripts. Estilos aceitam inline: os atributos style= (cor da categoria, posição
+ * dos marcadores da Ajuda) e o botão do Google.
  * connect-src libera o Google para o login e para o envio do backup ao Drive (www.googleapis.com).
  */
 export const CONTENT_SECURITY_POLICY = [
@@ -57,6 +54,14 @@ export function withSecurityHeaders(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+/**
+ * Cache do navegador para CSS, JS, logo e imagens da Ajuda (desde 17/12/2026): 30 dias sem
+ * perguntar ao servidor. Toda página chama esses arquivos com ?v=N (há teste), e o HTML não entra
+ * aqui: mudou o arquivo, suba o ?v=N e o endereço novo é baixado na hora.
+ */
+export const STATIC_CACHE_PATHS = Object.freeze(['/css/*', '/script/*', '/src/*', '/ajuda/*']);
+export const STATIC_CACHE_CONTROL = 'public, max-age=2592000';
+
 /** Conteúdo esperado do public/_headers (formato dos Static Assets da Cloudflare). */
 export function headersFile() {
   const lines = [
@@ -65,6 +70,7 @@ export function headersFile() {
     '/*',
     ...Object.entries(SECURITY_HEADERS).map(([name, value]) => `  ${name}: ${value}`),
     `  Content-Security-Policy: ${CONTENT_SECURITY_POLICY}`,
+    ...STATIC_CACHE_PATHS.flatMap((path) => [path, `  Cache-Control: ${STATIC_CACHE_CONTROL}`]),
   ];
   return `${lines.join('\n')}\n`;
 }

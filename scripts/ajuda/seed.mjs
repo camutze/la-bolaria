@@ -2,6 +2,7 @@
 // uma loja de exemplo, um cupom, uma promoção e pedidos em todos os estados, com clientes
 // inventados. Roda só contra o `wrangler dev` local (scripts/ajuda/run.mjs); nunca contra a produção.
 import { readFileSync } from 'node:fs';
+import { unzipSync } from 'fflate';
 
 /** Mesmo formato da sessão de cloudflare/auth.mjs (createSession), assinada com o segredo local. */
 export async function localSessionToken(sub, secret) {
@@ -52,9 +53,19 @@ export async function seed(base, token) {
   const admin = client(base, token);
   const publicApi = client(base, '');
 
-  // 1. Cardápio com fotos, pela rota que importa o ZIP inteiro (funciona no wrangler dev local).
-  const zip = new Uint8Array(readFileSync(new URL('../../docs/cardapio-com-fotos.zip', import.meta.url)));
-  await admin('/api/admin/backup/import', { method: 'POST', body: zip, headers: { 'Content-Type': 'application/zip' } });
+  // 1. Cardápio com fotos, do mesmo jeito que o painel importa (public/script/admin/backup.js):
+  // abre o ZIP aqui, envia cada foto e depois os dados.
+  const files = unzipSync(new Uint8Array(readFileSync(new URL('../../docs/cardapio-com-fotos.zip', import.meta.url))));
+  const backup = JSON.parse(new TextDecoder().decode(files['backup.json']));
+  const images = {};
+  for (const key of new Set(backup.tables.products.map((product) => product.image_key).filter(Boolean))) {
+    const extension = /\.(webp|jpg|png)$/.exec(key)?.[1];
+    const stored = await admin(`/api/admin/backup/import/image?ext=${extension}`, {
+      method: 'PUT', body: files[`images/${key}`], headers: { 'Content-Type': 'application/octet-stream' },
+    });
+    images[key] = stored.key;
+  }
+  await admin('/api/admin/backup/import/apply', { method: 'POST', body: { backup, images } });
 
   // 2. Loja de exemplo.
   const created = await admin('/api/admin/units', { method: 'POST', body: { nome: 'Exemplo', slug: 'exemplo' } });

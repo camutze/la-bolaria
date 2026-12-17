@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strToU8 } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { closingDrivePath, uniqueClosingName } from '../cloudflare/drive-closing.mjs';
@@ -1514,14 +1514,11 @@ test('admin can export and replace validated database backups', async () => {
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
 
-  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', {
+  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', {
     headers,
   }), env);
   assert.equal(exported.status, 200);
-  assert.equal(exported.headers.get('Content-Type'), 'application/zip');
-  assert.match(exported.headers.get('Content-Disposition'), /attachment; filename="la-bolaria-backup-.*\.zip"/);
-  const exportedFiles = unzipSync(new Uint8Array(await exported.arrayBuffer()));
-  const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
+  const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
   assert.equal(exportedBackup.version, 11);
@@ -1531,7 +1528,7 @@ test('admin can export and replace validated database backups', async () => {
   assert.equal(exportedBackup.tables.units[0].ifood_url, '');
   assert.equal(exportedBackup.tables.units[0].slug, 'existing');
   assert.equal(exportedBackup.tables.orders[0].id, 'existing-order');
-  assert.deepEqual([...exportedFiles[`images/${imageKey}`]], [...imageBytes]);
+  assert.deepEqual(exportedImageKeys, [imageKey]);
 
   const backup = {
     format: 'la-bolaria-d1-backup',
@@ -1596,10 +1593,10 @@ test('admin can export and replace validated database backups', async () => {
       }],
     },
   };
-  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
+  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+    body: JSON.stringify({ backup: data, images: {} }),
   }), env);
 
   const invalid = await importBackup({
@@ -1685,9 +1682,8 @@ test('admin can export and replace validated database backups', async () => {
   assert.deepEqual(JSON.parse(env.DB.batchStatements[17].boundValues[0]), [sale]);
 });
 
-test('ZIP backup restores every included image and rejects missing photos before replacing data', async () => {
+test('a version 1 backup is still accepted through /import/apply, ignoring the legacy fields', async () => {
   const imageKey = 'products/00000000-0000-4000-8000-000000000001.webp';
-  const imageBytes = strToU8('webp-image-data');
   const backup = {
     format: 'la-bolaria-d1-backup',
     version: 1,
@@ -1725,34 +1721,31 @@ test('ZIP backup restores every included image and rejects missing photos before
       admin_settings: [],
     },
   };
-  const images = createImageBucket();
-  const env = createEnv({ IMAGES: images });
+  const env = createEnv();
   const token = await login(env);
-  const importZip = (files) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
+  const imported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST',
-    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/zip' },
-    body: zipSync(files),
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backup, images: {} }),
   }), env);
-
-  const missingImage = await importZip({ 'backup.json': strToU8(JSON.stringify(backup)) });
-  assert.equal(missingImage.status, 400);
-  assert.equal(env.DB.batchLength, 0);
-
-  const imported = await importZip({
-    'backup.json': strToU8(JSON.stringify(backup)),
-    [`images/${imageKey}`]: imageBytes,
-  });
   assert.equal(imported.status, 200);
-  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, promotions: 0, images: 1 });
   const productsInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products'));
   const categoriesInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO categories'));
   // Backup versão 1 continua aceito; os campos legados (shape, art, ifood_url do produto) são ignorados.
   assert.doesNotMatch(productsInsert.query, /\bart\b|ifood_url/);
   assert.doesNotMatch(categoriesInsert.query, /shape/);
-  const restoredProduct = JSON.parse(productsInsert.boundValues[0])[0];
-  assert.notEqual(restoredProduct.image_key, imageKey);
-  assert.equal(images.objects.size, 1);
-  assert.deepEqual([...images.objects.get(restoredProduct.image_key).bytes], [...imageBytes]);
+});
+
+test('the old ZIP backup routes (ZIP built in the Worker, too heavy for the free plan) are gone', async () => {
+  const env = createEnv();
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}` };
+  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
+  assert.equal(exported.status, 404);
+  const imported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/zip' }, body: new Uint8Array([80, 75, 3, 4]),
+  }), env);
+  assert.equal(imported.status, 404);
 });
 
 test('backup routes for the browser: data without photos, one photo per request, apply with the photo map, discard', async () => {
@@ -2985,17 +2978,17 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
 
-  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
+  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
-  const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
+  const { backup } = await exported.json();
   assert.equal(backup.version, 11);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
   assert.equal(backup.tables.orders[0].scheduled_date, '2026-12-19');
 
-  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup: data, images: {} }),
   }), env);
   const withOrder = (changes) => ({ ...backup, tables: { ...backup.tables, orders: [{ ...order, ...changes }] } });
 
@@ -3281,15 +3274,15 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   addCoupon(env, { code: 'BACKUP5', used_count: 3, max_uses: 10 });
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
-  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
+  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
-  const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
+  const { backup } = await exported.json();
   assert.equal(backup.version, 11);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
-  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup: data, images: {} }),
   }), env);
   const broken = { ...backup, tables: { ...backup.tables, coupons: [{ ...backup.tables.coupons[0], code: 'minúsculo' }] } };
   assert.equal((await importBackup(broken)).status, 400);
@@ -3436,14 +3429,14 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   addPromotion(env, { name: 'Natal', product_ids: '["produto-apagado"]', weekdays: '[5,6]' });
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
-  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
+  const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
-  const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
+  const { backup } = await exported.json();
   assert.equal(backup.version, 11);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
-  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
-    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup: data, images: {} }),
   }), env);
   const broken = { ...backup, tables: { ...backup.tables, promotions: [{ ...backup.tables.promotions[0], weekdays: '[9]' }] } };
   assert.equal((await importBackup(broken)).status, 400);
