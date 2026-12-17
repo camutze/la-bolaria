@@ -52,7 +52,7 @@
 
   <script src="/script/vendor/lucide-0.468.0.min.js"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=30" />
+  <link rel="stylesheet" href="../css/style.css?v=31" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
@@ -277,6 +277,11 @@
     <span data-bag-count class="hidden absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-bolaria-gold px-1.5 text-xs font-bold text-bolaria-oliveDark ring-2 ring-white">0</span>
   </button>
 
+  <!-- Voltar ao topo (cardapio.js: updateToTop): depois de 2 telas; no celular, acima do carrinho redondo. -->
+  <button type="button" id="to-top" class="to-top" data-visible="false" aria-label="Voltar ao topo do cardápio">
+    <i data-lucide="arrow-up" class="h-5 w-5" aria-hidden="true"></i>
+  </button>
+
   <!-- Detalhes do produto: aberto pelo "Expandir" do card (cardapio.js, openProductDetail). -->
   <dialog id="product-detail" class="product-detail" aria-labelledby="product-detail-title">
     <div class="product-detail__panel">
@@ -442,6 +447,6 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/aviso.js?v=2"></script>
-  <script src="../script/cardapio.js?v=46"></script>
+  <script src="../script/cardapio.js?v=47"></script>
 </body>
 </html>

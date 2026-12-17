@@ -1812,32 +1812,29 @@ function selectCategoria(id) {
 /* ---------- Barra de busca flutuante ---------- */
 // Rolando para baixo com a barra presa, as categorias somem e a busca vira uma pílula de vidro;
 // rolando para cima (ou com a barra ainda no lugar dela), as categorias voltam.
-// No celular, rolar para cima não traz a busca de volta para o topo: ela fica embaixo, perto do polegar,
-// e só o cabeçalho reaparece (peek). Ela sobe ao tocar nela, na volta ao começo do cardápio ou numa rolagem do site.
+// No celular, rolar para cima não traz nada de volta no topo (pedido do usuário, 17/12/2026): a busca fica
+// embaixo, perto do polegar, com o carrinho redondo, e o cabeçalho continua escondido. Tudo volta ao tocar
+// na busca, na volta ao começo do cardápio (botão "voltar ao topo") ou numa rolagem do site.
 // A altura da barra não muda (só opacidade), então a página não "pula" ao trocar de estado.
 const COMPACT_THRESHOLD_PX = 24;
 const MOBILE_QUERY = '(max-width: 767px)';
-const filtersBarState = { compact: false, peek: false, lastY: 0, anchor: 0, dir: 0, holdUntil: 0 };
+const filtersBarState = { compact: false, lastY: 0, anchor: 0, dir: 0, holdUntil: 0 };
 
 /** Próximo estado da barra: só troca depois de 24 px na mesma direção (evita o vaivém). */
 function nextCompactState(prev, y, { stuck, held, mobile = false, threshold = COMPACT_THRESHOLD_PX }) {
   const dir = y > prev.lastY ? 1 : y < prev.lastY ? -1 : prev.dir;
   let anchor = dir !== prev.dir ? prev.lastY : prev.anchor;
   let compact = prev.compact;
-  let peek = Boolean(prev.peek);
   if (!stuck || held) {
     compact = false;
-    peek = false;
     anchor = y;
   } else if (dir === 1 && y - anchor >= threshold) {
     compact = true;
-    peek = false;
-  } else if (dir === -1 && anchor - y >= threshold) {
-    if (mobile && compact) peek = true;
-    else compact = false;
+  } else if (dir === -1 && anchor - y >= threshold && !mobile) {
+    // Computador: subir traz as categorias. Celular: continua compacto.
+    compact = false;
   }
-  if (!compact) peek = false;
-  return { ...prev, compact, peek, lastY: y, anchor, dir };
+  return { ...prev, compact, lastY: y, anchor, dir };
 }
 
 function applyFiltersCompact(compact) {
@@ -1857,19 +1854,11 @@ function applyFiltersCompact(compact) {
   $('#chips')?.toggleAttribute?.('inert', compact);
 }
 
-/** Celular: com a busca embaixo, mostra de novo o cabeçalho (e o carrinho dele) ao rolar para cima. */
-function applyFiltersPeek(peek) {
-  const bar = document.querySelector('section[aria-label="Buscar e filtrar"]');
-  if (bar?.dataset) bar.dataset.peek = String(peek);
-}
-
 /** Mantém as categorias visíveis durante uma rolagem feita pelo site (categoria, "Montar pedido agendado"). */
 function holdFiltersOpen(ms = 1200) {
   filtersBarState.holdUntil = Date.now() + ms;
   filtersBarState.compact = false;
-  filtersBarState.peek = false;
   applyFiltersCompact(false);
-  applyFiltersPeek(false);
 }
 
 function updateFiltersBar() {
@@ -1882,8 +1871,33 @@ function updateFiltersBar() {
   const mobile = Boolean(window.matchMedia?.(MOBILE_QUERY).matches);
   const next = nextCompactState(filtersBarState, window.scrollY, { stuck, held, mobile });
   if (next.compact !== filtersBarState.compact) applyFiltersCompact(next.compact);
-  if (next.peek !== filtersBarState.peek) applyFiltersPeek(next.peek);
   Object.assign(filtersBarState, next);
+  updateToTop();
+}
+
+/* ---------- Voltar ao topo ---------- */
+// Aparece depois de rolar 2 telas. No celular, só com a busca embaixo (acima do carrinho redondo);
+// sem ela, a barra "itens no pedido" ocupa o rodapé. Ver ".to-top" no style.css.
+const TO_TOP_SCREENS = 2;
+
+function toTopVisible(y, viewportHeight) {
+  return y > viewportHeight * TO_TOP_SCREENS;
+}
+
+function updateToTop() {
+  const button = $('#to-top');
+  if (!button?.dataset) return;
+  const visible = toTopVisible(window.scrollY, window.innerHeight || 800);
+  if (button.dataset.visible !== String(visible)) button.dataset.visible = String(visible);
+}
+
+function scrollToTop() {
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  // O foco sai do botão (que some) e vai para o começo da página.
+  const header = document.querySelector('.site-header');
+  header?.setAttribute?.('tabindex', '-1');
+  header?.focus?.({ preventScroll: true });
 }
 
 function setupFiltersBar() {
@@ -1896,6 +1910,7 @@ function setupFiltersBar() {
       updateFiltersBar();
     });
   }, { passive: true });
+  $('#to-top')?.addEventListener('click', scrollToTop);
   // Tocar na busca lá embaixo (celular) a leva de volta para cima, com as categorias.
   $('#search')?.addEventListener('focus', () => {
     if (filtersBarState.compact) holdFiltersOpen();

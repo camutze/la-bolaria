@@ -2534,21 +2534,19 @@ test('floating search bar: compact after 24 px scrolling down while stuck, back 
   assert.equal(s.compact, false, 'durante a rolagem do site, as categorias ficam');
   s = step(s, 2110);
   assert.equal(s.compact, false, 'depois de segurar, conta de novo a partir dali');
-  assert.equal(s.peek, false, 'no computador, o cabeçalho nunca "espia"');
 
-  // Celular: subir não traz a busca de volta para cima; só o cabeçalho reaparece (peek).
-  let m = { compact: false, peek: false, lastY: 1000, anchor: 1000, dir: 0 };
+  // Celular: subir não traz nada de volta no topo; a busca e o carrinho redondo continuam embaixo.
+  let m = { compact: false, lastY: 1000, anchor: 1000, dir: 0 };
   m = step(m, 1100, { mobile: true });
-  assert.deepEqual([m.compact, m.peek], [true, false], 'celular: descer recolhe');
-  m = step(m, 1000, { mobile: true });
-  assert.deepEqual([m.compact, m.peek], [true, true], 'celular: subir 100 px mantém a busca embaixo e mostra o cabeçalho');
-  m = step(m, 1030, { mobile: true });
-  assert.deepEqual([m.compact, m.peek], [true, false], 'celular: descer de novo esconde o cabeçalho');
-  m = step(m, 900, { mobile: true, stuck: false });
-  assert.deepEqual([m.compact, m.peek], [false, false], 'celular: com a barra de volta ao lugar dela, a busca sobe');
+  assert.equal(m.compact, true, 'celular: descer recolhe');
+  m = step(m, 600, { mobile: true });
+  assert.equal(m.compact, true, 'celular: subir 500 px continua compacto (nada volta no topo)');
+  assert.equal('peek' in m, false);
+  m = step(m, 500, { mobile: true, stuck: false });
+  assert.equal(m.compact, false, 'celular: com a barra de volta ao lugar dela, a busca sobe');
   m = step(m, 1100, { mobile: true });
   m = step(m, 1200, { mobile: true, held: true });
-  assert.deepEqual([m.compact, m.peek], [false, false], 'celular: rolagem do site (categoria) traz tudo de volta');
+  assert.equal(m.compact, false, 'celular: rolagem do site (categoria) traz tudo de volta');
 
   // Escolher categoria e "Montar pedido agendado" seguram a barra aberta.
   bar.dataset.compact = 'true';
@@ -2582,16 +2580,12 @@ test('mobile: the search docks near the thumb when compact, keeping its place so
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(max-width: 767px\) \{\s*\.filters-bar\[data-compact="true"\] \.filters-search \{\s*position: fixed;[^}]*bottom: calc\(1rem/);
   // O carrinho desce junto: some do cabeçalho, aparece redondo acima da busca; a barra do pedido se recolhe.
-  // Rolando para cima (data-peek), o cabeçalho e o carrinho dele voltam e o redondo some; a busca fica embaixo.
-  const hidden = String.raw`body:has\(\.filters-bar\[data-compact="true"\]:not\(\[data-peek="true"\]\)\)`;
+  const hidden = String.raw`body:has\(\.filters-bar\[data-compact="true"\]\)`;
   assert.match(css, new RegExp(`${hidden} \\.header-bag \\{[^}]*visibility: hidden`));
   assert.match(css, new RegExp(`${hidden} \\.site-header \\{[^}]*transform: translateY\\(-100%\\)`), 'o cabeçalho também sobe e some');
   assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) #bag-bar \{[^}]*visibility: hidden/, 'a barra do pedido ficaria por cima da busca: continua recolhida');
   assert.match(css, new RegExp(`${hidden} \\.dock-bag \\{[^}]*visibility: visible`));
-  context.applyFiltersPeek(true);
-  assert.equal(bar.dataset.peek, 'true');
-  context.holdFiltersOpen();
-  assert.equal(bar.dataset.peek, 'false', 'tocar na busca ou escolher categoria tira o peek');
+  assert.doesNotMatch(css, /data-peek/, 'rolar para cima não traz o cabeçalho de volta');
   const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
   assert.match(html, /<button type="button" id="dock-bag" data-open-bag class="dock-bag" aria-label="Abrir meu pedido">[\s\S]*?data-bag-count/);
   assert.match(html, /data-open-bag\s+class="header-bag /);
@@ -3911,4 +3905,41 @@ test('stock in the menu: over the stock becomes made to order with the agenda on
   assert.match(context.actionHtml(product('cake-3')), />Esgotado</);
   assert.equal(context.madeToOrderMessage({ madeToOrder: false, soldOut: ['Cenoura'], leadHours: 0 }, false),
     'Cenoura: acabou para hoje. Diminua a quantidade ou tire da sacola.');
+});
+
+test('"voltar ao topo": shows after 2 screens, scrolls smoothly to the top and, on mobile, only with the search docked', () => {
+  const button = { dataset: { visible: 'false' }, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } };
+  const header = { attrs: {}, setAttribute(name, value) { this.attrs[name] = value; }, focus(options) { this.focused = options; } };
+  const scrolls = [];
+  const win = {
+    location: { search: '' }, scrollY: 0, innerHeight: 800,
+    matchMedia: () => ({ matches: false }),
+    scrollTo: (options) => scrolls.push(options),
+  };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams, setTimeout, clearTimeout,
+    window: win,
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => ({ '#to-top': button, '.site-header': header })[selector] || null,
+    },
+  });
+  assert.equal(context.toTopVisible(1600, 800), false);
+  assert.equal(context.toTopVisible(1601, 800), true);
+  win.scrollY = 2000;
+  context.updateToTop();
+  assert.equal(button.dataset.visible, 'true');
+  win.scrollY = 100;
+  context.updateToTop();
+  assert.equal(button.dataset.visible, 'false');
+  context.scrollToTop();
+  assert.deepEqual(JSON.parse(JSON.stringify(scrolls)), [{ top: 0, behavior: 'smooth' }]);
+  assert.deepEqual({ ...header.focused }, { preventScroll: true }, 'o foco vai para o começo da página');
+
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(html, /<button type="button" id="to-top" class="to-top" data-visible="false" aria-label="Voltar ao topo do cardápio">/);
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.to-top\[data-visible="true"\] \{[^}]*visibility: visible/);
+  assert.match(css, /body:not\(:has\(\.filters-bar\[data-compact="true"\]\)\) \.to-top\[data-visible="true"\] \{[^}]*visibility: hidden/,
+    'no celular, sem a busca embaixo, a barra "itens no pedido" ocupa o rodapé');
 });

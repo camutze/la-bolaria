@@ -26,7 +26,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] **Estoque de pronta entrega (pronto desde 17/12/2026):** as regras foram decididas por padrão, sem perguntar: estoque por loja e por tamanho, baixa só ao aprovar pedido "o quanto antes" (encomenda com data não mexe), cancelar devolve, com 0 vira encomenda (ou "Esgotado" com a agenda desligada). Confirmar com a loja no uso real; se alguma regra mudar, o lugar é `cloudflare/stock.mjs` e `public/script/cardapio.js` (ver AGENTS, "Estoque de pronta entrega").
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
-  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, o cabeçalho volta e a busca continua embaixo (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, "Escolher" abrindo os tamanhos);
+  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, nada volta no topo e o ↑ "voltar ao topo" aparece acima do carrinho (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, "Escolher" abrindo os tamanhos);
   - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar;
   - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e na planilha do fechamento;
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
@@ -38,10 +38,11 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026. Falta só o I6.
+Os itens de **Implementar** abaixo vieram do `ideias.md` (16 e 17/12/2026). Ordem sugerida: I7 (com captura para aprovar), I8 (depois das duas perguntas) e I6.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
 - **I6:** confirmar que o cartão de login continua "Seja bem-vinda, Cléia Kochem", fixo (recomendado: sim).
+- **I7 e I8** (ideias de 17/12/2026): ver os planos abaixo. Feitos em 17/12/2026, das mesmas ideias: no celular, rolar para cima não traz mais nada no topo, e o botão "voltar ao topo".
 - Feitos também em 17/12/2026: cardápio em 2 colunas no celular (o I4, decidido pelo usuário sem o experimento), ordem dos botões do Linktree (migration 0026) e a correção do "Lançar pedido" que aparecia para o cliente.
 - Ideias de 17/12/2026 (iFood e 99, portal de vendas): classificadas abaixo (itens 9 e 11), cada uma com as perguntas a responder. Feitos em 17/12/2026: o estoque (antigo item 10, migration 0028) e a página inicial com as lojas no topo (antigo I5).
 
@@ -63,6 +64,16 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026. Falta s�
 
 
 ## Implementar
+
+### I7. Cards do celular com os tamanhos, sem o "Escolher" (P) — ideia do usuário de 17/12/2026
+- Hoje: no celular (2 colunas, abaixo de 640 px), produto com tamanhos mostra "a partir de" e o botão "Escolher", que abre a janela do produto (bloco "Cardápio em 2 colunas no celular" do `style.css`; `fromPriceHtml` e `.menu-card__choose` em `cardHtml`, `public/script/cardapio.js`). O usuário não gostou: quer escolher o tamanho e adicionar no próprio card, como no computador.
+- Fazer: no card compacto, mostrar o `[data-sizes]` com botões pequenos **só com o nome** do tamanho (sem preço dentro, fonte menor, quebrando linha), o preço do tamanho marcado (`[data-price]`) e "Adicionar"/quantidade na largura do card. Tirar `.menu-card__from`, `.menu-card__choose` e `fromPriceHtml` (e o `menu-card--sizes`, se não sobrar uso). O "Expandir" na foto continua. Conferir os selos de estoque nos tamanhos ("Só encomenda", "Últimas 2") nesse tamanho.
+- Antes de publicar: captura do celular (390 px) com nomes de tamanho longos para o usuário aprovar. Atualizar AGENTS ("Grade do cardápio no celular"), os testes da grade e o item de conferência acima.
+
+### I8. Frete grátis por produto (M) — ideia do usuário de 17/12/2026
+- Hoje: a promoção de frete grátis (`discount_type = 'free_shipping'`, migration 0023) vale para o pedido inteiro, a partir de `min_subtotal_cents`, sem produtos (`product_ids = '[]'`, exigido pela validação em `cloudflare/promotions.mjs`).
+- Fazer: no formulário do frete grátis (painel, `public/script/admin/promotions.js`), permitir escolher produtos com a mesma busca dos descontos. Com produtos escolhidos, a promoção só vale se a sacola tiver **pelo menos um** deles (recomendação; confirmar). Sem migration: `product_ids` já existe. Mudar juntos, iguais: `freeShippingPromotion` (Worker, recebe os ids dos itens) e `freeShippingFor` (cardápio), mais a validação do painel e do backup. No cardápio: cartão "Ofertas de hoje" com "Frete grátis levando <produto>" e a nota da entrega "Adicione <produto> para ganhar frete grátis". Testes no Worker e no cardápio (o teste que compara as duas contas), Ajuda e manual.
+- **Defina com o usuário antes de codar:** basta um dos produtos ou precisa de todos? O pedido mínimo (se houver) conta o pedido inteiro ou só esses produtos? (Recomendação: um basta; o mínimo conta o pedido inteiro.)
 
 ### I6. Tela de descanso do painel (P)
 - Hoje: `#standby` (`admin.html`, `core.js`, CSS em `style.css`) aparece ao abrir o painel e depois de 20 min (`STANDBY_IDLE_MS`), com "Seja bem-vinda, Cléia Kochem", editável em "Boas-vindas do painel".
