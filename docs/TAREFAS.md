@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 16/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0024).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0025; a próxima é a 0026).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -21,9 +21,10 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
   6. **Dias seguintes:** ver se o Cron das 3h criou a pasta "fotos" (até 15 fotos por noite) e, numa segunda ou quinta, um `la-bolaria-dados-….json`. Depois disso, apagar este item e atualizar o AGENTS ("Google Drive e Agenda") com a conta usada.
 - [ ] Primeiro "Fechar caixa" de verdade: conferir a planilha (.xlsx) no Excel, se o banco ficou só com os pendentes e as encomendas futuras e se a cópia apareceu no Drive em `Fechamento caixa › 2026 › 12 - dezembro` (no ar desde 16/12/2026).
 - [ ] Domínio próprio: aguardando a Cléia comprar. Ele entra na publicação acima.
+- [ ] Link de avaliação do Google de cada loja (pronto desde 17/12/2026): no painel, cartão da loja → "Avaliação no Google", colar o link de "Pedir avaliações" do Perfil da Empresa (`https://g.page/r/…/review`). Conferir o botão "⭐ Avalie a gente no Google" no Linktree e o cartão "Gostou?" no `/p/` de um pedido entregue.
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de espera de 20 min (`#standby`) e o filtro "Mostrar" do Histórico;
-  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo;
+  - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, o cabeçalho volta e a busca continua embaixo (desde 17/12/2026);
   - pedido real no WhatsApp: a última linha "Clique em enviar ——>" ao lado do botão de enviar;
   - cupons: criar um cupom de verdade, aplicar na sacola, aprovar (o contador sobe), rejeitar outro (a reserva volta) e ver o desconto no PDF e na planilha do fechamento;
   - link do cupom: copiar pelo "🔗 Link", abrir no celular e ver o cupom entrar sozinho ao adicionar um produto;
@@ -35,22 +36,22 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I1, I2, I3, I6 (rápidos), I4 e I5.
+Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são todos gratuitos e independentes. Ordem sugerida: I6 (rápido), I4 e I5.
 
-**Pausa em 16/12/2026: ponto de retomada.** Último deploy `895013d9` (commit `2c7dadd`), tudo commitado; migrations até a 0024 aplicadas. Esperando o usuário:
-- **I1:** nada; pode começar.
-- **I2:** confirmar que, no celular, o cabeçalho e a barra "itens no pedido" voltam ao rolar para cima e só a lupa fica embaixo (recomendado: sim).
-- **I3:** o link "Pedir avaliações" do Perfil da Empresa da Hauer no Google (sem ele, o botão fica pronto, mas oculto).
+**Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Falta, na ordem:
 - **I6:** confirmar que o cartão de login continua "Seja bem-vinda, Cléia Kochem", fixo (recomendado: sim).
 - **I4 e I5:** nada a responder antes; mostrar capturas ou esboço para aprovar antes de publicar.
+- Ideias de 17/12/2026 (iFood e 99, estoque, portal de vendas): classificadas abaixo (itens 9, 10 e 11), cada uma com as perguntas a responder.
 
 | # | Item | Tamanho | Depende de | Observação |
 |---|---|---|---|---|
 | 1 | Pix (Itaú) | P a G | — | Depende de decisões do usuário e da API liberada no Itaú (conta PJ). |
 | 2–3 | WhatsApp automático | M | — | Depende da Meta (coexistência, template) e de conferir o preço. |
 | 5 | Motoboys: despacho, itinerário e app | G, em fases | — | Viável e gratuito; faltam as perguntas do item. |
+| 10 | Estoque (acabou, vira encomenda) | M | — | Gratuito; faltam as perguntas do item. |
+| 9 | iFood e 99 | M a G | — | Depende das plataformas (cadastro de desenvolvedor, homologação). |
 | 4, 6–7 | Demais futuros | — | — | Sem pressa; cada um tem perguntas abertas. |
-| 8 | Sonho | G | — | Precisa de conversa antes de virar plano. |
+| 8, 11 | Sonho | G | — | Precisam de conversa antes de virar plano. |
 
 **Como executar cada item** (o mesmo ciclo para todos)
 1. **Fechar as perguntas** do item com o usuário (cada plano termina com "Defina com o usuário").
@@ -61,23 +62,6 @@ Os itens de **Implementar** abaixo vieram do `ideias.md` em 16/12/2026; são tod
 
 
 ## Implementar
-
-### I1. Linktree: "<LOJA> · CURITIBA" legível (P)
-- Hoje: `#unit-heading` em `public/linktree.html` usa `text-bolaria-goldDark` (#916E2A) e fica bem na borda da onda verde do topo: o dourado escuro sobre o verde quase some (captura do Linktree em 16/12/2026).
-- Fazer: trocar a cor do texto para `text-bolaria-oliveDark` (os dois tracinhos ao lado continuam dourados) ou pôr o texto numa pílula creme. Conferir no celular (390 px) e no computador. Subir o `?v=` só se mexer em CSS/JS.
-
-### I2. Celular: a lupa só volta para cima quando a pessoa toca nela (P)
-- Hoje: `nextCompactState` (`public/script/cardapio.js`) desfaz o modo compacto ao rolar 24 px para cima; no celular a busca volta do rodapé para o topo junto com o cabeçalho.
-- Fazer: só no celular (`matchMedia('(max-width: 767px)')`), rolar para cima **não** desfaz o compacto; ele só sai quando: (a) a pessoa toca na busca (já existe: o `focus` chama `holdFiltersOpen`); (b) a barra volta ao lugar dela, no começo do cardápio (`!stuck`); (c) uma rolagem feita pelo site (`held`: categoria, "Montar pedido agendado"). No computador, nada muda.
-- Decidir junto: ao rolar para cima no celular, o cabeçalho (logo e carrinho) e a barra "itens no pedido" continuam voltando? Recomendação: sim, só a busca fica embaixo; o `#dock-bag` some quando o carrinho do cabeçalho volta.
-- Testes: um caso novo de `nextCompactState` com `{ mobile: true }` (subir 100 px continua compacto; `stuck: false` desfaz). Atualizar o AGENTS ("Barra de busca flutuante") e o `?v=` do `cardapio.js`.
-
-### I3. Botão "Avalie a gente no Google" pronto no Linktree (P, migration)
-- Link de avaliação: no Perfil da Empresa no Google, "Pedir avaliações" dá um endereço curto (`https://g.page/r/…/review`), que abre direto a janela de estrelas. Sem chave nem custo. (Alternativa: `https://search.google.com/local/writereview?placeid=<Place ID>`, com o Place ID achado na página gratuita "Place ID Finder" do Google.)
-- Já dá para fazer hoje com um botão personalizado da loja; o item deixa o botão pronto, com ícone e texto padrão.
-- Fazer: migration 0025 `units.review_url` (TEXT, nulo); `cloudflare/units.mjs` valida `https://` (como os outros links) e devolve `reviewUrl` no `/api/menu`; campo "Link de avaliação do Google" no cartão da loja (`public/script/admin/units.js`); botão "⭐ Avalie a gente no Google" em `links.js`, oculto sem URL (regra dos botões públicos). Backup: incluir a coluna (versão 9 do formato, aceitando 1 a 8).
-- Extra recomendado: na página do pedido (`/p/`, `pedido.js`), depois de "Entregue/Retirado", um cartão "Gostou? Deixe sua avaliação" com o mesmo link. É o momento em que o cliente mais avalia.
-- Ordem: migration antes do deploy. Atualizar Ajuda e `manual.txt` (onde achar o link no Google).
 
 ### I4. Cardápio em 2 colunas no celular (M, experimento primeiro)
 - Hoje: `#grid` é `grid-cols-1` no celular. O cartão tem foto, categoria, nome, 3 linhas de descrição, botões de tamanho e o botão de adicionar: em 2 colunas (cerca de 170 px cada) os tamanhos "Baby / Médio / Grande" não cabem.
@@ -246,6 +230,34 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 - Um script (por exemplo, `npm run navegador:depuracao`) que abra esse perfil com a porta só local e o feche ao terminar?
 - O que o agente pode fazer sozinho nesse navegador: as ações destrutivas no Google Cloud (desativar e excluir chaves) continuam pedindo aprovação.
 
+### 9. Integração com o iFood e a 99 (M a G, depende das plataformas)
+
+**Ideia do usuário (17/12/2026):** "ter opção de integrar com o iFood e o 99".
+
+Hoje cada loja já tem os botões iFood e 99 no Linktree (só links). Integrar de verdade pode ser:
+- **(a) Receber no painel os pedidos do iFood/99**, junto com os do site (aprovar, etapas, fechamento de caixa, mais vendidos). Exige a API de parceiros de cada plataforma (no iFood, o portal de desenvolvedores, com cadastro e homologação do aplicativo; na 99, conferir se existe API aberta para lojas). Conferir custo, prazos e se o Worker do plano grátis aguenta o modo de receber (webhook ou consulta periódica).
+- **(b) Mandar o cardápio e os preços do painel para o iFood/99**, para não cadastrar duas vezes. Também pela API de parceiros.
+- **(c) Só contar no fechamento** os pedidos das plataformas, lançados à mão (já dá com "Lançar pedido", talvez com uma origem "iFood"/"99" em `orders.source`). Sem API, gratuito, P.
+
+**Defina com o usuário antes de planejar**
+- O que mais incomoda hoje: digitar o pedido do iFood em outro lugar, manter dois cardápios ou não ver tudo no mesmo caixa?
+- A loja aceita esperar a homologação do iFood (semanas) ou começamos pela (c)?
+- Se vier o controle de estoque (item 10), os pedidos das plataformas precisam baixar o estoque também.
+
+### 10. Controle de estoque: acabou, só por encomenda (M)
+
+**Ideia do usuário (17/12/2026):** "ter controle de estoque, que quando acabar, só por encomenda".
+
+**Esboço** (gratuito, sem terceiros): quantidade em estoque por produto (ou por tamanho) e por loja; aprovar um pedido baixa o estoque no mesmo `env.DB.batch` da aprovação (como os Mais vendidos, `countSaleStatements`), cancelar devolve. Com 0, o produto passa a valer como "sob encomenda" (o cardápio obriga o agendamento, como o `made_to_order` já faz) em vez de sumir. Campo vazio = sem controle (como hoje). No painel, a quantidade no cartão do produto e na planilha de preços.
+
+**Defina com o usuário antes de planejar**
+- O estoque é por loja (cada loja tem o seu) ou um só?
+- Conta por produto ou por tamanho (Baby, Médio, Grande)?
+- Baixa ao aprovar (recomendado) ou já ao fazer o pedido (reserva, como o cupom)?
+- Quem atualiza a quantidade e quando (de manhã, ao assar)? Vale um "zerar o dia"?
+- Pedido feito em loja física ou no iFood não passa pelo site: lançar com "Lançar pedido" para baixar o estoque?
+- Pedido agendado para outro dia também baixa o estoque de hoje?
+
 ## Sonho
 
 ### 8. Cadastro de clientes com aprovação (ideia do fre, a definir)
@@ -257,6 +269,15 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 - O pedido continua possível sem cadastro?
 - Como o cliente entra depois? Login exige um meio de identificação: código pelo WhatsApp (tem custo, ver o item 2) ou conta Google.
 - Há dados pessoais novos guardados? Se sim, o backup e a política de privacidade mudam.
+
+### 11. Portal de vendas (ideia do usuário, 17/12/2026, a definir)
+
+**Ideia:** "futuramente ter um portal de vendas".
+
+**Defina com o usuário antes de planejar**
+- Para quem vende: o cliente final (uma loja virtual com conta, histórico e pagamento, ou seja, o cardápio atual mais o Pix do item 1 e o cadastro do item 8), revendas e empresas (atacado, encomendas grandes, preço diferente) ou novos franqueados?
+- O que falta no cardápio atual que o portal resolveria?
+- Pagamento online é parte dele? (Ver o item 1 e os Descartados.)
 
 ## Descartados (não reabrir sem pedido do usuário)
 
