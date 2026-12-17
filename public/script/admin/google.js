@@ -109,6 +109,7 @@ function renderGoogleCard() {
 async function loadGoogleStatus() {
   adminState.google = await adminRequest('/api/admin/google');
   renderGoogleCard();
+  renderSalesSheets(); // os botões do Google Planilhas na aba Vendas dependem da conexão
 }
 
 async function connectGoogle() {

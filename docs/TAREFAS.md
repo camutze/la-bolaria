@@ -22,6 +22,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] Primeiro "Fechar caixa" de verdade: conferir a planilha (.xlsx) no Excel, se o banco ficou só com os pendentes e as encomendas futuras e se a cópia apareceu no Drive em `Fechamento caixa › 2026 › 12 - dezembro` (no ar desde 16/12/2026).
 - [ ] Domínio próprio: aguardando a Cléia comprar. Ele entra na publicação acima.
 - [ ] Link de avaliação do Google de cada loja (pronto desde 17/12/2026): no painel, cartão da loja → "Avaliação no Google", colar o link de "Pedir avaliações" do Perfil da Empresa (`https://g.page/r/…/review`). Conferir o botão "⭐ Avalie a gente no Google" no Linktree e o cartão "Gostou?" no `/p/` de um pedido entregue.
+- [ ] **Mais vendidos no Google Planilhas (pronto desde 17/12/2026, I12):** no Google Cloud do projeto `la-bolaria-517803` (conta `labolariahauer@gmail.com`), em **APIs e serviços → Biblioteca**, ativar a **Google Sheets API** (sem escopo novo). Depois, no painel, aba Vendas, "🔄 Sincronizar com o Google Planilhas" e conferir a planilha (Painel com os 4 gráficos, as abas, R$ e %); sincronizar outro período e testar "↩️ Voltar à anterior". Os pedidos à Sheets API foram testados só com um Google simulado: se o Google recusar algum (erro 400 com o campo), o `npx wrangler tail la --format pretty` mostra a mensagem, e o ajuste é em `salesSheetRequests` (`cloudflare/google-sheets.mjs`).
 - [ ] **Depois da auditoria de segurança (17/12/2026, [SEGURANCA.md](./SEGURANCA.md)):** entrar de novo no painel (as sessões antigas caíram) e conferir, com a CSP nova, o botão "Entrar com o Google", o "Sair" (outra aba logada deve cair na próxima ação), "Conectar o Google"/"Fazer backup agora" em "Lojas e backup" e uma foto nova de produto. Se algo for bloqueado, o console do navegador (F12) mostra "Content Security Policy" e a origem a liberar em `cloudflare/security-headers.mjs`.
 - [ ] **Estoque de pronta entrega (pronto desde 17/12/2026):** as regras foram decididas por padrão, sem perguntar: estoque por loja e por tamanho, baixa só ao aprovar pedido "o quanto antes" (encomenda com data não mexe), cancelar devolve, com 0 vira encomenda (ou "Esgotado" com a agenda desligada). Confirmar com a loja no uso real; se alguma regra mudar, o lugar é `cloudflare/stock.mjs` e `public/script/cardapio.js` (ver AGENTS, "Estoque de pronta entrega").
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
@@ -37,7 +38,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I6, I7, I8 e I9, e a seção está vazia: as próximas ideias entram por lá.
+Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I6 a I13 (o I11 foi descartado pelo usuário: o cardápio não sincroniza com o Google), e a seção está vazia: as próximas ideias entram por lá.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Também feitos no mesmo dia:
 - **I6:** tela de descanso do painel (10 min, gradiente que gira, "La Bolaria · <LOJA> · CURITIBA", sem saudação nem logo), também no cartão de login.
@@ -63,25 +64,6 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 
 ## Implementar
-
-### I12. Mais vendidos no Google Planilhas, com gráficos (M a G, sem migration)
-
-**Ideia do usuário (17/12/2026):** a planilha dos Mais vendidos no Google Planilhas, com gráficos. É **a única planilha sincronizada com o Google** (o cardápio não: decisão de 17/12/2026; o estoque é editado na lista de produtos). O sentido é **só do sistema para o Google**: nada volta da planilha para o sistema. **Respostas (17/12/2026):** o conteúdo é **o que está na tela** (período e loja escolhidos); **todos os gráficos, muito bem feitos**; "🔄 Sincronizar" e "↩️ Voltar à anterior", com **uma cópia de histórico** (na 1ª vez, igual à atual); o "Baixar planilha" (.xlsx) continua só com as tabelas.
-
-**Como funciona:** "🔄 Sincronizar com o Google Planilhas" na aba Vendas reescreve "La Bolaria · Mais vendidos" com o período e a loja da tela (o título diz qual, ex.: "Dezembro de 2026 · Todas as lojas") e abre o link fixo. A seleção anterior fica na "(anterior)"; "↩️ Voltar à anterior" troca as duas (só leitura: não mexe em nada do sistema). Na 1ª vez, a anterior é igual à atual.
-
-**Abas e gráficos** (cores da marca: oliva, dourado, sálvia; títulos, R$ nos eixos e rótulos de valor)
-- **Painel:** título, período e loja, e os números-resumo em cartões (receita, itens vendidos, produtos diferentes, média por dia, produto campeão); embaixo, os 4 gráficos:
-  1. **Top 10 produtos:** barras horizontais por quantidade, com a receita como rótulo;
-  2. **Vendas por dia:** linha da receita (eixo da esquerda) e colunas da quantidade (eixo da direita), um ponto por dia do período (no "Ano", por mês);
-  3. **Por categoria:** rosca com a parte de cada categoria na receita;
-  4. **Por loja:** barras de receita e quantidade por loja (só com "Todas as lojas"; com uma loja, o espaço mostra os tamanhos mais vendidos).
-- **Ranking** (a tabela de hoje, com tamanhos), **Por dia**, **Por categoria**, **Por loja** e **Parados no período**: as tabelas que alimentam os gráficos (com filtro e cabeçalho fixo).
-
-**Plano técnico**
-1. `GET /api/admin/reports/sales` passa a devolver também `daily` (por `sale_date`), `byCategory` (categoria atual do produto; produto apagado = "Sem categoria") e `byUnit`, a partir de `product_sales` (que já tem dia e loja). O ranking e o zeramento não mudam.
-2. **Google Sheets API** (gratuita; o escopo `drive.file` já dá acesso às planilhas criadas pelo site). **Passo do usuário (uma vez):** ativar a "Google Sheets API" no Google Cloud do projeto `la-bolaria-517803` (anotar no IMPLANTACAO, passo 11). Arquivo novo `cloudflare/google-sheets.mjs`: na 1ª vez cria "La Bolaria · Mais vendidos" e a "(anterior)" na pasta "La Bolaria · Planilhas" (achada como a de backups, em `drive-backup.mjs`); guarda ids e datas em `admin_settings.google_sheets` (arquivo apagado no Drive, 404, é recriado); `PUT /api/admin/google/sheets/sales {title, tabs, charts}` (copia a atual para a anterior e reescreve a atual) e `POST …/sales/swap` (troca as duas). Erros 401 e 403 do Google voltam como 502; até cerca de 8 subrequisições; o Worker só repassa JSON. Os gráficos são recriados a cada sincronização (`deleteEmbeddedObject` e `addChart`, `BASIC_CHART` para barras, linha e combinado, `PIE_CHART` com buraco para a rosca), apontando para as abas de dados.
-3. Painel (`sales.js`): monta as abas a partir do relatório da tela; botões "🔄 Sincronizar com o Google Planilhas" e "↩️ Voltar à anterior · <data e seleção>" ao lado de "Baixar planilha"; sem o Google conectado, desabilitados com a dica "Conecte o Google em Lojas e backup". Testes do Worker (novas somas, pedidos ao Sheets simulado, gráficos por tipo, com e sem várias lojas), AGENTS ("Mais vendidos"), Ajuda (nova cena, com dados fictícios) e manual.
 
 ## Futuros
 

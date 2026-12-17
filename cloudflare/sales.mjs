@@ -116,31 +116,112 @@ export function buildSalesReport(salesRows, products, { unitId = '', productUnit
   };
 }
 
+/** Mais de 62 dias: o gráfico "por dia" passa a ser por mês. */
+export const DAILY_MAX_DAYS = 62;
+
+function addDays(date, days) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * Vendas por dia (até 62 dias) ou por mês, com os dias ou meses sem venda zerados:
+ * [{ key: 'AAAA-MM-DD' | 'AAAA-MM', quantity, revenueCents }].
+ */
+export function salesTimeline(dailyRows, from, to) {
+  const monthly = daysBetween(from, to) + 1 > DAILY_MAX_DAYS;
+  const buckets = new Map();
+  if (monthly) {
+    for (let month = from.slice(0, 7); month <= to.slice(0, 7);) {
+      buckets.set(month, { key: month, quantity: 0, revenueCents: 0 });
+      const [year, number] = month.split('-').map(Number);
+      month = number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
+    }
+  } else {
+    for (let day = from; day <= to; day = addDays(day, 1)) buckets.set(day, { key: day, quantity: 0, revenueCents: 0 });
+  }
+  for (const row of dailyRows) {
+    const bucket = buckets.get(monthly ? String(row.sale_date).slice(0, 7) : row.sale_date);
+    if (!bucket) continue;
+    bucket.quantity += Number(row.quantity) || 0;
+    bucket.revenueCents += Number(row.revenue_cents) || 0;
+  }
+  return { unit: monthly ? 'month' : 'day', rows: [...buckets.values()] };
+}
+
+/** Receita e quantidade por categoria (a categoria de hoje do produto; apagado = "Sem categoria"). Anota `category` em cada item do ranking. */
+export function salesByCategory(ranking, products, categories) {
+  const categoryOf = new Map(products.map((product) => [product.id, product.category_id]));
+  const nameOf = new Map(categories.map((category) => [category.id, category.name]));
+  const groups = new Map();
+  for (const entry of ranking) {
+    const name = nameOf.get(categoryOf.get(entry.productId)) || 'Sem categoria';
+    entry.category = name; // a aba Ranking do Google Planilhas mostra a categoria
+    const group = groups.get(name) || { name, quantity: 0, revenueCents: 0 };
+    group.quantity += entry.quantity;
+    group.revenueCents += entry.revenueCents;
+    groups.set(name, group);
+  }
+  return [...groups.values()].sort((left, right) => right.revenueCents - left.revenueCents || left.name.localeCompare(right.name, 'pt-BR'));
+}
+
+/** O relatório completo de um período e loja (o painel e o Google Planilhas usam o mesmo). */
+export async function loadSalesReport(env, { from, to, unitId = '' }) {
+  const range = [from, to, unitId, unitId];
+  const where = "FROM product_sales WHERE sale_date >= ? AND sale_date <= ? AND (? = '' OR unit_id = ?)";
+  const [sales, daily, perUnit, products, categories, units, productUnits, reset] = await Promise.all([
+    env.DB.prepare(
+      `SELECT product_id, MAX(product_name) AS product_name, size, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents
+       ${where} GROUP BY product_id, size`,
+    ).bind(...range).all(),
+    env.DB.prepare(`SELECT sale_date, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents ${where} GROUP BY sale_date`).bind(...range).all(),
+    env.DB.prepare(`SELECT unit_id, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents ${where} GROUP BY unit_id`).bind(...range).all(),
+    env.DB.prepare('SELECT id, name, available, all_units, category_id FROM products ORDER BY name').all(),
+    env.DB.prepare('SELECT id, name FROM categories').all(),
+    env.DB.prepare('SELECT id, name FROM units').all(),
+    unitId
+      ? env.DB.prepare('SELECT product_id, unit_id FROM product_units WHERE unit_id = ?').bind(unitId).all()
+      : { results: [] },
+    loadSalesReset(env),
+  ]);
+  const productRows = products.results || [];
+  const report = buildSalesReport(sales.results || [], productRows, { unitId, productUnits: productUnits.results || [] });
+  const unitName = new Map((units.results || []).map((unit) => [unit.id, unit.name]));
+  const resetAt = Math.max(reset.all || 0, unitId ? reset.units[unitId] || 0 : 0) || null;
+  return {
+    from,
+    to,
+    unitId,
+    unitName: unitId ? unitName.get(unitId) || 'Loja' : 'Todas as lojas',
+    unitMissing: Boolean(unitId && !unitName.has(unitId)),
+    ...report,
+    timeline: salesTimeline(daily.results || [], from, to),
+    byCategory: salesByCategory(report.ranking, productRows, categories.results || []),
+    byUnit: (perUnit.results || [])
+      .map((row) => ({ unitId: row.unit_id, name: unitName.get(row.unit_id) || 'Loja apagada', quantity: Number(row.quantity) || 0, revenueCents: Number(row.revenue_cents) || 0 }))
+      .filter((row) => row.quantity > 0)
+      .sort((left, right) => right.revenueCents - left.revenueCents),
+    resetAt,
+    unitResets: reset.units,
+  };
+}
+
+/** Período e loja de uma consulta ({from, to, unit}); `error` quando não fazem sentido. */
+export function salesQuery({ from = '', to = '', unit = '' } = {}) {
+  if (!isValidDate(from) || !isValidDate(to) || to < from || daysBetween(from, to) > MAX_REPORT_DAYS) {
+    return { error: 'Escolha um período válido (data inicial até a final).' };
+  }
+  if (typeof unit !== 'string' || unit.length > 100) return { error: 'Loja inválida.' };
+  return { from, to, unitId: unit };
+}
+
 /** Rotas do painel: GET /api/admin/reports/sales e POST /api/admin/reports/sales/reset. */
 export async function handleSalesAdmin(request, env, url, origin) {
   if (url.pathname === '/api/admin/reports/sales' && request.method === 'GET') {
-    const from = url.searchParams.get('from') || '';
-    const to = url.searchParams.get('to') || '';
-    const unitId = url.searchParams.get('unit') || '';
-    if (!isValidDate(from) || !isValidDate(to) || to < from || daysBetween(from, to) > MAX_REPORT_DAYS) {
-      return responseJson({ error: 'Escolha um período válido (data inicial até a final).' }, 400, origin);
-    }
-    if (unitId.length > 100) return responseJson({ error: 'Loja inválida.' }, 400, origin);
-    const [sales, products, productUnits, reset] = await Promise.all([
-      env.DB.prepare(
-        `SELECT product_id, MAX(product_name) AS product_name, size, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents
-         FROM product_sales WHERE sale_date >= ? AND sale_date <= ? AND (? = '' OR unit_id = ?)
-         GROUP BY product_id, size`,
-      ).bind(from, to, unitId, unitId).all(),
-      env.DB.prepare('SELECT id, name, available, all_units FROM products ORDER BY name').all(),
-      unitId
-        ? env.DB.prepare('SELECT product_id, unit_id FROM product_units WHERE unit_id = ?').bind(unitId).all()
-        : { results: [] },
-      loadSalesReset(env),
-    ]);
-    const report = buildSalesReport(sales.results || [], products.results || [], { unitId, productUnits: productUnits.results || [] });
-    const resetAt = Math.max(reset.all || 0, unitId ? reset.units[unitId] || 0 : 0) || null;
-    return responseJson({ from, to, unitId, ...report, resetAt, unitResets: reset.units }, 200, origin, NO_STORE);
+    const query = salesQuery({
+      from: url.searchParams.get('from') || '', to: url.searchParams.get('to') || '', unit: url.searchParams.get('unit') || '',
+    });
+    if (query.error) return responseJson({ error: query.error }, 400, origin);
+    return responseJson(await loadSalesReport(env, query), 200, origin, NO_STORE);
   }
 
   if (url.pathname === '/api/admin/reports/sales/reset' && request.method === 'POST') {

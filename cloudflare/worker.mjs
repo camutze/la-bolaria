@@ -15,6 +15,7 @@ import { handleCouponsAdmin } from './coupons.mjs';
 import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
 import { handleClosingDriveAdmin } from './drive-closing.mjs';
 import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
+import { handleSheetsAdmin } from './google-sheets.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import {
   approvalRedirectUrl, handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin,
@@ -50,7 +51,7 @@ async function handleAdmin(request, env, url, origin, ctx) {
   }
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleSheetsAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
   ]) {
     const response = await handle(request, env, url, origin, secret, ctx);
     if (response) return response;

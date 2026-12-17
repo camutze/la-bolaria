@@ -293,6 +293,17 @@ mostra "Este pedido já foi concluído".
   caixa não mexe na contagem.
 - "Parados no período": produtos disponíveis que não venderam.
 - "📊 Baixar planilha": o ranking em Excel.
+- "🔄 Sincronizar com o Google Planilhas" (precisa do Google
+  conectado, seção 12): manda o período e a loja escolhidos para a
+  planilha "La Bolaria · Mais vendidos", no Google Drive (pasta
+  "La Bolaria · Planilhas"), e a abre. Ela tem o Painel (receita,
+  unidades, média por dia, o mais vendido e 4 gráficos: os 10 mais
+  vendidos, as vendas por dia, a receita por categoria e por loja)
+  e as tabelas, em abas. "Abrir a planilha" abre a atual.
+- "↩️ Voltar à anterior": traz de volta o que estava antes da
+  última sincronização (clicar de novo desfaz). Só uma fica de
+  histórico; para guardar outra, faça uma cópia no Google
+  Planilhas. Mudar a planilha não muda nada no sistema.
 - "Zerar contagem": apaga a contagem da loja escolhida (ou de
   todas) e recomeça. Digite ZERAR para confirmar. Faça um backup
   antes, se quiser guardar o histórico.

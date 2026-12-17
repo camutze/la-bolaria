@@ -37,7 +37,7 @@ export function uniqueClosingName(existingNames, baseName) {
 const quoted = (value) => String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 /** Acha (entre o que o site criou) ou cria a pasta `name` dentro de `parentId` (`root` = raiz do Drive). */
-async function ensureChildFolder(accessToken, parentId, name) {
+export async function ensureChildFolder(accessToken, parentId, name) {
   const list = await googleApi(accessToken, `${DRIVE_FILES_URL}?${new URLSearchParams({
     q: `'${quoted(parentId)}' in parents and name = '${quoted(name)}' and mimeType = '${FOLDER_MIME}' and trashed = false`,
     orderBy: 'createdTime',

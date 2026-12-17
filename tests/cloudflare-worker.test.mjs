@@ -5,6 +5,7 @@ import { strToU8 } from 'fflate';
 import worker from '../cloudflare/worker.mjs';
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { closingDrivePath, uniqueClosingName } from '../cloudflare/drive-closing.mjs';
+import { salesSheetRequests, salesSheetTables } from '../cloudflare/google-sheets.mjs';
 import { decryptToken, encryptToken, readConnectState } from '../cloudflare/google.mjs';
 import {
   createPublicCode, progressError, shortReceiptExpiresAt, validPublicCode,
@@ -52,6 +53,19 @@ class MockDatabase {
         if (query.includes('FROM product_units WHERE unit_id = ?')) {
           const [unitId, ...ids] = values;
           return { results: database.productUnits.filter((row) => row.unit_id === unitId && (!ids.length || ids.includes(row.product_id))) };
+        }
+        if (query.includes('FROM product_sales WHERE sale_date >= ?') && /GROUP BY (sale_date|unit_id)$/.test(query)) {
+          const [from, to, unitId] = values;
+          const field = query.endsWith('sale_date') ? 'sale_date' : 'unit_id';
+          const groups = new Map();
+          for (const row of database.productSales) {
+            if (row.sale_date < from || row.sale_date > to || (unitId && row.unit_id !== unitId)) continue;
+            const group = groups.get(row[field]) || { [field]: row[field], quantity: 0, revenue_cents: 0 };
+            group.quantity += row.quantity;
+            group.revenue_cents += row.revenue_cents;
+            groups.set(row[field], group);
+          }
+          return { results: [...groups.values()] };
         }
         if (query.includes('FROM product_sales WHERE sale_date >= ?')) {
           const [from, to, unitId] = values;
@@ -4850,4 +4864,233 @@ test('stock rules (I13): every order uses the stock, only tracked items count, a
   assert.deepEqual(trackedKeys({ id: 'p', track_stock: 0, made_to_order: 0 }, [
     { id: 'm', track_stock: 1, made_to_order: 0 }, { id: 'g', track_stock: 1, made_to_order: 1 }, { id: 'b', track_stock: 0, made_to_order: 0 },
   ]), ['p|m'], 'com tamanhos, vale cada tamanho');
+});
+
+/* ---------- Mais vendidos no Google Planilhas (I12) ---------- */
+
+/** Vendas de exemplo: duas lojas, dois dias, um produto com tamanhos e uma categoria apagada. */
+function salesSheetEnv(env) {
+  env.DB.units.push({ id: 'store-1', name: 'Hauer' }, { id: 'store-2', name: 'Água Verde' });
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos' }, { id: 'broas', name: 'Broas' });
+  env.DB.products.push(
+    { id: 'cake-1', name: 'Bolo de Cenoura', available: 1, all_units: 1, category_id: 'bolos' },
+    { id: 'broa', name: 'Broa', available: 1, all_units: 1, category_id: 'broas' },
+    { id: 'pudim', name: 'Pudim', available: 1, all_units: 1, category_id: 'bolos' },
+  );
+  env.DB.productSales.push(
+    { sale_date: '2026-12-01', unit_id: 'store-1', product_id: 'cake-1', product_name: 'Bolo de Cenoura', size: 'Médio', quantity: 3, revenue_cents: 9000 },
+    { sale_date: '2026-12-03', unit_id: 'store-1', product_id: 'cake-1', product_name: 'Bolo de Cenoura', size: 'Grande', quantity: 1, revenue_cents: 4500 },
+    { sale_date: '2026-12-03', unit_id: 'store-2', product_id: 'broa', product_name: 'Broa', size: '', quantity: 5, revenue_cents: 6000 },
+    { sale_date: '2026-12-03', unit_id: 'store-2', product_id: 'velho', product_name: 'Bolo Antigo', size: '', quantity: 1, revenue_cents: 1000 },
+    { sale_date: '2026-11-30', unit_id: 'store-1', product_id: 'broa', product_name: 'Broa', size: '', quantity: 9, revenue_cents: 9900 },
+  );
+  return env;
+}
+
+test('I12: the sales report has the timeline (days with no sale at 0, months past 62 days), categories and stores', async () => {
+  const env = salesSheetEnv(createEnv());
+  const token = await login(env);
+  const report = async (query) => (await worker.fetch(new Request(`https://api.example.workers.dev/api/admin/reports/sales?${query}`, {
+    headers: { Origin: origin, Authorization: `Bearer ${token}` },
+  }), env)).json();
+  const december = await report('from=2026-12-01&to=2026-12-04');
+  assert.equal(december.unitName, 'Todas as lojas');
+  assert.equal(december.timeline.unit, 'day');
+  assert.deepEqual(december.timeline.rows.map((row) => [row.key, row.quantity, row.revenueCents]), [
+    ['2026-12-01', 3, 9000], ['2026-12-02', 0, 0], ['2026-12-03', 7, 11500], ['2026-12-04', 0, 0],
+  ]);
+  assert.deepEqual(december.byCategory.map((row) => [row.name, row.quantity, row.revenueCents]), [
+    ['Bolos', 4, 13500], ['Broas', 5, 6000], ['Sem categoria', 1, 1000],
+  ]);
+  assert.deepEqual(december.byUnit.map((row) => [row.name, row.revenueCents]), [['Hauer', 13500], ['Água Verde', 7000]]);
+  assert.deepEqual(december.ranking.map((entry) => [entry.name, entry.category]), [['Broa', 'Broas'], ['Bolo de Cenoura', 'Bolos'], ['Bolo Antigo', 'Sem categoria']]);
+
+  const year = await report('from=2026-11-01&to=2027-01-31&unit=store-1');
+  assert.equal(year.unitName, 'Hauer');
+  assert.equal(year.timeline.unit, 'month');
+  assert.deepEqual(year.timeline.rows.map((row) => [row.key, row.quantity]), [['2026-11', 9], ['2026-12', 4], ['2027-01', 0]]);
+  assert.deepEqual(year.byUnit.map((row) => row.name), ['Hauer']);
+});
+
+test('I12: the spreadsheet content: data tabs, the panel numbers and the 4 charts by type', () => {
+  const report = {
+    from: '2026-12-01', to: '2026-12-02', unitId: '', unitName: 'Todas as lojas', label: '01/12/2026 a 02/12/2026',
+    ranking: [
+      { productId: 'a', name: 'Bolo =1+1', category: 'Bolos', quantity: 4, revenueCents: 13500, sizes: [{ size: 'Médio', quantity: 3, revenueCents: 9000 }, { size: 'Grande', quantity: 1, revenueCents: 4500 }] },
+      { productId: 'b', name: 'Broa', category: 'Broas', quantity: 5, revenueCents: 6000, sizes: [] },
+    ],
+    idle: [{ productId: 'c', name: 'Pudim' }],
+    totalQuantity: 9, totalRevenueCents: 19500,
+    timeline: { unit: 'day', rows: [{ key: '2026-12-01', quantity: 3, revenueCents: 9000 }, { key: '2026-12-02', quantity: 6, revenueCents: 10500 }] },
+    byCategory: [{ name: 'Bolos', quantity: 4, revenueCents: 13500 }, { name: 'Broas', quantity: 5, revenueCents: 6000 }],
+    byUnit: [{ name: 'Hauer', quantity: 4, revenueCents: 13500 }, { name: 'Água Verde', quantity: 5, revenueCents: 6000 }],
+  };
+  const tables = salesSheetTables(report);
+  assert.deepEqual(tables.map((table) => table.name), ['Ranking', 'Tamanhos', 'Por dia', 'Por categoria', 'Por loja', 'Parados no período']);
+  assert.deepEqual(tables[0].rows[0], [1, 'Bolo =1+1', 'Bolos', 4, 135, 13500 / 19500]);
+  assert.deepEqual(tables[1].rows.map((row) => row[0]), ['Bolo =1+1 · Médio', 'Bolo =1+1 · Grande']);
+  assert.deepEqual(tables[2].rows, [['01/12', 3, 90], ['02/12', 6, 105]]);
+
+  const requests = salesSheetRequests(report, { title: 'La Bolaria · Mais vendidos', existingSheetIds: [0, 7], now: Date.UTC(2026, 11, 2, 15, 5) });
+  const kinds = requests.map((request) => Object.keys(request)[0]);
+  // As abas antigas trocam de nome antes das novas e saem depois delas.
+  assert.ok(kinds.indexOf('updateSheetProperties') < kinds.indexOf('addSheet'));
+  assert.ok(kinds.lastIndexOf('addSheet') < kinds.indexOf('deleteSheet'));
+  assert.deepEqual(requests.filter((request) => request.deleteSheet).map((request) => request.deleteSheet.sheetId), [0, 7]);
+  const added = requests.filter((request) => request.addSheet).map((request) => request.addSheet.properties);
+  assert.deepEqual(added.map((sheet) => sheet.title), ['Painel', ...tables.map((table) => table.name)]);
+  assert.ok(added.every((sheet) => sheet.sheetId > 7), 'ids novos, sem bater nos antigos');
+  assert.equal(requests[0].updateSpreadsheetProperties.properties.locale, 'pt_BR');
+  // Texto vai sempre como texto: "=1+1" não vira fórmula.
+  const ranking = requests.find((request) => request.updateCells?.start.sheetId === added[1].sheetId).updateCells;
+  assert.deepEqual(ranking.rows[1].values[1].userEnteredValue, { stringValue: 'Bolo =1+1' });
+  assert.deepEqual(ranking.rows[1].values[4].userEnteredFormat.numberFormat, { type: 'CURRENCY', pattern: '"R$" #,##0.00' });
+  // Painel: receita, unidades, produtos, média por dia (2 dias) e o mais vendido.
+  const panel = requests.find((request) => request.updateCells?.start.sheetId === added[0].sheetId).updateCells;
+  assert.equal(panel.rows[1].values[0].userEnteredValue.stringValue, '01/12/2026 a 02/12/2026 · Todas as lojas');
+  assert.deepEqual(panel.rows[5].values.filter((_, index) => index % 2 === 0).map((value) => Object.values(value.userEnteredValue)[0]),
+    [195, 9, 2, 97.5, 'Bolo =1+1']);
+  const charts = requests.filter((request) => request.addChart).map((request) => request.addChart.chart.spec);
+  assert.deepEqual(charts.map((spec) => spec.basicChart?.chartType || 'PIE'), ['BAR', 'COMBO', 'PIE', 'COLUMN']);
+  assert.deepEqual(charts.map((spec) => spec.title), ['Top 10 produtos (unidades)', 'Vendas por dia', 'Receita por categoria', 'Receita por loja']);
+  assert.deepEqual(charts[1].basicChart.series.map((series) => [series.type, series.targetAxis]), [['COLUMN', 'RIGHT_AXIS'], ['LINE', 'LEFT_AXIS']]);
+  assert.equal(charts[2].pieChart.pieHole, 0.5);
+  // O Top 10 aponta para a aba Ranking (Produto e Unidades, sem o cabeçalho).
+  assert.deepEqual(charts[0].basicChart.domains[0].domain.sourceRange.sources[0],
+    { sheetId: added[1].sheetId, startRowIndex: 1, endRowIndex: 3, startColumnIndex: 1, endColumnIndex: 2 });
+
+  // Uma loja: sem "Por loja"; o 4º gráfico são os tamanhos. Sem vendas: nenhum gráfico, e as abas vazias têm 2 linhas.
+  const one = salesSheetRequests({ ...report, unitId: 'store-1', unitName: 'Hauer' }, { title: 'x' });
+  assert.equal(one.filter((request) => request.addSheet).some((request) => request.addSheet.properties.title === 'Por loja'), false);
+  assert.equal(one.filter((request) => request.addChart).at(-1).addChart.chart.spec.title, 'Tamanhos mais vendidos (unidades)');
+  const empty = salesSheetRequests({ ...report, ranking: [], idle: [], totalQuantity: 0, totalRevenueCents: 0, byCategory: [], byUnit: [],
+    timeline: { unit: 'day', rows: [{ key: '2026-12-01', quantity: 0, revenueCents: 0 }] } }, { title: 'x' });
+  assert.equal(empty.filter((request) => request.addChart).length, 0);
+  assert.ok(empty.filter((request) => request.addSheet).every((request) => request.addSheet.properties.gridProperties.rowCount >= 2));
+});
+
+/** Drive e Sheets falsos: planilhas com abas, nomes trocados pelo batchUpdate. */
+function fakeSheets(drive) {
+  const batches = [];
+  const routes = [
+    [(url, method) => url.startsWith('https://sheets.googleapis.com/v4/spreadsheets/') && method === 'GET', (url) => {
+      const id = decodeURIComponent(url.split('/spreadsheets/')[1].split('?')[0]);
+      const file = drive.store.find((item) => item.id === id);
+      if (!file) return jsonResponse({ error: { message: 'not found' } }, 404);
+      return jsonResponse({ sheets: (file.sheetIds || [0]).map((sheetId) => ({ properties: { sheetId } })) });
+    }],
+    [(url, method) => /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/[^/]+:batchUpdate$/.test(url) && method === 'POST', (url, init) => {
+      const id = decodeURIComponent(url.split('/spreadsheets/')[1].replace(':batchUpdate', ''));
+      const file = drive.store.find((item) => item.id === id);
+      if (!file || file.trashed) return jsonResponse({ error: { message: 'not found' } }, 404);
+      const { requests } = JSON.parse(init.body);
+      batches.push({ id, requests });
+      const title = requests.find((request) => request.updateSpreadsheetProperties)?.updateSpreadsheetProperties.properties.title;
+      if (title) file.name = title;
+      const added = requests.filter((request) => request.addSheet).map((request) => request.addSheet.properties.sheetId);
+      if (added.length) file.sheetIds = added;
+      file.charts = requests.filter((request) => request.addChart).length || file.charts;
+      return jsonResponse({});
+    }],
+    ...drive.routes,
+  ];
+  return { batches, routes };
+}
+
+test('I12: "Sincronizar" writes the current one, the first time twice; then it writes the previous one and swaps the names', async () => {
+  const env = salesSheetEnv(await connectedGoogleEnv());
+  const token = await login(env);
+  const call = (path, body) => worker.fetch(new Request(`https://cleia.example/api/admin/google/sheets/sales${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }), env);
+  const drive = fakeDrive();
+  const sheets = fakeSheets(drive);
+  const google = mockGoogleFetch(sheets.routes);
+  const byName = (name) => drive.store.filter((file) => file.name === name && !file.trashed);
+  try {
+    assert.deepEqual(await (await call('')).json(), { current: null, previous: null });
+    assert.equal((await call('', { from: '2026-12-02', to: '2026-12-01' })).status, 400);
+    assert.equal((await call('', { from: '2026-12-01', to: '2026-12-31', unit: 'sumiu' })).status, 404);
+    assert.equal((await call('/swap', {})).status, 409, 'sem planilha ainda');
+
+    const first = await call('', { from: '2026-12-01', to: '2026-12-31', label: 'dezembro de 2026' });
+    assert.equal(first.status, 200);
+    const status = await first.json();
+    assert.equal(status.current.label, 'dezembro de 2026');
+    assert.equal(status.current.unitName, 'Todas as lojas');
+    assert.equal(status.previous.label, 'dezembro de 2026', 'na 1ª vez a anterior é igual');
+    const [folder] = byName('La Bolaria · Planilhas');
+    assert.deepEqual(folder.parents, ['root']);
+    const [current] = byName('La Bolaria · Mais vendidos');
+    const [previous] = byName('La Bolaria · Mais vendidos (anterior)');
+    assert.equal(current.mimeType, 'application/vnd.google-apps.spreadsheet');
+    assert.deepEqual([current.parents, previous.parents], [[folder.id], [folder.id]]);
+    assert.equal(status.current.url, `https://docs.google.com/spreadsheets/d/${current.id}/edit`);
+    assert.equal(current.charts, 4);
+    assert.equal(previous.charts, 4);
+    assert.equal(sheets.batches.length, 2);
+
+    // Segunda: escreve na anterior, que vira a atual; a outra vira a anterior.
+    const calls = google.calls.length;
+    const second = await (await call('', { from: '2026-12-03', to: '2026-12-03', unit: 'store-2', label: '03/12/2026' })).json();
+    assert.equal(second.current.url, `https://docs.google.com/spreadsheets/d/${previous.id}/edit`);
+    assert.deepEqual([second.current.unitName, second.previous.label], ['Água Verde', 'dezembro de 2026']);
+    assert.equal(previous.name, 'La Bolaria · Mais vendidos');
+    assert.equal(current.name, 'La Bolaria · Mais vendidos (anterior)');
+    assert.equal(google.calls.length - calls, 6, 'renovar, conferir 2, ler as abas, escrever, renomear');
+    assert.equal(byName('La Bolaria · Planilhas').length, 1);
+    // As abas da planilha antiga saem no mesmo batchUpdate que cria as novas.
+    const write = sheets.batches.at(-2).requests;
+    assert.ok(write.some((request) => request.deleteSheet));
+    assert.equal(write.filter((request) => request.addSheet).some((request) => request.addSheet.properties.title === 'Por loja'), false);
+
+    // "Voltar à anterior": só troca os nomes.
+    const swapped = await (await call('/swap', {})).json();
+    assert.equal(swapped.current.label, 'dezembro de 2026');
+    assert.equal(current.name, 'La Bolaria · Mais vendidos');
+    assert.equal(previous.name, 'La Bolaria · Mais vendidos (anterior)');
+
+    // A atual foi apagada no Drive: a próxima sincronização escreve a anterior e recria a outra.
+    current.trashed = true;
+    const recreated = await (await call('', { from: '2026-12-01', to: '2026-12-31' })).json();
+    assert.equal(recreated.current.label, '01/12/2026 a 31/12/2026', 'sem rótulo do painel, o período');
+    assert.equal(recreated.previous.label, recreated.current.label);
+    assert.equal(byName('La Bolaria · Mais vendidos').length, 1);
+    assert.equal(byName('La Bolaria · Mais vendidos (anterior)').length, 1);
+  } finally {
+    google.restore();
+  }
+
+  // A Sheets API desligada no Google Cloud: 502 com o que fazer.
+  const disabled = mockGoogleFetch([
+    [(url) => url.startsWith('https://sheets.googleapis.com/'), () => jsonResponse({ error: { message: 'Google Sheets API has not been used in project 1 before or it is disabled.' } }, 403)],
+    ...fakeDrive().routes,
+  ]);
+  try {
+    env.DB.settings = env.DB.settings.filter((item) => item.key !== 'google_sheets_sales');
+    const response = await call('', { from: '2026-12-01', to: '2026-12-31' });
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /Google Sheets API não está ativada/);
+  } finally {
+    disabled.restore();
+  }
+});
+
+test('I12: without the Google connection, syncing is refused and nothing is sent', async () => {
+  const env = salesSheetEnv(createEnv({ GOOGLE_CLIENT_SECRET: 'client-secret' }));
+  const token = await login(env);
+  const google = mockGoogleFetch([]);
+  try {
+    const response = await worker.fetch(new Request('https://cleia.example/api/admin/google/sheets/sales', {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: '2026-12-01', to: '2026-12-31' }),
+    }), env);
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /Conecte a conta Google/);
+    assert.equal(google.calls.length, 0);
+  } finally {
+    google.restore();
+  }
 });
