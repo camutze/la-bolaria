@@ -229,8 +229,8 @@ Com a agenda de encomendas ligada, o cliente escolhe no cardápio
 entre "O quanto antes" e "Agendar" (dia e faixa de horário com
 vaga).
 
-- Produtos marcados como "Sob encomenda" só podem ser pedidos
-  com agendamento.
+- Produtos (ou tamanhos) com a Venda "Só agendado" só podem ser
+  pedidos com agendamento.
 - A antecedência exigida é a maior entre a da loja e a do
   produto.
 - Cada faixa de horário tem um limite de pedidos por dia. Quando
@@ -317,32 +317,40 @@ um ícone e uma cor, usados nos produtos sem foto.
 2. Preencha nome, categoria, descrição e preço.
    Em "Aparece em", deixe "Todas as lojas" (vale também para lojas
    novas) ou escolha "Só nestas lojas" e marque as lojas. Preço,
-   tamanhos, foto e disponibilidade são os mesmos em todas.
+   tamanhos, foto e Venda são os mesmos em todas.
    Com duas lojas ou mais, os botões com o nome de cada loja, acima
    da lista, mostram só os produtos daquela loja.
 3. Foto (opcional): JPG, PNG ou WebP de até 5 MB. O painel
    converte sozinho. "Remover foto" tira a foto.
-4. Marque "Sob encomenda" se o cliente precisar escolher data e
-   horário. Dá para informar uma antecedência própria do produto
-   (em branco, usa a da loja).
+4. Escolha a Venda: "Pronta entrega", "Só agendado" (o cliente
+   precisa escolher data e horário) ou "Fora do cardápio". Com
+   "Só agendado" (no produto ou num tamanho), dá para informar uma
+   antecedência própria do produto (em branco, usa a da loja).
 5. Clique em "Salvar produto".
 
 7.3 Tamanhos
 ------------
-- "+ Adicionar tamanho" cria tamanhos com preço e disponibilidade
-  próprios (até 10 por produto).
+- "+ Adicionar tamanho" cria tamanhos com preço e Venda próprios
+  (até 10 por produto). Exemplo: Médio em "Pronta entrega" e
+  Grande em "Só agendado".
 - "Usar Baby, Médio e Grande" cria os três de uma vez.
 - No cardápio, o tamanho "Médio" já vem marcado quando está
   disponível.
 - O preço "a partir de" mostrado é o do menor tamanho.
 
-7.4 Disponibilidade
--------------------
-Produto ou tamanho "Indisponível" continua cadastrado, mas o
-cliente não consegue pedir. Use para quando acabar no dia.
-- Produto inteiro: desligue a chave ao lado de "Editar", na lista.
-- Só um tamanho: "Editar", desmarque "Disponível" no tamanho e
-  salve.
+7.4 Venda (Pronta entrega, Só agendado, Fora do cardápio)
+---------------------------------------------------------
+Cada produto e cada tamanho tem a sua Venda:
+- "Pronta entrega": o cliente pede para hoje (quanto há fica no
+  estoque de hoje, seção 7.6).
+- "Só agendado": continua no cardápio, mas o cliente precisa
+  escolher data e horário.
+- "Fora do cardápio": continua cadastrado, mas some do cardápio.
+
+- Produto inteiro: escolha no seletor ao lado de "Editar", na
+  lista. Vale na hora.
+- Só um tamanho: "Editar", escolha a Venda no tamanho e salve.
+- Se acabou só por hoje, prefira o estoque com 0 (seção 7.6).
 
 7.5 Buscar
 ----------
@@ -384,17 +392,25 @@ Como funciona:
 8. PREÇOS PELA PLANILHA
 ================================================================
 
-Para mudar muitos preços de uma vez, na aba Cardápio, em
-"📊 Preços pela planilha":
+Para mudar muitos preços, vendas ou estoques de uma vez, na aba
+Cardápio, em "📊 Preços pela planilha":
 
 1. Clique em "📤 Baixar planilha". Vem um .xlsx com Categoria,
-   Produto, Tamanho, Preço, Disponível e "Código (não altere)".
-2. Abra no Excel e mude só as colunas PREÇO e DISPONÍVEL.
+   Produto, Tamanho, Preço, Venda, uma coluna "Estoque <loja>"
+   para cada loja, "Código (não altere)" e Lojas.
+2. Abra no Excel e mude só as colunas em AMARELO:
+   - PREÇO;
+   - VENDA: escolha na lista da célula (Pronta entrega, Só
+     agendado ou Fora do cardápio);
+   - ESTOQUE de cada loja: quantas unidades há prontas hoje.
+     Vazio = sem controle. "—" = não se aplica (produto que não
+     aparece naquela loja, ou a linha "Todos os tamanhos").
    Não mexa na coluna de código.
 3. Volte ao painel e use "Importar planilha" (aceita .xlsx ou
    .csv).
-4. O painel mostra a revisão "de > para" de cada mudança. Nada
-   muda antes de você clicar em OK.
+4. O painel mostra a revisão "de > para" de cada mudança (preços
+   e vendas numa lista, estoques em outra). Nada muda antes de
+   você clicar em OK.
 5. Preço que muda 30% ou mais (ou vai a R$ 0,00) pede ainda que
    você digite APLICAR, para evitar erros de digitação.
 
@@ -402,8 +418,10 @@ Para mudar muitos preços de uma vez, na aba Cardápio, em
   em "Ver linhas ignoradas".
 - A planilha NÃO cria produtos novos. Produtos novos são
   cadastrados no painel (seção 7.2).
-- Na linha "Todos os tamanhos", só a coluna Disponível vale: ela
-  liga ou desliga o produto inteiro.
+- Na linha "Todos os tamanhos", só a coluna Venda vale: ela muda
+  o produto inteiro.
+- Planilhas antigas, com a coluna "Disponível" (Sim/Não), ainda
+  são aceitas.
 
 
 ================================================================

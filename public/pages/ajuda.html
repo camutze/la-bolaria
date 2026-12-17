@@ -532,14 +532,19 @@
         </div>
       </details>
 
-      <details class="item" id="acabou-produto" data-topic="cardapio" data-keywords="acabou esgotou indisponivel tirar produto ocultar disponivel">
+      <details class="item" id="acabou-produto" data-topic="cardapio" data-keywords="acabou esgotou indisponivel tirar produto ocultar disponivel venda fora do cardapio pronta entrega so agendado">
         <summary><span class="icon" aria-hidden="true">🚫</span><span class="q">Acabou um produto. Como tiro do cardápio?</span></summary>
         <div class="body">
-          <p>Na aba <b>Cardápio</b>, desligue a chave ao lado de <span class="btn">Editar</span>. O produto continua cadastrado, mas some do cardápio. Quando voltar, ligue a chave de novo.</p>
+          <p>Na aba <b>Cardápio</b>, ao lado de <span class="btn">Editar</span>, escolha a <b>Venda</b> do produto:</p>
+          <ul>
+            <li><b>Pronta entrega</b>: o cliente pede para hoje.</li>
+            <li><b>Só agendado</b>: continua no cardápio, mas o cliente precisa escolher data e horário.</li>
+            <li><b>Fora do cardápio</b>: o produto continua cadastrado, mas some do cardápio. Quando voltar, escolha Pronta entrega de novo.</li>
+          </ul>
           <figure class="shot shot--wide">
-            <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=1" width="656" height="173" alt="Produtos na lista do cardápio, com a chave de disponível ao lado de Editar" loading="lazy" decoding="async" /></div></div>
+            <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=2" width="656" height="173" alt="Produtos na lista do cardápio, com a Venda de cada um ao lado de Editar" loading="lazy" decoding="async" /></div></div>
           </figure>
-          <p>Para tirar só um tamanho (por exemplo, o Grande), clique em <span class="btn">Editar</span>, desmarque <b>Disponível</b> naquele tamanho e salve.</p>
+          <p>Cada tamanho tem a sua Venda também: para tirar só o Grande, ou deixá-lo só agendado, clique em <span class="btn">Editar</span>, escolha a Venda naquele tamanho e salve. Dá para fazer tudo de uma vez pela <a href="#tutorial-planilha">planilha</a>.</p>
           <p>Se acabou só por hoje, use o <a href="#estoque">estoque de hoje</a> com <b>0</b>: o produto continua no cardápio como encomenda (ou "Esgotado").</p>
         </div>
       </details>
@@ -565,10 +570,10 @@
         </div>
       </details>
 
-      <details class="item" id="precos-planilha" data-topic="cardapio" data-keywords="planilha excel precos varios reajuste aumento importar baixar aplicar">
-        <summary><span class="icon" aria-hidden="true">📊</span><span class="q">Dá para mudar vários preços de uma vez?</span></summary>
+      <details class="item" id="precos-planilha" data-topic="cardapio" data-keywords="planilha excel precos varios reajuste aumento importar baixar aplicar estoque venda">
+        <summary><span class="icon" aria-hidden="true">📊</span><span class="q">Dá para mudar vários preços (ou o estoque) de uma vez?</span></summary>
         <div class="body">
-          <p>Sim, pela planilha. Veja o passo a passo em <a href="#tutorial-planilha">Preços pela planilha</a>. Nada muda antes de você conferir a lista "de → para" e confirmar.</p>
+          <p>Sim, pela planilha: preço, Venda (Pronta entrega, Só agendado ou Fora do cardápio) e o estoque de hoje de cada loja. Veja o passo a passo em <a href="#tutorial-planilha">Preços pela planilha</a>. Nada muda antes de você conferir a lista "de → para" e confirmar.</p>
         </div>
       </details>
 
@@ -791,7 +796,7 @@
               </div>
                 <div class="chat">
                   <p class="chat-who">Mensagem do cliente para a loja</p>
-                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1712160606</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/c3zz9xB6VD</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/c3zz9xB6VD</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1712174532</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/p3cyhzPPU7</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/p3cyhzPPU7</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
                 </div>
             </li>
             <li>
@@ -820,7 +825,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Mensagem da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1712160606</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/c3zz9xB6VD</u><br><br>📄 PDF do pedido (link válido até 24/12/2026, 16:10:23):<br><u>https://la.bolaria.workers.dev/r/c3zz9xB6VD.8KDbA42PNqzfw9V2</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1712174532</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/p3cyhzPPU7</u><br><br>📄 PDF do pedido (link válido até 24/12/2026, 17:49:46):<br><u>https://la.bolaria.workers.dev/r/p3cyhzPPU7.WKlrYw-R6REcKq-1</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -851,7 +856,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Aviso da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1712143506</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/7c1EECjXMO</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1712161432</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/6fsb3wxs6b</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -956,11 +961,11 @@
                 <p>Na aba <b>Cardápio</b> ficam todos os produtos. Com duas lojas ou mais, os botões com o nome de cada loja mostram só os produtos dela. Para um produto novo, clique em <span class="btn">Adicionar produto</span>.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Editar</span> abre o produto no formulário.</span></li>
-                  <li><span class="n" aria-hidden="true">2</span><span>A chave liga e desliga o produto no cardápio (por exemplo, quando acaba).</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>A <b>Venda</b>: Pronta entrega, Só agendado (o cliente escolhe data e horário) ou Fora do cardápio (some do cardápio, por exemplo quando acaba).</span></li>
                 </ol>
               </div>
               <figure class="shot shot--wide">
-                <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=1" width="656" height="173" alt="Dois produtos na lista do cardápio, com os botões Editar e a chave de disponível" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-lista" data-pin="1" style="left: 70.6%; top: 26.6%" aria-hidden="true">1</span><span class="pin" data-shot="produto-lista" data-pin="2" style="left: 81.0%; top: 26.6%" aria-hidden="true">2</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=2" width="656" height="173" alt="Dois produtos na lista do cardápio, com os botões Editar e a Venda de cada um" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-lista" data-pin="1" style="left: 55.8%; top: 26.6%" aria-hidden="true">1</span><span class="pin" data-shot="produto-lista" data-pin="2" style="left: 66.2%; top: 26.6%" aria-hidden="true">2</span></div></div>
               </figure>
             </li>
             <li>
@@ -969,21 +974,21 @@
                 <p>Preencha nome, categoria, descrição e preço. Se a categoria não existir, crie em <span class="btn">Adicionar categoria</span>, mais abaixo. Em <b>Aparece em</b>, deixe <b>Todas as lojas</b> ou escolha <b>Só nestas lojas</b> e marque as lojas. O preço, os tamanhos e a foto são os mesmos em todas.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span>O nome que o cliente vê.</span></li>
-                  <li><span class="n" aria-hidden="true">2</span><span>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço) ou <span class="btn">Usar Baby, Médio e Grande</span>. Com tamanhos, o campo Preço deixa de ser usado.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço e Venda) ou <span class="btn">Usar Baby, Médio e Grande</span>. Com tamanhos, o campo Preço deixa de ser usado. Exemplo: Médio em Pronta entrega e Grande em Só agendado.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span>A foto: JPG, PNG ou WebP de até 5 MB.</span></li>
-                  <li><span class="n" aria-hidden="true">4</span><span><b>Sob encomenda</b>: o cliente precisa escolher data e horário.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><b>Venda</b> do produto inteiro: Pronta entrega, Só agendado (o cliente precisa escolher data e horário) ou Fora do cardápio.</span></li>
                   <li><span class="n" aria-hidden="true">5</span><span><span class="btn">Salvar produto</span>. Em até 1 minuto ele aparece no cardápio das lojas escolhidas.</span></li>
                 </ol>
               </div>
               <figure class="shot shot--narrow">
-                <div class="frame"><div class="screen"><img src="/ajuda/produto-form.webp?v=1" width="372" height="1434" alt="Formulário do produto Bolo de Cenoura, com tamanhos, foto e o botão Salvar produto" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-form" data-pin="1" style="left: 5.8%; top: 7.9%" aria-hidden="true">1</span><span class="pin" data-shot="produto-form" data-pin="2" style="left: 9.3%; top: 52.9%" aria-hidden="true">2</span><span class="pin" data-shot="produto-form" data-pin="3" style="left: 5.8%; top: 71.1%" aria-hidden="true">3</span><span class="pin" data-shot="produto-form" data-pin="4" style="left: 9.3%; top: 91.4%" aria-hidden="true">4</span><span class="pin" data-shot="produto-form" data-pin="5" style="left: 5.8%; top: 96.6%" aria-hidden="true">5</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/produto-form.webp?v=2" width="372" height="1643" alt="Formulário do produto Bolo de Cenoura, com tamanhos, foto e o botão Salvar produto" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-form" data-pin="1" style="left: 5.8%; top: 6.9%" aria-hidden="true">1</span><span class="pin" data-shot="produto-form" data-pin="2" style="left: 9.3%; top: 46.8%" aria-hidden="true">2</span><span class="pin" data-shot="produto-form" data-pin="3" style="left: 5.8%; top: 63.4%" aria-hidden="true">3</span><span class="pin" data-shot="produto-form" data-pin="4" style="left: 9.3%; top: 80.6%" aria-hidden="true">4</span><span class="pin" data-shot="produto-form" data-pin="5" style="left: 5.8%; top: 97.0%" aria-hidden="true">5</span></div></div>
               </figure>
             </li>
           </ol>
         </div>
       </details>
 
-      <details class="item" id="tutorial-planilha" data-topic="cardapio" data-keywords="planilha precos excel importar baixar reajuste">
+      <details class="item" id="tutorial-planilha" data-topic="cardapio" data-keywords="planilha precos excel importar baixar reajuste estoque venda so agendado">
         <summary><span class="icon" aria-hidden="true">📊</span><span class="q">Preços pela planilha</span><span class="tag">Cardápio</span></summary>
         <div class="body">
           <ol class="guide">
@@ -992,15 +997,15 @@
                 <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Baixe, mude e importe</h3>
                 <p>Na aba <b>Cardápio</b>, em <b>📊 Preços pela planilha</b>:</p>
                 <ol class="legend" aria-label="O que cada número mostra">
-                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">📤 Baixar planilha</span>. No Excel (ou no Google Planilhas), mude só as colunas <b>Preço</b> e <b>Disponível</b>. Não mexa no "Código (não altere)".</span></li>
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">📤 Baixar planilha</span>. No Excel (ou no Google Planilhas), mude só as colunas em <b>amarelo</b>: <b>Preço</b>, <b>Venda</b> (escolha na lista: Pronta entrega, Só agendado ou Fora do cardápio) e <b>Estoque</b> de cada loja (vazio = sem controle; "—" = não se aplica). Não mexa no "Código (não altere)".</span></li>
                   <li><span class="n" aria-hidden="true">2</span><span><span class="btn">📥 Importar planilha</span> com o arquivo salvo (.xlsx ou .csv).</span></li>
-                  <li><span class="n" aria-hidden="true">3</span><span>Confira a lista "de → para". Linhas que não batem com o cardápio são ignoradas e listadas.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span>Confira a lista "de → para" dos preços e vendas e, embaixo, a do estoque. Linhas que não batem com o cardápio são ignoradas e listadas.</span></li>
                   <li><span class="n" aria-hidden="true">4</span><span><span class="btn">Aplicar</span>. Se algum preço mudar 30% ou mais, o painel pede para digitar <b>APLICAR</b>.</span></li>
                 </ol>
                 <p class="note">A planilha não cria produtos novos: eles continuam sendo cadastrados no painel.</p>
               </div>
               <figure class="shot shot--wide">
-                <div class="frame"><div class="screen"><img src="/ajuda/planilha.webp?v=1" width="1100" height="559" alt="Preços pela planilha, com a conferência das mudanças antes de aplicar" loading="lazy" decoding="async" /><span class="pin" data-shot="planilha" data-pin="1" style="left: 67.5%; top: 11.8%" aria-hidden="true">1</span><span class="pin" data-shot="planilha" data-pin="2" style="left: 81.9%; top: 11.8%" aria-hidden="true">2</span><span class="pin" data-shot="planilha" data-pin="3" style="left: 5.5%; top: 58.9%" aria-hidden="true">3</span><span class="pin" data-shot="planilha" data-pin="4" style="left: 4.4%; top: 87.2%" aria-hidden="true">4</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/planilha.webp?v=2" width="1100" height="669" alt="Preços pela planilha, com a conferência das mudanças antes de aplicar" loading="lazy" decoding="async" /><span class="pin" data-shot="planilha" data-pin="1" style="left: 67.5%; top: 9.9%" aria-hidden="true">1</span><span class="pin" data-shot="planilha" data-pin="2" style="left: 81.9%; top: 9.9%" aria-hidden="true">2</span><span class="pin" data-shot="planilha" data-pin="3" style="left: 5.5%; top: 49.2%" aria-hidden="true">3</span><span class="pin" data-shot="planilha" data-pin="4" style="left: 4.4%; top: 89.3%" aria-hidden="true">4</span></div></div>
               </figure>
             </li>
           </ol>

@@ -47,8 +47,9 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // Versão 10 (desde a migration 0026) traz a ordem dos botões do Linktree (`units.link_order`, JSON);
 // antes, a ordem padrão ('[]').
 // Versão 11 (desde a migration 0028) traz o estoque de pronta entrega (`product_stock`); antes, sem controle.
-const BACKUP_VERSION = 11;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+// Versão 12 (desde a migration 0029) traz o "Só agendado" de cada tamanho (`product_variants.made_to_order`); antes, 0.
+const BACKUP_VERSION = 12;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -236,6 +237,7 @@ function validBackupRows(backup) {
       || variantNames.has(nameKey)
       || !Number.isSafeInteger(variant.price_cents) || variant.price_cents < 0 || variant.price_cents > 10000000
       || ![0, 1].includes(variant.available)
+      || (variant.made_to_order !== undefined && ![0, 1].includes(variant.made_to_order))
       || !Number.isSafeInteger(variant.position) || variant.position < 0) {
       return 'Um ou mais tamanhos de produtos do backup são inválidos.';
     }
@@ -440,7 +442,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1) FROM json_each(?)',
     ).bind(JSON.stringify(restoredProducts)),
     env.DB.prepare(
-      'INSERT INTO product_variants (id, product_id, name, price_cents, available, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), json_extract(value, \'$.position\') FROM json_each(?)',
+      'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.position\') FROM json_each(?)',
     ).bind(JSON.stringify(variants)),
     env.DB.prepare(
       'INSERT INTO product_units (product_id, unit_id) SELECT json_extract(value, \'$.product_id\'), json_extract(value, \'$.unit_id\') FROM json_each(?)',

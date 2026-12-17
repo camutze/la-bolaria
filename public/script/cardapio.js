@@ -204,7 +204,12 @@ function bagCount() {
 
 /** Produtos (sem o tamanho) que estão na sacola: o frete grátis por produto confere com eles. */
 function bagProductIds() {
-  return [...new Set(Object.entries(state.sacola).filter(([, quantity]) => quantity > 0).map(([key]) => key.split('|')[0]))];
+  return [...new Set(bagKeys().map((key) => key.split('|')[0]))].sort();
+}
+
+/** Chaves da sacola ("produto" ou "produto|tamanho"): a agenda confere o "Só agendado" do tamanho. */
+function bagKeys() {
+  return Object.entries(state.sacola).filter(([, quantity]) => quantity > 0).map(([key]) => key).sort();
 }
 
 function bagSubtotalCents() {
@@ -331,7 +336,7 @@ function sizePickerHtml(bolo) {
         const available = size.disponivel !== false && isValidPrice(size.preco) && !soldOutBlocked(sizeKey);
         const checked = chosen?.id === size.id;
         const inBag = state.sacola[sizeKey] || 0;
-        const stockNote = stockLabel(sizeKey);
+        const stockNote = stockLabel(sizeKey) || (!bolo.sobEncomenda && size.sobEncomenda ? 'Sob encomenda' : '');
         return `
           <button type="button" role="radio" aria-checked="${checked}" ${available ? '' : 'disabled'}
             data-size-product="${escapeHtml(bolo.id)}" data-size="${escapeHtml(size.id)}"
@@ -743,13 +748,19 @@ function refreshClosedState() {
   updateWhenOptions();
 }
 
-function bagProductIds() {
-  return [...new Set(Object.keys(state.sacola).map((key) => key.split('|')[0]))].sort();
+/** Produto ou tamanho "Só agendado" (sob encomenda): exige data. */
+function isMadeToOrder(product, size) {
+  return product?.sobEncomenda === true || size?.sobEncomenda === true;
 }
 
 /** Itens sob encomenda na sacola obrigam o agendamento; devolve também a maior antecedência. */
 function bagMadeToOrder() {
-  const products = bagProductIds().map((id) => bolos.find((bolo) => bolo.id === id)).filter((bolo) => bolo?.sobEncomenda);
+  const products = [...new Set(bagKeys().map((key) => {
+    const [productId, sizeId] = key.split('|');
+    const product = bolos.find((bolo) => bolo.id === productId);
+    const size = sizeId ? (product?.tamanhos || []).find((item) => item.id === sizeId) : null;
+    return isMadeToOrder(product, size) ? product : null;
+  }).filter(Boolean))];
   // Acima do estoque de hoje, o item também vira encomenda (sem antecedência própria).
   const soldOut = overStockEntries();
   return {
@@ -812,7 +823,7 @@ function updateWhenOptions() {
 
   $('#bag-schedule').classList.toggle('hidden', !scheduled);
   if (!scheduled) return;
-  if (agendaState.key !== bagProductIds().join(',')) loadAgenda();
+  if (agendaState.key !== bagKeys().join(',')) loadAgenda();
   else renderSchedule();
 }
 
@@ -828,7 +839,7 @@ function setupWhenOption() {
 
 /** Busca os dias e faixas com vaga para a loja e os itens da sacola (antecedência das encomendas). */
 async function loadAgenda() {
-  const ids = bagProductIds();
+  const ids = bagKeys();
   const request = ++agendaRequest;
   agendaState = { key: ids.join(','), days: null, error: '' };
   renderSchedule();
@@ -968,7 +979,8 @@ async function loadRemoteMenu() {
     window.labolariaAviso?.mostrar({ pagina: 'cardapio', unitId: state.unidadeId, notice: menu.notice, promotions: menu.promotions });
     menuCategorias = menu.categories;
     promocoes = Array.isArray(menu.promotions) ? menu.promotions.filter(isValidPromotion) : [];
-    bolos = menu.products.filter((product) => isValidPrice(product.preco) && productInUnit(product, state.unidadeId));
+    bolos = menu.products.map(withoutOffSizes).filter((product) => product.disponivel !== false
+      && isValidPrice(product.preco) && productInUnit(product, state.unidadeId));
     rebuildCategorias();
     state.sacola = loadBag();
     loadCoupon();
@@ -1260,6 +1272,17 @@ function openPromotion(promoId) {
 
 /** Todos + Promoções (só com desconto no ar) + as categorias cadastradas. */
 /** Cardápio por loja: sem `lojas`, o produto aparece em todas; com a lista, só nas lojas dela. */
+/**
+ * "Fora do cardápio" (painel e planilha): o produto ou o tamanho não aparece. Produto que tinha
+ * tamanhos e ficou sem nenhum também sai.
+ */
+function withoutOffSizes(product) {
+  const sizes = product.tamanhos || [];
+  if (!sizes.length) return product;
+  const visible = sizes.filter((size) => size.disponivel !== false);
+  return visible.length ? { ...product, tamanhos: visible } : { ...product, disponivel: false };
+}
+
 function productInUnit(product, unitId) {
   return !Array.isArray(product.lojas) || product.lojas.includes(unitId);
 }

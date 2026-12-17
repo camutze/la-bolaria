@@ -448,7 +448,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 id="menu-sheet-title" class="font-serif text-xl font-semibold">📊 Preços pela planilha</h2>
-            <p class="mt-1 text-sm text-bolaria-forest/70">Baixe o cardápio, mude preços e disponibilidade no Excel ou no Google Planilhas e importe de volta. Você confere tudo antes de aplicar.</p>
+            <p class="mt-1 text-sm text-bolaria-forest/70">Baixe o cardápio, mude preços, venda e estoque no Excel ou no Google Planilhas e importe de volta. Você confere tudo antes de aplicar.</p>
           </div>
           <div class="flex shrink-0 flex-wrap gap-2">
             <button id="menu-sheet-download" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">📤 Baixar planilha</button>
@@ -558,15 +558,15 @@
                 <img alt="Prévia da foto do produto" class="max-h-40 rounded-xl object-cover" />
                 <button id="remove-image" type="button" class="mt-1 text-xs font-semibold text-red-700 underline">Remover foto</button>
               </div>
-              <label class="flex items-center gap-2 text-sm font-semibold">
-                <input name="disponivel" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" />
-                Disponível para pedidos
-              </label>
               <div class="rounded-2xl border border-bolaria-sage/30 p-3">
-                <label class="flex items-center gap-2 text-sm font-semibold">
-                  <input name="sobEncomenda" type="checkbox" class="h-4 w-4 accent-bolaria-olive" />
-                  Sob encomenda <span class="font-normal text-bolaria-forest/60">(o cliente escolhe data e horário)</span>
+                <label class="block text-sm font-semibold">Venda
+                  <select name="venda" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal">
+                    <option value="ready" selected>Pronta entrega</option>
+                    <option value="scheduled">Só agendado</option>
+                    <option value="off">Fora do cardápio</option>
+                  </select>
                 </label>
+                <p class="mt-1 text-xs text-bolaria-forest/60"><b>Pronta entrega:</b> o cliente pede para hoje (quanto há fica em "📦 Estoque de hoje"). <b>Só agendado:</b> o cliente escolhe data e horário. <b>Fora do cardápio:</b> não aparece para o cliente. Com tamanhos, cada tamanho tem a sua venda também.</p>
                 <div id="lead-time-field" class="mt-2 hidden">
                   <label class="block text-sm font-semibold">Antecedência (horas)
                     <input name="antecedenciaHoras" type="number" min="0" max="720" step="1" placeholder="Em branco: usa a da loja" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-normal" />
@@ -622,9 +622,9 @@
   <script src="../script/config.js?v=3"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/admin/core.js?v=23"></script>
-  <script src="../script/admin/sheets.js?v=1"></script>
-  <script src="../script/admin/catalog.js?v=8"></script>
-  <script src="../script/admin/catalog-sheet.js?v=4"></script>
+  <script src="../script/admin/sheets.js?v=2"></script>
+  <script src="../script/admin/catalog.js?v=10"></script>
+  <script src="../script/admin/catalog-sheet.js?v=5"></script>
   <script src="../script/admin/stock.js?v=1"></script>
   <script src="../script/admin/units.js?v=16"></script>
   <script src="../script/admin/orders.js?v=18"></script>
@@ -634,6 +634,6 @@
   <script src="../script/admin/google.js?v=2"></script>
   <script src="../script/admin/sales.js?v=1"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=23"></script>
+  <script src="../script/admin/main.js?v=24"></script>
 </body>
 </html>

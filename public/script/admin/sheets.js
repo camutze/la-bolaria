@@ -4,16 +4,19 @@
 
 const XLSX_STYLE = {
   text: 0, header: 1, money: 2, date: 3, int: 4, wrap: 5, title: 6, bold: 7, moneyBold: 8, code: 9, note: 10,
+  // Colunas para editar (fundo amarelo claro, cabeçalho dourado) e células que não se aplicam ("—" cinza).
+  edit: 11, editMoney: 12, editInt: 13, muted: 14, headerEdit: 15,
 };
+const XLSX_EDIT_TYPES = { money: 'editMoney', int: 'editInt' };
 
 const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>
-<fonts count="5"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="15"/><color rgb="FF3B4B26"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF6B7562"/><name val="Calibri"/><family val="2"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3B4B26"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<fonts count="6"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="15"/><color rgb="FF3B4B26"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF6B7562"/><name val="Calibri"/><family val="2"/></font><font><sz val="11"/><color rgb="FFA3A39C"/><name val="Calibri"/><family val="2"/></font></fonts>
+<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3B4B26"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF6D5"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2EE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3B45A"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFE8D9A8"/></left><right style="thin"><color rgb="FFE8D9A8"/></right><top style="thin"><color rgb="FFE8D9A8"/></top><bottom style="thin"><color rgb="FFE8D9A8"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="11">
+<cellXfs count="16">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -25,6 +28,11 @@ const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="164" fontId="3" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
 <xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>
+<xf numFmtId="164" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="1" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="5" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -51,14 +59,17 @@ function xlsxDateSerial(year, month, day) {
 /**
  * Célula: valor simples (o tipo vem da coluna) ou { value, type } para mudar o tipo.
  * Tipos: text, code (texto que não vira número, ex.: WhatsApp), wrap, money (centavos → R$), int,
- * date ({ year, month, day }), title, bold, moneyBold, note, header.
+ * date ({ year, month, day }), title, bold, moneyBold, note, header, muted ("—" cinza) e, nas colunas
+ * `editable`, edit, editMoney e editInt (fundo amarelo, inclusive na célula vazia).
  */
-function xlsxCell(ref, cell, columnType) {
-  const { value, type = columnType || 'text' } = cell !== null && typeof cell === 'object' && !(cell instanceof Date) && 'value' in cell
-    ? cell
-    : { value: cell };
-  if (value === null || value === undefined || value === '') return '';
+function xlsxCell(ref, cell, columnType, editable = false) {
+  const custom = cell !== null && typeof cell === 'object' && !(cell instanceof Date) && 'value' in cell;
+  const baseType = columnType || 'text';
+  const { value, type = editable ? (XLSX_EDIT_TYPES[baseType] || 'edit') : baseType } = custom ? cell : { value: cell };
   const style = XLSX_STYLE[type] ?? 0;
+  if (value === null || value === undefined || value === '') return editable && !custom ? `<c r="${ref}" s="${style}"/>` : '';
+  if (type === 'editMoney') return Number.isFinite(value) ? `<c r="${ref}" s="${style}"><v>${value / 100}</v></c>` : '';
+  if (type === 'editInt') return Number.isFinite(value) ? `<c r="${ref}" s="${style}"><v>${value}</v></c>` : '';
   if (type === 'money' || type === 'moneyBold') {
     return Number.isFinite(value) ? `<c r="${ref}" s="${style}"><v>${value / 100}</v></c>` : '';
   }
@@ -68,17 +79,22 @@ function xlsxCell(ref, cell, columnType) {
 }
 
 /**
- * Uma aba: { name, columns: [{ header, width, type }], rows: [[célula, …]], table = true }.
+ * Uma aba: { name, columns: [{ header, width, type, editable, options }], rows: [[célula, …]], table = true }.
  * Com `table`, a primeira linha é o cabeçalho (fixo ao rolar e com filtro). Sem `table`, as linhas
- * vão como estão (aba de resumo ou de instruções), sem cabeçalho.
+ * vão como estão (aba de resumo ou de instruções), sem cabeçalho. `editable` pinta a coluna (e o
+ * cabeçalho) para mostrar o que dá para mudar; `options` vira uma lista de escolha em cada célula.
  */
 function xlsxSheetXml(sheet, { selected = false } = {}) {
   const table = sheet.table !== false;
   const columns = sheet.columns || [];
-  const rows = table ? [columns.map((column) => ({ value: column.header, type: 'header' })), ...sheet.rows] : sheet.rows;
+  const rows = table ? [columns.map((column) => ({ value: column.header, type: column.editable ? 'headerEdit' : 'header' })), ...sheet.rows] : sheet.rows;
   const lastColumn = xlsxColumnName(Math.max(columns.length, ...rows.map((row) => row.length), 1) - 1);
   const sheetData = rows.map((row, rowIndex) => {
-    const cells = row.map((cell, columnIndex) => xlsxCell(`${xlsxColumnName(columnIndex)}${rowIndex + 1}`, cell, columns[columnIndex]?.type)).join('');
+    const header = table && rowIndex === 0;
+    const width = header ? row.length : Math.max(row.length, columns.length);
+    const cells = Array.from({ length: width }, (_, columnIndex) => xlsxCell(
+      `${xlsxColumnName(columnIndex)}${rowIndex + 1}`, row[columnIndex], columns[columnIndex]?.type, !header && columns[columnIndex]?.editable === true,
+    )).join('');
     return `<row r="${rowIndex + 1}"${table && rowIndex === 0 ? ' ht="20" customHeight="1"' : ''}>${cells}</row>`;
   }).join('');
   const pane = table ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : '';
@@ -86,8 +102,14 @@ function xlsxSheetXml(sheet, { selected = false } = {}) {
     ? `<cols>${columns.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${column.width || 14}" customWidth="1"/>`).join('')}</cols>`
     : '';
   const filter = table && sheet.rows.length ? `<autoFilter ref="A1:${lastColumn}${rows.length}"/>` : '';
+  const lists = table && sheet.rows.length ? columns
+    .map((column, index) => (column.options?.length
+      ? `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Opção inválida" error="Escolha uma das opções da lista." sqref="${xlsxColumnName(index)}2:${xlsxColumnName(index)}${rows.length}"><formula1>"${xmlEscape(column.options.join(','))}"</formula1></dataValidation>`
+      : ''))
+    .filter(Boolean) : [];
+  const validations = lists.length ? `<dataValidations count="${lists.length}">${lists.join('')}</dataValidations>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"${selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${sheetData}</sheetData>${filter}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"${selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${sheetData}</sheetData>${filter}${validations}</worksheet>`;
 }
 
 function xlsxSheetName(name) {

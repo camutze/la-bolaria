@@ -378,7 +378,7 @@ export function scenes({ base, token, info }) {
       clip: span('#product-list [data-product-row]:nth-child(1)', '#product-list [data-product-row]:nth-child(2)', 6),
       pins: [
         { n: 1, selector: '#product-list [data-product-row]:nth-child(1) [data-edit-product]' },
-        { n: 2, selector: '#product-list [data-product-row]:nth-child(1) [data-toggle-availability]' },
+        { n: 2, selector: '#product-list [data-product-row]:nth-child(1) [data-product-sale]' },
       ],
     },
     {
@@ -390,6 +390,11 @@ export function scenes({ base, token, info }) {
         await page.evaluate(`(() => {
           const product = adminState.products.find((item) => item.nome === 'Bolo de Cenoura');
           document.querySelector('[data-edit-product="' + product.id + '"]').click();
+          // Exemplo da Ajuda: o Grande só agendado (nada é salvo).
+          const grande = [...document.querySelectorAll('#size-rows [data-size-row]')]
+            .find((row) => row.querySelector('[data-size-name]').value === 'Grande');
+          const select = grande?.querySelector('[data-size-sale]');
+          if (select) { select.value = 'scheduled'; select.dispatchEvent(new Event('change', { bubbles: true })); }
           return true;
         })()`);
         await page.sleep(600);
@@ -406,23 +411,23 @@ export function scenes({ base, token, info }) {
         { n: 1, selector: '#product-form [name="nome"]' },
         { n: 2, selector: '#size-rows' },
         { n: 3, selector: '#product-form [name="image"]' },
-        { n: 4, selector: '#product-form [name="sobEncomenda"]' },
+        { n: 4, selector: '#product-form [name="venda"]' },
         { n: 5, selector: '#product-form button:not([type])' },
       ],
     },
     {
-      // Simula a importação de uma planilha com três mudanças (nada é aplicado).
+      // Simula a importação de uma planilha com preço, venda e estoque (nada é aplicado).
       name: 'planilha',
       device: DESKTOP,
       async setup(page) {
         await openTab(page, 'cardapio');
         await page.waitFor('[data-product-row]');
         await page.evaluate(`(() => {
-          const csv = ['Produto;Tamanho;Preço;Disponível',
-            'Bolo de Cenoura;Médio;28,00;Sim',
-            'Bolo de Cenoura;Grande;40,00;Sim',
-            'Bolo de Morango;;30,00;Sim',
-            'Torta Banoffee;;120,00;Não'].join('\\n');
+          const csv = ['Produto;Tamanho;Preço;Venda;Estoque Exemplo',
+            'Bolo de Cenoura;Médio;28,00;Pronta entrega;4',
+            'Bolo de Cenoura;Grande;40,00;Só agendado;',
+            'Torta Red Velvet;;;;2',
+            'Torta Banoffee;;120,00;Fora do cardápio;'].join('\\n');
           return importMenuSheet(new File([csv], 'cardapio-precos.csv', { type: 'text/csv' })).then(() => true);
         })()`);
         await page.waitFor('[data-menu-sheet-apply]');

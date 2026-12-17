@@ -335,6 +335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!remove) return;
     remove.closest('[data-size-row]').remove();
     updatePriceFieldForSizes();
+    updateLeadTimeField();
   });
   admin$('#cancel-product-edit').addEventListener('click', resetProductForm);
   admin$('#remove-image').addEventListener('click', () => {
@@ -345,20 +346,28 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   admin$('#product-list').addEventListener('click', async (event) => {
     const editButton = event.target.closest('[data-edit-product]');
-    const availabilityButton = event.target.closest('[data-toggle-availability]');
     const deleteButton = event.target.closest('[data-delete-product]');
     try {
       if (editButton) {
         const product = adminState.products.find((item) => item.id === editButton.dataset.editProduct);
         if (product) editProduct(product);
-      } else if (availabilityButton) {
-        const product = adminState.products.find((item) => item.id === availabilityButton.dataset.toggleAvailability);
-        if (product) await toggleProductAvailability(product, availabilityButton);
       } else if (deleteButton && window.confirm('Excluir este produto e a foto associada?')) {
         await adminRequest(`/api/admin/products/${encodeURIComponent(deleteButton.dataset.deleteProduct)}`, { method: 'DELETE' });
         await refreshMenu();
         showFeedback('Produto excluído.');
       }
+    } catch (error) {
+      showFeedback(error.message, true);
+    }
+  });
+  // Seletor "Venda" de cada produto da lista (Pronta entrega, Só agendado, Fora do cardápio).
+  admin$('#product-list').addEventListener('change', async (event) => {
+    const select = event.target.closest?.('[data-product-sale]');
+    const product = select && adminState.products.find((item) => item.id === select.dataset.productSale);
+    if (!product) return;
+    try {
+      await changeProductSale(product, select);
+      showFeedback(`${product.nome}: ${saleLabel(select.value)}.`);
     } catch (error) {
       showFeedback(error.message, true);
     }
@@ -374,7 +383,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       showFeedback(error.message, true);
     }
   });
-  admin$('#product-form').elements.namedItem('sobEncomenda').addEventListener('change', updateLeadTimeField);
+  admin$('#product-form').elements.namedItem('venda').addEventListener('change', updateLeadTimeField);
+  admin$('#size-rows').addEventListener('change', (event) => {
+    const select = event.target.closest?.('[data-size-sale]');
+    if (!select) return;
+    paintSaleSelect(select, select.value);
+    updateLeadTimeField();
+  });
   admin$('#product-form').elements.namedItem('image').addEventListener('change', (event) => {
     const file = event.target.files[0];
     if (!file) return;

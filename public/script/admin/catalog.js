@@ -127,11 +127,11 @@ function renderProductList() {
       </div>
       <div class="min-w-0 flex-1">
         <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}</p>
-        <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${product.sobEncomenda ? ' · Sob encomenda' : ''}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}<span data-product-availability> · ${product.disponivel ? 'Disponível' : 'Indisponível'}</span></p>
+        <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
       </div>
       <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
         <button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>
-        <button type="button" role="switch" data-toggle-availability="${escapeAdminHtml(product.id)}" aria-checked="${Boolean(product.disponivel)}" aria-label="${escapeAdminHtml(product.nome)}: ${product.disponivel ? 'disponível' : 'indisponível'}" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none ${product.disponivel ? 'bg-bolaria-olive' : 'bg-gray-300'} disabled:opacity-60"><span aria-hidden="true" data-switch-thumb class="pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${product.disponivel ? 'translate-x-5' : 'translate-x-0'}"></span></button>
+        ${saleSelectHtml(`data-product-sale="${escapeAdminHtml(product.id)}" aria-label="Venda de ${escapeAdminHtml(product.nome)}"`, saleOf(product))}
         <button type="button" data-delete-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Excluir</button>
       </div>
     </article>
@@ -145,6 +145,47 @@ function productPriceSummary(product) {
     return `${sizes.length} ${sizes.length === 1 ? 'tamanho' : 'tamanhos'} · a partir de ${formatAdminPrice(lowest)}`;
   }
   return product.preco == null ? 'Sem preço' : formatAdminPrice(product.preco);
+}
+
+/* ---------- Venda: Pronta entrega, Só agendado ou Fora do cardápio (I10) ---------- */
+// Grava disponivel (available) e sobEncomenda (made_to_order) juntos; o mesmo vale na planilha.
+const SALE_OPTIONS = Object.freeze([
+  ['ready', 'Pronta entrega'],
+  ['scheduled', 'Só agendado'],
+  ['off', 'Fora do cardápio'],
+]);
+const SALE_CLASSES = Object.freeze({
+  ready: 'border-bolaria-olive bg-bolaria-sageLight text-bolaria-oliveDark',
+  scheduled: 'border-bolaria-gold bg-bolaria-creamWarm text-bolaria-goldDark',
+  off: 'border-gray-300 bg-gray-100 text-gray-600',
+});
+
+function saleOf(item) {
+  if (item?.disponivel === false) return 'off';
+  return item?.sobEncomenda === true ? 'scheduled' : 'ready';
+}
+
+function saleFields(sale) {
+  return { disponivel: sale !== 'off', sobEncomenda: sale === 'scheduled' };
+}
+
+function saleLabel(sale) {
+  return SALE_OPTIONS.find(([value]) => value === sale)?.[1] || '';
+}
+
+function saleSelectHtml(attributes, sale) {
+  return `<select ${attributes} data-sale="${sale}" class="sale-select rounded-full border px-2.5 py-1.5 text-xs font-semibold ${SALE_CLASSES[sale]} disabled:opacity-60">
+    ${SALE_OPTIONS.map(([value, label]) => `<option value="${value}" ${value === sale ? 'selected' : ''}>${label}</option>`).join('')}
+  </select>`;
+}
+
+/** Cores do seletor conforme a opção (verde, dourado ou cinza). */
+function paintSaleSelect(select, sale) {
+  select.value = sale;
+  select.dataset.sale = sale;
+  for (const [value, classes] of Object.entries(SALE_CLASSES)) {
+    for (const name of classes.split(' ')) select.classList?.toggle(name, value === sale);
+  }
 }
 
 /* ---------- Tamanhos do produto ---------- */
@@ -165,16 +206,16 @@ function collectProductSizes(rows) {
       || Math.abs(preco * 100 - Math.round(preco * 100)) > 1e-6) {
       throw new Error(`Informe o preço do tamanho "${nome}" entre R$ 0,00 e R$ 100.000,00.`);
     }
-    return { ...(row.id ? { id: row.id } : {}), nome, preco, disponivel: row.disponivel !== false };
+    return { ...(row.id ? { id: row.id } : {}), nome, preco, disponivel: row.disponivel !== false, sobEncomenda: row.sobEncomenda === true };
   });
 }
 
 function sizeRowHtml(size = {}) {
   return `
     <div data-size-row data-size-id="${escapeAdminHtml(size.id || '')}" class="flex flex-wrap items-center gap-2 rounded-xl bg-bolaria-sageLight/50 p-2">
-      <input data-size-name aria-label="Nome do tamanho" maxlength="40" placeholder="Ex.: Médio" value="${escapeAdminHtml(size.nome || '')}" class="min-w-0 flex-1 rounded-lg border border-bolaria-sage/40 px-2.5 py-2 text-sm" />
+      <input data-size-name aria-label="Nome do tamanho" maxlength="40" placeholder="Ex.: Médio" value="${escapeAdminHtml(size.nome || '')}" class="min-w-[8rem] flex-1 rounded-lg border border-bolaria-sage/40 px-2.5 py-2 text-sm" />
       <input data-size-price aria-label="Preço do tamanho em reais" type="number" min="0" max="100000" step="0.01" placeholder="R$" value="${size.preco ?? ''}" class="w-24 rounded-lg border border-bolaria-sage/40 px-2.5 py-2 text-sm" />
-      <label class="flex items-center gap-1 text-xs font-semibold"><input data-size-available type="checkbox" ${size.disponivel === false ? '' : 'checked'} class="h-4 w-4 accent-bolaria-olive" /> Disponível</label>
+      ${saleSelectHtml('data-size-sale aria-label="Venda do tamanho"', saleOf(size))}
       <button type="button" data-remove-size class="rounded-full px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50" aria-label="Remover tamanho">Remover</button>
     </div>`;
 }
@@ -184,7 +225,7 @@ function readSizeRows() {
     id: row.dataset.sizeId || '',
     nome: row.querySelector('[data-size-name]').value,
     preco: row.querySelector('[data-size-price]').value,
-    disponivel: row.querySelector('[data-size-available]').checked,
+    ...saleFields(row.querySelector('[data-size-sale]').value),
   }));
 }
 
@@ -295,12 +336,12 @@ function editProduct(product) {
   form.elements.namedItem('descricao').value = product.descricao || '';
   form.elements.namedItem('preco').value = product.preco ?? '';
   form.elements.namedItem('tags').value = (product.tags || []).join(', ');
-  form.elements.namedItem('disponivel').checked = product.disponivel !== false;
-  form.elements.namedItem('sobEncomenda').checked = product.sobEncomenda === true;
+  form.elements.namedItem('venda').value = saleOf(product);
   form.elements.namedItem('antecedenciaHoras').value = product.antecedenciaHoras ?? '';
   updateLeadTimeField();
   form.elements.namedItem('image').value = '';
   renderSizeRows(product.tamanhos || []);
+  updateLeadTimeField();
   setProductUnitsMode(product.lojas);
   admin$('#product-form-title').textContent = 'Editar produto';
   admin$('#cancel-product-edit').classList.remove('hidden');
@@ -309,42 +350,28 @@ function editProduct(product) {
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function updateProductAvailabilityControls(product, button) {
-  const available = product.disponivel === true;
-  button.setAttribute('aria-checked', String(available));
-  button.setAttribute(
-    'aria-label',
-    `${product.nome}: ${available ? 'disponível' : 'indisponível'}`,
-  );
-  button.classList?.toggle('bg-bolaria-olive', available);
-  button.classList?.toggle('bg-gray-300', !available);
-  const thumb = button.querySelector?.('[data-switch-thumb]');
-  thumb?.classList?.toggle('translate-x-5', available);
-  thumb?.classList?.toggle('translate-x-0', !available);
-  const status = button.closest('[data-product-row]')?.querySelector('[data-product-availability]');
-  if (status) status.textContent = ` · ${available ? 'Disponível' : 'Indisponível'}`;
-  if (adminState.editingProductId === product.id) {
-    admin$('#product-form').elements.namedItem('disponivel').checked = available;
-  }
-}
-
-async function toggleProductAvailability(product, button) {
-  const previousAvailability = product.disponivel === true;
-  const available = !previousAvailability;
-  product.disponivel = available;
-  button.disabled = true;
-  updateProductAvailabilityControls(product, button);
+/** Seletor "Venda" da lista: grava na hora; se falhar, volta ao que era. */
+async function changeProductSale(product, select) {
+  const previous = saleOf(product);
+  const sale = select.value;
+  Object.assign(product, saleFields(sale));
+  paintSaleSelect(select, sale);
+  select.disabled = true;
   try {
     await adminRequest(`/api/admin/products/${encodeURIComponent(product.id)}/availability`, {
       method: 'PATCH',
-      body: JSON.stringify({ available }),
+      body: JSON.stringify({ sale }),
     });
+    if (adminState.editingProductId === product.id) {
+      admin$('#product-form').elements.namedItem('venda').value = sale;
+      updateLeadTimeField();
+    }
   } catch (error) {
-    product.disponivel = previousAvailability;
-    updateProductAvailabilityControls(product, button);
+    Object.assign(product, saleFields(previous));
+    paintSaleSelect(select, previous);
     throw error;
   } finally {
-    button.disabled = false;
+    select.disabled = false;
   }
 }
 
@@ -378,15 +405,20 @@ async function convertImageToWebP(file) {
   }
 }
 
-/** A antecedência só aparece para produto sob encomenda. */
+/** Algum agendamento: o produto ou um dos tamanhos "Só agendado". */
+function productNeedsLeadTime(form = admin$('#product-form')) {
+  return form.elements.namedItem('venda').value === 'scheduled'
+    || [...(admin$('#size-rows')?.querySelectorAll?.('[data-size-sale]') || [])].some((select) => select.value === 'scheduled');
+}
+
+/** A antecedência só aparece quando o produto ou um tamanho é "Só agendado". */
 function updateLeadTimeField() {
-  const form = admin$('#product-form');
-  admin$('#lead-time-field').classList.toggle('hidden', !form.elements.namedItem('sobEncomenda').checked);
+  admin$('#lead-time-field').classList.toggle('hidden', !productNeedsLeadTime());
 }
 
 /** Antecedência em horas inteiras (0 a 720); em branco ou fora de encomenda, null (usa a da loja). */
 function readLeadTimeHours(form) {
-  if (!form.elements.namedItem('sobEncomenda').checked) return null;
+  if (!productNeedsLeadTime(form)) return null;
   const raw = adminFormValue(form, 'antecedenciaHoras').trim();
   if (raw === '') return null;
   const hours = Number(raw);
@@ -428,8 +460,7 @@ async function saveProduct(event) {
     tamanhos,
     tags: adminFormValue(form, 'tags').split(',').map((tag) => tag.trim()).filter(Boolean),
     imageKey: adminState.imageKey,
-    disponivel: form.elements.namedItem('disponivel').checked,
-    sobEncomenda: form.elements.namedItem('sobEncomenda').checked,
+    ...saleFields(adminFormValue(form, 'venda')),
     antecedenciaHoras,
     lojas,
   };

@@ -65,28 +65,11 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ## Implementar
 
-### I10. Planilha do cardápio com estoque e "Venda" em 3 opções (M, migration 0029)
-
-**Ideia do usuário (17/12/2026):** tudo da aba Cardápio na planilha, inclusive o estoque, numa coluna fácil de editar e destacada; o "Disponível" vira "somente agendado", e o liga/desliga do dia passa para o estoque.
-
-**Respostas do usuário (17/12/2026)**
-- Entra na planilha: **estoque por loja** (além de preço). Nome, descrição, categoria, antecedência e produtos novos continuam só no painel.
-- **Coluna "Venda", com 3 opções**, no lugar de "Disponível": `Pronta entrega` / `Só agendado` / `Fora do cardápio`. Quanto há hoje fica no estoque (0 = acabou hoje). **O botão do painel vira o mesmo seletor de 3 opções.**
-- **Uma coluna de estoque por loja** ("Estoque Hauer", …), na mesma linha do produto ou tamanho, destacada para editar. Vazio = sem controle (como hoje).
-
-**Plano**
-1. **Migration 0029:** `product_variants.made_to_order INTEGER NOT NULL DEFAULT 0` ("Só agendado" por tamanho, como no exemplo aprovado: Médio pronta entrega, Grande só agendado). Mapeamento: `Pronta entrega` = disponível e não sob encomenda; `Só agendado` = disponível e sob encomenda; `Fora do cardápio` = indisponível. No produto, continua `products.made_to_order` (a linha "Todos os tamanhos" vale para o produto inteiro). Backup versão 12 (aceita a 11). A antecedência continua por produto.
-2. **Worker:** `/api/menu` leva `sobEncomenda` também no tamanho; `prepareOrder` exige data quando o item (produto **ou** tamanho) for só agendado; `POST /api/admin/catalog/prices` aceita `sale` (`ready`/`scheduled`/`off`) e `stock: [{unitId, productId, variantId?, quantity|null}]`, tudo no **mesmo `batch`** (tudo ou nada); produto fora da loja é recusado.
-3. **Cardápio:** `bagMadeToOrder` considera o tamanho; selo "Só agendado" no tamanho.
-4. **Painel:** o botão Disponível da lista de produtos e o de cada tamanho no formulário viram o seletor de 3 opções.
-5. **Planilha** (`catalog-sheet.js`, `sheets.js`): colunas Categoria, Produto, Tamanho, Preço, **Venda** (lista de 3 opções na própria célula, validação de dados do Excel), **Estoque <loja>** (uma por loja; fundo amarelo claro nas colunas editáveis; "—" cinza onde o produto não aparece naquela loja, ignorado na importação), Código, Lojas (só leitura). A revisão "de → para" mostra também o estoque. A aba "Como usar" explica as 3 opções e o estoque vazio. A importação continua aceitando a coluna antiga "Disponível" (Sim = Pronta entrega, Não = Fora do cardápio).
-6. **Testes, AGENTS, Ajuda (cenas `planilha` e do produto), manual.**
-
 ### I11. "Abrir no Google Planilhas" e "Importar do Google Planilhas" (M, sem migration)
 
 **Ideia do usuário (17/12/2026):** ao lado de "Baixar planilha", um botão para abrir no Google Planilhas. **Resposta (17/12/2026): direto no Drive**, usando a conta Google já conectada no painel; o caminho de volta também é direto, sem baixar arquivo. Gratuito.
 
-**Plano** (depois do I10, que muda as colunas)
+**Plano** (as colunas são as do I10, já feito: Venda e uma coluna de estoque por loja)
 1. `POST /api/admin/google/menu-sheet` (corpo: o mesmo .xlsx do "Baixar planilha", até 5 MB): envia ao Drive convertendo em Planilha Google (`mimeType: application/vnd.google-apps.spreadsheet`, upload multipart), na pasta "La Bolaria · Planilhas"; guarda `{fileId, createdAt}` em `admin_settings.menu_sheet`; devolve o link. A planilha anterior vai para a lixeira do Drive (fica só a atual).
 2. Antes de criar uma nova: se a atual foi alterada depois de criada (`modifiedTime`) e não foi importada, o painel avisa e oferece importar antes.
 3. `GET /api/admin/google/menu-sheet` exporta a planilha atual como .xlsx (`files/<id>/export`) e devolve os bytes; o navegador usa a mesma importação de hoje (revisão "de → para" e OK). Escopo `drive.file` já basta (o arquivo é criado pelo site). Erros 401 e 403 do Google voltam como 502, como no resto.

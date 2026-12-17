@@ -179,7 +179,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       `SELECT id, name, price_cents, available, made_to_order, lead_time_hours, all_units FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
     env.DB.prepare(
-      `SELECT id, product_id, name, price_cents, available FROM product_variants WHERE product_id IN (${placeholders})`,
+      `SELECT id, product_id, name, price_cents, available, made_to_order FROM product_variants WHERE product_id IN (${placeholders})`,
     ).bind(...ids).all(),
     loadCurrentPromotions(env, now),
     unitId
@@ -199,6 +199,8 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   }
   const variantsByProduct = groupVariants(variantResult.results);
   const snapshots = [];
+  // Produtos com algum item sob encomenda: o produto inteiro ou o tamanho escolhido ("Só agendado").
+  const madeToOrderIds = new Set();
   let subtotalCents = 0;
   let promotionSavingsCents = 0;
   for (const item of items) {
@@ -217,6 +219,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     } else if (item.variantId !== undefined) {
       return { error: `O produto "${product.name}" não tem opções de tamanho.` };
     }
+    if (product.made_to_order === 1 || variant?.made_to_order === 1) madeToOrderIds.add(product.id);
     const listPriceCents = variant ? variant.price_cents : product.price_cents;
     if (!Number.isSafeInteger(listPriceCents) || listPriceCents < 0) {
       return { error: `O produto "${product.name}" está indisponível para pedidos.` };
@@ -240,8 +243,8 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       ...(promo ? { listPriceCents, promotion: promo.promotion.name } : {}),
     });
   }
-  // Itens sob encomenda obrigam o agendamento; a antecedência deles soma-se à da loja.
-  const madeToOrder = [...products.values()].filter((product) => product.made_to_order === 1);
+  // Itens sob encomenda obrigam o agendamento; a antecedência deles (a do produto) soma-se à da loja.
+  const madeToOrder = [...madeToOrderIds].map((id) => products.get(id));
   return {
     snapshots,
     subtotalCents,
@@ -286,17 +289,28 @@ export async function handleUnitAgenda(env, url, origin, unitId) {
   const config = normalizeScheduleConfig(unit.schedule_config);
   if (!config.enabled) return responseJson({ days: [] }, 200, origin, NO_STORE);
 
-  const itemIds = [...new Set((url.searchParams.get('itens') || '').split(',').map((id) => id.trim()).filter(Boolean))];
-  if (itemIds.length > MAX_ORDER_ITEMS || itemIds.some((id) => !/^[a-z0-9-]{1,100}$/i.test(id))) {
+  // Itens: "produto" ou "produto|tamanho" (a chave da sacola; o tamanho pode ser "Só agendado").
+  const keys = [...new Set((url.searchParams.get('itens') || '').split(',').map((id) => id.trim()).filter(Boolean))];
+  if (keys.length > MAX_ORDER_ITEMS || keys.some((key) => !/^[a-z0-9-]{1,100}(\|[a-z0-9-]{1,100})?$/i.test(key))) {
     return responseJson({ error: 'Lista de produtos inválida.' }, 400, origin, NO_STORE);
   }
   let leadTimes = [];
-  if (itemIds.length) {
-    const products = await env.DB.prepare(
-      `SELECT id, made_to_order, lead_time_hours FROM products WHERE id IN (${itemIds.map(() => '?').join(', ')})`,
-    ).bind(...itemIds).all();
+  if (keys.length) {
+    const itemIds = [...new Set(keys.map((key) => key.split('|')[0]))];
+    const variantIds = keys.map((key) => key.split('|')[1]).filter(Boolean);
+    const [products, variants] = await Promise.all([
+      env.DB.prepare(
+        `SELECT id, made_to_order, lead_time_hours FROM products WHERE id IN (${itemIds.map(() => '?').join(', ')})`,
+      ).bind(...itemIds).all(),
+      variantIds.length
+        ? env.DB.prepare(
+          `SELECT product_id FROM product_variants WHERE made_to_order = 1 AND id IN (${variantIds.map(() => '?').join(', ')})`,
+        ).bind(...variantIds).all()
+        : { results: [] },
+    ]);
+    const scheduledSizes = new Set((variants.results || []).map((row) => row.product_id));
     leadTimes = (products.results || [])
-      .filter((product) => product.made_to_order === 1)
+      .filter((product) => product.made_to_order === 1 || scheduledSizes.has(product.id))
       .map((product) => product.lead_time_hours ?? null);
   }
 
