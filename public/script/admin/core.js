@@ -64,6 +64,7 @@ const UNIT_LINK_FIELDS = [
   { name: 'yoogaUrl', label: 'Yooga', type: 'url', icon: 'yooga', placeholder: 'https://saibamais.yooga.com.br/' },
   { name: 'instagramUrl', label: 'Instagram', type: 'url', icon: 'instagram', placeholder: 'Link do Instagram' },
   { name: 'facebookUrl', label: 'Facebook', type: 'url', icon: 'facebook', placeholder: 'Link do Facebook' },
+  { name: 'reviewUrl', label: 'Avaliação no Google', type: 'url', icon: 'review', placeholder: 'https://g.page/r/…/review (Perfil da Empresa > Pedir avaliações)' },
 ];
 
 const CUSTOM_LINK_ICONS = ['link', 'external-link', 'globe', 'map-pin', 'phone', 'mail', 'clock', 'calendar-days', 'shopping-bag', 'utensils', 'instagram', 'facebook'];
@@ -76,6 +77,7 @@ const UNIT_LINK_ICONS = {
   yooga: '<span class="text-[11px] font-black text-[#6953A6]">Yooga</span>',
   instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="0.6" fill="currentColor"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true"><path d="M13.5 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5h1.7V3.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3V10H7.3v3h2.8v8h3.4z"/></svg>',
+  review: '<svg viewBox="0 0 24 24" fill="#E3B45A" stroke="#916E2A" stroke-width="1.2" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.15l-5.62 2.95 1.07-6.27L2.9 9.4l6.3-.9z"/></svg>',
 };
 
 let feedbackTimer = null;

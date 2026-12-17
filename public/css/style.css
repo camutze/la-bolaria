@@ -702,7 +702,8 @@ html:has(.product-detail[open]) { overflow: hidden; }
 
 /* Celular: com a barra compacta, a busca desce para perto do polegar (aparece suavemente embaixo)
    e o carrinho do cabeçalho vira um botão redondo acima dela; a barra "itens no pedido" se recolhe.
-   Rolando para cima, tudo volta ao lugar. */
+   Rolando para cima (data-peek), o cabeçalho e o carrinho dele voltam e o redondo some; a busca continua
+   embaixo (ela só sobe ao tocar nela) e a barra "itens no pedido" continua recolhida (ficaria por cima da busca). */
 .dock-bag { display: none; }
 @media (max-width: 767px) {
   .filters-bar[data-compact="true"] .filters-search {
@@ -716,7 +717,7 @@ html:has(.product-detail[open]) { overflow: hidden; }
 
   /* O cabeçalho inteiro (logo, selo e faixa) sobe e some: só desliza, sem mudar a altura (sem pulo). */
   .site-header { transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, visibility 0s linear 0s; }
-  body:has(.filters-bar[data-compact="true"]) .site-header {
+  body:has(.filters-bar[data-compact="true"]:not([data-peek="true"])) .site-header {
     transform: translateY(-100%);
     opacity: 0;
     visibility: hidden;
@@ -725,7 +726,7 @@ html:has(.product-detail[open]) { overflow: hidden; }
   }
 
   .header-bag { transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }
-  body:has(.filters-bar[data-compact="true"]) .header-bag {
+  body:has(.filters-bar[data-compact="true"]:not([data-peek="true"])) .header-bag {
     opacity: 0;
     transform: translateY(-8px) scale(0.9);
     visibility: hidden;
@@ -760,7 +761,7 @@ html:has(.product-detail[open]) { overflow: hidden; }
     transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.35s;
   }
   .dock-bag:focus-visible { outline: 3px solid #e3b45a; outline-offset: 3px; }
-  body:has(.filters-bar[data-compact="true"]) .dock-bag {
+  body:has(.filters-bar[data-compact="true"]:not([data-peek="true"])) .dock-bag {
     opacity: 1;
     transform: none;
     visibility: visible;

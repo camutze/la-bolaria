@@ -96,7 +96,7 @@ export async function handleUnitsAdmin(request, env, url, origin) {
     if (whatsapp && !/^[1-9]\d{9,14}$/.test(whatsapp)) {
       return responseJson({ error: 'O número deve ter de 10 a 15 dígitos, incluindo o código do país.' }, 400, origin);
     }
-    const urlFields = ['locationUrl', 'instagramUrl', 'delivery99Url', 'ifoodUrl', 'yoogaUrl', 'facebookUrl'];
+    const urlFields = ['locationUrl', 'instagramUrl', 'delivery99Url', 'ifoodUrl', 'yoogaUrl', 'facebookUrl', 'reviewUrl'];
     const urlValues = [];
     for (const field of urlFields) {
       const value = body[field];
@@ -132,7 +132,7 @@ export async function handleUnitsAdmin(request, env, url, origin) {
       return responseJson({ error: 'O frete fixo deve ficar entre R$ 0,00 e R$ 500,00 (vazio = a combinar).' }, 400, origin);
     }
     const result = await env.DB.prepare(
-      'UPDATE units SET whatsapp = ?, location_url = COALESCE(?, location_url), instagram_url = COALESCE(?, instagram_url), delivery99_url = COALESCE(?, delivery99_url), ifood_url = COALESCE(?, ifood_url), yooga_url = COALESCE(?, yooga_url), facebook_url = COALESCE(?, facebook_url), custom_links = COALESCE(?, custom_links), delivery_origin_address = COALESCE(?, delivery_origin_address), delivery_fee_cents = CASE WHEN ? = 1 THEN ? ELSE delivery_fee_cents END WHERE id = ?',
+      'UPDATE units SET whatsapp = ?, location_url = COALESCE(?, location_url), instagram_url = COALESCE(?, instagram_url), delivery99_url = COALESCE(?, delivery99_url), ifood_url = COALESCE(?, ifood_url), yooga_url = COALESCE(?, yooga_url), facebook_url = COALESCE(?, facebook_url), review_url = COALESCE(?, review_url), custom_links = COALESCE(?, custom_links), delivery_origin_address = COALESCE(?, delivery_origin_address), delivery_fee_cents = CASE WHEN ? = 1 THEN ? ELSE delivery_fee_cents END WHERE id = ?',
     )
       .bind(
         whatsapp,

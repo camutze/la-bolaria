@@ -131,6 +131,7 @@ async function saveUnit(event) {
       ifoodUrl: adminFormValue(form, 'ifoodUrl').trim(),
       yoogaUrl: adminFormValue(form, 'yoogaUrl').trim(),
       facebookUrl: adminFormValue(form, 'facebookUrl').trim(),
+      reviewUrl: adminFormValue(form, 'reviewUrl').trim(),
       customLinks,
       deliveryOriginAddress: originAddress,
       deliveryFeeCents,

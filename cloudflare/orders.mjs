@@ -662,7 +662,7 @@ export async function handleOrderTracking(request, env, url, origin, publicCode)
     ? await (async () => {
       await completeStaleProgress(env);
       return env.DB.prepare(
-        `SELECT orders.*, units.name AS unit_name, units.whatsapp AS unit_whatsapp, units.slug AS unit_slug,
+        `SELECT orders.*, units.name AS unit_name, units.whatsapp AS unit_whatsapp, units.slug AS unit_slug, units.review_url AS unit_review_url,
                 units.schedule_config AS unit_schedule_config
          FROM orders JOIN units ON units.id = orders.unit_id
          WHERE orders.public_code = ?`,

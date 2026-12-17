@@ -84,6 +84,13 @@ function linksForUnit(unit) {
       icon: 'facebook',
       cor: '#1877F2',
     },
+    {
+      title: 'Avalie a gente no Google',
+      subtitle: 'Sua opinião ajuda muito ⭐⭐⭐⭐⭐',
+      url: unit.reviewUrl || '',
+      icon: 'star',
+      cor: '#E3B45A',
+    },
     ...(Array.isArray(unit.customLinks) ? unit.customLinks.map((link) => ({
       title: link.title,
       subtitle: '',

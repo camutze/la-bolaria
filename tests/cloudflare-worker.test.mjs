@@ -213,6 +213,7 @@ class MockDatabase {
             ifood_url: '',
             yooga_url: '',
             facebook_url: '',
+            review_url: '',
           };
           database.units.push(unit);
           return { id: unit.id, slug: unit.slug };
@@ -309,13 +310,13 @@ class MockDatabase {
           if (!unit) return { meta: { changes: 0 } };
           [
             'whatsapp', 'location_url', 'instagram_url', 'delivery99_url', 'ifood_url',
-            'yooga_url', 'facebook_url',
+            'yooga_url', 'facebook_url', 'review_url',
           ].forEach((field, index) => {
-            if (values[index + 1] !== null) unit[field] = values[index + 1];
+            if (values[index] !== null) unit[field] = values[index];
           });
-          if (values[7] !== null) unit.custom_links = values[7];
-          if (values[8] !== null) unit.delivery_origin_address = values[8];
-          if (values[9] === 1) unit.delivery_fee_cents = values[10];
+          if (values[8] !== null) unit.custom_links = values[8];
+          if (values[9] !== null) unit.delivery_origin_address = values[9];
+          if (values[10] === 1) unit.delivery_fee_cents = values[11];
           return { meta: { changes: 1 } };
         }
         if (query.startsWith('INSERT INTO orders')) {
@@ -506,6 +507,7 @@ class MockDatabase {
       unit_name: unit?.name || '',
       unit_whatsapp: unit?.whatsapp || '',
       unit_slug: unit?.slug || '',
+      unit_review_url: unit?.review_url || '',
       unit_schedule_config: unit?.schedule_config,
     };
   }
@@ -1482,7 +1484,7 @@ test('admin can export and replace validated database backups', async () => {
   const exportedBackup = JSON.parse(strFromU8(exportedFiles['backup.json']));
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 8);
+  assert.equal(exportedBackup.version, 9);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1743,7 +1745,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 8);
+  assert.equal(exported.backup.version, 9);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -1824,6 +1826,7 @@ test('unit settings update WhatsApp and links while validating HTTPS URLs', asyn
     ifoodUrl: 'https://ifood.com.br/agua-verde',
     yoogaUrl: 'https://saibamais.yooga.com.br/',
     facebookUrl: 'https://facebook.com/agua.verde',
+    reviewUrl: 'https://g.page/r/AgUaVeRdE/review',
     customLinks: [{ title: 'Reservar', url: 'https://example.com/reservar', icon: 'calendar-days' }],
     deliveryOriginAddress: 'Rua de origem, Curitiba',
   });
@@ -1836,6 +1839,7 @@ test('unit settings update WhatsApp and links while validating HTTPS URLs', asyn
     'https://ifood.com.br/agua-verde',
     'https://saibamais.yooga.com.br/',
     'https://facebook.com/agua.verde',
+    'https://g.page/r/AgUaVeRdE/review',
     JSON.stringify([{ title: 'Reservar', url: 'https://example.com/reservar', icon: 'calendar-days' }]),
     'Rua de origem, Curitiba',
     0,
@@ -1867,6 +1871,9 @@ test('unit settings update WhatsApp and links while validating HTTPS URLs', asyn
     { title: 'Reservar', url: 'https://example.com/reservar', icon: 'calendar-days' },
   ]);
   assert.equal(menuData.units[0].deliveryEnabled, true);
+  assert.equal(menuData.units[0].reviewUrl, 'https://g.page/r/AgUaVeRdE/review', 'link de avaliação do Google no cardápio e no Linktree');
+  assert.equal((await update({ whatsapp: '', reviewUrl: 'http://g.page/r/x/review' })).status, 400, 'só https');
+  assert.equal(env.DB.units[0].review_url, 'https://g.page/r/AgUaVeRdE/review', 'sem o campo, não muda');
   assert.equal('deliveryOriginAddress' in menuData.units[0], false);
   const privateSettings = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/units', {
     headers: { Origin: origin, Authorization: `Bearer ${token}` },
@@ -2925,7 +2932,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 8);
+  assert.equal(backup.version, 9);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -2947,11 +2954,18 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
     /COALESCE\(json_extract\(value, '\$\.schedule_config'\), '\{\}'\)/);
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
-    /delivery_fee_cents\) SELECT .*json_extract\(value, '\$\.delivery_fee_cents'\) FROM/);
+    /delivery_fee_cents, review_url\) SELECT .*json_extract\(value, '\$\.delivery_fee_cents'\), /);
   for (const fee of [-1, 50001, 1.5, '800']) {
     const badFee = { ...backup, tables: { ...backup.tables, units: [{ ...backup.tables.units[0], delivery_fee_cents: fee }] } };
     assert.equal((await importBackup(badFee)).status, 400, `frete ${fee}`);
   }
+  // Versão 9 (migration 0025): link de avaliação do Google; ausente nas versões antigas = vazio.
+  assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO units')).query,
+    /review_url\) SELECT .*COALESCE\(json_extract\(value, '\$\.review_url'\), ''\) FROM/);
+  const badReview = { ...backup, tables: { ...backup.tables, units: [{ ...backup.tables.units[0], review_url: 'http://g.page/x' }] } };
+  assert.equal((await importBackup(badReview)).status, 400, 'link de avaliação sem https');
+  const goodReview = { ...backup, tables: { ...backup.tables, units: [{ ...backup.tables.units[0], review_url: 'https://g.page/r/x/review' }] } };
+  assert.equal((await importBackup(goodReview)).status, 200);
   const goodFee = { ...backup, tables: { ...backup.tables, units: [{ ...backup.tables.units[0], delivery_fee_cents: 800 }] } };
   assert.equal((await importBackup(goodFee)).status, 200);
   assert.match(env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products')).query,
@@ -3205,7 +3219,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 8);
+  assert.equal(backup.version, 9);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -3360,7 +3374,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/export', { headers }), env);
   assert.equal(exported.status, 200);
   const backup = JSON.parse(strFromU8(unzipSync(new Uint8Array(await exported.arrayBuffer()))['backup.json']));
-  assert.equal(backup.version, 8);
+  assert.equal(backup.version, 9);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import', {
@@ -3951,7 +3965,7 @@ test('the public tracking API shows the order without the address, phone, notes 
   assert.equal(body.number, order.number);
   assert.equal(body.subtotalCents, 5000);
   assert.deepEqual(body.items, [{ quantity: 2, name: 'Bolo', lineTotalCents: 5000 }]);
-  assert.deepEqual(body.unit, { name: 'Hauer', whatsapp: '5541999990000', slug: 'hauer' });
+  assert.deepEqual(body.unit, { name: 'Hauer', whatsapp: '5541999990000', slug: 'hauer', reviewUrl: '' });
   const text = JSON.stringify(body);
   for (const secret of ['Rua Secreta', 'Portão azul', 'Souza', '41999991234', order.id]) {
     assert.equal(text.includes(secret), false, `não pode vazar: ${secret}`);
@@ -4155,7 +4169,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 8);
+  assert.equal(exported.backup.version, 9);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4319,7 +4333,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 8);
+  assert.equal(exported.backup.version, 9);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),

@@ -41,8 +41,10 @@ const IMAGE_SIGNATURES = {
 // a restauração deixa a tabela vazia.
 // Versão 8 (desde a migration 0023) traz a promoção de frete grátis (`free_shipping`) e o pedido
 // mínimo dela (`min_subtotal_cents`); antes, o mínimo fica 0.
-const BACKUP_VERSION = 8;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
+// Versão 9 (desde a migration 0025) traz o link de avaliação do Google das lojas (`units.review_url`);
+// antes, fica vazio.
+const BACKUP_VERSION = 9;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -118,6 +120,10 @@ function validBackupRows(backup) {
         || (unit[field] && !isHttpsUrl(unit[field]))) {
         return 'Um ou mais links das lojas do backup são inválidos.';
       }
+    }
+    if (unit.review_url !== undefined && (typeof unit.review_url !== 'string' || unit.review_url.length > 500
+      || (unit.review_url && !isHttpsUrl(unit.review_url)))) {
+      return 'Um ou mais links das lojas do backup são inválidos.';
     }
   }
 
@@ -398,7 +404,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare('DELETE FROM admin_settings'),
     env.DB.prepare('DELETE FROM login_attempts'),
     env.DB.prepare(
-      'INSERT INTO units (id, name, whatsapp, position, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, slug, custom_links, delivery_origin_address, schedule_config, delivery_fee_cents) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.whatsapp\'), json_extract(value, \'$.position\'), json_extract(value, \'$.location_url\'), json_extract(value, \'$.instagram_url\'), json_extract(value, \'$.delivery99_url\'), json_extract(value, \'$.ifood_url\'), json_extract(value, \'$.yooga_url\'), json_extract(value, \'$.facebook_url\'), json_extract(value, \'$.slug\'), COALESCE(json_extract(value, \'$.custom_links\'), \'[]\'), COALESCE(json_extract(value, \'$.delivery_origin_address\'), \'\'), COALESCE(json_extract(value, \'$.schedule_config\'), \'{}\'), json_extract(value, \'$.delivery_fee_cents\') FROM json_each(?)',
+      'INSERT INTO units (id, name, whatsapp, position, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, slug, custom_links, delivery_origin_address, schedule_config, delivery_fee_cents, review_url) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.whatsapp\'), json_extract(value, \'$.position\'), json_extract(value, \'$.location_url\'), json_extract(value, \'$.instagram_url\'), json_extract(value, \'$.delivery99_url\'), json_extract(value, \'$.ifood_url\'), json_extract(value, \'$.yooga_url\'), json_extract(value, \'$.facebook_url\'), json_extract(value, \'$.slug\'), COALESCE(json_extract(value, \'$.custom_links\'), \'[]\'), COALESCE(json_extract(value, \'$.delivery_origin_address\'), \'\'), COALESCE(json_extract(value, \'$.schedule_config\'), \'{}\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.review_url\'), \'\') FROM json_each(?)',
     ).bind(JSON.stringify(units)),
     env.DB.prepare(
       'INSERT INTO categories (id, name, icon, color, description, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\') FROM json_each(?)',

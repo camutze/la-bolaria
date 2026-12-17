@@ -129,6 +129,8 @@ export function publicOrderView(order, { scheduledLabel = '' } = {}) {
     couponCode: order.coupon_code ?? null,
     deliveryFeeCents: order.fulfillment === 'delivery' ? order.delivery_fee_cents ?? null : null,
     autoCompleteMs: DELIVERY_AUTO_COMPLETE_MS,
-    unit: { name: order.unit_name, whatsapp: order.unit_whatsapp || '', slug: order.unit_slug || '' },
+    unit: {
+      name: order.unit_name, whatsapp: order.unit_whatsapp || '', slug: order.unit_slug || '', reviewUrl: order.unit_review_url || '',
+    },
   };
 }

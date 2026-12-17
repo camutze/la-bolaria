@@ -88,6 +88,13 @@
       || (order.status === 'approved' && order.progress === 'delivered');
   }
 
+  /** Link de avaliação no Google: só depois de entregue/retirado e se a loja cadastrou (https). */
+  function reviewUrl(order) {
+    const url = String(order.unit?.reviewUrl || '');
+    if (order.status !== 'approved' || order.progress !== 'delivered' || !/^https:\/\//i.test(url)) return '';
+    return url;
+  }
+
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -169,6 +176,9 @@
     auto.textContent = 'Concluído automaticamente pelo sistema. Se ainda não recebeu, fale com a loja.';
 
     renderTotals(order);
+    const review = reviewUrl(order);
+    $('order-review').hidden = !review;
+    $('order-review-link').href = review || '#';
     const contact = whatsappUrl(order.unit?.whatsapp, order.number);
     $('order-contact').hidden = !contact;
     $('order-contact').href = contact || '#';
@@ -244,7 +254,7 @@
   }
 
   // Exposto para os testes (tests/admin-ui.test.mjs).
-  window.LaBolariaPedido = { codeFromPath, currentStepIndex, headline, isFinished, timelineSteps, whatsappUrl };
+  window.LaBolariaPedido = { codeFromPath, currentStepIndex, headline, isFinished, reviewUrl, timelineSteps, whatsappUrl };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

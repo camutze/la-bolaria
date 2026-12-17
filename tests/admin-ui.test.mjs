@@ -45,6 +45,7 @@ test('saving a store uses the submitted form from the delegated submit event', a
         ifoodUrl: '',
         yoogaUrl: '',
         facebookUrl: '',
+        reviewUrl: 'https://g.page/r/abc/review',
       };
       this.elements = {
         namedItem: (name) => ({ value: values[name] }),
@@ -92,6 +93,7 @@ test('saving a store uses the submitted form from the delegated submit event', a
     ifoodUrl: '',
     yoogaUrl: '',
     facebookUrl: '',
+    reviewUrl: 'https://g.page/r/abc/review',
     customLinks: [{ title: 'Reservar', url: 'https://example.test/reservar', icon: 'calendar-days' }],
     deliveryOriginAddress: 'Rua de origem, Curitiba',
     deliveryFeeCents: null,
@@ -942,6 +944,13 @@ test('Linktree renders only links with a non-empty URL', () => {
   context.renderLinks(customLinks);
   assert.equal(container.children.length, 1);
   assert.match(container.children[0].innerHTML, /Reservar/);
+  // Botão pronto de avaliação no Google: só aparece com o link cadastrado.
+  const review = context.linksForUnit({ id: '', nome: 'Hauer', reviewUrl: 'https://g.page/r/abc/review' })
+    .find((link) => link.title === 'Avalie a gente no Google');
+  assert.equal(review.url, 'https://g.page/r/abc/review');
+  assert.equal(review.icon, 'star');
+  context.renderLinks(context.linksForUnit({ id: '', nome: 'Hauer' }));
+  assert.equal(container.children.length, 0, 'sem link, sem botão');
 });
 
 test('store selector renders large links to each configured store slug', () => {
@@ -2453,6 +2462,21 @@ test('floating search bar: compact after 24 px scrolling down while stuck, back 
   assert.equal(s.compact, false, 'durante a rolagem do site, as categorias ficam');
   s = step(s, 2110);
   assert.equal(s.compact, false, 'depois de segurar, conta de novo a partir dali');
+  assert.equal(s.peek, false, 'no computador, o cabeçalho nunca "espia"');
+
+  // Celular: subir não traz a busca de volta para cima; só o cabeçalho reaparece (peek).
+  let m = { compact: false, peek: false, lastY: 1000, anchor: 1000, dir: 0 };
+  m = step(m, 1100, { mobile: true });
+  assert.deepEqual([m.compact, m.peek], [true, false], 'celular: descer recolhe');
+  m = step(m, 1000, { mobile: true });
+  assert.deepEqual([m.compact, m.peek], [true, true], 'celular: subir 100 px mantém a busca embaixo e mostra o cabeçalho');
+  m = step(m, 1030, { mobile: true });
+  assert.deepEqual([m.compact, m.peek], [true, false], 'celular: descer de novo esconde o cabeçalho');
+  m = step(m, 900, { mobile: true, stuck: false });
+  assert.deepEqual([m.compact, m.peek], [false, false], 'celular: com a barra de volta ao lugar dela, a busca sobe');
+  m = step(m, 1100, { mobile: true });
+  m = step(m, 1200, { mobile: true, held: true });
+  assert.deepEqual([m.compact, m.peek], [false, false], 'celular: rolagem do site (categoria) traz tudo de volta');
 
   // Escolher categoria e "Montar pedido agendado" seguram a barra aberta.
   bar.dataset.compact = 'true';
@@ -2486,10 +2510,16 @@ test('mobile: the search docks near the thumb when compact, keeping its place so
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(max-width: 767px\) \{\s*\.filters-bar\[data-compact="true"\] \.filters-search \{\s*position: fixed;[^}]*bottom: calc\(1rem/);
   // O carrinho desce junto: some do cabeçalho, aparece redondo acima da busca; a barra do pedido se recolhe.
-  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.header-bag \{[^}]*visibility: hidden/);
-  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.site-header \{[^}]*transform: translateY\(-100%\)/, 'o cabeçalho também sobe e some');
-  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) #bag-bar \{[^}]*visibility: hidden/);
-  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) \.dock-bag \{[^}]*visibility: visible/);
+  // Rolando para cima (data-peek), o cabeçalho e o carrinho dele voltam e o redondo some; a busca fica embaixo.
+  const hidden = String.raw`body:has\(\.filters-bar\[data-compact="true"\]:not\(\[data-peek="true"\]\)\)`;
+  assert.match(css, new RegExp(`${hidden} \\.header-bag \\{[^}]*visibility: hidden`));
+  assert.match(css, new RegExp(`${hidden} \\.site-header \\{[^}]*transform: translateY\\(-100%\\)`), 'o cabeçalho também sobe e some');
+  assert.match(css, /body:has\(\.filters-bar\[data-compact="true"\]\) #bag-bar \{[^}]*visibility: hidden/, 'a barra do pedido ficaria por cima da busca: continua recolhida');
+  assert.match(css, new RegExp(`${hidden} \\.dock-bag \\{[^}]*visibility: visible`));
+  context.applyFiltersPeek(true);
+  assert.equal(bar.dataset.peek, 'true');
+  context.holdFiltersOpen();
+  assert.equal(bar.dataset.peek, 'false', 'tocar na busca ou escolher categoria tira o peek');
   const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
   assert.match(html, /<button type="button" id="dock-bag" data-open-bag class="dock-bag" aria-label="Abrir meu pedido">[\s\S]*?data-bag-count/);
   assert.match(html, /data-open-bag\s+class="header-bag /);
@@ -3250,6 +3280,14 @@ test('the tracking page reads the code from /p/<code> and follows the steps of e
   assert.equal(page.isFinished(order({ progress: 'out_for_delivery' })), false);
   assert.equal(page.isFinished(order({ progress: 'delivered' })), true);
   assert.equal(page.isFinished(order({ status: 'cancelled' })), true);
+  // Cartão "Gostou? Deixe sua avaliação": só depois de entregue/retirado e com o link da loja.
+  const reviewUnit = { unit: { reviewUrl: 'https://g.page/r/abc/review' } };
+  assert.equal(page.reviewUrl(order({ progress: 'delivered', ...reviewUnit })), 'https://g.page/r/abc/review');
+  assert.equal(page.reviewUrl(order({ progress: 'out_for_delivery', ...reviewUnit })), '');
+  assert.equal(page.reviewUrl(order({ status: 'cancelled', progress: 'delivered', ...reviewUnit })), '');
+  assert.equal(page.reviewUrl(order({ progress: 'delivered', unit: { reviewUrl: 'javascript:alert(1)' } })), '', 'só https');
+  assert.equal(page.reviewUrl(order({ progress: 'delivered' })), '');
+  assert.match(html, /<section id="order-review"[^>]*hidden/);
 
   assert.match(page.whatsappUrl('5541999990000', '1512143210'), /^https:\/\/api\.whatsapp\.com\/send\?phone=5541999990000&text=.*1512143210/);
   assert.equal(page.whatsappUrl('<script>', '1'), '');
