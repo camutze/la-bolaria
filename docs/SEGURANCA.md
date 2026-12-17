@@ -93,6 +93,17 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 - **Sessão no `localStorage`:** continua. Com a CSP (S2) e os scripts no próprio site (S3), um XSS fica muito mais difícil, e "Sair" agora encerra de verdade (S4).
 - **Login do Google por script externo:** necessário; liberado na CSP só para `accounts.google.com/gsi/`.
 
+## Registro da publicação (17/12/2026)
+
+- **Commit:** `16c8973` ("Segurança: auditoria e correções…"), no `origin/main`.
+- **Backup do D1 antes da migration:** `~/backups-la-bolaria/antes-0027-20261217.sql` (fora do repositório).
+- **Migration 0027** (`revoked_sessions`) aplicada na produção; Worker publicado (versão `2056b591-…`).
+- **Conferido no navegador** (Chromium, com a CSP ligada), local e na produção: página inicial, Linktree, cardápio, painel (sem login e, no local, as cinco abas logado), Ajuda, privacidade, "Loja não encontrada" e desenvolvedor, sem nenhum bloqueio da CSP nem erro de script; Tailwind e ícones carregando do próprio site; "Lançar pedido" só aparece com a sessão do painel.
+- **Conferido por `curl` na produção:** CSP, `X-Frame-Options`, HSTS e `nosniff` nas páginas (do Worker e estáticas); `/media/%E0%A4%A` dá 404; `POST /api/admin/logout` sem sessão dá 401.
+- **Efeito colateral:** as sessões abertas antes da publicação deixaram de valer (não têm `jti`); é preciso entrar de novo no painel uma vez.
+- **Falta conferir no uso real** (não dá para automatizar daqui): o login com o Google no painel e a conexão do Drive e da Agenda com a CSP ligada. Está no [TAREFAS.md](./TAREFAS.md).
+- **Comportamento antigo, mantido:** pedidos `HEAD` (`curl -I`) nas rotas do Worker (`/<slug>`, `/api/…`) dão 404; o `GET` funciona. Não é falha de segurança.
+
 ## Como manter
 
 - **Nunca** use `innerHTML` com dado sem `escapeHtml` (público) ou `escapeAdminHtml` (painel); para texto puro, prefira `textContent`.
