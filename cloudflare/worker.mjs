@@ -3,8 +3,10 @@ import {
   authenticateGoogle,
   getLinkedGoogleAdmin,
   GoogleAuthError,
+  isSessionRevoked,
   isValidEmail,
   readSession,
+  revokeSession,
   sessionSecret,
 } from './auth.mjs';
 import { handleBackupAdmin } from './backup.mjs';
@@ -22,6 +24,7 @@ import { completeStaleProgress } from './order-tracking.mjs';
 import { handlePromotionsAdmin } from './promotions.mjs';
 import { handleSalesAdmin } from './sales.mjs';
 import { handleNoticeAdmin } from './notice.mjs';
+import { withSecurityHeaders } from './security-headers.mjs';
 import { handleSettingsAdmin, readWelcome } from './settings.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
@@ -29,7 +32,9 @@ import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 async function handleAdmin(request, env, url, origin, ctx) {
   const secret = sessionSecret(env, url);
   const session = await readSession(request, secret);
-  if (!session) return responseJson({ error: 'Sessão inválida ou expirada. Entre novamente.' }, 401, origin);
+  if (!session || await isSessionRevoked(env, session)) {
+    return responseJson({ error: 'Sessão inválida ou expirada. Entre novamente.' }, 401, origin);
+  }
   const linkedAccount = await getLinkedGoogleAdmin(env);
   if (!linkedAccount || session.sub !== linkedAccount.google_sub) {
     return responseJson({ error: 'A conta Google vinculada mudou. Entre novamente.' }, 401, origin);
@@ -37,6 +42,11 @@ async function handleAdmin(request, env, url, origin, ctx) {
 
   if (url.pathname === '/api/admin/session' && request.method === 'GET') {
     return responseJson({ username: 'admin', email: linkedAccount.email }, 200, origin);
+  }
+  // "Sair": encerra esta sessão também no servidor (docs/SEGURANCA.md, S4).
+  if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
+    await revokeSession(env, session);
+    return responseJson({ ok: true }, 200, origin);
   }
 
   for (const handle of [
@@ -71,130 +81,142 @@ export default {
     ctx.waitUntil(runScheduledBackup(env, controller.scheduledTime));
   },
 
+  // Toda resposta sai com os cabeçalhos de segurança (docs/SEGURANCA.md, S2).
   async fetch(request, env, ctx) {
-    const origin = request.headers.get('Origin');
-    if (!allowedOrigin(origin, env)) return responseJson({ error: 'Origem não autorizada.' }, 403, null);
-    if (request.method === 'OPTIONS') {
-      const headers = new Headers();
-      addCorsHeaders(headers, origin);
-      return new Response(null, { status: 204, headers });
-    }
-
-    const url = new URL(request.url);
-    try {
-      if (url.pathname.startsWith('/media/') && request.method === 'GET') {
-        return await imageResponse(request, env, decodeURIComponent(url.pathname.slice('/media/'.length)), origin, ctx);
-      }
-
-      if (url.pathname === '/api/menu' && request.method === 'GET') {
-        return await menuResponse(request, env, url.origin, origin, ctx);
-      }
-
-      if (url.pathname === '/api/coupons/validate' && request.method === 'POST') {
-        return await handleCouponValidate(request, env, origin, url);
-      }
-      if (url.pathname === '/api/orders' && request.method === 'POST') {
-        return await handleCreateOrder(request, env, origin, url);
-      }
-      const unitAgendaMatch = url.pathname.match(/^\/api\/units\/([a-z0-9-]+)\/agenda$/i);
-      if (unitAgendaMatch && request.method === 'GET') {
-        return await handleUnitAgenda(env, url, origin, unitAgendaMatch[1]);
-      }
-      const orderReceiptMatch = url.pathname.match(/^\/api\/order-receipts\/([a-f0-9-]{36})\.pdf$/i);
-      if (orderReceiptMatch && request.method === 'GET') {
-        return await handleOrderReceipt(env, url, origin, orderReceiptMatch[1]);
-      }
-      // Acompanhamento do pedido (página /p/<código>). O código é conferido em handleOrderTracking.
-      const orderTrackingMatch = url.pathname.match(/^\/api\/orders\/by-code\/([^/]{1,40})$/);
-      if (orderTrackingMatch && request.method === 'GET') {
-        return await handleOrderTracking(request, env, url, origin, orderTrackingMatch[1]);
-      }
-
-      if (url.pathname === '/api/auth/google/config' && request.method === 'GET') {
-        if (!env.GOOGLE_CLIENT_ID || !isValidEmail(env.ADMIN_GOOGLE_EMAIL)) {
-          return responseJson({ error: 'O login Google ainda não foi configurado.' }, 503, origin);
-        }
-        // Saudação e nome de quem administra aparecem no cartão de login do painel.
-        return responseJson({ clientId: env.GOOGLE_CLIENT_ID, ...(await readWelcome(env)) }, 200, origin);
-      }
-
-      if (url.pathname === '/api/auth/google' && request.method === 'POST') {
-        return await authenticateGoogle(request, env, origin, url);
-      }
-
-      // Volta do Google ao conectar Drive e Agenda (navegação, sem a sessão do painel; o `state` é assinado).
-      if (url.pathname === '/api/google/callback' && request.method === 'GET') {
-        return await handleGoogleCallback(env, url);
-      }
-
-      if (url.pathname.startsWith('/api/admin/')) return await handleAdmin(request, env, url, origin, ctx);
-      if (url.pathname.startsWith('/api/')) {
-        return responseJson({ error: 'Rota da API não encontrada.' }, 404, origin);
-      }
-
-      if (request.method === 'GET') {
-        if (url.pathname === '/') {
-          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
-          // Caminho sem `.html`: com `.html` o serviço de páginas redireciona e a barra mostraria /pages/stores.
-          return env.ASSETS.fetch(new Request(new URL('/pages/stores', url), request));
-        }
-
-        // Links curtos do pedido: /p/ acompanhar, /a/ aprovar (painel), /r/ PDF.
-        const shortLinkMatch = url.pathname.match(/^\/([par])\/([^/]{1,60})$/);
-        if (shortLinkMatch) {
-          const [, kind, value] = shortLinkMatch;
-          if (kind === 'p') {
-            if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
-            // A página lê o código do endereço e consulta /api/orders/by-code/<código>.
-            const page = await env.ASSETS.fetch(new Request(new URL('/pages/pedido', url), request));
-            if (!page.ok) return page;
-            // Prévia do WhatsApp: a imagem do og:image precisa do endereço completo.
-            const html = (await page.text()).replaceAll('content="/', `content="${url.origin}/`);
-            return new Response(html, { status: page.status, headers: page.headers });
-          }
-          if (kind === 'a') return Response.redirect(await approvalRedirectUrl(env, url, value), 302);
-          const receipt = value.match(/^([0-9A-Za-z]{10})\.([A-Za-z0-9_-]{16})$/);
-          if (!receipt) return responseJson({ error: 'O link do PDF é inválido.' }, 404, origin);
-          return await handleShortReceipt(env, url, origin, receipt[1], receipt[2]);
-        }
-
-        // Central de ajuda (pública): perguntas frequentes e passo a passo do painel.
-        if (url.pathname === '/ajuda') {
-          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
-          return env.ASSETS.fetch(new Request(new URL('/pages/ajuda', url), request));
-        }
-
-        // Política de privacidade (o Google Cloud pede o link na tela de consentimento).
-        if (url.pathname === '/privacidade') {
-          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
-          return env.ASSETS.fetch(new Request(new URL('/pages/privacidade', url), request));
-        }
-
-        const storeMatch = url.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
-        if (storeMatch) {
-          const [, slug] = storeMatch;
-          if (RESERVED_UNIT_SLUGS.has(slug)) {
-            if (env.ASSETS) return await env.ASSETS.fetch(request);
-            return responseJson({ error: 'Rota não encontrada.' }, 404, origin);
-          }
-          if (url.pathname.endsWith('/')) {
-            return Response.redirect(new URL(`/${slug}${url.search}`, url.origin), 301);
-          }
-          const unit = await env.DB.prepare('SELECT id FROM units WHERE slug = ?').bind(slug).first();
-          if (!unit) return await storeNotFound(env, url);
-          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
-          return env.ASSETS.fetch(new Request(new URL('/linktree', url), request));
-        }
-      }
-
-      if (env.ASSETS) return await env.ASSETS.fetch(request);
-      return responseJson({ error: 'Rota não encontrada.' }, 404, origin);
-    } catch (error) {
-      console.error('Cloudflare Worker request failed', error);
-      if (error instanceof GoogleAuthError) {
-        return responseJson({ error: error.message }, error.status, origin);
-      }
-      return responseJson({ error: 'Não foi possível concluir a operação. Tente novamente.' }, 500, origin);
-    }
+    return withSecurityHeaders(await route(request, env, ctx));
   },
 };
+
+async function route(request, env, ctx) {
+  const origin = request.headers.get('Origin');
+  if (!allowedOrigin(origin, env)) return responseJson({ error: 'Origem não autorizada.' }, 403, null);
+  if (request.method === 'OPTIONS') {
+    const headers = new Headers();
+    addCorsHeaders(headers, origin);
+    return new Response(null, { status: 204, headers });
+  }
+
+  const url = new URL(request.url);
+  try {
+    if (url.pathname.startsWith('/media/') && request.method === 'GET') {
+      let key;
+      try {
+        key = decodeURIComponent(url.pathname.slice('/media/'.length));
+      } catch {
+        // `%` malformado: era erro 500 (docs/SEGURANCA.md, B1).
+        return responseJson({ error: 'Imagem não encontrada.' }, 404, origin);
+      }
+      return await imageResponse(request, env, key, origin, ctx);
+    }
+
+    if (url.pathname === '/api/menu' && request.method === 'GET') {
+      return await menuResponse(request, env, url.origin, origin, ctx);
+    }
+
+    if (url.pathname === '/api/coupons/validate' && request.method === 'POST') {
+      return await handleCouponValidate(request, env, origin, url);
+    }
+    if (url.pathname === '/api/orders' && request.method === 'POST') {
+      return await handleCreateOrder(request, env, origin, url);
+    }
+    const unitAgendaMatch = url.pathname.match(/^\/api\/units\/([a-z0-9-]+)\/agenda$/i);
+    if (unitAgendaMatch && request.method === 'GET') {
+      return await handleUnitAgenda(env, url, origin, unitAgendaMatch[1]);
+    }
+    const orderReceiptMatch = url.pathname.match(/^\/api\/order-receipts\/([a-f0-9-]{36})\.pdf$/i);
+    if (orderReceiptMatch && request.method === 'GET') {
+      return await handleOrderReceipt(env, url, origin, orderReceiptMatch[1]);
+    }
+    // Acompanhamento do pedido (página /p/<código>). O código é conferido em handleOrderTracking.
+    const orderTrackingMatch = url.pathname.match(/^\/api\/orders\/by-code\/([^/]{1,40})$/);
+    if (orderTrackingMatch && request.method === 'GET') {
+      return await handleOrderTracking(request, env, url, origin, orderTrackingMatch[1]);
+    }
+
+    if (url.pathname === '/api/auth/google/config' && request.method === 'GET') {
+      if (!env.GOOGLE_CLIENT_ID || !isValidEmail(env.ADMIN_GOOGLE_EMAIL)) {
+        return responseJson({ error: 'O login Google ainda não foi configurado.' }, 503, origin);
+      }
+      // Saudação e nome de quem administra aparecem no cartão de login do painel.
+      return responseJson({ clientId: env.GOOGLE_CLIENT_ID, ...(await readWelcome(env)) }, 200, origin);
+    }
+
+    if (url.pathname === '/api/auth/google' && request.method === 'POST') {
+      return await authenticateGoogle(request, env, origin, url);
+    }
+
+    // Volta do Google ao conectar Drive e Agenda (navegação, sem a sessão do painel; o `state` é assinado).
+    if (url.pathname === '/api/google/callback' && request.method === 'GET') {
+      return await handleGoogleCallback(env, url);
+    }
+
+    if (url.pathname.startsWith('/api/admin/')) return await handleAdmin(request, env, url, origin, ctx);
+    if (url.pathname.startsWith('/api/')) {
+      return responseJson({ error: 'Rota da API não encontrada.' }, 404, origin);
+    }
+
+    if (request.method === 'GET') {
+      if (url.pathname === '/') {
+        if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+        // Caminho sem `.html`: com `.html` o serviço de páginas redireciona e a barra mostraria /pages/stores.
+        return env.ASSETS.fetch(new Request(new URL('/pages/stores', url), request));
+      }
+
+      // Links curtos do pedido: /p/ acompanhar, /a/ aprovar (painel), /r/ PDF.
+      const shortLinkMatch = url.pathname.match(/^\/([par])\/([^/]{1,60})$/);
+      if (shortLinkMatch) {
+        const [, kind, value] = shortLinkMatch;
+        if (kind === 'p') {
+          if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+          // A página lê o código do endereço e consulta /api/orders/by-code/<código>.
+          const page = await env.ASSETS.fetch(new Request(new URL('/pages/pedido', url), request));
+          if (!page.ok) return page;
+          // Prévia do WhatsApp: a imagem do og:image precisa do endereço completo.
+          const html = (await page.text()).replaceAll('content="/', `content="${url.origin}/`);
+          return new Response(html, { status: page.status, headers: page.headers });
+        }
+        if (kind === 'a') return Response.redirect(await approvalRedirectUrl(env, url, value), 302);
+        const receipt = value.match(/^([0-9A-Za-z]{10})\.([A-Za-z0-9_-]{16})$/);
+        if (!receipt) return responseJson({ error: 'O link do PDF é inválido.' }, 404, origin);
+        return await handleShortReceipt(env, url, origin, receipt[1], receipt[2]);
+      }
+
+      // Central de ajuda (pública): perguntas frequentes e passo a passo do painel.
+      if (url.pathname === '/ajuda') {
+        if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+        return env.ASSETS.fetch(new Request(new URL('/pages/ajuda', url), request));
+      }
+
+      // Política de privacidade (o Google Cloud pede o link na tela de consentimento).
+      if (url.pathname === '/privacidade') {
+        if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+        return env.ASSETS.fetch(new Request(new URL('/pages/privacidade', url), request));
+      }
+
+      const storeMatch = url.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
+      if (storeMatch) {
+        const [, slug] = storeMatch;
+        if (RESERVED_UNIT_SLUGS.has(slug)) {
+          if (env.ASSETS) return await env.ASSETS.fetch(request);
+          return responseJson({ error: 'Rota não encontrada.' }, 404, origin);
+        }
+        if (url.pathname.endsWith('/')) {
+          return Response.redirect(new URL(`/${slug}${url.search}`, url.origin), 301);
+        }
+        const unit = await env.DB.prepare('SELECT id FROM units WHERE slug = ?').bind(slug).first();
+        if (!unit) return await storeNotFound(env, url);
+        if (!env.ASSETS) return responseJson({ error: 'O serviço de páginas está indisponível.' }, 503, origin);
+        return env.ASSETS.fetch(new Request(new URL('/linktree', url), request));
+      }
+    }
+
+    if (env.ASSETS) return await env.ASSETS.fetch(request);
+    return responseJson({ error: 'Rota não encontrada.' }, 404, origin);
+  } catch (error) {
+    console.error('Cloudflare Worker request failed', error);
+    if (error instanceof GoogleAuthError) {
+      return responseJson({ error: error.message }, error.status, origin);
+    }
+    return responseJson({ error: 'Não foi possível concluir a operação. Tente novamente.' }, 500, origin);
+  }
+}

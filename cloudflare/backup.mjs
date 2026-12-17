@@ -10,7 +10,9 @@ import {
   readBackupZip,
 } from './backup-archive.mjs';
 import { invalidateMenuCache, validCategoryId } from './catalog.mjs';
-import { addCorsHeaders, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson } from './http.mjs';
+import {
+  addCorsHeaders, IMAGE_SIGNATURES, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson,
+} from './http.mjs';
 import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validLinkOrder, validUnitSlug } from './units.mjs';
@@ -23,13 +25,6 @@ const MAX_BACKUP_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DISCARD_KEYS = 1000;
 const STAGED_IMAGE_KEY = /^products\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(webp|jpg|png)$/;
 const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
-const ascii = (bytes, start, end) => String.fromCharCode(...bytes.subarray(start, end));
-// Assinatura dos primeiros bytes: só aceita foto de verdade com a extensão certa.
-const IMAGE_SIGNATURES = {
-  webp: (bytes) => ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP',
-  png: (bytes) => bytes[0] === 0x89 && ascii(bytes, 1, 4) === 'PNG',
-  jpg: (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8,
-};
 
 // Versão 2 (desde a migration 0012) não traz `categories.shape`, `products.art` nem `products.ifood_url`.
 // Backups da versão 1 continuam aceitos: esses campos são ignorados na restauração.

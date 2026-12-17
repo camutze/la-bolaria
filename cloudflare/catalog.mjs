@@ -1,5 +1,5 @@
 // Cardápio público, categorias, produtos, tamanhos e fotos no R2.
-import { addCorsHeaders, readJson, responseJson, UUID_PATTERN } from './http.mjs';
+import { addCorsHeaders, IMAGE_SIGNATURES, readJson, responseJson, UUID_PATTERN } from './http.mjs';
 import { publicNotice, readNotice } from './notice.mjs';
 import { loadCurrentPromotions, publicPromotion } from './promotions.mjs';
 import { MAX_LEAD_TIME_HOURS, normalizeScheduleConfig, publicScheduleConfig } from './schedule.mjs';
@@ -358,10 +358,17 @@ export async function imageResponse(request, env, key, origin, ctx) {
   }
   const objectKey = `products/${key}`;
   const cache = typeof caches === 'undefined' ? null : caches.default;
+  // O cache guarda a foto sem CORS; o cabeçalho vai a cada resposta, para quem pediu (SEGURANCA.md, S8).
+  const cacheKey = new Request(new URL(request.url).toString());
+  const withCors = (response) => {
+    const headers = new Headers(response.headers);
+    addCorsHeaders(headers, origin);
+    return new Response(response.body, { status: response.status, headers });
+  };
   if (cache) {
     try {
-      const cached = await cache.match(request);
-      if (cached) return cached;
+      const cached = await cache.match(cacheKey);
+      if (cached) return withCors(cached);
     } catch (error) {
       console.warn('Cloudflare cache read failed; serving image from R2.', error);
     }
@@ -375,18 +382,17 @@ export async function imageResponse(request, env, key, origin, ctx) {
     'Cache-Control': 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
   });
-  addCorsHeaders(headers, origin);
   const response = new Response(object.body, { headers });
   if (cache) {
     try {
-      ctx.waitUntil(cache.put(request, response.clone()).catch((error) => {
+      ctx.waitUntil(cache.put(cacheKey, response.clone()).catch((error) => {
         console.warn('Cloudflare cache write failed; image was served from R2.', error);
       }));
     } catch (error) {
       console.warn('Cloudflare cache write failed; image was served from R2.', error);
     }
   }
-  return response;
+  return withCors(response);
 }
 
 /** Rotas administrativas de categorias, produtos e fotos. Retorna null quando a rota não é deste módulo. */
@@ -509,6 +515,10 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     const file = form.get('image');
     if (!(file instanceof File) || file.type !== 'image/webp' || file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
       return responseJson({ error: 'Envie uma imagem convertida para WebP de até 5 MB.' }, 400, origin);
+    }
+    // O tipo vem do navegador: confere os bytes (docs/SEGURANCA.md, S7).
+    if (!IMAGE_SIGNATURES.webp(new Uint8Array(await file.slice(0, 12).arrayBuffer()))) {
+      return responseJson({ error: 'O arquivo enviado não é uma imagem WebP válida.' }, 400, origin);
     }
     const key = `products/${crypto.randomUUID()}.webp`;
     await env.IMAGES.put(key, file.stream(), {

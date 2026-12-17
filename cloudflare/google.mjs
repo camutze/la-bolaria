@@ -87,9 +87,12 @@ export async function createConnectState(sub, secret, now = Date.now()) {
 
 export async function readConnectState(state, secret, now = Date.now()) {
   const [payload, signed, extra] = String(state || '').split('.');
-  if (!payload || !signed || extra) return null;
-  if (signed !== await signState(payload, secret)) return null;
+  if (!payload || !signed || extra || !secret) return null;
   try {
+    // Conferência em tempo constante (docs/SEGURANCA.md, S6).
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+    const valid = await crypto.subtle.verify('HMAC', key, base64UrlDecode(signed), new TextEncoder().encode(`google-connect.${payload}`));
+    if (!valid) return null;
     const data = JSON.parse(new TextDecoder().decode(base64UrlDecode(payload)));
     return typeof data.sub === 'string' && data.exp > now / 1000 ? data : null;
   } catch {

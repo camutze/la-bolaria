@@ -55,10 +55,11 @@ let orderSubmitting = false;
 
 const $ = (sel) => document.querySelector(sel);
 
+/** Texto seguro para HTML, inclusive dentro de atributos (aspas também; ver docs/SEGURANCA.md, S1). */
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text ?? '';
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 function refreshIcons() {

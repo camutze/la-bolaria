@@ -32,6 +32,7 @@ class MockDatabase {
     this.lastBindings = [];
     this.linkedGoogleAdmin = null;
     this.googleConnection = null;
+    this.revokedSessions = [];
   }
 
   prepare(query) {
@@ -233,6 +234,9 @@ class MockDatabase {
           return coupon ? { ...coupon, pending_count: database.pendingCouponCount(coupon.code) } : null;
         }
         if (query.includes('FROM admin_google_account')) return database.linkedGoogleAdmin;
+        if (query.startsWith('SELECT 1 AS revoked FROM revoked_sessions WHERE jti = ?')) {
+          return database.revokedSessions.some((row) => row.jti === values[0]) ? { revoked: 1 } : null;
+        }
         return null;
       },
       async run() {
@@ -485,6 +489,12 @@ class MockDatabase {
           database.orderRateLimits = database.orderRateLimits.filter((attempt) => attempt.attempted_at >= values[0]);
           return { meta: { changes: 1 } };
         }
+        if (query.startsWith('INSERT INTO revoked_sessions')) {
+          if (!database.revokedSessions.some((row) => row.jti === values[0])) {
+            database.revokedSessions.push({ jti: values[0], expires_at: values[1] });
+          }
+          return { meta: { changes: 1 } };
+        }
         if (query.startsWith('INSERT INTO order_rate_limits')) {
           database.orderRateLimits.push({ ip_hash: values[0], attempted_at: values[1] });
           return { meta: { changes: 1 } };
@@ -524,7 +534,7 @@ class MockDatabase {
     this.batchQueries = statements.map((statement) => statement.query);
     // Decisões de pedido e contadores de cupom rodam de verdade, em ordem, como numa transação.
     if (statements.some((statement) => statement.query.startsWith('UPDATE orders SET status =')
-      || statement.query.startsWith('INSERT INTO orders'))) {
+      || statement.query.startsWith('INSERT INTO orders') || statement.query.startsWith('INSERT INTO revoked_sessions'))) {
       const results = [];
       for (const statement of statements) results.push(await statement.run());
       return results;
@@ -1188,6 +1198,7 @@ test('admin approval requires a human-specified delivery fee and stores the appr
   ), env);
 
   assert.equal((await approve(deliveryOrder.id, {})).status, 400);
+  assert.equal((await approve(deliveryOrder.id, { deliveryFeeCents: 50001 })).status, 400, 'B2: teto de R$ 500,00');
   const invalidFee = await approve(deliveryOrder.id, { deliveryFeeCents: -1 });
   assert.equal(invalidFee.status, 400);
   const unsafeTotal = await approve(deliveryOrder.id, { deliveryFeeCents: Number.MAX_SAFE_INTEGER });
@@ -2179,7 +2190,12 @@ test('authenticated image uploads are stored in R2 and return a public URL', asy
   assert.equal(originalImage.status, 400);
   assert.deepEqual(storedKeys, []);
 
-  const response = await uploadImage(new File(['image-bytes'], 'bolo.webp', { type: 'image/webp' }));
+  // S7: o tipo informado não basta; os bytes precisam ser de WebP.
+  const fakeWebp = await uploadImage(new File(['<script>alert(1)</script>'], 'bolo.webp', { type: 'image/webp' }));
+  assert.equal(fakeWebp.status, 400);
+  assert.deepEqual(storedKeys, []);
+  const webpBytes = new Uint8Array([...strToU8('RIFF'), 4, 0, 0, 0, ...strToU8('WEBPVP8 '), 0, 0]);
+  const response = await uploadImage(new File([webpBytes], 'bolo.webp', { type: 'image/webp' }));
   const result = await response.json();
 
   assert.equal(response.status, 201);
@@ -4232,6 +4248,7 @@ test('panel orders: created approved with the same rules, counting coupon and be
   // Entrega pelo painel pede o frete (pode ser 0); retirada não aceita frete.
   assert.equal((await create({ fulfillment: 'delivery', address: 'Rua A, 10' })).status, 400);
   assert.equal((await create({ fulfillment: 'delivery', address: 'Rua A, 10', deliveryFeeCents: -1 })).status, 400);
+  assert.equal((await create({ fulfillment: 'delivery', address: 'Rua A, 10', deliveryFeeCents: 50001 })).status, 400, 'B2: teto de R$ 500,00');
   assert.equal((await create({ deliveryFeeCents: 500 })).status, 400);
   // Mesmas regras do cardápio: produto de outra loja e WhatsApp.
   assert.equal((await create({ items: [{ productId: 'only-2', quantity: 1 }] })).status, 409);
@@ -4454,4 +4471,121 @@ test('the notice migration moves the Hauer opening notice into the panel setting
   assert.deepEqual({ ...notice }, {
     text: '🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar.', enabled: true, until: '2027-01-16', unitId: 'h1',
   });
+});
+
+test('S4/S5: "Sair" revokes the session on the server; sessions without an id or a numeric expiry are refused', async () => {
+  const env = createEnv();
+  const token = await login(env);
+  const session = (bearer) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/session', {
+    headers: { Origin: origin, Authorization: `Bearer ${bearer}` },
+  }), env);
+  assert.equal((await session(token)).status, 200);
+  const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[0].replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))));
+  assert.match(claims.jti, /^[A-Za-z0-9_-]{16,}$/, 'cada sessão tem um identificador aleatório');
+
+  const other = await login(env);
+  const logout = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/logout', {
+    method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}` },
+  }), env);
+  assert.equal(logout.status, 200);
+  assert.equal(env.DB.revokedSessions[0].jti, claims.jti);
+  assert.equal(env.DB.revokedSessions[0].expires_at, claims.exp, 'guardado só até a sessão vencer');
+  assert.equal((await session(token)).status, 401, 'depois de Sair, o mesmo token não entra mais');
+  assert.equal((await session(other)).status, 200, 'as outras sessões continuam');
+
+  // Tokens assinados com o segredo certo, mas sem jti ou com exp que não é número.
+  const { signature } = await import('../cloudflare/auth.mjs');
+  const forge = async (payloadObject) => {
+    const payload = btoa(JSON.stringify(payloadObject)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    const signed = btoa(String.fromCharCode(...await signature(payload, env.SESSION_SECRET))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    return `${payload}.${signed}`;
+  };
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal((await session(await forge({ sub: claims.sub, exp: now + 600 }))).status, 401, 'sessão antiga, sem jti');
+  assert.equal((await session(await forge({ sub: claims.sub, exp: 'nunca', jti: 'abcdefghijklmnop' }))).status, 401, 'exp não numérico');
+  assert.equal((await session(await forge({ sub: claims.sub, jti: 'abcdefghijklmnop' }))).status, 401, 'sem exp');
+  assert.equal((await session(await forge({ sub: claims.sub, exp: now + 600, jti: 'abcdefghijklmnop' }))).status, 200);
+});
+
+test('B1/S8: malformed media path is 404 and cached photos get the CORS header of each requester', async () => {
+  const env = createEnv({
+    ALLOWED_ORIGINS: `${origin},http://localhost:8787`,
+    IMAGES: {
+      async get() { return { httpMetadata: { contentType: 'image/webp' }, body: 'image-bytes' }; },
+      async put() {},
+      async delete() {},
+    },
+  });
+  const malformed = await worker.fetch(new Request('https://api.example.workers.dev/media/%E0%A4%A'), env, { waitUntil() {} });
+  assert.equal(malformed.status, 404);
+
+  const originalCaches = globalThis.caches;
+  const stored = new Map();
+  const writes = [];
+  globalThis.caches = {
+    default: {
+      async match(req) { return stored.get(req.url)?.clone() || null; },
+      async put(req, res) { stored.set(req.url, res.clone()); },
+    },
+  };
+  try {
+    const name = '00000000-0000-4000-8000-000000000001.webp';
+    const fetchImage = (requestOrigin) => worker.fetch(new Request(`https://api.example.workers.dev/media/${name}`, {
+      headers: requestOrigin ? { Origin: requestOrigin } : {},
+    }), env, { waitUntil(promise) { writes.push(promise); } });
+    const first = await fetchImage('http://localhost:8787');
+    await Promise.all(writes);
+    assert.equal(first.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8787');
+    const cachedCopy = stored.get(`https://api.example.workers.dev/media/${name}`);
+    assert.equal(cachedCopy.headers.get('Access-Control-Allow-Origin'), null, 'o cache guarda a foto sem CORS');
+    const second = await fetchImage(origin);
+    assert.equal(second.headers.get('Access-Control-Allow-Origin'), origin);
+    assert.equal(await second.text(), 'image-bytes');
+  } finally {
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
+
+test('S2/S3: security headers on every response, CSP on HTML, _headers in sync and inline scripts hashed', async () => {
+  const { createHash } = await import('node:crypto');
+  const { CONTENT_SECURITY_POLICY, INLINE_SCRIPT_HASHES, headersFile } = await import('../cloudflare/security-headers.mjs');
+  const env = createEnv({
+    ASSETS: { async fetch() { return new Response('<!DOCTYPE html><p>ajuda</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); } },
+  });
+  const page = await worker.fetch(new Request('https://api.example.workers.dev/ajuda'), env, { waitUntil() {} });
+  assert.equal(page.headers.get('Content-Security-Policy'), CONTENT_SECURITY_POLICY);
+  assert.equal(page.headers.get('X-Frame-Options'), 'DENY');
+  const api = await worker.fetch(new Request('https://api.example.workers.dev/api/rota-que-nao-existe'), env, { waitUntil() {} });
+  assert.equal(api.status, 404);
+  assert.equal(api.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(api.headers.get('X-Frame-Options'), 'DENY');
+  assert.equal(api.headers.get('Content-Security-Policy'), null, 'JSON não precisa de CSP');
+
+  // A CSP não libera script embutido qualquer nem eval; impede o painel dentro de iframe.
+  assert.doesNotMatch(CONTENT_SECURITY_POLICY, /script-src[^;]*'unsafe-(inline|eval)'/);
+  assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'none'/);
+  assert.match(CONTENT_SECURITY_POLICY, /object-src 'none'/);
+
+  // As páginas estáticas não passam pelo Worker: o public/_headers precisa ser igual.
+  assert.equal(readFileSync(new URL('../public/_headers', import.meta.url), 'utf8'), headersFile(),
+    'public/_headers desatualizado: gere de novo a partir de cloudflare/security-headers.mjs');
+
+  // Cada <script> embutido precisa estar autorizado pelo hash; nenhum script de outro site, só o login do Google.
+  const pages = [
+    ...readdirSync(new URL('../public/', import.meta.url)).filter((name) => name.endsWith('.html')),
+    ...readdirSync(new URL('../public/pages/', import.meta.url)).filter((name) => name.endsWith('.html')).map((name) => `pages/${name}`),
+  ];
+  const found = [];
+  for (const name of pages) {
+    const html = readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+    for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      const hash = createHash('sha256').update(code).digest('base64');
+      assert.ok(INLINE_SCRIPT_HASHES.includes(hash), `${name}: script embutido sem hash na CSP ('sha256-${hash}')`);
+      found.push(hash);
+    }
+    assert.doesNotMatch(html, /<script[^>]+src="https?:/, `${name}: script de outro site (sirva de public/script/vendor/)`);
+    assert.doesNotMatch(html, / on[a-z]+="/, `${name}: atributo on…= é bloqueado pela CSP`);
+  }
+  assert.deepEqual([...INLINE_SCRIPT_HASHES].sort(), [...new Set(found)].sort(), 'hash sobrando na CSP');
 });

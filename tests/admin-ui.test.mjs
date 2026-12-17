@@ -1268,17 +1268,24 @@ test('selected size keeps its contrast on hover and the home logo links to the o
   assert.doesNotMatch(stores, /aria-label="La Bolaria — página inicial"/);
 });
 
-test('logout clears the admin session and redirects to root', () => {
+test('logout ends the session on the server, clears it and redirects to root', async () => {
   const removed = [];
   const assigned = [];
+  const requests = [];
   let disabledAutoSelect = false;
   const context = loadAdminScripts( {
+    Headers,
+    fetch: async (url, options) => {
+      requests.push([url, options.method, options.headers.get('Authorization')]);
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    },
     localStorage: {
       getItem: () => 'active-token',
       setItem() {},
       removeItem(key) { removed.push(key); },
     },
     window: {
+      LABOLARIA_API_URL: 'https://api.example.test',
       google: { accounts: { id: { disableAutoSelect() { disabledAutoSelect = true; } } } },
       location: { assign(url) { assigned.push(url); } },
     },
@@ -1286,7 +1293,8 @@ test('logout clears the admin session and redirects to root', () => {
   context.setAuthenticated = () => {};
   context.showFeedback = () => {};
 
-  context.logoutAdmin();
+  await context.logoutAdmin();
+  assert.deepEqual(requests, [['https://api.example.test/api/admin/logout', 'POST', 'Bearer active-token']]);
 
   assert.deepEqual(removed, ['labolaria-admin-token']);
   assert.equal(vm.runInContext('adminState.token', context), '');
@@ -3794,4 +3802,23 @@ test('panel notice box: counter and preview, the switch saves at once and turns 
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.match(html, /id="notice-enabled" type="checkbox" role="switch"/);
   assert.match(html, /<textarea name="text" maxlength="120"/);
+});
+
+test('S1: public escapeHtml also escapes quotes, so a product name cannot break out of an attribute', () => {
+  // Como o navegador: textContent → innerHTML escapa & < >, mas não as aspas.
+  const browserLikeElement = () => ({
+    set textContent(value) {
+      this.innerHTML = String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    },
+  });
+  const document = { addEventListener() {}, createElement: browserLikeElement, querySelector: () => null };
+  const evil = 'Bolo "Especial" x\' onerror="alert(1)';
+  for (const file of ['../public/script/cardapio.js', '../public/script/links.js']) {
+    const context = loadScript(file, { document, URLSearchParams, URL, window: { location: { search: '' } } });
+    assert.equal(context.escapeHtml('a"b\'c<d>&'), 'a&quot;b&#39;c&lt;d&gt;&amp;', file);
+  }
+  const context = loadScript('../public/script/cardapio.js', { document, URLSearchParams, window: { location: { search: '' } } });
+  const card = context.cardHtml({ id: 'b1', nome: evil, categoria: 'x', preco: 10, imagem: '/media/a.webp' }, 0);
+  assert.doesNotMatch(card, /" onerror="/, 'o nome não fecha o atributo');
+  assert.match(card, /alt="Bolo &quot;Especial&quot; x&#39; onerror=&quot;alert\(1\)"/);
 });

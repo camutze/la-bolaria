@@ -52,7 +52,15 @@ async function initializeGoogleSignIn() {
   });
 }
 
-function logoutAdmin() {
+/** "Sair": encerra a sessão também no servidor (docs/SEGURANCA.md, S4); sem rede, sai do mesmo jeito. */
+async function logoutAdmin() {
+  if (adminState.token) {
+    try {
+      await adminRequest('/api/admin/logout', { method: 'POST' });
+    } catch (error) {
+      console.warn('Não foi possível encerrar a sessão no servidor.', error);
+    }
+  }
   localStorage.removeItem('labolaria-admin-token');
   adminState.token = '';
   window.google?.accounts?.id?.disableAutoSelect();
@@ -290,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
   });
-  admin$('#logout').addEventListener('click', logoutAdmin);
+  admin$('#logout').addEventListener('click', () => { logoutAdmin(); });
   admin$('#new-product').addEventListener('click', resetProductForm);
   admin$('#product-search').addEventListener('input', (event) => {
     adminState.productQuery = event.target.value;

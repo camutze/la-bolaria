@@ -38,6 +38,8 @@ async function createSession(sub, secret) {
   const payload = base64UrlEncode(JSON.stringify({
     sub,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+    // Identificador aleatório: "Sair" o revoga no servidor (revokeSession).
+    jti: base64UrlEncode(crypto.getRandomValues(new Uint8Array(16))),
   }));
   return `${payload}.${base64UrlEncode(await signature(payload, secret))}`;
 }
@@ -186,6 +188,22 @@ export async function authenticateGoogle(request, env, origin, url) {
   }, 200, origin);
 }
 
+const SESSION_ID = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** Sessão encerrada com "Sair"? */
+export async function isSessionRevoked(env, session) {
+  return Boolean(await env.DB.prepare('SELECT 1 AS revoked FROM revoked_sessions WHERE jti = ?').bind(session.jti).first());
+}
+
+/** Guarda o identificador da sessão até ela vencer; limpa os que já venceram. */
+export async function revokeSession(env, session) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM revoked_sessions WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000)),
+    env.DB.prepare('INSERT INTO revoked_sessions (jti, expires_at) VALUES (?, ?) ON CONFLICT(jti) DO NOTHING')
+      .bind(session.jti, session.exp),
+  ]);
+}
+
 export async function readSession(request, secret) {
   const token = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
   if (!token || !secret) return null;
@@ -208,7 +226,10 @@ export async function readSession(request, secret) {
     );
     if (!valid) return null;
     const session = JSON.parse(new TextDecoder().decode(base64UrlDecode(payload)));
-    if (typeof session.sub !== 'string' || session.exp <= Date.now() / 1000) return null;
+    // Validade numérica e identificador obrigatórios (docs/SEGURANCA.md, S4 e S5): sessões antigas,
+    // sem jti, deixam de valer.
+    if (typeof session.sub !== 'string' || !Number.isSafeInteger(session.exp)
+      || session.exp <= Date.now() / 1000 || !SESSION_ID.test(session.jti)) return null;
     return session;
   } catch {
     return null;

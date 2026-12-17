@@ -150,10 +150,11 @@ function renderIcon(name) {
   return `<i data-lucide="${name}" class="h-6 w-6 md:h-7 md:w-7" aria-hidden="true"></i>`;
 }
 
+/** Texto seguro para HTML, inclusive dentro de atributos (aspas também; ver docs/SEGURANCA.md, S1). */
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text ?? '';
-  return div.innerHTML;
+  return div.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 function createLinkElement(link, index) {

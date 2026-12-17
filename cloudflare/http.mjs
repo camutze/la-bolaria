@@ -75,6 +75,14 @@ export async function readLimitedBody(request, limit) {
   return { bytes };
 }
 
+const ascii = (bytes, start, end) => String.fromCharCode(...bytes.subarray(start, end));
+// Assinatura dos primeiros bytes: só aceita foto de verdade com a extensão certa.
+export const IMAGE_SIGNATURES = {
+  webp: (bytes) => bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP',
+  png: (bytes) => bytes.length >= 4 && bytes[0] === 0x89 && ascii(bytes, 1, 4) === 'PNG',
+  jpg: (bytes) => bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8,
+};
+
 export function isHttpsUrl(value) {
   try { return new URL(value).protocol === 'https:'; } catch { return false; }
 }

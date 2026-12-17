@@ -34,6 +34,7 @@ import {
 } from './order-tracking.mjs';
 import { bestPromotion, freeShippingPromotion, loadCurrentPromotions } from './promotions.mjs';
 import { countSaleStatements, loadSalesReset, uncountSaleStatements } from './sales.mjs';
+import { MAX_DELIVERY_FEE_CENTS } from './units.mjs';
 import {
   addDays,
   availableDays,
@@ -457,7 +458,7 @@ async function prepareOrder(env, body, { panel = false } = {}) {
   } else if (panel && body.fulfillment === 'delivery') {
     // Pelo painel, a loja informa o frete (já vem preenchido com o frete fixo); 0 = grátis.
     if (!Number.isSafeInteger(body.deliveryFeeCents) || body.deliveryFeeCents < 0
-      || !Number.isSafeInteger(catalog.subtotalCents + body.deliveryFeeCents)) {
+      || body.deliveryFeeCents > MAX_DELIVERY_FEE_CENTS) {
       return orderError('Informe o frete em centavos; use 0 para frete grátis.');
     }
     deliveryFeeCents = body.deliveryFeeCents;
@@ -917,7 +918,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
         deliveryFeeCents = current.delivery_fee_cents;
       } else if (current.fulfillment === 'delivery') {
         if (!body || !Number.isSafeInteger(body.deliveryFeeCents) || body.deliveryFeeCents < 0
-          || !Number.isSafeInteger(current.subtotal_cents + body.deliveryFeeCents)) {
+          || body.deliveryFeeCents > MAX_DELIVERY_FEE_CENTS) {
           return responseJson({ error: 'Informe o frete combinado em centavos; use 0 se não houver cobrança.' }, 400, origin);
         }
         deliveryFeeCents = body.deliveryFeeCents;
