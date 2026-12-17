@@ -1,6 +1,6 @@
 # Tarefas e plano · La Bolaria
 
-Backlog e plano de implementação, atualizado em 16/12/2026. Regras, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). O que já foi feito está no `git log`. Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
+Backlog e plano de implementação, atualizado em 17/12/2026. Regras, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). O que já foi feito está no `git log`. Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
 
 **Categorias**
 - **Implementar:** já planejado, sem custo e sem depender de terceiros. Faça na ordem.
@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 16/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0028; a próxima é a 0029).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0029; a próxima é a 0030).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -50,7 +50,7 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 |---|---|---|---|---|
 | 1 | Pix (Itaú) | P a G | — | Depende de decisões do usuário e da API liberada no Itaú (conta PJ). |
 | 2–3 | WhatsApp automático | M | — | Depende da Meta (coexistência, template) e de conferir o preço. |
-| 5 | Motoboys: despacho, itinerário e app | G, em fases | — | Viável e gratuito; faltam as perguntas do item. |
+| 5 | Motoboys: cadastro, despacho, itinerário e APK | G, em fases | — | Em espera: o usuário vai pensar (17/12/2026). Taxa fixa por entrega e APK direto já decididos. |
 | 9 | iFood e 99 | M a G | — | Depende das plataformas (cadastro de desenvolvedor, homologação). |
 | 4, 6–7 | Demais futuros | — | — | Sem pressa; cada um tem perguntas abertas. |
 | 8, 11 | Sonho | G | — | Precisam de conversa antes de virar plano. |
@@ -67,14 +67,16 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ### I11. "Abrir no Google Planilhas" e "Importar do Google Planilhas" (M, sem migration)
 
-**Ideia do usuário (17/12/2026):** ao lado de "Baixar planilha", um botão para abrir no Google Planilhas. **Resposta (17/12/2026): direto no Drive**, usando a conta Google já conectada no painel; o caminho de volta também é direto, sem baixar arquivo. Gratuito.
+**Ideia do usuário (17/12/2026):** ao lado de "Baixar planilha", um botão para abrir no Google Planilhas. **Respostas (17/12/2026):** direto no Drive, usando a conta Google já conectada no painel, e o caminho de volta também é direto, sem baixar arquivo; **guardar as últimas 5** planilhas; **só a conta da loja** abre (sem compartilhar com outros e-mails). Gratuito. É o próximo item (o usuário pôs antes dos motoboys).
 
-**Plano** (as colunas são as do I10, já feito: Venda e uma coluna de estoque por loja)
-1. `POST /api/admin/google/menu-sheet` (corpo: o mesmo .xlsx do "Baixar planilha", até 5 MB): envia ao Drive convertendo em Planilha Google (`mimeType: application/vnd.google-apps.spreadsheet`, upload multipart), na pasta "La Bolaria · Planilhas"; guarda `{fileId, createdAt}` em `admin_settings.menu_sheet`; devolve o link. A planilha anterior vai para a lixeira do Drive (fica só a atual).
-2. Antes de criar uma nova: se a atual foi alterada depois de criada (`modifiedTime`) e não foi importada, o painel avisa e oferece importar antes.
-3. `GET /api/admin/google/menu-sheet` exporta a planilha atual como .xlsx (`files/<id>/export`) e devolve os bytes; o navegador usa a mesma importação de hoje (revisão "de → para" e OK). Escopo `drive.file` já basta (o arquivo é criado pelo site). Erros 401 e 403 do Google voltam como 502, como no resto.
-4. Sem o Google conectado, os dois botões ficam desabilitados com a dica "Conecte o Google em Lojas e backup".
-5. Testes com `fetch` simulado do Drive, AGENTS ("Google Drive e Agenda"), Ajuda e manual.
+**Plano** (as colunas são as do I10: Venda e uma coluna de estoque por loja)
+1. **Criar** (`POST /api/admin/google/menu-sheet`, corpo: o mesmo .xlsx do "Baixar planilha", até 5 MB): o Worker envia ao Drive convertendo em Planilha Google (upload multipart com `mimeType: application/vnd.google-apps.spreadsheet`), na pasta "La Bolaria · Planilhas" (criada pelo site; achada como a de backups, em `drive-backup.mjs`), com o nome `Cardápio AAAA-MM-DD HHhMM` (Brasília). Guarda a lista em `admin_settings.menu_sheet` (`{files: [{id, name, createdAt, importedAt}]}`, a mais nova primeiro) e devolve o link (`webViewLink`), que o painel abre numa aba nova.
+2. **Guardar as últimas 5:** ao criar a 6ª, a mais antiga vai para a lixeira do Drive (`trashed: true`, como a rotação dos backups) e sai da lista. Arquivo que sumiu do Drive (404) só sai da lista.
+3. **Aviso antes de criar:** se a mais nova foi alterada depois de criada (`modifiedTime` > `createdAt` + 1 min) e não foi importada depois disso, o painel pergunta: "A planilha de <data> tem mudanças que não foram importadas. Importar antes?" (Importar / Criar mesmo assim / Cancelar).
+4. **Importar** (`GET /api/admin/google/menu-sheet?id=<id>`, padrão: a mais nova): o Worker exporta como .xlsx (`files/<id>/export`) e devolve os bytes; o navegador usa a mesma importação de hoje (`readXlsx`, `planMenuSheetImport`, revisão "de → para" e OK). Depois de aplicar, `POST …/menu-sheet/imported {id}` grava `importedAt`. Um seletor mostra as 5 (data e "importada" ou "com mudanças"), para importar uma mais antiga se precisar.
+5. **Botões** em "📊 Preços pela planilha": "🟩 Abrir no Google Planilhas" e "📥 Importar do Google". Sem o Google conectado (ou com `token_error`), ficam desabilitados, com a dica "Conecte o Google em Lojas e backup".
+6. **Cuidados:** escopo `drive.file` já basta (os arquivos são criados pelo site; nada muda na tela de consentimento); erros 401 e 403 do Google voltam como 502; no máximo cerca de 6 subrequisições por chamada (token, pasta, upload, lixeira); o Worker só repassa bytes (CPU baixa). **Conferir no teste real** se o Google mantém a lista da coluna Venda (validação de dados) e o fundo amarelo na conversão; se não mantiver, a importação aceita o texto digitado do mesmo jeito.
+7. Testes com `fetch` simulado do Drive (criar, girar a 6ª, 404, exportar, aviso de mudanças), AGENTS ("Google Drive e Agenda" e "Planilha do cardápio"), Ajuda (cena `planilha`) e manual.
 
 ## Futuros
 
@@ -159,6 +161,17 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 
 ### 5. Motoboys: cadastro, despacho em lote, itinerário e aplicativo (G, em fases)
 
+**Em espera (17/12/2026): o usuário pediu para não implementar agora ("preciso pensar mais").** Não comece sem o aval dele.
+
+**Ideias de 17/12/2026** (do `ideias.md`): uma aba para **cadastrar motoboys (nome e telefone)**, que é a fase 1 abaixo; e **outro repositório com um APK** que abre o site, para o motoboy acessar a aba dele, com o sonho de **ver a rota do motoboy** (rastreamento ao vivo).
+
+**Respostas de 17/12/2026**
+- **Taxa:** **valor fixo por entrega**, por motoboy (`couriers.fee_cents`). O fechamento de caixa mostra, por motoboy, quantas entregas e quanto pagar (aba nova na planilha e linha no Resumo). Gravar no pedido o valor da época (`orders.courier_fee_cents`) para uma troca de valor não mudar o passado.
+- **APK:** **instalado direto, sem loja** (arquivo mandado pelo WhatsApp; o celular pede para permitir "fontes desconhecidas"). Gratuito. Fica num repositório separado (por exemplo, `la-bolaria-motoboy`), que só abre `https://<domínio>/pages/motoboy` numa WebView. A tela continua no site (atualiza sem APK novo); um APK novo só é preciso quando a parte nativa mudar.
+- **Rota ao vivo e localização do cliente:** ainda em aberto (perguntas abaixo).
+
+**Rastreamento ao vivo (sonho):** um site ou uma página instalável não manda a localização com a tela apagada; o APK precisa de um **serviço nativo de localização em primeiro plano** (com a notificação fixa "Em entrega", exigida pelo Android), ligado só entre "Saiu para entrega" e a última entrega. Ele envia a posição a cada 30 a 60 s para o Worker (`courier_positions`, só a última de cada motoboy, apagada ao terminar o despacho). Custo: zero (cabe no limite grátis de gravações do D1). O mapa pode usar o OpenStreetMap (Leaflet), gratuito. A política de privacidade passa a citar a localização do motoboy.
+
 **Ideia do usuário (16/12/2026):** cadastrar os motoboys; **despachar vários pedidos para um mesmo motoboy**; ele recebe o **itinerário em ordem, do mais perto ao mais longe**; depois, um **aplicativo de celular com login só dele**. (Junta o antigo "Motoboys: cadastro e entregas" e o "Aplicativo do motoboy".)
 
 **Viabilidade (estudo de 16/12/2026): viável e sem custo**, com uma ressalva: o endereço do cliente hoje é **texto livre**, e para ordenar por distância é preciso transformá-lo em coordenadas (latitude e longitude).
@@ -193,8 +206,11 @@ Cupons, o link que já aplica o cupom e os descontos automáticos já estão no 
 
 **Defina com o usuário**
 - ~~O motoboy é de uma loja ou atende todas?~~ **Vinculado a uma loja** (respondido em 16/12/2026): `couriers.unit_id` obrigatório, e o despacho só junta pedidos da loja dele.
-- Há taxa por entrega para pagar o motoboy (e ela entra no fechamento)?
-- Pode pedir a localização ao cliente no cardápio (opção a)?
+- ~~Há taxa por entrega?~~ **Valor fixo por entrega**, no fechamento (17/12/2026).
+- ~~Como o aplicativo chega ao celular?~~ **APK direto, sem loja**, em outro repositório (17/12/2026).
+- Até onde vai a primeira entrega (só o cadastro; cadastro e despacho; ou também o itinerário)? O usuário vai pensar.
+- Quem vê a rota ao vivo: só a loja, no painel, ou também o cliente no `/p/`? (em aberto)
+- Pode pedir a localização ao cliente no cardápio (opção a)? (em aberto)
 - O ponto (entrada e saída) ainda interessa? Como controle interno ou como registro oficial (com regras trabalhistas)?
 
 ### 6. Fluxo de trabalho com agentes (P, processo; ideia técnica do usuário)
