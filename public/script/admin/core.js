@@ -60,11 +60,11 @@ const MAX_PRODUCT_SIZES = 10;
 const DEFAULT_SIZE_NAMES = ['Baby', 'Médio', 'Grande'];
 
 const UNIT_LINK_FIELDS = [
-  { name: 'whatsapp', label: 'WhatsApp', type: 'tel', icon: 'whatsapp', placeholder: '(41) 98452-5572' },
+  { name: 'whatsapp', label: 'WhatsApp', type: 'tel', icon: 'whatsapp', placeholder: '(41) 90000-0000' },
   { name: 'locationUrl', linkKey: 'location', label: 'Localização', type: 'url', icon: 'google-maps', placeholder: 'Link do Google Maps' },
   { name: 'delivery99Url', linkKey: '99', label: '99', type: 'url', icon: '99', placeholder: 'Link da loja na 99' },
   { name: 'ifoodUrl', linkKey: 'ifood', label: 'iFood', type: 'url', icon: 'ifood', placeholder: 'Link da loja no iFood' },
-  { name: 'yoogaUrl', linkKey: 'yooga', label: 'Yooga', type: 'url', icon: 'yooga', placeholder: 'https://saibamais.yooga.com.br/' },
+  { name: 'yoogaUrl', linkKey: 'yooga', label: 'Yooga', type: 'url', icon: 'yooga', placeholder: 'Link da loja no Yooga' },
   { name: 'instagramUrl', linkKey: 'instagram', label: 'Instagram', type: 'url', icon: 'instagram', placeholder: 'Link do Instagram' },
   { name: 'facebookUrl', linkKey: 'facebook', label: 'Facebook', type: 'url', icon: 'facebook', placeholder: 'Link do Facebook' },
   { name: 'reviewUrl', linkKey: 'review', label: 'Avaliação no Google', type: 'url', icon: 'review', placeholder: 'https://g.page/r/…/review (Perfil da Empresa > Pedir avaliações)' },

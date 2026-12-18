@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="admin-root">
 <head>
   <meta charset="UTF-8" />
   <meta name="referrer" content="no-referrer" />
@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../css/style.css?v=37" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=4" />
+  <link rel="stylesheet" href="../css/style.css?v=38" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=5" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -383,10 +383,10 @@
             <span class="relative h-7 w-12 shrink-0 rounded-full bg-bolaria-forest/25 transition peer-checked:bg-[#25A244] peer-focus-visible:ring-4 peer-focus-visible:ring-bolaria-gold/40 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" aria-hidden="true"></span>
           </label>
         </div>
-        <p id="notice-switch-hint" class="mt-1 text-xs text-bolaria-forest/60">O botão liga e desliga na hora, sem precisar salvar (pode levar até 1 minuto para sumir em todos os aparelhos).</p>
-        <form id="notice-form" class="mt-4 grid gap-3 rounded-2xl bg-bolaria-cream p-4 md:grid-cols-2" novalidate>
+        <p id="notice-switch-hint" class="mt-1 text-xs text-bolaria-forest/60">Ligue para escrever o aviso. O botão liga e desliga na hora, sem precisar salvar (pode levar até 1 minuto para sumir em todos os aparelhos). Desligada, os campos ficam fechados.</p>
+        <form id="notice-form" hidden class="mt-4 grid gap-3 rounded-2xl bg-bolaria-cream p-4 md:grid-cols-2" novalidate>
           <label class="block text-sm font-semibold md:col-span-2">Texto
-            <textarea name="text" maxlength="120" rows="2" placeholder="Ex.: 🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar." class="mt-1 w-full resize-none rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal"></textarea>
+            <textarea name="text" maxlength="120" rows="2" placeholder="Ex.: 🎉 Novidade da semana na loja! Venha conhecer." class="mt-1 w-full resize-none rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal"></textarea>
             <span id="notice-count" class="mt-1 block text-right text-xs font-normal text-bolaria-forest/60" aria-live="polite">0 / 120</span>
           </label>
           <label class="block text-sm font-semibold">Aparece em
@@ -410,7 +410,8 @@
       <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
         <h2 class="font-serif text-2xl font-semibold">Lojas</h2>
         <p class="mt-1 text-sm text-bolaria-forest/70">Crie uma loja e escolha o endereço público. Os produtos continuam compartilhados; os links são próprios de cada loja.</p>
-        <form id="create-unit-form" class="mt-4 grid gap-3 rounded-2xl bg-bolaria-cream p-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
+        <button id="new-unit" type="button" aria-expanded="false" aria-controls="create-unit-form" class="mt-4 rounded-full bg-bolaria-gold px-5 py-2.5 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">➕ Nova loja</button>
+        <form id="create-unit-form" hidden class="mt-4 grid gap-3 rounded-2xl bg-bolaria-cream p-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
           <label class="block text-sm font-semibold">Nome da loja
             <input name="nome" maxlength="80" required placeholder="Ex.: São José" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal" />
           </label>
@@ -420,7 +421,10 @@
               <input name="slug" maxlength="50" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="sao-jose" class="min-w-0 flex-1 px-2.5 py-2.5 font-normal focus:outline-none" />
             </div>
           </label>
-          <button type="submit" class="rounded-full bg-bolaria-gold px-5 py-3 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Criar loja</button>
+          <div class="flex gap-2">
+            <button type="submit" class="rounded-full bg-bolaria-gold px-5 py-3 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Criar loja</button>
+            <button id="cancel-new-unit" type="button" class="rounded-full px-4 py-3 text-sm font-semibold text-bolaria-forest/70 hover:bg-white">Cancelar</button>
+          </div>
           <p class="text-xs text-bolaria-forest/65 md:col-span-3">Link da loja: <span id="store-url-preview" class="font-semibold"></span>. Use letras minúsculas, números e hífens.</p>
         </form>
 
@@ -465,7 +469,8 @@
         <section class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
           <div class="flex items-center justify-between gap-3">
             <h2 class="font-serif text-2xl font-semibold">Produtos</h2>
-            <button id="new-product" type="button" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Adicionar produto</button>
+            <!-- No celular o formulário fica abaixo da lista: atalho até ele (no computador, ele está ao lado). -->
+            <button id="go-product-form" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight lg:hidden">↓ Ir para o formulário</button>
           </div>
           <div class="mt-4 flex flex-col gap-2 sm:flex-row" role="search">
             <label for="product-search" class="sr-only">Pesquisar produtos</label>
@@ -592,10 +597,10 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
-  <script src="../script/admin/core.js?v=27"></script>
+  <script src="../script/admin/core.js?v=28"></script>
   <script src="../script/admin/sheets.js?v=3"></script>
-  <script src="../script/admin/catalog.js?v=12"></script>
-  <script src="../script/admin/units.js?v=18"></script>
+  <script src="../script/admin/catalog.js?v=13"></script>
+  <script src="../script/admin/units.js?v=19"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
@@ -603,6 +608,6 @@
   <script src="../script/admin/google.js?v=3"></script>
   <script src="../script/admin/sales.js?v=2"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=28"></script>
+  <script src="../script/admin/main.js?v=29"></script>
 </body>
 </html>

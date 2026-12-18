@@ -549,6 +549,7 @@ export function scenes({ base, token, info }) {
       async setup(page) {
         await openTab(page, 'lojas');
         await page.evaluate(`(() => {
+          document.querySelector('#new-unit').click();
           const form = document.querySelector('#create-unit-form');
           form.querySelector('[name="nome"]').value = 'São José';
           const slug = form.querySelector('[name="slug"]');
@@ -576,17 +577,27 @@ export function scenes({ base, token, info }) {
         await page.waitFor('[data-unit-form]');
         await showPublicOrigin(page);
         await scrollTo(page, '[data-unit-form]', 120);
+        // O botão do iFood aberto para editar, com Salvar e Cancelar. O recorte passa da
+        // altura da janela: as abas presas no topo apareceriam no meio dele.
+        await page.evaluate(`(() => {
+          document.querySelector('nav[aria-label="Seções do painel"]').style.visibility = 'hidden';
+          const input = document.querySelector('[data-unit-form] [name="ifoodUrl"]');
+          input.focus();
+          input.value = 'https://www.ifood.com.br/delivery/curitiba-pr/la-bolaria-exemplo';
+          input.blur();
+          return true;
+        })()`);
         await page.sleep(300);
       },
       clip: async (page) => {
         const form = await page.rect('[data-unit-form]');
-        const ifood = await page.rect('[data-unit-form] [name="ifoodUrl"]');
-        return { x: form.x - 10, y: form.y - 10, width: form.width + 20, height: ifood.y + ifood.height - form.y + 30 };
+        const row = await page.rect('[data-unit-form] [data-link-key="ifood"]');
+        return { x: form.x - 10, y: form.y - 10, width: form.width + 20, height: row.y + row.height - form.y + 20 };
       },
       pins: [
         { n: 1, selector: '[data-unit-form] [type="submit"]' },
         { n: 2, selector: '[data-unit-form] [name="whatsapp"]' },
-        { n: 3, selector: '[data-unit-form] [data-edit-link="ifoodUrl"]' },
+        { n: 3, selector: '[data-unit-form] [data-link-save]' },
         { n: 4, selector: '[data-unit-form] [data-link-key="ifood"] [data-move-link="up"]' },
       ],
     },

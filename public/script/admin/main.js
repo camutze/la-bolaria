@@ -95,6 +95,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     addCategory(event).catch((error) => showFeedback(error.message, true));
   });
   setupNoticeForm();
+  admin$('#new-unit').addEventListener('click', () => showCreateUnitForm(true));
+  admin$('#cancel-new-unit').addEventListener('click', () => showCreateUnitForm(false));
   admin$('#create-unit-form').addEventListener('submit', (event) => {
     createUnit(event).catch((error) => showFeedback(error.message, true));
   });
@@ -124,6 +126,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   // "toggle" não borbulha: escuta na captura para abrir a agenda de qualquer loja.
+  // Editar um botão do Linktree (I16): o foco num campo de link abre a linha; com outra aberta, não.
+  admin$('#unit-list').addEventListener('focusin', (event) => {
+    if (!event.target.closest?.('[data-link-row]') || !event.target.matches?.('input, select')) return;
+    if (!linkEditFocus(event.target)) {
+      event.target.blur();
+      linkEdit?.row.querySelector('input, select')?.focus({ preventScroll: true });
+    }
+  });
+  // Enter salva e Esc cancela a linha aberta.
+  admin$('#unit-list').addEventListener('keydown', (event) => {
+    if (!linkEdit || !linkEdit.row.contains(event.target)) return;
+    if (event.key === 'Enter' && event.target.matches('input')) {
+      event.preventDefault();
+      saveLinkEdit().catch((error) => showFeedback(error.message, true));
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelLinkEdit();
+    }
+  });
+  // Toque fora da linha aberta: o primeiro avisa, o segundo desfaz. Outra linha não ganha o foco.
+  document.addEventListener('pointerdown', (event) => {
+    const result = linkEditPointer(event.target);
+    if (result === 'armed' && event.target.closest?.('[data-link-row]') && event.target.matches?.('input, select')) {
+      event.preventDefault();
+    }
+    if (result === 'cancelled') showFeedback('Alteração do botão desfeita.');
+  }, true);
   // Botão fixo sem link: a linha avisa que ele fica oculto no Linktree.
   admin$('#unit-list').addEventListener('input', (event) => {
     const note = event.target.closest?.('[data-link-order-item]')?.querySelector('[data-link-hidden-note]');
@@ -175,33 +204,45 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    const button = event.target.closest('[data-edit-link]');
-    if (button) {
-      const form = button.closest('[data-unit-form]');
-      const field = form.elements.namedItem(button.dataset.editLink);
-      field.disabled = false;
-      field.focus();
-      button.textContent = field.value.trim() ? 'Editando botão' : 'Adicionando botão';
+    // Editar um botão do Linktree (I16): "Salvar" e "Cancelar" da linha aberta.
+    if (event.target.closest('[data-link-save]')) {
+      saveLinkEdit().catch((error) => showFeedback(error.message, true));
+      return;
+    }
+    if (event.target.closest('[data-link-cancel]')) {
+      cancelLinkEdit();
       return;
     }
 
     const addButton = event.target.closest('[data-add-custom-link]');
     if (addButton) {
+      if (linkEdit) return; // o clique fora já avisou a linha aberta
       const form = addButton.closest('[data-unit-form]');
       if (form.querySelectorAll('[data-custom-link]').length >= 20) {
         showFeedback('Cada loja pode ter até 20 botões personalizados.', true);
         return;
       }
-      // Entra no fim da caixa "Botões do Linktree"; as setas mudam a posição.
+      // Entra no fim da caixa "Botões do Linktree", já aberto; as setas mudam a posição.
       const list = form.querySelector('[data-link-order]');
       list.insertAdjacentHTML('beforeend', renderCustomLinkRow());
+      startLinkEdit(list.lastElementChild, { isNew: true });
       list.lastElementChild.querySelector('[data-custom-link-title]').focus();
       return;
     }
 
     const removeButton = event.target.closest('[data-remove-custom-link]');
     if (removeButton) {
-      removeButton.closest('[data-custom-link]').remove();
+      const row = removeButton.closest('[data-custom-link]');
+      if (linkEdit?.isNew && linkEdit.row === row) {
+        cancelLinkEdit(); // botão novo, ainda não salvo: só sai
+        return;
+      }
+      const title = row.querySelector('[data-custom-link-title]')?.value.trim() || 'este botão';
+      if (!window.confirm(`Apagar o botão "${title}" do Linktree?`)) return;
+      const form = row.closest('[data-unit-form]');
+      if (linkEdit?.row === row) finishLinkEdit();
+      row.remove();
+      saveUnit({ target: form, preventDefault() {} }).catch((error) => showFeedback(error.message, true));
       return;
     }
 
@@ -313,7 +354,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   admin$('#logout').addEventListener('click', () => { logoutAdmin(); });
-  admin$('#new-product').addEventListener('click', resetProductForm);
+  admin$('#go-product-form').addEventListener('click', () => {
+    admin$('#product-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    admin$('#product-form').elements.namedItem('nome').focus({ preventScroll: true });
+  });
   admin$('#product-search').addEventListener('input', (event) => {
     adminState.productQuery = event.target.value;
     renderProductList();

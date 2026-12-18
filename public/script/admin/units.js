@@ -15,7 +15,7 @@ function renderCustomLinkRow(link = {}, uid = `c${++customLinkUid}`) {
   const selectedIcon = typeof link.icon === 'string' && /^[a-z0-9-]{1,40}$/i.test(link.icon) ? link.icon : 'link';
   const availableIcons = [...new Set([...CUSTOM_LINK_ICONS, selectedIcon])];
   return `
-    <li data-link-order-item data-link-key="custom" data-custom-link data-custom-uid="${uid}" class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+    <li data-link-order-item data-link-key="custom" data-custom-link data-link-row data-custom-uid="${uid}" class="link-row flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5 sm:flex-nowrap">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bolaria-sageLight text-lg" aria-hidden="true">🔗</span>
       <div class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
         <input data-custom-link-title maxlength="60" required value="${escapeAdminHtml(link.title || '')}" placeholder="Nome do botão" aria-label="Nome do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
@@ -24,9 +24,10 @@ function renderCustomLinkRow(link = {}, uid = `c${++customLinkUid}`) {
           <select data-custom-link-icon aria-label="Ícone do botão personalizado" class="min-w-0 flex-1 rounded-lg border border-bolaria-sage/30 px-2 py-2 text-sm">
             ${availableIcons.map((icon) => `<option value="${icon}" ${icon === selectedIcon ? 'selected' : ''}>${icon}</option>`).join('')}
           </select>
-          <button type="button" data-remove-custom-link aria-label="Remover botão personalizado" class="rounded-lg px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">×</button>
+          <button type="button" data-remove-custom-link aria-label="Apagar botão personalizado" class="rounded-lg px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">×</button>
         </div>
       </div>
+      <span data-link-actions class="link-actions"></span>
       ${linkMoveButtons(link.title ? `botão ${link.title}` : 'botão personalizado')}
     </li>
   `;
@@ -39,9 +40,9 @@ function renderUnitLinkField(unit, field) {
   return `
           <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${['99', 'ifood'].includes(field.icon) ? 'overflow-hidden' : 'bg-bolaria-sageLight'} text-bolaria-olive">${UNIT_LINK_ICONS[field.icon]}</span>
           <label class="min-w-0 flex-1 text-xs font-semibold text-bolaria-forest" for="${escapeAdminHtml(unit.id)}-${field.name}">${field.label}${inList ? ` <span data-link-hidden-note ${value ? 'hidden' : ''} class="font-normal text-bolaria-forest/55">· oculto: sem link</span>` : ''}
-            <input id="${escapeAdminHtml(unit.id)}-${field.name}" name="${field.name}" type="${field.type}" ${field.type === 'tel' ? 'inputmode="tel" maxlength="24"' : 'maxlength="500"'} value="${escapeAdminHtml(value)}" placeholder="${field.placeholder}" disabled class="mt-1 w-full min-w-0 rounded-lg border border-bolaria-sage/30 bg-bolaria-cream px-2.5 py-2 text-sm font-normal text-bolaria-oliveDark disabled:opacity-70" />
+            <input id="${escapeAdminHtml(unit.id)}-${field.name}" name="${field.name}" type="${field.type}" ${field.type === 'tel' ? 'inputmode="tel" maxlength="24"' : 'maxlength="500"'} value="${escapeAdminHtml(value)}" placeholder="${field.placeholder}" aria-label="${field.label} da loja ${escapeAdminHtml(unit.nome)} (clique para editar)" class="link-input mt-1 w-full min-w-0 rounded-lg border border-bolaria-sage/30 bg-bolaria-cream px-2.5 py-2 text-sm font-normal text-bolaria-oliveDark" />
           </label>
-          <button type="button" data-edit-link="${field.name}" aria-label="${value ? 'Editar' : 'Adicionar'} botão ${field.label} da unidade ${escapeAdminHtml(unit.nome)}" class="shrink-0 rounded-full px-3 py-2 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">${value ? 'Editar botão' : 'Adicionar botão'}</button>`;
+          <span data-link-actions class="link-actions"></span>`;
 }
 
 /** Linhas da caixa "Botões do Linktree", na ordem salva: fixos, cardápio e personalizados juntos. */
@@ -61,7 +62,7 @@ function unitLinkRows(unit) {
     </li>`;
     }
     return `
-    <li data-link-order-item data-link-key="${escapeAdminHtml(key)}" class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+    <li data-link-order-item data-link-row data-link-key="${escapeAdminHtml(key)}" class="link-row flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5 sm:flex-nowrap">
       ${renderUnitLinkField(unit, field)}
       ${linkMoveButtons(field.label)}
     </li>`;
@@ -74,6 +75,108 @@ function readLinkOrder(form, customRows) {
   return [...form.querySelectorAll('[data-link-order-item]')].map((item) => (item.dataset.linkKey === 'custom'
     ? (indexByUid.has(item.dataset.customUid) ? `custom-${indexByUid.get(item.dataset.customUid)}` : '')
     : item.dataset.linkKey)).filter(Boolean);
+}
+
+/* ---------- Editar um botão do Linktree (I16) ----------
+ * Clicar num campo de link abre a linha em edição, com "Salvar" e "Cancelar" nela. Uma linha por
+ * vez: outra linha não abre (a aberta balança e pede para salvar ou cancelar). Enter salva, Esc
+ * cancela, e dois cliques fora da linha desfazem (o primeiro avisa). "Salvar" grava o cartão
+ * inteiro (saveUnit), como o "Salvar alterações". */
+let linkEdit = null; // { row, form, values: [[campo, valor]], isNew, armed }
+
+function linkRowFields(row) {
+  return [...row.querySelectorAll('input, select')];
+}
+
+function linkActionsHtml(hint = '') {
+  return `<button type="button" data-link-save class="rounded-full bg-bolaria-gold px-3 py-1.5 text-xs font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar</button>
+    <button type="button" data-link-cancel class="rounded-full px-3 py-1.5 text-xs font-bold text-bolaria-forest/70 hover:bg-bolaria-sageLight">Cancelar</button>
+    <span data-link-hint class="link-hint" role="status">${escapeAdminHtml(hint)}</span>`;
+}
+
+/** Abre a linha em edição (guarda os valores para o "Cancelar"). */
+function startLinkEdit(row, { isNew = false } = {}) {
+  linkEdit = {
+    row,
+    form: row.closest('[data-unit-form]'),
+    values: linkRowFields(row).map((field) => [field, field.value]),
+    isNew,
+    armed: false,
+  };
+  row.classList.add('link-row--editing');
+  const actions = row.querySelector('[data-link-actions]');
+  if (actions) actions.innerHTML = linkActionsHtml();
+}
+
+function finishLinkEdit() {
+  if (!linkEdit) return;
+  linkEdit.row.classList.remove('link-row--editing', 'link-row--nudge');
+  const actions = linkEdit.row.querySelector('[data-link-actions]');
+  if (actions) actions.innerHTML = '';
+  linkEdit = null;
+}
+
+/** "Cancelar", Esc ou o segundo clique fora: volta o que era (linha nova sai). */
+function cancelLinkEdit() {
+  if (!linkEdit) return;
+  const { row, values, isNew } = linkEdit;
+  finishLinkEdit();
+  if (isNew) {
+    row.remove();
+    return;
+  }
+  for (const [field, value] of values) field.value = value;
+  const note = row.querySelector('[data-link-hidden-note]');
+  const input = row.querySelector('input');
+  if (note && input) note.hidden = Boolean(input.value.trim());
+}
+
+/** A linha aberta balança e mostra o aviso (outra linha clicada, ou o primeiro clique fora). */
+function nudgeLinkEdit(message) {
+  if (!linkEdit) return;
+  const { row } = linkEdit;
+  row.classList.remove('link-row--nudge');
+  void row.offsetWidth; // reinicia a animação
+  row.classList.add('link-row--nudge');
+  const hint = row.querySelector('[data-link-hint]');
+  if (hint) hint.textContent = message;
+}
+
+/** Algo foi tocado: dentro da linha aberta não faz nada; fora, o 1º clique avisa e o 2º desfaz. */
+function linkEditPointer(target) {
+  if (!linkEdit) return 'idle';
+  if (linkEdit.row.contains(target)) {
+    linkEdit.armed = false;
+    return 'inside';
+  }
+  if (linkEdit.armed) {
+    cancelLinkEdit();
+    return 'cancelled';
+  }
+  linkEdit.armed = true;
+  nudgeLinkEdit(target.closest?.('[data-link-row]') ? 'Salve ou cancele este botão primeiro.' : 'Clique fora de novo para desfazer.');
+  return 'armed';
+}
+
+/** Um campo de link ganhou o foco: abre a linha, ou recusa se outra está aberta. */
+function linkEditFocus(field) {
+  const row = field.closest?.('[data-link-row]');
+  if (!row) return true;
+  if (!linkEdit) {
+    startLinkEdit(row);
+    return true;
+  }
+  if (linkEdit.row === row) return true;
+  nudgeLinkEdit('Salve ou cancele este botão primeiro.');
+  return false;
+}
+
+/** "Salvar" da linha: grava o cartão inteiro. Com erro, a linha continua aberta. */
+async function saveLinkEdit() {
+  if (!linkEdit) return;
+  const { form } = linkEdit;
+  await saveUnit({ target: form, preventDefault() {} });
+  finishLinkEdit();
 }
 
 /** Endereço do cardápio público de uma loja (o cardápio precisa de `?unidade=<id>`). */
@@ -92,6 +195,7 @@ function renderPublicMenuLinks() {
 }
 
 function renderUnitList() {
+  linkEdit = null; // as linhas são desenhadas de novo
   renderPublicMenuLinks();
   renderStoreToday();
   admin$('#unit-list').innerHTML = adminState.units.map((unit) => { return `
@@ -107,7 +211,7 @@ function renderUnitList() {
         <button type="submit" class="shrink-0 rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar alterações</button>
       </div>
       <div class="mt-3 space-y-3">
-        <div class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+        <div data-link-row class="link-row flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5 sm:flex-nowrap">
           ${renderUnitLinkField(unit, UNIT_LINK_FIELDS.find((field) => field.name === 'whatsapp'))}
         </div>
         <section class="rounded-xl border border-bolaria-sage/25 p-3">
@@ -115,7 +219,7 @@ function renderUnitList() {
             <h4 class="text-sm font-semibold">Botões do Linktree</h4>
             <button type="button" data-add-custom-link class="rounded-full px-3 py-2 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">+ Botão personalizado</button>
           </div>
-          <p class="mt-1 text-xs text-bolaria-forest/65">Na ordem em que o cliente vê. Use ↑ e ↓ para mudar a posição e clique em "Salvar alterações". Botão sem link fica oculto para o cliente, mas guarda o lugar dele. Até 20 botões personalizados; o link precisa começar com https://.</p>
+          <p class="mt-1 text-xs text-bolaria-forest/65">Na ordem em que o cliente vê. <b>Clique num link para editar</b> e salve na própria linha. Use ↑ e ↓ para mudar a posição e clique em "Salvar alterações". Botão sem link fica oculto para o cliente, mas guarda o lugar dele. Até 20 botões personalizados; o link precisa começar com https://.</p>
           <ol data-link-order class="mt-3 space-y-2">${unitLinkRows(unit)}</ol>
         </section>
         <section class="rounded-xl border border-bolaria-sage/25 p-3">
@@ -423,6 +527,8 @@ function updateNoticeForm(form = admin$('#notice-form')) {
   admin$('#notice-count').textContent = `${text.length} / ${NOTICE_MAX_LENGTH}`;
   admin$('#notice-preview').textContent = text.trim() || 'Escreva o aviso acima para ver a prévia.';
   admin$('#notice-enabled-label').textContent = admin$('#notice-enabled').checked ? 'Ligada' : 'Desligada';
+  // Desligada, a caixa fecha os campos (I16): só o título e o botão deslizante.
+  form.hidden = !admin$('#notice-enabled').checked;
 }
 
 function renderNoticeForm(notice, form = admin$('#notice-form')) {
@@ -475,8 +581,17 @@ function setupNoticeForm() {
     event.preventDefault();
     saveNotice().catch(fail);
   });
-  admin$('#notice-enabled').addEventListener('change', () => {
+  admin$('#notice-enabled').addEventListener('change', (event) => {
     updateNoticeForm(form);
+    const on = event.currentTarget.checked;
+    // Ligar sem texto: abre os campos para escrever; o "Salvar" grava a faixa ligada.
+    if (on && noticeFormValues(form).text.length < 2) {
+      form.elements.namedItem('text').focus();
+      showFeedback('Escreva o aviso e clique em Salvar para ligar a faixa.');
+      return;
+    }
+    // Desligar o que nunca foi salvo ligado: só fecha.
+    if (!on && !adminState.notice?.enabled) return;
     saveNotice({ fromSwitch: true }).catch(fail);
   });
   updateNoticeForm(form);
@@ -499,6 +614,23 @@ function updateStoreUrlPreview() {
   admin$('#store-url-preview').textContent = `${window.location.origin}/${slug || 'nome-da-loja'}`;
 }
 
+/** "➕ Nova loja": o formulário de criar loja só aparece no clique (e some ao criar ou cancelar). */
+function showCreateUnitForm(open) {
+  const form = admin$('#create-unit-form');
+  const button = admin$('#new-unit');
+  if (!form || !button) return;
+  form.hidden = !open;
+  button.hidden = open;
+  button.setAttribute('aria-expanded', String(open));
+  if (open) {
+    form.elements.namedItem('nome').focus();
+  } else {
+    form.reset();
+    form.elements.namedItem('slug').dataset.customized = '';
+    updateStoreUrlPreview();
+  }
+}
+
 async function createUnit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -509,9 +641,7 @@ async function createUnit(event) {
       slug: adminFormValue(form, 'slug').trim(),
     }),
   });
-  form.reset();
-  form.elements.namedItem('slug').dataset.customized = '';
-  updateStoreUrlPreview();
+  showCreateUnitForm(false);
   await refreshMenu();
   showFeedback(`Loja criada: ${window.location.origin}/${result.slug}`);
 }

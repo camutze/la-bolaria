@@ -516,7 +516,7 @@ function resetProductForm() {
   renderSizeRows();
   setProductUnitsMode(null);
   updateLeadTimeField();
-  admin$('#new-product').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  admin$('#product-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function editProduct(product, { scroll = true } = {}) {

@@ -1147,6 +1147,18 @@ html:has(.product-detail[open]) { overflow: hidden; }
 .stock-out { border-radius: 999px; background: #8a3414; padding: 0.1rem 0.5rem; font-size: 0.68rem; font-weight: 800; color: #fff; }
 .stock-flag { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 .stock-flag:has(input:disabled) { opacity: 0.5; }
+/* Editar um botão do Linktree (I16): a linha aberta ganha borda dourada; o aviso balança. */
+.link-row { transition: box-shadow 0.15s ease; }
+.link-row--editing { box-shadow: 0 0 0 2px #e3b45a, 0 8px 20px -14px rgb(59 75 38 / 0.5); }
+.link-row--editing .link-input { background: #fff; border-color: #e3b45a; }
+.link-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.link-actions:empty { display: none; }
+.link-hint { flex-basis: 100%; font-size: 0.72rem; font-weight: 700; color: #8a3414; }
+.link-hint:empty { display: none; }
+.link-row--nudge { animation: link-nudge 0.35s ease; }
+@keyframes link-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@media (prefers-reduced-motion: reduce) { .link-row--nudge { animation: none; } }
+
 /* Botões − e + do estoque (I14): 44 px de toque no celular. */
 .stock-step { display: inline-flex; height: 1.9rem; width: 1.9rem; align-items: center; justify-content: center; border-radius: 999px; background: #fff; font-size: 1.05rem; font-weight: 800; line-height: 1; color: #3b4b26; box-shadow: 0 0 0 1px rgb(104 128 72 / 0.35); }
 .stock-step:hover { background: #e8eedf; }
@@ -1576,4 +1588,10 @@ fieldset:disabled .google-day span { cursor: not-allowed; opacity: 0.5; }
   .menu-card .menu-card__buy [data-action] > [role="group"] { justify-content: space-between; }
   /* Na foto pequena, o "Expandir" fica só com o ícone. */
   .menu-card .product-expand span { display: none; }
+}
+
+/* Painel no computador (I16): letras maiores. O Tailwind é todo em rem, então letras, espaços e
+   botões crescem juntos e o estilo fica igual. Só o painel (<html class="admin-root">). */
+@media (min-width: 1024px) {
+  html.admin-root { font-size: 112.5%; }
 }

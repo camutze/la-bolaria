@@ -1064,6 +1064,118 @@ test('I15: "Fechar a loja hoje" in the store card and in the orders tab: states,
   assert.ok(slots.every((slot) => /Fechar a loja hoje/.test(slot.innerHTML)));
 });
 
+test('I16: editing a Linktree button opens one row at a time, Esc/Cancelar undo, two clicks outside undo, Salvar saves the card', async () => {
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' }, confirm: () => true },
+    document: {
+      addEventListener() {},
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); } }),
+    },
+  });
+  const form = { id: 'form' };
+  const makeRow = (name, value) => {
+    const input = { value, matches: () => true };
+    const note = { hidden: Boolean(value) };
+    const actions = { innerHTML: '' };
+    const hint = { textContent: '' };
+    const classes = new Set();
+    const row = {
+      name, input, actions, hint, note, removed: false, offsetWidth: 1,
+      classList: { add: (...names) => names.forEach((n) => classes.add(n)), remove: (...names) => names.forEach((n) => classes.delete(n)), has: (n) => classes.has(n) },
+      querySelectorAll: () => [input],
+      querySelector: (selector) => ({ '[data-link-actions]': actions, '[data-link-hint]': hint, '[data-link-hidden-note]': note, input })[selector],
+      closest: (selector) => (selector === '[data-unit-form]' ? form : null),
+      contains: (node) => node === row || node === input,
+      remove() { row.removed = true; },
+    };
+    input.closest = (selector) => (selector === '[data-link-row]' ? row : null);
+    return row;
+  };
+  const ifood = makeRow('ifood', 'https://ifood.test');
+  const insta = makeRow('instagram', '');
+  const outside = { closest: () => null };
+
+  // O foco no campo abre a linha, com Salvar e Cancelar.
+  assert.equal(context.linkEditFocus(ifood.input), true);
+  assert.ok(ifood.classList.has('link-row--editing'));
+  assert.match(ifood.actions.innerHTML, /data-link-save[\s\S]*Salvar[\s\S]*data-link-cancel[\s\S]*Cancelar/);
+  // Outra linha não abre: a aberta balança e avisa.
+  assert.equal(context.linkEditFocus(insta.input), false);
+  assert.ok(!insta.classList.has('link-row--editing'));
+  assert.ok(ifood.classList.has('link-row--nudge'));
+  assert.equal(ifood.hint.textContent, 'Salve ou cancele este botão primeiro.');
+
+  // Cancelar volta o valor antigo.
+  ifood.input.value = 'https://errado.test';
+  context.cancelLinkEdit();
+  assert.equal(ifood.input.value, 'https://ifood.test');
+  assert.ok(!ifood.classList.has('link-row--editing'));
+  assert.equal(ifood.actions.innerHTML, '');
+
+  // Dois cliques fora: o primeiro avisa, o segundo desfaz. Clique dentro zera a contagem.
+  context.linkEditFocus(insta.input);
+  insta.input.value = 'https://instagram.com/loja';
+  assert.equal(context.linkEditPointer(outside), 'armed');
+  assert.equal(insta.hint.textContent, 'Clique fora de novo para desfazer.');
+  assert.equal(context.linkEditPointer(insta.input), 'inside');
+  assert.equal(context.linkEditPointer(outside), 'armed');
+  assert.equal(context.linkEditPointer(outside), 'cancelled');
+  assert.equal(insta.input.value, '');
+  assert.equal(insta.note.hidden, false, 'sem link: "oculto" de novo');
+  assert.equal(context.linkEditPointer(outside), 'idle');
+
+  // Botão personalizado novo: cancelar tira a linha.
+  const fresh = makeRow('custom', '');
+  context.startLinkEdit(fresh, { isNew: true });
+  context.cancelLinkEdit();
+  assert.equal(fresh.removed, true);
+
+  // Salvar grava o cartão inteiro; com erro, a linha continua aberta.
+  const saved = [];
+  context.saveUnit = async (event) => {
+    saved.push(event.target);
+    if (saved.length === 1) throw new Error('Preencha o nome e o link de cada botão personalizado.');
+  };
+  context.linkEditFocus(ifood.input);
+  await assert.rejects(context.saveLinkEdit(), /Preencha o nome/);
+  assert.ok(ifood.classList.has('link-row--editing'), 'com erro, continua aberta');
+  await context.saveLinkEdit();
+  assert.deepEqual(saved, [form, form]);
+  assert.ok(!ifood.classList.has('link-row--editing'));
+});
+
+test('I16: "Nova loja" opens the form only on click, the notice fields close when it is off, and the panel has no real example data', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  const core = readFileSync(new URL('../public/script/admin/core.js', import.meta.url), 'utf8');
+  assert.match(html, /<button id="new-unit"[^>]*>➕ Nova loja<\/button>\s*<form id="create-unit-form" hidden/);
+  assert.match(html, /id="cancel-new-unit"/);
+  assert.match(html, /<form id="notice-form" hidden/);
+  assert.doesNotMatch(html, /id="new-product"|Adicionar produto/, '"Adicionar produto" saiu (I16)');
+  assert.match(html, /id="go-product-form"[^>]*lg:hidden[^>]*>↓ Ir para o formulário/);
+  assert.match(html, /<html lang="pt-BR" class="admin-root">/);
+  assert.match(readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8'), /@media \(min-width: 1024px\) \{\s*html\.admin-root \{ font-size: 112\.5%; \}/);
+  for (const real of ['98452-5572', 'saibamais.yooga.com.br', 'Inauguração da La Bolaria Hauer']) {
+    assert.ok(!html.includes(real) && !core.includes(real), `sem dado real nos exemplos: ${real}`);
+  }
+
+  // Formulário da loja: abre, foca o nome; fechar limpa.
+  const fields = { nome: { value: 'X', focused: false, focus() { this.focused = true; } }, slug: { value: 'x', dataset: { customized: '1' } } };
+  const createForm = { hidden: true, elements: { namedItem: (name) => fields[name] }, reset() { fields.nome.value = ''; fields.slug.value = ''; } };
+  const newUnit = { hidden: false, attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };
+  const preview = { textContent: '' };
+  const context = loadAdminScripts({
+    window: { location: { origin: 'https://admin.example.test' } },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => ({ '#create-unit-form': createForm, '#new-unit': newUnit, '#store-url-preview': preview, '#store-url-origin': preview })[selector] ?? null,
+    },
+  });
+  context.showCreateUnitForm(true);
+  assert.deepEqual([createForm.hidden, newUnit.hidden, newUnit.attrs['aria-expanded'], fields.nome.focused], [false, true, 'true', true]);
+  context.showCreateUnitForm(false);
+  assert.deepEqual([createForm.hidden, newUnit.hidden, fields.nome.value, fields.slug.dataset.customized], [true, false, '', '']);
+});
+
 test('Linktree keeps its first actions visible on a compact mobile screen', () => {
   const html = readFileSync(new URL('../public/linktree.html', import.meta.url), 'utf8');
 
@@ -4006,6 +4118,32 @@ test('panel notice box: counter and preview, the switch saves at once and turns 
   nodes['#notice-enabled'].checked = false;
   await assert.rejects(context.saveNotice({ fromSwitch: true }), /fora do ar/);
   assert.equal(nodes['#notice-enabled'].checked, true);
+
+  // I16: desligada, os campos ficam fechados; ligada, abertos.
+  assert.equal(nodes['#notice-form'].hidden, false, 'voltou para ligada: campos abertos');
+  nodes['#notice-enabled'].checked = false;
+  context.updateNoticeForm();
+  assert.equal(nodes['#notice-form'].hidden, true);
+
+  // O botão deslizante: ligar sem texto só abre os campos e pede o texto; desligar o que não foi salvo só fecha.
+  const handlers = {};
+  nodes['#notice-form'].addEventListener = (type, fn) => { handlers[`form:${type}`] = fn; };
+  nodes['#notice-enabled'].addEventListener = (type, fn) => { handlers[`switch:${type}`] = fn; };
+  fields.text.focus = () => { fields.text.focused = true; };
+  context.setupNoticeForm();
+  vm.runInContext('adminState.notice = { text: "", enabled: false }', context);
+  fields.text.value = '';
+  const count = requests.length;
+  nodes['#notice-enabled'].checked = true;
+  handlers['switch:change']({ currentTarget: nodes['#notice-enabled'] });
+  assert.equal(nodes['#notice-form'].hidden, false);
+  assert.equal(fields.text.focused, true);
+  assert.match(feedback.at(-1).message, /Escreva o aviso e clique em Salvar/);
+  assert.equal(nodes['#notice-enabled'].checked, true, 'fica ligado, esperando o Salvar');
+  nodes['#notice-enabled'].checked = false;
+  handlers['switch:change']({ currentTarget: nodes['#notice-enabled'] });
+  assert.equal(nodes['#notice-form'].hidden, true);
+  assert.equal(requests.length, count, 'nada foi enviado');
 
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.match(html, /id="notice-enabled" type="checkbox" role="switch"/);
