@@ -163,9 +163,11 @@ export function scenes({ base, token, info }) {
       pad: 10,
       pins: [
         { n: 1, selector: `${row(orders.pendingDelivery)} [data-delivery-fee]` },
-        { n: 2, selector: `${row(orders.pendingDelivery)} [data-order-action="approve"]:not([data-free-delivery])` },
-        { n: 3, selector: `${row(orders.pendingDelivery)} [data-free-delivery]` },
-        { n: 4, selector: `${row(orders.pendingDelivery)} [data-order-action="reject"]` },
+        { n: 2, selector: `${row(orders.pendingDelivery)} [data-notify]:not([data-free-delivery])` },
+        { n: 3, selector: `${row(orders.pendingDelivery)} [data-order-action="approve"]:not([data-notify])` },
+        { n: 4, selector: `${row(orders.pendingDelivery)} [data-free-delivery]` },
+        { n: 5, selector: `${row(orders.pendingDelivery)} [data-reject-reason]` },
+        { n: 6, selector: `${row(orders.pendingDelivery)} [data-order-action="reject"]:not([data-reject-reason])` },
       ],
     },
     {
@@ -177,7 +179,8 @@ export function scenes({ base, token, info }) {
         await page.evaluate(`(() => {
           const card = document.querySelector('${row(orders.pendingDelivery)}');
           card.querySelector('[data-delivery-fee]').value = '8.00';
-          card.querySelector('[data-order-action="approve"]:not([data-free-delivery])').click();
+          // "Só aprovar": a captura não abre a aba do WhatsApp.
+          card.querySelector('[data-order-action="approve"]:not([data-notify])').click();
           return true;
         })()`);
         await page.waitFor(`[data-order-details="${orders.pendingDelivery.id}"]`);

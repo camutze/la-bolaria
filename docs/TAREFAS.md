@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0034`. **Próximo item:** `I25`. **Próxima versão do backup:** `15`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0035`. **Próximo item:** `I25`. **Próxima versão do backup:** `16`.
 
 ---
 
@@ -20,6 +20,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 - [ ] **Estoque (I13/I14, migration 0031):** todos os itens estão controlados e "Esgotado" até lançar quantidade. Conferir lançamento (`Enter`, `−`/`+`), limite no cardápio, baixa na aprovação (inclusive encomenda — confirmar regra com a loja), devolução no cancelamento, "Sem controle", "Somente agendado", "Desativado", "Todos os tamanhos" e "Só os esgotados".
 - [ ] **Fechar a loja hoje (I15), Painel (I16) e Fim do cardápio no PC (I17):** conferir fechar/reabrir hoje e reabertura automática no dia seguinte; edição linha a linha do Linktree, "➕ Nova loja", faixa de aviso desligada e letra maior no PC; rodapé do cardápio em tela 1366×768.
 - [ ] **Pedido sem WhatsApp (I23):** no PC da loja, conferir o sinal sonoro e o título piscando com o painel em segundo plano por mais de 5 min (o navegador pode espaçar a consulta para 1 por minuto); cliente no celular indo para `/p/` com "⏳ Esperando aprovação da loja"; recusa com motivo aparecendo no `/p/`.
+- [ ] **Ticket médio e botões do pedido (18/12, migration 0034):** aprovar um pedido real e conferir o número "Ticket médio" e o gráfico na aba Vendas (só conta aprovados a partir de 18/12); no PC da loja, "✅ Aceitar e avisar cliente" abre o WhatsApp com a mensagem (se o navegador bloquear a aba, liberar pop-ups para `la.bolaria.workers.dev`) e "📵 Cliente não encontrado" mostra o motivo no `/p/`.
 - [ ] **Uso real geral:** (cardápio no celular confirmado em 18/12) tela de descanso `#standby` com os pedidos em letra grande (I22) em PC antigo e filtro "Mostrar" do Histórico; cupons, link `&cupom=` e descontos automáticos. *(Fotos e descrições são responsabilidade da loja.)*
 
 ---
@@ -35,7 +36,7 @@ Nada planejado agora. Próximo passo: escolher um item de **Futuros** com o usu�
 ## Futuros
 
 ### 10. Histórico de pedidos depois do fechamento (P a M, opcional)
-- Tabela `daily_order_stats` (por dia e loja) para manter Entrega vs. Retirada, forma de pagamento e ticket médio real depois que o fechamento apaga `orders`, alimentando novos gráficos na aba Vendas.
+- O ticket médio já tem a tabela `sales_orders` (0034). Falta guardar Entrega vs. Retirada e forma de pagamento por dia e loja (colunas novas em `sales_orders`) depois que o fechamento apaga `orders`, alimentando novos gráficos na aba Vendas.
 
 ### 2. Integração com o WhatsApp Business: só a confirmação do pedido (M, gratuita dentro da janela de 24 h)
 - **Escopo (16/12/2026):** só a confirmação (aprovação) ao cliente, enquanto gratuita (template de utilidade dentro da janela de 24 h aberta pela mensagem do cliente; fora dela, volta ao envio manual). *Atenção:* desde o I23 (18/12/2026) o cliente não manda mais mensagem pelo WhatsApp ao enviar o pedido; conferir se a janela de 24 h ainda se aplica ou se cada disparo passaria a ser cobrado pela Meta antes de avançar.

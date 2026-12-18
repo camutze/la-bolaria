@@ -48,6 +48,7 @@ class MockDatabase {
     this.variants = [];
     this.productUnits = [];
     this.productSales = [];
+    this.salesOrders = [];
     this.productStock = [];
     this.orders = [];
     this.orderRateLimits = [];
@@ -102,6 +103,20 @@ class MockDatabase {
           const [unitId, ...ids] = values;
           return { results: database.productUnits.filter((row) => row.unit_id === unitId && (!ids.length || ids.includes(row.product_id))) };
         }
+        if (query.includes('FROM sales_orders WHERE sale_date >= ?')) {
+          const [from, to, unitId] = values;
+          const field = query.endsWith('sale_date') ? 'sale_date' : 'unit_id';
+          const groups = new Map();
+          for (const row of database.salesOrders) {
+            if (row.sale_date < from || row.sale_date > to || (unitId && row.unit_id !== unitId)) continue;
+            const group = groups.get(row[field]) || { [field]: row[field], orders: 0, revenue_cents: 0 };
+            group.orders += row.orders;
+            group.revenue_cents += row.revenue_cents;
+            groups.set(row[field], group);
+          }
+          return { results: [...groups.values()] };
+        }
+        if (query.includes('FROM sales_orders')) return { results: [...database.salesOrders] };
         if (query.includes('FROM product_sales WHERE sale_date >= ?') && /GROUP BY (sale_date|unit_id)$/.test(query)) {
           const [from, to, unitId] = values;
           const field = query.endsWith('sale_date') ? 'sale_date' : 'unit_id';
@@ -387,6 +402,30 @@ class MockDatabase {
           const before = database.productStock.length;
           database.productStock = database.productStock.filter((item) => !(item.unit_id === unit_id && item.product_id === product_id && item.variant_id === variant_id));
           return { meta: { changes: before - database.productStock.length } };
+        }
+        // Ticket médio: um pedido a mais (ou a menos) no dia e na loja, só se o pedido bate.
+        if (query.startsWith('INSERT INTO sales_orders (sale_date, unit_id, orders, revenue_cents)\n')) {
+          const [sale_date, unit_id, revenue_cents, orderId, at] = values;
+          const order = database.orders.find((item) => item.id === orderId);
+          if (!order || order.status !== 'approved' || order.status_updated_at !== at) return { meta: { changes: 0 } };
+          const row = database.salesOrders.find((item) => item.sale_date === sale_date && item.unit_id === unit_id);
+          if (row) {
+            row.orders += 1;
+            row.revenue_cents += revenue_cents;
+          } else {
+            database.salesOrders.push({ sale_date, unit_id, orders: 1, revenue_cents });
+          }
+          return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('UPDATE sales_orders')) {
+          const [revenue, sale_date, unit_id, orderId, at] = values;
+          const order = database.orders.find((item) => item.id === orderId);
+          if (!order || order.status !== 'cancelled' || order.status_updated_at !== at) return { meta: { changes: 0 } };
+          const row = database.salesOrders.find((item) => item.sale_date === sale_date && item.unit_id === unit_id && item.orders > 0);
+          if (!row) return { meta: { changes: 0 } };
+          row.orders -= 1;
+          row.revenue_cents = Math.max(row.revenue_cents - revenue, 0);
+          return { meta: { changes: 1 } };
         }
         // Mais vendidos: soma na aprovação e desconta no cancelamento, só se o pedido bate.
         if (query.startsWith('INSERT INTO product_sales')) {
@@ -704,6 +743,7 @@ class MockDatabase {
         if (product) product.all_units = values[0];
       }
       if (query === 'DELETE FROM product_sales') this.productSales = [];
+      if (query === 'DELETE FROM sales_orders') this.salesOrders = [];
       if (query === 'DELETE FROM product_stock') this.productStock = [];
       if (query.startsWith('INSERT INTO product_stock (unit_id, product_id, variant_id, quantity, counted_at) SELECT')) {
         this.productStock = JSON.parse(values[0]);
@@ -718,6 +758,9 @@ class MockDatabase {
       }
       if (query.startsWith('DELETE FROM product_sales WHERE unit_id = ?')) {
         this.productSales = this.productSales.filter((row) => row.unit_id !== values[0]);
+      }
+      if (query.startsWith('DELETE FROM sales_orders WHERE unit_id = ?')) {
+        this.salesOrders = this.salesOrders.filter((row) => row.unit_id !== values[0]);
       }
       if (query.startsWith('DELETE FROM product_units WHERE product_id = ?')) {
         this.productUnits = this.productUnits.filter((row) => row.product_id !== values[0]);
@@ -1568,6 +1611,13 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   assert.equal(all.data.byWeekday[weekdayOf('2027-01-20')].quantity, 3);
   assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.quantity, 0), all.data.totalQuantity);
   assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.revenueCents, 0), all.data.totalRevenueCents);
+  // Ticket médio (0034): um pedido por aprovação, com a receita em produtos dele; rejeitado não conta.
+  assert.deepEqual(env.DB.salesOrders.map((row) => [row.sale_date, row.unit_id, row.orders, row.revenue_cents]), [
+    [today, 'store-1', 1, 7600], ['2027-01-20', 'store-1', 1, 7600], [today, 'store-2', 1, 3600],
+  ]);
+  assert.deepEqual([all.data.tickets.orders, all.data.tickets.revenueCents, all.data.tickets.unit], [3, 18800, 'month']);
+  assert.deepEqual(all.data.tickets.byUnit.map((row) => [row.name, row.orders, row.revenueCents]), [['Hauer', 2, 15200], ['Centro', 1, 3600]]);
+  assert.equal(all.data.tickets.rows.find((row) => row.key === '2027-01').orders, 1);
   const store1 = await report(`from=${today}&to=${today}&unit=store-1`);
   assert.deepEqual(store1.data.ranking.map((entry) => [entry.name, entry.quantity]), [['Bolo de Cenoura', 3]]);
   // Parados na loja 1: a Broa (que vendeu só na 2); a Pamonha não é desta loja; "Fora do ar" está indisponível.
@@ -1579,6 +1629,8 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   assert.equal((await action(scheduled.id, 'cancel')).status, 200);
   assert.deepEqual(rows('2027-01-20').map((row) => row.slice(3, 5)), [['Médio', 0], ['Grande', 0]]);
   assert.equal((await report('from=2027-01-20&to=2027-01-20')).data.ranking.length, 0);
+  assert.deepEqual(env.DB.salesOrders.find((row) => row.sale_date === '2027-01-20').orders, 0);
+  assert.equal((await report('from=2027-01-20&to=2027-01-20')).data.tickets.orders, 0);
 
   // Zerar uma loja: apaga só a contagem dela e grava a data; cancelar depois não fica negativo.
   const reset = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/reports/sales/reset', {
@@ -1588,6 +1640,7 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   assert.equal((await reset({ unit: 7 })).status, 400);
   assert.equal((await reset({ unit: 'store-1' })).status, 200);
   assert.deepEqual(env.DB.productSales.map((row) => row.unit_id), ['store-2']);
+  assert.deepEqual(env.DB.salesOrders.map((row) => row.unit_id), ['store-2']);
   const afterReset = await report(`from=${today}&to=${today}&unit=store-1`);
   assert.ok(afterReset.data.resetAt > 0);
   assert.equal(afterReset.data.ranking.length, 0);
@@ -1596,6 +1649,7 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   // Zerar tudo.
   assert.equal((await reset({})).status, 200);
   assert.deepEqual(env.DB.productSales, []);
+  assert.deepEqual(env.DB.salesOrders, []);
   assert.ok(JSON.parse(env.DB.settings.find((item) => item.key === 'sales_reset').value).all > 0);
 });
 
@@ -1784,7 +1838,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 14);
+  assert.equal(exportedBackup.version, 15);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -1872,11 +1926,12 @@ test('admin can export and replace validated database backups', async () => {
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 13), [
+  assert.deepEqual(env.DB.batchQueries.slice(0, 14), [
     'DELETE FROM orders',
     'DELETE FROM coupons',
     'DELETE FROM promotions',
     'DELETE FROM product_sales',
+    'DELETE FROM sales_orders',
     'DELETE FROM product_stock',
     'DELETE FROM product_units',
     'DELETE FROM product_variants',
@@ -1887,7 +1942,7 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 24);
+  assert.equal(env.DB.batchLength, 26);
   const statement = (table) => env.DB.batchStatements.find(({ query }) => query.startsWith(`INSERT INTO ${table} (`));
   const rows = (table) => JSON.parse(statement(table).boundValues[0]);
   assert.equal(rows('units')[0].slug, 'nova-loja');
@@ -1946,6 +2001,19 @@ test('admin can export and replace validated database backups', async () => {
   const withSales = await importBackup({ ...backup, tables: { ...backup.tables, product_sales: [sale] } });
   assert.equal(withSales.status, 200);
   assert.deepEqual(rows('product_sales'), [sale]);
+
+  // Ticket médio (versão 15): a loja precisa existir; pedidos e receita inteiros e não negativos.
+  const ticket = { sale_date: '2027-01-16', unit_id: unitId, orders: 2, revenue_cents: 9000 };
+  for (const salesOrders of [
+    [{ ...ticket, sale_date: '16/01/2027' }], [{ ...ticket, unit_id: 'missing' }], [{ ...ticket, orders: -1 }],
+    [{ ...ticket, revenue_cents: 1.5 }], [ticket, { ...ticket }], {},
+  ]) {
+    const bad = await importBackup({ ...backup, tables: { ...backup.tables, sales_orders: salesOrders } });
+    assert.equal(bad.status, 400);
+  }
+  const withTickets = await importBackup({ ...backup, tables: { ...backup.tables, sales_orders: [ticket] } });
+  assert.equal(withTickets.status, 200);
+  assert.deepEqual(rows('sales_orders'), [ticket]);
 });
 
 test('a version 1 backup is still accepted through /import/apply, ignoring the legacy fields', async () => {
@@ -2045,7 +2113,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 14);
+  assert.equal(exported.backup.version, 15);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2883,7 +2951,7 @@ test('admin can delete a store without orders and gets 409 when orders exist', a
     assert.equal(db.units.some((unit) => unit.id === 'unit-empty'), false);
     assert.deepEqual(db.batchQueries, [
       'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?',
-      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM product_sales WHERE unit_id = ?', 'DELETE FROM product_stock WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
+      'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM product_sales WHERE unit_id = ?', 'DELETE FROM sales_orders WHERE unit_id = ?', 'DELETE FROM product_stock WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
     ]);
     assert.deepEqual(deletedCacheUrls, ['https://api.example.workers.dev/api/menu']);
   } finally {
@@ -3375,7 +3443,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 14);
+  assert.equal(backup.version, 15);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3671,7 +3739,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 14);
+  assert.equal(backup.version, 15);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -3826,7 +3894,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 14);
+  assert.equal(backup.version, 15);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4566,7 +4634,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 14);
+  assert.equal(exported.backup.version, 15);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4817,7 +4885,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 14);
+  assert.equal(exported.backup.version, 15);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),

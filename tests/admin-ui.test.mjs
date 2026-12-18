@@ -420,6 +420,96 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.match(context.feedback, /aprovado, mas o PDF não foi gerado \(falha no servidor\)/);
 });
 
+test('pending orders: "Aceitar e avisar cliente" opens WhatsApp in the click and "Cliente não encontrado" rejects with that reason', async () => {
+  const opened = [];
+  const confirmations = [];
+  const list = { innerHTML: '' };
+  const context = loadAdminScripts({
+    window: {
+      LABOLARIA_API_URL: 'https://la.bolaria.workers.dev',
+      confirm: (message) => { confirmations.push(message); return true; },
+      open: (url, target) => {
+        const popup = { url, target, opener: 'painel', closed: false, location: { href: url }, close() { this.closed = true; } };
+        opened.push(popup);
+        return popup;
+      },
+    },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => (selector === '#orders-list' ? list : null),
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+    URL,
+  });
+  context.updateOrderStatusFilter = () => {};
+  const order = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', number: '1812153045', publicCode: 'aB3dE5gH9k', status: 'pending',
+    customerName: 'Ana', unitName: 'Hauer', customerPhone: '5541999991234', items: [{ quantity: 1, name: 'Bolo', lineTotalCents: 5000 }],
+    fulfillment: 'pickup', subtotalCents: 5000, createdAt: Date.UTC(2026, 11, 18, 15),
+  };
+  const requests = [];
+  let failApprove = false;
+  context.adminRequest = async (path, options) => {
+    requests.push([path, options]);
+    if (failApprove && path.endsWith('/approve')) throw new Error('Pedido já decidido.');
+    if (path.endsWith('/receipt-link')) return { url: `https://la.bolaria.workers.dev/r/aB3dE5gH9k.0123456789abcdef`, expiresAt: Date.now() + 86400000 };
+    return {};
+  };
+  context.refreshOrders = async (view) => {
+    vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: view === 'history' ? 'rejected' : 'approved' })}]`, context);
+  };
+  context.highlightOrder = () => {};
+  context.showFeedback = (text, error) => { context.feedback = text; context.feedbackError = Boolean(error); };
+
+  // O cartão pendente tem os dois botões novos (e "Só aprovar" e "Rejeitar").
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]; adminState.orderView = 'pending'`, context);
+  context.renderOrders();
+  assert.match(list.innerHTML, /data-order-action="approve" data-notify="true"[^>]*>✅ Aceitar e avisar cliente</);
+  assert.match(list.innerHTML, />Só aprovar</);
+  assert.match(list.innerHTML, /data-order-action="reject" data-reject-reason="Cliente não encontrado"[^>]*>📵 Cliente não encontrado</);
+  // Sem telefone, não há o que avisar: fica o "Aprovar" de sempre.
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, customerPhone: '' })}]`, context);
+  context.renderOrders();
+  assert.doesNotMatch(list.innerHTML, /data-notify|Aceitar e avisar/);
+  assert.match(list.innerHTML, />Aprovar</);
+
+  // Aceitar e avisar: a aba abre no clique, o pedido é aprovado e a aba vai para o WhatsApp com a mensagem e o PDF.
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
+  const notifyButton = { dataset: { orderId: order.id, orderAction: 'approve', notify: 'true' }, disabled: false };
+  await context.performOrderAction(notifyButton);
+  assert.match(confirmations[0], /Aceitar este pedido e abrir o WhatsApp/);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].opener, null);
+  assert.equal(requests[0][0], `/api/admin/orders/${order.id}/approve`);
+  const whatsapp = new URL(opened[0].location.href);
+  assert.equal(whatsapp.origin + whatsapp.pathname, 'https://api.whatsapp.com/send');
+  assert.equal(whatsapp.searchParams.get('phone'), '5541999991234');
+  assert.match(whatsapp.searchParams.get('text'), /foi \*aprovado\*![\s\S]*\/r\/aB3dE5gH9k\./);
+  assert.match(context.feedback, /abriu no WhatsApp/);
+
+  // Se a aprovação falhar, a aba vazia fecha.
+  failApprove = true;
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
+  await assert.rejects(context.performOrderAction(notifyButton), /Pedido já decidido/);
+  assert.equal(opened[1].closed, true);
+  failApprove = false;
+
+  // Navegador bloqueou a aba: o pedido é aprovado e o aviso manda usar o botão do pedido.
+  context.window.open = () => null;
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
+  await context.performOrderAction(notifyButton);
+  assert.match(context.feedback, /bloqueou a janela do WhatsApp/);
+
+  // Cliente não encontrado: confirma e recusa com o motivo, sem a janela de motivo.
+  requests.length = 0;
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
+  await context.performOrderAction({ dataset: { orderId: order.id, orderAction: 'reject', rejectReason: 'Cliente não encontrado' }, disabled: false });
+  assert.match(confirmations.at(-1), /motivo “Cliente não encontrado”/);
+  assert.equal(requests[0][0], `/api/admin/orders/${order.id}/reject`);
+  assert.deepEqual(JSON.parse(requests[0][1].body), { reason: 'Cliente não encontrado' });
+  assert.match(context.feedback, /cliente não encontrado/);
+});
+
 test('I23: rejecting asks an optional reason, sends it and opens the rejection message for WhatsApp', async () => {
   const listeners = {};
   const input = { value: 'texto antigo', focus() { this.focused = true; } };
@@ -5032,4 +5122,24 @@ test('I24: números e gráficos da aba Vendas, com escape, vazio amigável e uma
   assert.equal(context.canShowAdminTab('vendas'), false);
   vm.runInContext("adminState.session = { role: 'admin' }", context);
   assert.equal(context.canShowAdminTab('vendas'), true);
+
+  // Ticket médio (0034): número no topo e gráficos próprios, sempre em R$ (não segue "Medir por").
+  assert.match(kpis, /Ticket médio[\s\S]*—[\s\S]*sem pedidos contados/);
+  const tickets = {
+    orders: 4, revenueCents: 10000, unit: 'day',
+    rows: [{ key: '2027-01-04', orders: 1, revenueCents: 1000 }, { key: '2027-01-05', orders: 3, revenueCents: 9000 }, { key: '2027-01-06', orders: 0, revenueCents: 0 }],
+    byUnit: [{ name: 'Hauer', orders: 3, revenueCents: 6000 }, { name: '<b>Água</b>', orders: 1, revenueCents: 4000 }],
+  };
+  const withTickets = { ...report, tickets };
+  assert.match(context.salesKpisHtml(withTickets), /Ticket médio[\s\S]*R\$\s*25,00[\s\S]*por pedido · 4 pedidos/);
+  const ticketHtml = charts('quantity', withTickets);
+  assert.deepEqual(ids(ticketHtml), ['timeline', 'top', 'categories', 'units', 'weekdays', 'sizes', 'ticket', 'ticket-units']);
+  const ticketDay = ticketHtml.slice(ticketHtml.indexOf('data-sales-chart="ticket"'), ticketHtml.indexOf('data-sales-chart="ticket-units"'));
+  assert.match(ticketDay, /05\/01: ticket R\$\s*30,00 · 3 pedidos/);
+  assert.match(ticketDay, /06\/01: sem pedidos/);
+  assert.doesNotMatch(ticketDay, / un\./);
+  const ticketUnits = ticketHtml.slice(ticketHtml.indexOf('data-sales-chart="ticket-units"'));
+  assert.deepEqual([...ticketUnits.matchAll(/sales-bars__label">([^<]*)</g)].map((match) => match[1]), ['&lt;b&gt;Água&lt;/b&gt;', 'Hauer']);
+  assert.equal(ids(charts('revenue', { ...withTickets, unitId: 'store-1' })).includes('ticket-units'), false);
+  assert.equal(ids(charts('revenue', { ...report, tickets: { ...tickets, orders: 0 } })).includes('ticket'), false);
 });

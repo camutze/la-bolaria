@@ -141,10 +141,21 @@ na hora.
 ---------------------
 Abra a lista Pendentes no painel.
 
-- RETIRADA: clique em "Aprovar".
-- ENTREGA: informe o valor do frete e clique em "Aprovar", ou use
-  "🚚 Aprovar com frete grátis". Se a loja tem frete fixo, o valor
-  já vem no pedido e é só clicar em "Aprovar".
+- RETIRADA: clique em "✅ Aceitar e avisar cliente".
+- ENTREGA: informe o valor do frete e clique em "✅ Aceitar e
+  avisar cliente", ou use "🚚 Aceitar com frete grátis e avisar".
+  Se a loja tem frete fixo, o valor já vem no pedido e é só
+  clicar em "✅ Aceitar e avisar cliente".
+
+O pedido é aprovado e o WhatsApp abre numa aba nova com a
+mensagem de aprovação pronta: confira e envie. Se o navegador
+bloquear a aba, use "Revisar no WhatsApp" no pedido. "Só aprovar"
+aprova sem abrir o WhatsApp (pedido sem telefone mostra só
+"Aprovar").
+
+- "📵 Cliente não encontrado": quando a loja não consegue falar
+  com o cliente. Recusa o pedido com esse motivo (o cliente vê na
+  página do pedido). Pede confirmação e não tem volta.
 
 Na entrega, "🗺️ Ver rota" abre o caminho no Google Maps. A
 distância de referência de 7 km é só uma orientação para a
@@ -349,10 +360,14 @@ mostra "Este pedido já foi concluído".
   com a quantidade e quanto rendeu (sem frete e sem cupons). Em
   "Tamanhos", a conta de cada tamanho.
 - No alto: os números do período (receita, unidades, média por
-  dia, produto campeão e parados) e os gráficos: vendas por dia
-  (ou mês), os 10 mais vendidos, por categoria, entre lojas (com
-  "Todas as lojas"), por dia da semana e por tamanho. "Medir os
-  gráficos por": Receita ou Unidades. Passe o mouse (ou toque)
+  dia, ticket médio, produto campeão e parados) e os gráficos:
+  vendas por dia (ou mês), os 10 mais vendidos, por categoria,
+  entre lojas (com "Todas as lojas"), por dia da semana, por
+  tamanho e o ticket médio por dia (ou mês) e por loja.
+- TICKET MÉDIO = receita em produtos ÷ pedidos aprovados (sem
+  frete e sem cupons). Conta os pedidos aprovados a partir de
+  18/12/2026; cancelar um aprovado desconta.
+- "Medir os gráficos por": Receita ou Unidades. Passe o mouse (ou toque)
   numa barra para ver os números; "Ver em tabela" mostra a lista.
 - Conta os pedidos APROVADOS. Cancelar um pedido aprovado
   desconta. Encomenda conta no dia agendado. O fechamento de

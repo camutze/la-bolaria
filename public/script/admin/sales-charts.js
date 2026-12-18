@@ -2,6 +2,7 @@
 // (css/admin-charts.css), sem biblioteca nem CDN. Tudo vem do mesmo relatório da tela
 // (/api/admin/reports/sales) e obedece aos filtros de período e loja.
 //
+// Ticket médio (0034) vem em `report.tickets` e tem número e gráficos próprios, sempre em R$.
 // Regras (skill de visualização): uma série por gráfico, na cor oliva da marca; um eixo só (receita
 // OU unidades, escolhido em "Medir por", nunca os dois juntos); valor na ponta das barras; nas colunas,
 // só o maior ganha rótulo e o resto fica no tooltip; todo gráfico tem a tabela ("Ver em tabela").
@@ -89,6 +90,16 @@ function salesWeekdayRows(report) {
   }));
 }
 
+/** Ticket médio em centavos (receita em produtos ÷ pedidos); 0 sem pedidos. */
+function salesTicketCents(row) {
+  const orders = Number(row?.orders) || 0;
+  return orders > 0 ? Math.round((Number(row.revenueCents) || 0) / orders) : 0;
+}
+
+function formatSalesOrders(orders) {
+  return `${orders} ${orders === 1 ? 'pedido' : 'pedidos'}`;
+}
+
 /* ---------- Peças ---------- */
 
 function salesTableHtml(headers, rows) {
@@ -157,10 +168,16 @@ function salesKpisHtml(report, now = Date.now()) {
     ? { label: `Média por mês (${months} ${months === 1 ? 'mês' : 'meses'})`, value: formatAdminCurrency(Math.round(report.totalRevenueCents / months)) }
     : { label: days === 1 ? 'Receita do dia' : `Média por dia (${days} dias)`, value: formatAdminCurrency(Math.round(report.totalRevenueCents / days)) };
   const champion = report.ranking[0];
+  const tickets = report.tickets || { orders: 0 };
   const tiles = [
     { label: 'Receita em produtos', value: formatAdminCurrency(report.totalRevenueCents), note: 'sem frete e sem cupons' },
     { label: 'Unidades vendidas', value: report.totalQuantity.toLocaleString('pt-BR'), note: `${report.ranking.length} ${report.ranking.length === 1 ? 'produto' : 'produtos'}` },
     { ...average, note: 'receita em produtos' },
+    {
+      label: 'Ticket médio',
+      value: tickets.orders ? formatAdminCurrency(salesTicketCents(tickets)) : '—',
+      note: tickets.orders ? `por pedido · ${formatSalesOrders(tickets.orders)}` : 'sem pedidos contados',
+    },
     { label: 'Produto campeão', value: champion ? champion.name : '—', note: champion ? formatSalesQuantity(champion.quantity) : 'sem vendas', text: true },
     { label: 'Produtos parados', value: String(report.idle.length), note: 'disponíveis e sem venda' },
   ];
@@ -265,6 +282,36 @@ function salesChartsHtml(report, metric = salesMetric()) {
       body: salesBarListHtml(barRows(sizes), metric),
       table: salesTableHtml(tableHeaders('Tamanho'), sizes.map(tableRow)),
     }));
+  }
+  // 7 e 8. Ticket médio: medida própria (sempre em R$), por isso gráfico próprio, sem misturar com "Medir por".
+  const tickets = report.tickets;
+  if (tickets?.orders) {
+    const ticketMonthly = tickets.unit === 'month';
+    const ticketRows = (tickets.rows || []).map((row) => ({ ...row, name: salesTimelineLabel(row.key), ticket: salesTicketCents(row) }));
+    const ticketTip = (row) => (row.orders
+      ? `${row.name}: ticket ${formatAdminCurrency(salesTicketCents(row))} · ${formatSalesOrders(row.orders)} · ${formatAdminCurrency(row.revenueCents)}`
+      : `${row.name}: sem pedidos`);
+    const ticketTable = (first, rows) => salesTableHtml([first, 'Ticket médio', 'Pedidos', 'Receita'], rows.map((row) => [
+      row.name, row.orders ? formatAdminCurrency(salesTicketCents(row)) : '—', String(row.orders), formatAdminCurrency(row.revenueCents),
+    ]));
+    cards.push(salesChartCard({
+      id: 'ticket',
+      title: `Ticket médio por ${ticketMonthly ? 'mês' : 'dia'}`,
+      subtitle: `receita em produtos ÷ pedidos aprovados · no período: ${formatAdminCurrency(salesTicketCents(tickets))}`,
+      wide: true,
+      body: salesColumnsHtml(ticketRows.map((row) => ({ label: row.name, value: row.ticket, tip: ticketTip(row) })), 'revenue'),
+      table: ticketTable(ticketMonthly ? 'Mês' : 'Dia', ticketRows),
+    }));
+    const ticketUnits = [...(tickets.byUnit || [])].sort((left, right) => salesTicketCents(right) - salesTicketCents(left) || left.name.localeCompare(right.name, 'pt-BR'));
+    if (!report.unitId && ticketUnits.length > 1) {
+      cards.push(salesChartCard({
+        id: 'ticket-units',
+        title: 'Ticket médio por loja',
+        subtitle: 'receita em produtos ÷ pedidos aprovados',
+        body: salesBarListHtml(ticketUnits.map((row) => ({ name: row.name, value: salesTicketCents(row), tip: ticketTip(row) })), 'revenue'),
+        table: ticketTable('Loja', ticketUnits),
+      }));
+    }
   }
   return cards.join('');
 }

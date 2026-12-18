@@ -34,15 +34,28 @@ export function saleDate(order, approvedAt) {
   return order.scheduled_date || brasiliaToday(approvedAt).date;
 }
 
+/** Receita em produtos do pedido (a mesma soma dos mais vendidos). */
+function orderRevenue(rows) {
+  return rows.reduce((sum, row) => sum + row.revenueCents, 0);
+}
+
 /** Soma as vendas de um pedido que esta ação acabou de aprovar (status e horário conferidos no banco). */
 export function countSaleStatements(env, order, approvedAt) {
   const date = saleDate(order, approvedAt);
-  return saleRows(order.items).map((row) => env.DB.prepare(
+  const rows = saleRows(order.items);
+  if (!rows.length) return [];
+  // Ticket médio (0034): mais um pedido no dia e na loja, com a receita dele em produtos.
+  const orderCount = env.DB.prepare(
+    `INSERT INTO sales_orders (sale_date, unit_id, orders, revenue_cents)
+     SELECT ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)
+     ON CONFLICT (sale_date, unit_id) DO UPDATE SET orders = orders + 1, revenue_cents = revenue_cents + excluded.revenue_cents`,
+  ).bind(date, order.unit_id, orderRevenue(rows), order.id, approvedAt);
+  return [orderCount, ...rows.map((row) => env.DB.prepare(
     `INSERT INTO product_sales (sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents)
      SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)
      ON CONFLICT (sale_date, unit_id, product_id, size) DO UPDATE SET product_name = excluded.product_name,
        quantity = quantity + excluded.quantity, revenue_cents = revenue_cents + excluded.revenue_cents`,
-  ).bind(date, order.unit_id, row.productId, row.productName, row.size, row.quantity, row.revenueCents, order.id, approvedAt));
+  ).bind(date, order.unit_id, row.productId, row.productName, row.size, row.quantity, row.revenueCents, order.id, approvedAt))];
 }
 
 /**
@@ -53,11 +66,19 @@ export function uncountSaleStatements(env, order, approvedAt, cancelledAt, reset
   const resetAt = Math.max(reset.all || 0, reset.units?.[order.unit_id] || 0);
   if (resetAt && approvedAt <= resetAt) return [];
   const date = saleDate(order, approvedAt);
-  return saleRows(order.items).map((row) => env.DB.prepare(
+  const rows = saleRows(order.items);
+  if (!rows.length) return [];
+  // Ticket médio: pedido aprovado antes da 0034 não foi contado; o MAX(…, 0) segura o zero.
+  const orderCount = env.DB.prepare(
+    `UPDATE sales_orders SET orders = MAX(orders - 1, 0), revenue_cents = MAX(revenue_cents - ?, 0)
+     WHERE sale_date = ? AND unit_id = ? AND orders > 0
+       AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'cancelled' AND status_updated_at = ?)`,
+  ).bind(orderRevenue(rows), date, order.unit_id, order.id, cancelledAt);
+  return [orderCount, ...rows.map((row) => env.DB.prepare(
     `UPDATE product_sales SET quantity = MAX(quantity - ?, 0), revenue_cents = MAX(revenue_cents - ?, 0)
      WHERE sale_date = ? AND unit_id = ? AND product_id = ? AND size = ?
        AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'cancelled' AND status_updated_at = ?)`,
-  ).bind(row.quantity, row.revenueCents, date, order.unit_id, row.productId, row.size, order.id, cancelledAt));
+  ).bind(row.quantity, row.revenueCents, date, order.unit_id, row.productId, row.size, order.id, cancelledAt))];
 }
 
 /** Quando a contagem foi zerada: { all: ms|null, units: { <loja>: ms } }. */
@@ -152,6 +173,38 @@ export function salesTimeline(dailyRows, from, to) {
   return { unit: monthly ? 'month' : 'day', rows: [...buckets.values()] };
 }
 
+/**
+ * Ticket médio (0034): pedidos e receita em produtos no período, por dia (ou mês) e por loja.
+ * { orders, revenueCents, unit, rows: [{ key, orders, revenueCents }], byUnit: [{ unitId, name, orders, revenueCents }] }.
+ * Os dias ou meses sem pedido ficam com zero; o painel divide receita por pedidos.
+ */
+export function salesTickets(dailyRows, unitRows, from, to, unitName = new Map()) {
+  const base = salesTimeline([], from, to);
+  const buckets = new Map(base.rows.map((row) => [row.key, { key: row.key, orders: 0, revenueCents: 0 }]));
+  let orders = 0;
+  let revenueCents = 0;
+  for (const row of dailyRows) {
+    const count = Number(row.orders) || 0;
+    const revenue = Number(row.revenue_cents) || 0;
+    const bucket = buckets.get(base.unit === 'month' ? String(row.sale_date).slice(0, 7) : row.sale_date);
+    if (!bucket || count <= 0) continue;
+    bucket.orders += count;
+    bucket.revenueCents += revenue;
+    orders += count;
+    revenueCents += revenue;
+  }
+  return {
+    orders,
+    revenueCents,
+    unit: base.unit,
+    rows: [...buckets.values()],
+    byUnit: unitRows
+      .map((row) => ({ unitId: row.unit_id, name: unitName.get(row.unit_id) || 'Loja apagada', orders: Number(row.orders) || 0, revenueCents: Number(row.revenue_cents) || 0 }))
+      .filter((row) => row.orders > 0)
+      .sort((left, right) => right.revenueCents * left.orders - left.revenueCents * right.orders || left.name.localeCompare(right.name, 'pt-BR')),
+  };
+}
+
 /** Receita e quantidade por categoria (a categoria de hoje do produto; apagado = "Sem categoria"). Anota `category` em cada item do ranking. */
 export function salesByCategory(ranking, products, categories) {
   const categoryOf = new Map(products.map((product) => [product.id, product.category_id]));
@@ -197,7 +250,8 @@ function annotateIdleCategories(idle, products, categories) {
 export async function loadSalesReport(env, { from, to, unitId = '' }) {
   const range = [from, to, unitId, unitId];
   const where = "FROM product_sales WHERE sale_date >= ? AND sale_date <= ? AND (? = '' OR unit_id = ?)";
-  const [sales, daily, perUnit, products, categories, units, productUnits, reset] = await Promise.all([
+  const orderWhere = "FROM sales_orders WHERE sale_date >= ? AND sale_date <= ? AND (? = '' OR unit_id = ?)";
+  const [sales, daily, perUnit, products, categories, units, productUnits, reset, ordersDaily, ordersPerUnit] = await Promise.all([
     env.DB.prepare(
       `SELECT product_id, MAX(product_name) AS product_name, size, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents
        ${where} GROUP BY product_id, size`,
@@ -211,6 +265,8 @@ export async function loadSalesReport(env, { from, to, unitId = '' }) {
       ? env.DB.prepare('SELECT product_id, unit_id FROM product_units WHERE unit_id = ?').bind(unitId).all()
       : { results: [] },
     loadSalesReset(env),
+    env.DB.prepare(`SELECT sale_date, SUM(orders) AS orders, SUM(revenue_cents) AS revenue_cents ${orderWhere} GROUP BY sale_date`).bind(...range).all(),
+    env.DB.prepare(`SELECT unit_id, SUM(orders) AS orders, SUM(revenue_cents) AS revenue_cents ${orderWhere} GROUP BY unit_id`).bind(...range).all(),
   ]);
   const productRows = products.results || [];
   const report = buildSalesReport(sales.results || [], productRows, { unitId, productUnits: productUnits.results || [] });
@@ -231,6 +287,7 @@ export async function loadSalesReport(env, { from, to, unitId = '' }) {
       .map((row) => ({ unitId: row.unit_id, name: unitName.get(row.unit_id) || 'Loja apagada', quantity: Number(row.quantity) || 0, revenueCents: Number(row.revenue_cents) || 0 }))
       .filter((row) => row.quantity > 0)
       .sort((left, right) => right.revenueCents - left.revenueCents),
+    tickets: salesTickets(ordersDaily.results || [], ordersPerUnit.results || [], from, to, unitName),
     resetAt,
     unitResets: reset.units,
   };
@@ -274,6 +331,9 @@ export async function handleSalesAdmin(request, env, url, origin) {
       unitId
         ? env.DB.prepare('DELETE FROM product_sales WHERE unit_id = ?').bind(unitId)
         : env.DB.prepare('DELETE FROM product_sales'),
+      unitId
+        ? env.DB.prepare('DELETE FROM sales_orders WHERE unit_id = ?').bind(unitId)
+        : env.DB.prepare('DELETE FROM sales_orders'),
       env.DB.prepare('INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
         .bind(SALES_RESET_KEY, JSON.stringify(next)),
     ]);

@@ -185,6 +185,9 @@ function buildOrderApprovalMessage(order) {
   return lines.join('\n');
 }
 
+/** Motivo do botão "Cliente não encontrado": recusa direta, sem a janela de motivo. */
+const CUSTOMER_NOT_FOUND = 'Cliente não encontrado';
+
 /** Sugestões da janela de recusa (o motivo é opcional; vai para o cliente na mensagem e em /p/). */
 const REJECTION_SUGGESTIONS = ['Esgotado', 'Fora da área de entrega', 'Loja fechada'];
 
@@ -341,11 +344,15 @@ function renderOrders() {
       ? `<label class="block text-xs font-semibold">Frete combinado (R$)
            <input data-delivery-fee type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ex.: 8.00" class="mt-1 w-full rounded-lg border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
          </label>
-         <button type="button" data-order-action="approve" data-free-delivery="true" data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-full border-2 border-bolaria-olive bg-bolaria-sageLight px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-olive hover:text-white">🚚 Aprovar com frete grátis</button>`
+         <button type="button" data-order-action="approve" data-free-delivery="true"${order.customerPhone ? ' data-notify="true"' : ''} data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-full border-2 border-bolaria-olive bg-bolaria-sageLight px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-olive hover:text-white">${order.customerPhone ? '🚚 Aceitar com frete grátis e avisar' : '🚚 Aprovar com frete grátis'}</button>`
       : '';
     const decisionButtons = order.status === 'pending'
       ? `<div class="flex flex-wrap gap-2">
-           <button type="button" data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Aprovar</button>
+           ${order.customerPhone
+             ? `<button type="button" data-order-action="approve" data-notify="true" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">✅ Aceitar e avisar cliente</button>
+                <button type="button" data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Só aprovar</button>`
+             : `<button type="button" data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Aprovar</button>`}
+           <button type="button" data-order-action="reject" data-reject-reason="${escapeAdminHtml(CUSTOMER_NOT_FOUND)}" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">📵 Cliente não encontrado</button>
            <button type="button" data-order-action="reject" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Rejeitar</button>
          </div>`
       : order.status === 'approved'
@@ -542,6 +549,10 @@ async function performOrderAction(button) {
   if (!order) throw new Error('Atualize a lista antes de alterar este pedido.');
 
   let body = {};
+  // "Aceitar e avisar cliente": a aba do WhatsApp abre já no clique (depois de esperar o servidor,
+  // o navegador bloquearia) e recebe a mensagem de aprovação quando o pedido for aprovado.
+  const notify = action === 'approve' && button.dataset.notify === 'true' && Boolean(order.customerPhone);
+  let popup = null;
   if (action === 'approve') {
     if (hasFixedDeliveryFee(order)) {
       // Frete fixo da loja, já gravado no pedido: o Worker usa esse valor.
@@ -561,7 +572,16 @@ async function performOrderAction(button) {
       : order.fulfillment === 'delivery'
       ? (body.deliveryFeeCents === 0 ? ' O frete será grátis.' : ` O frete combinado será ${formatAdminCurrency(body.deliveryFeeCents)}.`)
       : '';
-    if (!window.confirm(`Aprovar este pedido?${feeConfirmation}`)) return;
+    const question = notify ? 'Aceitar este pedido e abrir o WhatsApp com a mensagem para o cliente?' : 'Aprovar este pedido?';
+    if (!window.confirm(`${question}${feeConfirmation}`)) return;
+    if (notify) {
+      popup = window.open('about:blank', '_blank');
+      if (popup) popup.opener = null;
+    }
+  } else if (action === 'reject' && button.dataset.rejectReason) {
+    const reason = button.dataset.rejectReason;
+    if (!window.confirm(`Recusar este pedido com o motivo “${reason}”? O cliente vê o motivo na página do pedido.`)) return;
+    body = { reason };
   } else if (action === 'reject') {
     const reason = await askRejectionReason(order);
     if (reason === null) return;
@@ -574,26 +594,35 @@ async function performOrderAction(button) {
 
   button.disabled = true;
   try {
-    await adminRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/${action}`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
+    try {
+      await adminRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      popup?.close();
+      throw error;
+    }
     if (action === 'approve') {
+      let receiptError = null;
       try {
-        const receiptError = await showApprovedOrder(orderId);
+        receiptError = await showApprovedOrder(orderId);
         showFeedback(receiptError
           ? `Pedido aprovado, mas o PDF não foi gerado (${receiptError.message}). Use “Gerar PDF” no pedido.`
           : 'Pedido aprovado e PDF gerado. A mensagem de aprovação está no pedido, para revisão e envio manual.', Boolean(receiptError));
       } catch (error) {
         showFeedback(`Pedido aprovado, mas não foi possível atualizar o histórico: ${error.message}`, true);
       }
+      if (notify) openApprovalWhatsApp(orderId, popup, order, receiptError);
     } else if (action === 'reject') {
       // Abre o pedido no Histórico com a mensagem de recusa pronta para o WhatsApp.
       adminState.openOrderMessages.add(orderId);
       try {
         await refreshOrders('history');
         highlightOrder(orderId);
-        showFeedback(order.customerPhone
+        showFeedback(body.reason === CUSTOMER_NOT_FOUND
+          ? 'Pedido recusado: cliente não encontrado. O cliente vê o motivo na página do pedido.'
+          : order.customerPhone
           ? 'Pedido recusado. A mensagem para o cliente está no pedido: toque em “Revisar no WhatsApp”.'
           : 'Pedido recusado. O cliente não informou telefone: copie a mensagem do pedido.');
       } catch (error) {
@@ -610,6 +639,22 @@ async function performOrderAction(button) {
   } finally {
     button.disabled = false;
   }
+}
+
+/**
+ * Leva a aba aberta no clique para o WhatsApp do cliente com a mensagem de aprovação (já com o frete
+ * aprovado e o link do PDF). Sem a aba (bloqueada pelo navegador), a mensagem continua no pedido.
+ */
+function openApprovalWhatsApp(orderId, popup, fallbackOrder, receiptError) {
+  const approved = adminState.orders.find((item) => item.id === orderId) || { ...fallbackOrder, status: 'approved' };
+  const url = customerWhatsAppUrl(approved, buildOrderApprovalMessage(approved));
+  if (popup && url) {
+    popup.location.href = url;
+    if (!receiptError) showFeedback('Pedido aprovado. A mensagem para o cliente abriu no WhatsApp: confira e envie.');
+    return;
+  }
+  popup?.close();
+  showFeedback('Pedido aprovado, mas o navegador bloqueou a janela do WhatsApp. Use “Revisar no WhatsApp” no pedido.', true);
 }
 
 /**
