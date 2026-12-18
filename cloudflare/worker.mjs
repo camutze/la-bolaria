@@ -14,6 +14,7 @@ import { handleCatalogAdmin, imageResponse, menuResponse } from './catalog.mjs';
 import { handleCouponsAdmin } from './coupons.mjs';
 import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
 import { handleClosingDriveAdmin } from './drive-closing.mjs';
+import { AUTO_CLOSING_CRON, handleClosingStatusAdmin, runAutoClosing } from './register-closing.mjs';
 import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
 import { handleSheetsAdmin } from './google-sheets.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
@@ -59,6 +60,9 @@ async function handleCashier(request, env, url, origin, secret, ctx, session, pe
   if (pathname === '/api/admin/orders/close/drive' && method === 'POST') {
     return handleClosingDriveAdmin(request, env, url, origin, unitId);
   }
+  if (pathname === '/api/admin/orders/closing-status' && method === 'GET') {
+    return handleClosingStatusAdmin(request, env, url, origin, unitId);
+  }
   if (permissions.canEditStock && pathname === '/api/admin/stock' && ['GET', 'PUT'].includes(method)) {
     return handleStockAdmin(request, env, url, origin, unitId);
   }
@@ -102,7 +106,7 @@ async function handleAdmin(request, env, url, origin, ctx) {
   if (profileResponse) return profileResponse;
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleSheetsAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleClosingStatusAdmin, handleSheetsAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
   ]) {
     const response = await handle(request, env, url, origin);
     if (response) return response;
@@ -129,7 +133,13 @@ async function storeNotFound(env, url) {
 export default {
   // Cron do wrangler.toml: backup no Google Drive nos dias escolhidos no painel (se conectado).
   // Também dá baixa nos pedidos parados há 4 h em "Saiu para entrega" ou "Pronto para retirar".
+  // AUTO_CLOSING_CRON (3h05 a 3h55): fechamento de caixa automático, uma loja por execução (I21).
   async scheduled(controller, env, ctx) {
+    if (controller.cron === AUTO_CLOSING_CRON) {
+      ctx.waitUntil(runAutoClosing(env, controller.scheduledTime)
+        .catch((error) => console.error('Automatic register closing failed', error)));
+      return;
+    }
     ctx.waitUntil(completeStaleProgress(env, controller.scheduledTime)
       .catch((error) => console.error('Stale order progress failed', error)));
     ctx.waitUntil(runScheduledBackup(env, controller.scheduledTime));

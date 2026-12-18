@@ -1,4 +1,5 @@
 // Pedidos públicos, decisões administrativas e PDF com link assinado.
+import { recordManualClosing } from './register-closing-state.mjs';
 import { clientIp, isLocalDevelopment, MISSING_CLIENT_IP_ERROR, sessionSecret, signature } from './auth.mjs';
 import { groupVariants, invalidateMenuCache } from './catalog.mjs';
 import {
@@ -736,7 +737,7 @@ export async function approvalRedirectUrl(env, url, publicCode) {
 }
 
 /** Linha de `orders` (com `unit_name`) no formato que o painel usa. */
-function orderForAdmin(order) {
+export function orderForAdmin(order) {
   let items;
   try {
     items = JSON.parse(order.items);
@@ -851,6 +852,15 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
   // "Agendados" até o dia, e só fecham num fechamento desse dia em diante.
   if (url.pathname === '/api/admin/orders/close' && request.method === 'POST') {
     const now = Date.now();
+    // Super Admin pode fechar uma loja só (`unitId`) ou todas; o Caixa fecha sempre a própria loja.
+    const body = await readJson(request);
+    const requestedUnit = !cashierUnitId && typeof body?.unitId === 'string' && body.unitId ? body.unitId : '';
+    if (requestedUnit && !(await env.DB.prepare('SELECT id FROM units WHERE id = ?').bind(requestedUnit).first())) {
+      return responseJson({ error: 'Loja não encontrada.' }, 404, origin);
+    }
+    const closeUnitId = cashierUnitId || requestedUnit;
+    const closeBindings = closeUnitId ? [closeUnitId] : [];
+    const closeOwn = closeUnitId ? ' AND orders.unit_id = ?' : '';
     await completeStaleProgress(env, now, cashierUnitId);
     // Um único snapshot decide o carimbo e devolve os pedidos que ele marcou. Se já
     // existe um carimbo neste ms, não o reutiliza. Ignora datas muito futuras de
@@ -862,13 +872,15 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
          )
        UPDATE orders SET closed_at = (SELECT at FROM next_close)
        WHERE status IN ('approved', 'rejected', 'cancelled')
-         AND NOT (status = 'approved' AND scheduled_date IS NOT NULL AND scheduled_date > ?)${ownOrder}
+         AND NOT (status = 'approved' AND scheduled_date IS NOT NULL AND scheduled_date > ?)${closeOwn}
        RETURNING *,
          (SELECT name FROM units WHERE units.id = orders.unit_id) AS unit_name,
          (SELECT schedule_config FROM units WHERE units.id = orders.unit_id) AS unit_schedule_config`,
-      ).bind(now, now, now + 60_000, brasiliaToday(now).date, ...unitBindings),
-      env.DB.prepare(`SELECT COUNT(*) AS count FROM orders WHERE status = 'pending'${ownOrder}`).bind(...unitBindings),
+      ).bind(now, now, now + 60_000, brasiliaToday(now).date, ...closeBindings),
+      env.DB.prepare(`SELECT COUNT(*) AS count FROM orders WHERE status = 'pending'${closeOwn}`).bind(...closeBindings),
     ]);
+    // "Alguém fechou o caixa": o fechamento automático das 3h pula essas lojas (register-closing.mjs).
+    await recordManualClosing(env, closeUnitId ? [closeUnitId] : null, now);
     const orders = (closed.results || []).sort((left, right) =>
       left.created_at - right.created_at || left.id.localeCompare(right.id));
     return responseJson({

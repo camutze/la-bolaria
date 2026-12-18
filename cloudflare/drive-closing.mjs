@@ -1,5 +1,6 @@
 // Fechamento de caixa no Google Drive: além do download, o painel envia a mesma planilha (.xlsx) para
-//   Fechamento caixa / <ano> / <mês> / fechamento_caixa_<dia>_<hora><minuto>.xlsx
+//   Fechamento caixa / <ano> / <mês> / fechamento_caixa_[<loja>_]<dia>_<hora><minuto>.xlsx
+// (com o endereço da loja quando o fechamento é de uma loja só; o automático das 3h sempre é),
 // com a data do fechamento em Brasília. As pastas são criadas pelo site na primeira vez (o escopo drive.file
 // só enxerga o que o site criou; uma pasta feita à mão com o mesmo nome não é usada). A planilha é pequena,
 // então o próprio Worker a recebe e a envia, sem sessão para o navegador como no backup.
@@ -15,14 +16,14 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const MAX_CLOSING_BYTES = 5 * 1024 * 1024;
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-/** Pastas e nome (sem extensão) do fechamento, na data de Brasília. */
-export function closingDrivePath(closedAt) {
+/** Pastas e nome (sem extensão) do fechamento, na data de Brasília; `slug` = loja (fechamento de uma loja só). */
+export function closingDrivePath(closedAt, slug = '') {
   const { date, hour, minute } = brasiliaToday(closedAt);
   const [year, month, day] = date.split('-');
   return {
     year,
     month: `${month} - ${MONTHS[Number(month) - 1]}`,
-    baseName: `fechamento_caixa_${day}_${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}`,
+    baseName: `fechamento_caixa_${slug ? `${slug}_` : ''}${day}_${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}`,
   };
 }
 
@@ -53,7 +54,7 @@ export async function ensureChildFolder(accessToken, parentId, name) {
 }
 
 /** Envia a planilha; `{ saved: false }` quando o Google (ou a permissão do Drive) não está conectado. */
-export async function saveClosingToDrive(env, { closedAt, bytes }) {
+export async function saveClosingToDrive(env, { closedAt, bytes, slug = '' }) {
   const connection = await readGoogleConnection(env);
   try {
     requireDrive(env, connection);
@@ -61,7 +62,7 @@ export async function saveClosingToDrive(env, { closedAt, bytes }) {
     return { saved: false };
   }
   const accessToken = await googleAccessToken(env, connection);
-  const { year, month, baseName } = closingDrivePath(closedAt);
+  const { year, month, baseName } = closingDrivePath(closedAt, slug);
   const rootId = await ensureChildFolder(accessToken, 'root', CLOSING_ROOT_FOLDER);
   const yearId = await ensureChildFolder(accessToken, rootId, year);
   const monthId = await ensureChildFolder(accessToken, yearId, month);
@@ -82,7 +83,17 @@ export async function saveClosingToDrive(env, { closedAt, bytes }) {
   return { saved: true, name, path: [CLOSING_ROOT_FOLDER, year, month].join(' › ') };
 }
 
-/** POST /api/admin/orders/close/drive?closedAt=<ms>: corpo = a planilha (.xlsx) que o painel acabou de baixar. */
+/** Endereço (slug) da loja para o nome do arquivo; vazio se a loja não existir. */
+async function unitSlug(env, unitId) {
+  if (!unitId) return '';
+  const unit = await env.DB.prepare('SELECT slug FROM units WHERE id = ?').bind(unitId).first();
+  return typeof unit?.slug === 'string' && /^[a-z0-9-]{1,60}$/.test(unit.slug) ? unit.slug : '';
+}
+
+/**
+ * POST /api/admin/orders/close/drive?closedAt=<ms>[&unitId=<loja>]: corpo = a planilha (.xlsx) que o
+ * painel acabou de baixar. Caixa: sempre a própria loja; Super Admin: a loja escolhida ou todas.
+ */
 export async function handleClosingDriveAdmin(request, env, url, origin, cashierUnitId = '') {
   if (url.pathname !== '/api/admin/orders/close/drive' || request.method !== 'POST') return null;
   const closedAt = Number(url.searchParams.get('closedAt'));
@@ -100,8 +111,9 @@ export async function handleClosingDriveAdmin(request, env, url, origin, cashier
   if (bytes.byteLength < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
     return responseJson({ error: 'A planilha do fechamento é inválida.' }, 400, origin);
   }
+  const slug = await unitSlug(env, cashierUnitId || url.searchParams.get('unitId') || '');
   try {
-    return responseJson(await saveClosingToDrive(env, { closedAt, bytes }), 200, origin, NO_STORE);
+    return responseJson(await saveClosingToDrive(env, { closedAt, bytes, slug }), 200, origin, NO_STORE);
   } catch (error) {
     if (!(error instanceof GoogleApiError)) throw error;
     return googleErrorResponse(error, origin);

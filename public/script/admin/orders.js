@@ -976,9 +976,9 @@ function brasiliaParts(timestamp) {
  * Envia a planilha do fechamento para "Fechamento caixa / ano / mês" no Google Drive.
  * Devolve `{ saved, path }`, `{ saved: false }` (Google não conectado) ou `{ error }`: nunca interrompe o fechamento.
  */
-async function sendClosingToDrive(bytes, closedAt) {
+async function sendClosingToDrive(bytes, closedAt, unitId = '') {
   try {
-    return await adminRequest(`/api/admin/orders/close/drive?closedAt=${closedAt}`, {
+    return await adminRequest(`/api/admin/orders/close/drive?closedAt=${closedAt}${unitId ? `&unitId=${encodeURIComponent(unitId)}` : ''}`, {
       method: 'POST',
       body: new Blob([bytes], { type: XLSX_MIME }),
     });
@@ -988,28 +988,41 @@ async function sendClosingToDrive(bytes, closedAt) {
   }
 }
 
-/** Baixa a planilha (.xlsx) dos pedidos decididos, salva uma cópia no Drive e depois os apaga do banco. */
-async function closeRegister(button) {
+/** Nome da loja do fechamento: a do Caixa, a escolhida pelo Super Admin ou "todas as lojas". */
+function closingStoreLabel(unitId) {
+  const id = isCashier() ? adminState.session.unitId : unitId;
+  if (id) return adminState.units.find((unit) => unit.id === id)?.nome || '';
+  return adminState.units.length > 1 ? 'todas as lojas' : '';
+}
+
+/**
+ * Baixa a planilha (.xlsx) dos pedidos decididos, salva uma cópia no Drive e depois os apaga do banco.
+ * `unitId`: a loja escolhida pelo Super Admin (vazio = todas); o Caixa fecha sempre a própria.
+ * Devolve false se a pessoa desistiu e true quando o fechamento terminou (mesmo sem pedidos).
+ */
+async function closeRegister(button, unitId = '') {
   requireXlsxEngine();
   const lastCashier = globalThis.localStorage?.getItem('labolaria-cashier-name') || '';
   const typed = window.prompt('Nome de quem está fechando o caixa:', lastCashier);
-  if (typed === null) return;
+  if (typed === null) return false;
   const cashier = typed.trim().replace(/\s+/g, ' ').slice(0, 80);
   if (!cashier) {
     showFeedback('Informe o nome de quem está fechando o caixa.', true);
-    return;
+    return false;
   }
   globalThis.localStorage?.setItem('labolaria-cashier-name', cashier);
-  const cashierStore = isCashier() ? adminState.units.find((unit) => unit.id === adminState.session.unitId)?.nome : '';
-  if (!window.confirm(`Fechar o caixa${cashierStore ? ` da loja ${cashierStore}` : ''} em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return;
+  const store = closingStoreLabel(unitId);
+  const storeText = store === 'todas as lojas' ? ' de todas as lojas' : store ? ` da loja ${store}` : '';
+  if (!window.confirm(`Fechar o caixa${storeText} em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return false;
   button.disabled = true;
   try {
-    const result = await adminRequest('/api/admin/orders/close', { method: 'POST', body: JSON.stringify({}) });
+    const result = await adminRequest('/api/admin/orders/close', { method: 'POST', body: JSON.stringify(unitId ? { unitId } : {}) });
     if (!Array.isArray(result.orders)) throw new Error('O servidor retornou um fechamento inválido.');
     const pendingNote = result.pendingCount ? ` ${result.pendingCount} pedido(s) pendente(s) continuam na lista.` : '';
     if (!result.orders.length) {
       showFeedback(`Não havia pedidos no histórico para fechar.${pendingNote}`);
-      return;
+      loadClosingStatus().catch(() => {});
+      return true;
     }
     const when = brasiliaParts(result.closedAt);
     const cashierSlug = cashier.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -1019,7 +1032,7 @@ async function closeRegister(button) {
       `fechamento-${when.year}-${when.month}-${when.day}-${when.hour}${when.minute}${cashierSlug ? `-${cashierSlug}` : ''}.xlsx`,
       workbook,
     );
-    const drive = await sendClosingToDrive(workbook, result.closedAt);
+    const drive = await sendClosingToDrive(workbook, result.closedAt, unitId);
     const driveNote = drive.error
       ? ` Planilha baixada, mas não foi para o Drive: ${drive.error} Guarde o arquivo baixado.`
       : (drive.saved ? ` Salva no Drive em ${drive.path}.` : '');
@@ -1035,7 +1048,124 @@ async function closeRegister(button) {
       showFeedback(`${summary} Mas não foi possível apagá-los do banco (${error.message}); eles entram de novo no próximo fechamento.${pendingNote}`, true);
     }
     await refreshOrders();
+    loadClosingStatus().catch(() => {});
+    return true;
   } finally {
     button.disabled = false;
   }
+}
+
+/* ---------- Fechar caixa por loja e fechamento automático (I21) ---------- */
+
+/** Super Admin com várias lojas escolhe a loja (ou todas) num menu; nos outros casos fecha direto. */
+function renderCloseRegisterUnits() {
+  const menu = admin$('#close-register-units');
+  if (!menu) return;
+  const option = (id, label) => `<button type="button" data-close-unit="${escapeAdminHtml(id)}"
+      class="block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold hover:bg-bolaria-sageLight">${label}</button>`;
+  menu.innerHTML = `<p class="px-2 pb-1 text-xs font-bold text-bolaria-forest/60">Fechar o caixa de qual loja?</p>${option('', '🏪 Todas as lojas')}${adminState.units
+    .map((unit) => option(unit.id, `🧁 ${escapeAdminHtml(unit.nome)}`)).join('')}`;
+}
+
+function setCloseRegisterMenu(open) {
+  admin$('#close-register-units')?.classList.toggle('hidden', !open);
+  admin$('#close-register')?.setAttribute('aria-expanded', String(open));
+}
+
+async function startCloseRegister(button) {
+  if (isCashier() || adminState.units.length <= 1) return closeRegister(button);
+  renderCloseRegisterUnits();
+  setCloseRegisterMenu(admin$('#close-register-units').classList.contains('hidden'));
+  return false;
+}
+
+function setupCloseRegister() {
+  const button = admin$('#close-register');
+  if (!button) return;
+  button.addEventListener('click', () => {
+    startCloseRegister(button).catch((error) => showFeedback(error.message, true));
+  });
+  admin$('#close-register-units')?.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-close-unit]');
+    if (!option) return;
+    setCloseRegisterMenu(false);
+    closeRegister(button, option.dataset.closeUnit).catch((error) => showFeedback(error.message, true));
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest?.('#close-register, #close-register-units')) setCloseRegisterMenu(false);
+  });
+}
+
+const CLOSING_STATUS_WINDOW_MS = 36 * 60 * 60 * 1000;
+
+/** Linhas do aviso do fechamento automático: só o resultado das últimas 36 h. */
+function closingStatusLines(units, now = Date.now()) {
+  const recent = (at) => Number.isFinite(at) && now - at < CLOSING_STATUS_WINDOW_MS;
+  const when = (at) => new Date(at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const many = units.length > 1;
+  return units.flatMap((unit) => {
+    const store = many ? ` de ${unit.unitName}` : '';
+    if (recent(unit.autoErrorAt) && !(unit.autoAt > unit.autoErrorAt)) {
+      return [{ error: true, text: `⚠️ O fechamento automático${store} não aconteceu (${when(unit.autoErrorAt)}): ${unit.autoError} Nenhum pedido foi apagado.` }];
+    }
+    if (recent(unit.autoAt)) {
+      return [{ error: false, text: `🌙 Fechamento automático${store} em ${when(unit.autoAt)}: ${unit.autoCount} pedido(s) na planilha ${unit.autoName}, no Drive em ${unit.autoPath}.` }];
+    }
+    return [];
+  });
+}
+
+function renderClosingStatus(units) {
+  const box = admin$('#closing-status');
+  if (!box) return;
+  const lines = closingStatusLines(units);
+  box.hidden = !lines.length;
+  box.innerHTML = lines.map((line) => `<p class="${line.error ? 'text-red-800' : ''}">${escapeAdminHtml(line.text)}</p>`).join('');
+}
+
+async function loadClosingStatus() {
+  const result = await adminRequest('/api/admin/orders/closing-status');
+  renderClosingStatus(Array.isArray(result.units) ? result.units : []);
+}
+
+/** Pedidos que entrariam num fechamento agora (fora as encomendas aprovadas para depois de hoje). */
+function closableOrders(orders, today = brasiliaDateKey()) {
+  return orders.filter((order) => order.status !== 'pending'
+    && !(order.status === 'approved' && order.scheduledDate && order.scheduledDate > today));
+}
+
+/**
+ * Antes de o Caixa sair ou trocar de perfil: com pedidos para fechar, pergunta se fecha agora ou
+ * deixa para o fechamento automático das 3h. Devolve 'leave', 'close' ou null (voltou).
+ */
+async function cashierExitChoice() {
+  if (!isCashier()) return 'leave';
+  let open = 0;
+  try {
+    const result = await adminRequest('/api/admin/orders?view=history');
+    open = closableOrders(Array.isArray(result.orders) ? result.orders : []).length;
+  } catch {
+    return 'leave';
+  }
+  if (!open) return 'leave';
+  const dialog = admin$('#exit-dialog');
+  if (typeof dialog?.showModal !== 'function') {
+    return window.confirm(`Há ${open} pedido(s) no caixa. Sair e deixar para o fechamento automático das 3h?`) ? 'leave' : null;
+  }
+  admin$('#exit-dialog-count').textContent = open === 1 ? 'Há 1 pedido decidido no caixa desta loja.' : `Há ${open} pedidos decididos no caixa desta loja.`;
+  dialog.returnValue = '';
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      resolve({ close: 'close', auto: 'leave' }[dialog.returnValue] || null);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
+/** "Sair" e "Trocar perfil": o Caixa escolhe antes o que fazer com o caixa aberto. */
+async function exitPanel({ switchProfile = false } = {}) {
+  const choice = await cashierExitChoice();
+  if (!choice) return;
+  if (choice === 'close' && !(await closeRegister(admin$('#close-register')))) return;
+  await logoutAdmin({ switchProfile });
 }

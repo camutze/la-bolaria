@@ -2054,6 +2054,7 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
     return { closedAt: Date.UTC(2026, 11, 12, 22, 5), orders, pendingCount: 1 };
   };
   context.refreshOrders = async () => { context.refreshed = true; };
+  context.loadClosingStatus = async () => { context.statusLoaded = (context.statusLoaded || 0) + 1; };
   const feedbackErrors = [];
   context.showFeedback = (message, isError = false) => { feedback.push(message); feedbackErrors.push(isError); };
   const button = { disabled: false };
@@ -3675,6 +3676,142 @@ test('the help page has a searchable FAQ and tutorials, linked from the panel', 
   const home = read('pages/stores.html');
   assert.match(home, /<a href="\/ajuda"[^>]*>\s*<span aria-hidden="true">❓<\/span> Ajuda: como usar o sistema/);
   assert.match(home, /<a href="\/ajuda"[^>]*>Ajuda<\/a>/);
+});
+
+test('I21: Super Admin picks the store to close, and the closing goes with that store', async () => {
+  const menu = { innerHTML: '', classList: fakeClassList() };
+  const closeButton = { disabled: false, setAttribute() {} };
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev', prompt: () => 'Ana', confirm: (text) => { context.confirmation = text; return true; } },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => ({ '#close-register-units': menu, '#close-register': closeButton })[selector] ?? null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+    URL,
+  });
+  vm.runInContext("adminState.session = { role: 'admin' }; adminState.units = [{ id: 'u1', nome: 'Hauer' }, { id: 'u2', nome: 'Água <Verde>' }]", context);
+  assert.equal(await context.startCloseRegister(closeButton), false);
+  assert.equal(menu.classList.contains('hidden'), false);
+  assert.match(menu.innerHTML, /data-close-unit=""[^>]*>🏪 Todas as lojas/);
+  assert.match(menu.innerHTML, /data-close-unit="u2"[^>]*>🧁 Água &#60;Verde&#62;/);
+
+  const requests = [];
+  context.adminRequest = async (path, options) => {
+    requests.push([path, options?.body]);
+    return { closedAt: 1, orders: [], pendingCount: 0 };
+  };
+  context.loadClosingStatus = async () => {};
+  context.showFeedback = () => {};
+  assert.equal(await context.closeRegister(closeButton, 'u1'), true);
+  assert.deepEqual(JSON.parse(requests[0][1]), { unitId: 'u1' });
+  assert.match(context.confirmation, /Fechar o caixa da loja Hauer em nome de Ana/);
+  await context.closeRegister(closeButton);
+  assert.deepEqual(JSON.parse(requests[1][1]), {});
+  assert.match(context.confirmation, /Fechar o caixa de todas as lojas/);
+
+  // Caixa: fecha direto a própria loja, sem menu.
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'u2' }", context);
+  context.closeRegister = async (button, unitId) => { context.direct = unitId ?? ''; return true; };
+  await context.startCloseRegister(closeButton);
+  assert.equal(context.direct, '');
+});
+
+test('I21: the panel shows the result of the automatic closing of the last 36 hours', () => {
+  const box = { innerHTML: '', hidden: true };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => (selector === '#closing-status' ? box : null),
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+  });
+  const now = Date.UTC(2026, 11, 18, 12);
+  const lines = context.closingStatusLines([
+    { unitName: 'Hauer', autoAt: Date.UTC(2026, 11, 18, 6, 5), autoCount: 12, autoName: 'fechamento_caixa_hauer_18_0305.xlsx', autoPath: 'Fechamento caixa › 2026 › 12 - dezembro' },
+    { unitName: 'Água Verde', autoErrorAt: Date.UTC(2026, 11, 18, 6, 15), autoError: 'O Google Drive não está conectado.' },
+    { unitName: 'Antiga', autoAt: Date.UTC(2026, 11, 10, 6, 5), autoCount: 3 },
+  ], now);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0].text, /^🌙 Fechamento automático de Hauer em 18\/12,? 03:05: 12 pedido\(s\) na planilha fechamento_caixa_hauer_18_0305\.xlsx/);
+  assert.equal(lines[1].error, true);
+  assert.match(lines[1].text, /não aconteceu .*O Google Drive não está conectado\. Nenhum pedido foi apagado\./);
+
+  context.renderClosingStatus([{ unitName: 'Hauer', autoErrorAt: Date.now(), autoError: '<b>x</b>' }]);
+  assert.equal(box.hidden, false);
+  assert.match(box.innerHTML, /&#60;b&#62;x/);
+  context.renderClosingStatus([]);
+  assert.equal(box.hidden, true);
+});
+
+test('I21: a cashier leaving with orders in the register chooses to close now or leave it for 3h', async () => {
+  const listeners = [];
+  const dialog = {
+    returnValue: '',
+    addEventListener(name, handler) { listeners.push(handler); },
+    showModal() { this.open = true; },
+    close(value) { this.returnValue = value; listeners.splice(0).forEach((handler) => handler()); },
+  };
+  const count = { textContent: '' };
+  const context = loadAdminScripts({
+    document: { addEventListener() {}, querySelector: (selector) => ({ '#exit-dialog': dialog, '#exit-dialog-count': count })[selector] ?? null },
+  });
+  const today = context.brasiliaDateKey();
+  let history = [
+    { id: '1', status: 'approved' },
+    { id: '2', status: 'rejected' },
+    { id: '3', status: 'approved', scheduledDate: '2099-01-01' },
+  ];
+  context.adminRequest = async (path) => { assert.equal(path, '/api/admin/orders?view=history'); return { orders: history }; };
+  const logouts = [];
+  context.logoutAdmin = async (options) => { logouts.push(options); };
+  let closeAnswer = true;
+  context.closeRegister = async () => { context.closed = (context.closed || 0) + 1; return closeAnswer; };
+
+  // Super Admin sai direto.
+  vm.runInContext("adminState.session = { role: 'admin' }", context);
+  await context.exitPanel();
+  assert.equal(logouts.length, 1);
+
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'u1' }", context);
+  let leaving = context.exitPanel({ switchProfile: true });
+  await flush();
+  assert.equal(dialog.open, true);
+  assert.equal(count.textContent, 'Há 2 pedidos decididos no caixa desta loja.', 'a encomenda futura não conta');
+  dialog.close('auto');
+  await leaving;
+  assert.deepEqual({ ...logouts.at(-1) }, { switchProfile: true });
+  assert.equal(context.closed, undefined);
+
+  leaving = context.exitPanel();
+  await flush();
+  dialog.close('close');
+  await leaving;
+  assert.equal(context.closed, 1);
+  assert.equal(logouts.length, 3);
+
+  // Desistiu no meio do fechamento: continua no painel.
+  closeAnswer = false;
+  leaving = context.exitPanel();
+  await flush();
+  dialog.close('close');
+  await leaving;
+  assert.equal(logouts.length, 3);
+
+  leaving = context.exitPanel();
+  await flush();
+  dialog.close('cancel');
+  await leaving;
+  assert.equal(logouts.length, 3);
+
+  // Sem pedidos para fechar: sai direto.
+  history = [{ id: '4', status: 'pending' }, { id: '5', status: 'approved', scheduledDate: '2099-01-01' }];
+  await context.exitPanel();
+  assert.equal(logouts.length, 4);
+  assert.ok(today);
+
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<dialog id="exit-dialog"[\s\S]*?value="close"[^>]*>Fechar o caixa agora e sair<\/button>[\s\S]*?value="auto"[^>]*>Deixar para o fechamento automático e sair<\/button>/);
 });
 
 test('the illustrated help steps use existing, light images with valid markers and filled messages', () => {

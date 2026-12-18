@@ -11,6 +11,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 ## Aguardando (conferência no uso real, sem desenvolvimento)
 
 - [ ] **Publicação na conta La Bolaria (`la.bolaria.workers.dev`):** Google conectado e primeiro ZIP no Drive já feitos (16/12). Falta conferir: (1) Agenda — aprovar encomenda (cria evento), cancelar (apaga) e rejeitar outra; (2) importar dados antigos, se ainda não feito (`~/backups-la-bolaria/migracao-saida-camutze-20261214/la-bolaria-backup-painel-2026-12-14.zip`); (3) passo 9 do [IMPLANTACAO.md](./IMPLANTACAO.md); (4) Cron das 3h (pasta `fotos` até 15/noite e `la-bolaria-dados-*.json` nos dias escolhidos).
+- [ ] **Fechamento automático (I21):** numa noite sem fechar o caixa, conferir de manhã a planilha `fechamento_caixa_<loja>_<dia>_03xx.xlsx` no Drive e o aviso "🌙" na aba Pedidos; numa noite fechando à mão, conferir que o automático não fez nada. No Caixa, "Sair" com pedidos no caixa mostra a pergunta. Super Admin: "Fechar caixa" com a lista das lojas.
 - [ ] **Fechar caixa (1º real):** conferir `.xlsx` no Excel, banco limpo só com pendentes/encomendas futuras e cópia em `Fechamento caixa › 2026 › 12 - dezembro`.
 - [ ] **Domínio próprio:** adiado (17/12); site fica em `la.bolaria.workers.dev` ([SEGURANCA.md](./SEGURANCA.md)). Se vier depois, entra no `ALLOWED_ORIGINS`.
 - [ ] **Avaliação no Google:** colar link `https://g.page/r/…/review` em cada loja e conferir botão no Linktree e cartão "Gostou?" no `/p/` entregue.
@@ -23,34 +24,11 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 ---
 
-## Ordem e regras do ciclo atual (18/12/2026)
-
-O site está em **modo desenvolvedor** para este ciclo. O item **I21** é o próximo:
-
-| Ordem | Item | Tam. | Depende de | Motivo da ordem |
-|---|---|---|---|---|
-| 1 | **I21** Fechamento por loja + automático no Cron/Drive + saída do caixa | M | — | O motor `.xlsx` (`public/script/xlsx.mjs`) já roda no Worker. |
-| — | **1** Pagamento PIX online + reembolso no pedido negado | G | — | **Sonho**. |
-
-**Restrições transversais do ciclo (além de [AGENTS.md](../AGENTS.md) e [SEGURANCA.md](./SEGURANCA.md)):**
-- **"O que eu não digitei não precisa de mudança":** não altere layout, textos, regras ou rotas fora do escopo do item.
-- **10 ms de CPU (plano grátis), inclusive no Cron:** medir antes a montagem do `.xlsx` no Worker do I21 (saídas: ZIP `level: 0` e uma loja por execução).
-- **Sem CDN e sem formula injection:** bibliotecas locais em `public/script/vendor/` com licença no topo e `?v=N`; textos de usuário em planilhas sempre como `inlineStr` (fórmulas só as estáticas do código, como `SUM`/`SUBTOTAL`).
-
-**Decisões em aberto antes do plano final de cada item** *(proposta entre parênteses)*:
-1. **I21** — **Decidido (18/12):** o fechamento automático só roda para a loja que **ninguém fechou** (se alguém fechou o caixa, o Cron não faz nada nela). Em aberto: horário *(3h, no mesmo Cron do backup)*; falha no Drive *(não apagar nada e avisar no painel)*; Super Admin com várias lojas *(escolhe 1 loja ou todas)*.
-
-**Ciclo de execução por item:** (1) fechar perguntas acima → (2) implementar num branch com TDD (`npm test` verde) → (3) revisar diff contra AGENTS/SEGURANCA → (4) backup D1 antes de migration remota → (5) commit + push + deploy → (6) conferir em produção e **apagar o item daqui**, atualizando `AGENTS.md`, `SEGURANCA.md`, Ajuda e `manual.txt`.
-
----
-
 ## Implementar
 
-### I21. Fechamento de caixa por loja, automático no Cron/Drive e escolha ao sair (M)
-- **Por loja (manual e automático):** adaptar `/api/admin/orders/close`, `/purge` (`orders.mjs`) e `/close/drive` (`drive-closing.mjs`) para filtrar por `unitId` (obrigatório em `cashier`; opcional em `admin`). No Drive, incluir o slug da loja no arquivo (`fechamento_caixa_<slug>_<dia>_<hora><minuto>.xlsx`).
-- **Fechamento automático no Cron (`scheduled` em `worker.mjs`), só se ninguém fechou:** após `completeStaleProgress`, para cada loja que ainda tem pedidos decididos abertos (sem fechamento manual) (`approved`/`rejected`/`cancelled` com `closed_at IS NULL`, **nunca** tocando `pending` nem encomendas com `scheduled_date > hoje`): gera `.xlsx` no Worker (`buildXlsx(closingWorkbookSheets(pedidos, { closedAt }), { zip: zipSync, level: 0 })` de `public/script/xlsx.mjs`; `cashier` vazio já vira "Fechamento automático"; ~3 ms para 60 pedidos no Node), envia ao Drive e **só executa `DELETE` se `saveClosingToDrive` retornar `saved: true`**. Se o Drive falhar ou estiver desconectado, não apaga nada e registra o erro.
-- **Saída / Trocar perfil no Caixa (não obrigar fechamento):** se houver pedidos decididos abertos naquela loja, abrir caixa perguntando: **"Fechar o caixa agora e sair"** (fecha a loja, baixa `.xlsx`, envia ao Drive, limpa e sai) ou **"Deixar para o fechamento automático e sair"** (apenas encerra a sessão). Sem pedidos abertos, sai direto. Super Admin sai direto.
-- **Testes:** isolamento entre lojas no `close`/`purge`, Cron com Drive ok (salva e limpa) vs. Drive falhando/desconectado (não apaga nada), medição de CPU no Worker, e modal de saída no `admin-ui.test.mjs`.
+Nada planejado agora. Próximo passo: escolher um item de **Futuros** com o usuário.
+
+**Restrições que continuam valendo:** "o que eu não digitei não precisa de mudança"; 10 ms de CPU e 50 subrequisições no plano grátis (inclusive Cron); sem CDN; textos de usuário em planilhas sempre `inlineStr`.
 
 ---
 

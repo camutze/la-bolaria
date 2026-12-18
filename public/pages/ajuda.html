@@ -495,11 +495,12 @@
         </div>
       </details>
 
-      <details class="item" id="fechar-caixa" data-topic="caixa" data-keywords="fechar caixa fechamento planilha excel xlsx fim do dia relatorio apagar pedidos drive google pasta">
+      <details class="item" id="fechar-caixa" data-topic="caixa" data-keywords="fechar caixa fechamento automatico madrugada 3h planilha excel xlsx fim do dia relatorio apagar pedidos drive google pasta sair loja">
         <summary><span class="icon" aria-hidden="true">💰</span><span class="q">Como funciona o fechamento de caixa?</span></summary>
         <div class="body">
-          <p>Na aba Pedidos, clique em <span class="btn">Fechar caixa</span> e informe quem está fechando. O painel baixa uma planilha do Excel, pronta para imprimir, com o resumo (inclusive por forma de pagamento: na entrega, na retirada ou PIX), os pedidos (coloridos pela situação, com o motivo da recusa), os itens, os produtos vendidos, os pagamentos e, com mais de uma loja, a conta de cada loja. A linha <b>TOTAL</b> soma só o que o filtro do cabeçalho deixa à vista.</p>
-          <p>Com o Google conectado (em Lojas e backup), uma cópia da planilha vai também para o Google Drive, na pasta <b>Fechamento caixa</b>, separada por ano e mês (por exemplo, <i>Fechamento caixa › 2026 › 12 - dezembro › fechamento_caixa_16_1432.xlsx</i>).</p>
+          <p>Na aba Pedidos, clique em <span class="btn">Fechar caixa</span> (com mais de uma loja, o Super Admin escolhe a loja ou <b>Todas as lojas</b>) e informe quem está fechando. O painel baixa uma planilha do Excel, pronta para imprimir, com o resumo (inclusive por forma de pagamento: na entrega, na retirada ou PIX), os pedidos (coloridos pela situação, com o motivo da recusa), os itens, os produtos vendidos, os pagamentos e, com mais de uma loja, a conta de cada loja. A linha <b>TOTAL</b> soma só o que o filtro do cabeçalho deixa à vista.</p>
+          <p>Com o Google conectado (em Lojas e backup), uma cópia da planilha vai também para o Google Drive, na pasta <b>Fechamento caixa</b>, separada por ano e mês (por exemplo, <i>Fechamento caixa › 2026 › 12 - dezembro › fechamento_caixa_hauer_16_1432.xlsx</i>).</p>
+          <p><b>Esqueceu de fechar?</b> Se ninguém fechou o caixa de uma loja nas últimas 24 horas, o sistema fecha sozinho de madrugada (entre 3h05 e 3h55), manda a planilha para o Drive e só então apaga os pedidos. Se o Google não estiver conectado ou o Drive falhar, nada é apagado e a aba Pedidos avisa: aí é só fechar à mão. Ao sair com pedidos no caixa, o Caixa escolhe entre <b>Fechar o caixa agora e sair</b> e <b>Deixar para o fechamento automático e sair</b>.</p>
           <p class="note">Depois de baixar a planilha, os pedidos fechados são <b>apagados</b> do sistema. Guarde a planilha: ela passa a ser o registro deles.</p>
         </div>
       </details>
@@ -971,7 +972,7 @@
                 <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Confira os pendentes e feche</h3>
                 <p>No fim do dia, veja se não ficou nenhum pedido em <b>Pendentes</b> que precisava ser decidido. Depois, na aba <b>Pedidos</b>:</p>
                 <ol class="legend" aria-label="O que cada número mostra">
-                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Fechar caixa</span>. O painel pergunta o nome de quem fecha (e lembra neste computador).</span></li>
+                  <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Fechar caixa</span>. Com mais de uma loja, o Super Admin escolhe a loja (ou todas). O painel pergunta o nome de quem fecha (e lembra neste computador). Se ninguém fechar, o sistema fecha sozinho de madrugada.</span></li>
                 </ol>
               </div>
               <figure class="shot shot--wide">

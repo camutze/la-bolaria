@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=40" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=8" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=9" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=1" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
@@ -79,9 +79,15 @@
               <div id="manual-order-units" class="absolute left-0 top-full z-20 mt-2 hidden min-w-[14rem] rounded-2xl bg-white p-2 shadow-xl ring-1 ring-black/10"></div>
             </div>
             <button id="refresh-orders" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Atualizar pedidos</button>
-            <button id="close-register" type="button" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Fechar caixa</button>
+            <!-- Fechar caixa (orders.js): Super Admin com várias lojas escolhe a loja ou todas. -->
+            <div class="relative">
+              <button id="close-register" type="button" aria-expanded="false" aria-controls="close-register-units" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Fechar caixa</button>
+              <div id="close-register-units" class="absolute right-0 top-full z-20 mt-2 hidden min-w-[14rem] rounded-2xl bg-white p-2 shadow-xl ring-1 ring-black/10"></div>
+            </div>
           </div>
         </div>
+        <!-- Resultado do fechamento automático das 3h (I21, register-closing.mjs). -->
+        <div id="closing-status" class="mt-3 space-y-1 rounded-2xl bg-bolaria-cream px-4 py-2.5 text-sm font-semibold" role="status" hidden></div>
         <!-- Fechar a loja hoje (units.js: renderStoreToday, setUnitClosedToday). -->
         <div id="store-today" class="mt-4 hidden flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-bolaria-cream px-4 py-2.5" aria-label="A loja hoje"></div>
         <div id="order-filters" class="mt-4 flex flex-wrap gap-2" aria-label="Filtrar pedidos">
@@ -640,6 +646,20 @@
     </div>
   </div>
 
+  <!-- Caixa saindo com pedidos no caixa (orders.js: cashierExitChoice, I21). -->
+  <dialog id="exit-dialog" aria-labelledby="exit-dialog-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
+    <form method="dialog">
+      <h2 id="exit-dialog-title" class="font-serif text-xl font-semibold">Fechar o caixa antes de sair?</h2>
+      <p id="exit-dialog-count" class="mt-2 text-sm"></p>
+      <p class="mt-2 text-xs text-bolaria-forest/70">Se deixar, o sistema fecha sozinho às 3h e guarda a planilha no Google Drive. Se alguém fechar antes, o automático não faz nada.</p>
+      <div class="mt-4 flex flex-col gap-2">
+        <button type="submit" value="close" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Fechar o caixa agora e sair</button>
+        <button type="submit" value="auto" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Deixar para o fechamento automático e sair</button>
+        <button type="submit" value="cancel" class="rounded-full px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Voltar ao painel</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Recusar pedido (orders.js: askRejectionReason). O motivo é opcional e vai para o cliente. -->
   <dialog id="reject-dialog" aria-labelledby="reject-dialog-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
     <form method="dialog">
@@ -676,13 +696,13 @@
   <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/vendor/qrcode-generator-2.0.4.js?v=1"></script>
   <script src="../script/admin/core.js?v=32"></script>
-  <script src="../script/admin/profiles.js?v=3"></script>
+  <script src="../script/admin/profiles.js?v=4"></script>
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
   <script src="../script/admin/catalog.js?v=15"></script>
   <script src="../script/admin/units.js?v=21"></script>
-  <script src="../script/admin/orders.js?v=22"></script>
+  <script src="../script/admin/orders.js?v=23"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
   <script src="../script/admin/backup.js?v=4"></script>
@@ -690,7 +710,7 @@
   <script src="../script/admin/sales-charts.js?v=1"></script>
   <script src="../script/admin/sales.js?v=4"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=33"></script>
+  <script src="../script/admin/main.js?v=34"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
   <script type="module" src="../script/xlsx.mjs?v=1"></script>
 </body>

@@ -216,6 +216,7 @@ async function loadSessionPanel(session) {
   }
   await refreshOrders();
   startOrderAlerts();
+  loadClosingStatus().catch(() => {});
   await handleApprovalLink();
 }
 
@@ -273,7 +274,7 @@ function setupProfileUi() {
     }
   });
   admin$('#switch-profile')?.addEventListener('click', () => {
-    logoutAdmin({ switchProfile: true }).catch((error) => showFeedback(error.message, true));
+    exitPanel({ switchProfile: true }).catch((error) => showFeedback(error.message, true));
   });
   admin$('#profile-panel')?.addEventListener('click', (event) => {
     if (!profileProof) return;

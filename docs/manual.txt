@@ -278,7 +278,8 @@ Como configurar: seção 11.3.
 
 No fim do dia (ou quando quiser), na aba Pedidos:
 
-1. Clique em "Fechar caixa".
+1. Clique em "Fechar caixa". O Super Admin com mais de uma loja
+   escolhe a loja ou "Todas as lojas"; o Caixa fecha a dele.
 2. Informe o nome de quem está fechando o caixa (o painel lembra
    neste computador).
 3. O painel baixa uma planilha do Excel (.xlsx) com:
@@ -302,13 +303,33 @@ No fim do dia (ou quando quiser), na aba Pedidos:
    vai também para o Google Drive, na pasta "Fechamento caixa",
    separada por ano e mês. Exemplo:
    Fechamento caixa > 2026 > 12 - dezembro >
-   fechamento_caixa_16_1432.xlsx (dia 16, às 14h32).
+   fechamento_caixa_hauer_16_1432.xlsx (loja Hauer, dia 16, às
+   14h32; fechando todas as lojas, o nome não tem a loja).
    Se o envio falhar, o aviso diz, e o arquivo baixado continua
    valendo.
 5. Depois de baixar a planilha, os pedidos fechados são APAGADOS
    do sistema. A planilha passa a ser o registro deles.
 
 GUARDE A PLANILHA. Ela é o único registro dos pedidos fechados.
+
+6.0 Fechamento automático (3h da manhã)
+---------------------------------------
+Se NINGUÉM fechou o caixa de uma loja nas últimas 24 horas, o
+sistema fecha sozinho de madrugada (das 3h05 às 3h55, uma loja
+de cada vez): monta a mesma planilha, com "Fechamento automático"
+no lugar do nome, manda para o Google Drive e só então apaga os
+pedidos. Se alguém fechou, o automático não faz nada nessa loja.
+
+- Precisa do Google conectado (Lojas e backup). Sem ele, ou se o
+  Drive falhar, NADA é apagado e a aba Pedidos mostra o aviso
+  "⚠️ O fechamento automático ... não aconteceu": feche à mão.
+- Deu certo: a aba Pedidos mostra "🌙 Fechamento automático ...",
+  com o nome do arquivo no Drive.
+- Às 3h já é o dia seguinte: as encomendas aprovadas para esse
+  dia ficam de fora (ainda vão ser entregues).
+- Ao "Sair" ou "Trocar perfil" com pedidos no caixa, o Caixa
+  escolhe "Fechar o caixa agora e sair" ou "Deixar para o
+  fechamento automático e sair".
 
 O que fica de fora do fechamento:
 - pedidos pendentes (ainda sem decisão);

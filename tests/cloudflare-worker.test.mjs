@@ -23,6 +23,10 @@ const worker = {
 };
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { closingDrivePath, uniqueClosingName } from '../cloudflare/drive-closing.mjs';
+import {
+  AUTO_CLOSING_CRON, handleClosingStatusAdmin, MAX_AUTO_ORDERS, nextAutoClosingUnit, runAutoClosing,
+} from '../cloudflare/register-closing.mjs';
+import { loadClosingState } from '../cloudflare/register-closing-state.mjs';
 import { salesSheetRequests, salesSheetTables } from '../cloudflare/google-sheets.mjs';
 import { salesByWeekday } from '../cloudflare/sales.mjs';
 import { buildXlsx, closingWorkbookSheets, salesWorkbookSheets, xlsxFormula } from '../public/script/xlsx.mjs';
@@ -72,6 +76,27 @@ class MockDatabase {
         return values;
       },
       async all() {
+        // Fechamento automático (register-closing.mjs): decididos, fora as encomendas de hoje em diante.
+        if (query.startsWith('SELECT unit_id, COUNT(*) AS n FROM orders')) {
+          const counts = new Map();
+          for (const order of database.orders) {
+            if (order.status === 'pending' || (order.status === 'approved' && order.scheduled_date && order.scheduled_date >= values[0])) continue;
+            counts.set(order.unit_id, (counts.get(order.unit_id) || 0) + 1);
+          }
+          return { results: [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([unit_id, n]) => ({ unit_id, n })) };
+        }
+        if (query.includes('units.slug AS unit_slug') && query.includes('WHERE orders.unit_id = ?')) {
+          const [unitId, today] = values;
+          const limit = Number(/LIMIT (\d+)/.exec(query)[1]);
+          return {
+            results: database.orders
+              .filter((order) => order.unit_id === unitId && order.status !== 'pending'
+                && !(order.status === 'approved' && order.scheduled_date && order.scheduled_date >= today))
+              .sort((left, right) => left.created_at - right.created_at || left.id.localeCompare(right.id))
+              .slice(0, limit)
+              .map((order) => ({ ...order, ...database.unitColumns(order) })),
+          };
+        }
         if (query.includes('LEFT JOIN unit_cashiers')) return { results: database.units };
         if (query.includes('FROM product_units WHERE unit_id = ?')) {
           const [unitId, ...ids] = values;
@@ -511,6 +536,12 @@ class MockDatabase {
           if (!order) return { meta: { changes: 0 } };
           Object.assign(order, { progress, progress_updated_at: updatedAt, progress_auto: 0 });
           return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('DELETE FROM orders WHERE unit_id = ?') && query.includes('json_each')) {
+          const ids = new Set(JSON.parse(values[1]));
+          const before = database.orders.length;
+          database.orders = database.orders.filter((order) => !(order.unit_id === values[0] && order.status !== 'pending' && ids.has(order.id)));
+          return { meta: { changes: before - database.orders.length } };
         }
         if (query.startsWith('DELETE FROM orders') && query.includes('WHERE closed_at = ?')) {
           const before = database.orders.length;
@@ -5576,4 +5607,168 @@ test('I23: pedido sem WhatsApp da loja, recusa com motivo e o motivo na página 
   const other = await trackedOrder(env);
   assert.equal((await reject(other.id, { reason: '   ' })).status, 200);
   assert.equal(env.DB.orders[1].rejection_reason, null);
+});
+
+// ---------- I21: fechamento por loja e automático ----------
+
+function closingOrder(fields) {
+  return { ...makeOrderRecord({ status: 'approved', fulfillment: 'pickup', createdAt: Date.UTC(2026, 11, 17, 15) }), ...fields };
+}
+
+test('I21: Super Admin closes one store (or all), and each manual close is recorded for the 3h run', async () => {
+  const env = createEnv();
+  env.DB.units.push({ id: 'store-1', name: 'Hauer', slug: 'hauer' }, { id: 'store-2', name: 'Água Verde', slug: 'agua-verde' });
+  env.DB.orders.push(
+    closingOrder({ id: 'a1', unit_id: 'store-1' }),
+    closingOrder({ id: 'b1', unit_id: 'store-2', status: 'rejected' }),
+    closingOrder({ id: 'b2', unit_id: 'store-2', status: 'pending' }),
+  );
+  const token = await login(env);
+  const close = (body) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/orders/close', {
+    method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }), env);
+  assert.equal((await close({ unitId: 'nao-existe' })).status, 404);
+
+  const one = await (await close({ unitId: 'store-2' })).json();
+  assert.deepEqual(one.orders.map((order) => order.id), ['b1']);
+  assert.equal(one.pendingCount, 1, 'pendentes só da loja escolhida');
+  let state = await loadClosingState(env);
+  assert.deepEqual(Object.keys(state.units), ['store-2']);
+  assert.ok(Number.isFinite(state.units['store-2'].manualAt));
+
+  const all = await (await close({})).json();
+  assert.deepEqual(all.orders.map((order) => order.id).sort(), ['a1', 'b1']);
+  state = await loadClosingState(env);
+  assert.deepEqual(Object.keys(state.units).sort(), ['store-1', 'store-2']);
+});
+
+test('I21: the closing file in the Drive carries the store address when one store is closed', async () => {
+  assert.deepEqual(closingDrivePath(Date.UTC(2026, 11, 16, 17, 32), 'hauer'),
+    { year: '2026', month: '12 - dezembro', baseName: 'fechamento_caixa_hauer_16_1432' });
+  const env = await connectedGoogleEnv();
+  env.DB.units.push({ id: 'store-1', name: 'Hauer', slug: 'hauer' });
+  const token = await login(env);
+  const drive = fakeDrive();
+  const google = mockGoogleFetch(drive.routes);
+  try {
+    const response = await worker.fetch(new Request(`https://cleia.example/api/admin/orders/close/drive?closedAt=${Date.UTC(2026, 11, 16, 17, 32)}&unitId=store-1`, {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': XLSX_TEST_MIME }, body: fakeXlsx(),
+    }), env);
+    assert.equal((await response.json()).name, 'fechamento_caixa_hauer_16_1432.xlsx');
+  } finally {
+    google.restore();
+  }
+});
+
+test('I21: the automatic closing sends one store to the Drive and only then deletes its orders', async () => {
+  assert.equal(AUTO_CLOSING_CRON, '5,15,25,35,45,55 6 * * *');
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  assert.match(toml, /crons = \["0 6 \* \* \*", "5,15,25,35,45,55 6 \* \* \*"\]/);
+
+  const env = await connectedGoogleEnv();
+  env.DB.units.push(
+    { id: 'store-1', name: 'Hauer', slug: 'hauer', schedule_config: null },
+    { id: 'store-2', name: 'Água Verde', slug: 'agua-verde', schedule_config: null },
+  );
+  // 3h05 de 18/12 em Brasília: "hoje" já é 18/12.
+  const now = Date.UTC(2026, 11, 18, 6, 5);
+  env.DB.orders.push(
+    closingOrder({ id: 'h-approved', unit_id: 'store-1' }),
+    closingOrder({ id: 'h-cancelled', unit_id: 'store-1', status: 'cancelled' }),
+    closingOrder({ id: 'h-pending', unit_id: 'store-1', status: 'pending' }),
+    closingOrder({ id: 'h-today', unit_id: 'store-1', scheduled_date: '2026-12-18', scheduled_slot: '09-12' }),
+    closingOrder({ id: 'h-yesterday', unit_id: 'store-1', scheduled_date: '2026-12-17', scheduled_slot: '09-12' }),
+    closingOrder({ id: 'a-approved', unit_id: 'store-2' }),
+  );
+  const drive = fakeDrive();
+  const google = mockGoogleFetch(drive.routes);
+  try {
+    const first = await runAutoClosing(env, now);
+    assert.deepEqual(first, { unitId: 'store-1', saved: true, deleted: 3 });
+    const file = drive.store.find((item) => item.name === 'fechamento_caixa_hauer_18_0305.xlsx');
+    assert.ok(file, 'planilha no Drive com o endereço da loja');
+    const sheets = readXlsx(new Uint8Array(file.body));
+    assert.ok(sheets.find((sheet) => sheet.name === 'Resumo').rows.flat().includes('Fechamento automático'));
+    assert.deepEqual(env.DB.orders.map((order) => order.id).sort(), ['a-approved', 'h-pending', 'h-today'],
+      'pendente e encomenda de hoje ficam; a outra loja fica para a próxima execução');
+    const state = await loadClosingState(env);
+    assert.equal(state.units['store-1'].autoCount, 3);
+    assert.equal(state.units['store-1'].autoPath, 'Fechamento caixa › 2026 › 12 - dezembro');
+
+    // 3h15: a próxima loja. Ela tinha sido fechada à mão ontem às 22h: pula.
+    env.DB.settings.find((item) => item.key === 'register_closing').value = JSON.stringify({
+      units: { ...state.units, 'store-2': { manualAt: Date.UTC(2026, 11, 18, 1) } },
+    });
+    assert.deepEqual(await runAutoClosing(env, now + 10 * 60_000), { skipped: 'not-eligible' });
+    assert.ok(env.DB.orders.some((order) => order.id === 'a-approved'));
+
+    // Mais de MAX_AUTO_ORDERS pedidos: fecha em partes, uma por execução.
+    env.DB.orders.push(...Array.from({ length: MAX_AUTO_ORDERS + 5 }, (_, index) => closingOrder({
+      id: `lote-${String(index).padStart(3, '0')}`, unit_id: 'store-1', createdAt: Date.UTC(2026, 11, 17, 15) + index,
+    })));
+    assert.equal((await runAutoClosing(env, now + 20 * 60_000)).deleted, MAX_AUTO_ORDERS);
+    assert.equal((await runAutoClosing(env, now + 30 * 60_000)).deleted, 5);
+  } finally {
+    google.restore();
+  }
+});
+
+test('I21: an automatic closing cut off midway counts as failed and is not repeated that night', async () => {
+  const env = await connectedGoogleEnv();
+  env.DB.units.push({ id: 'store-1', name: 'Hauer', slug: 'hauer' });
+  env.DB.orders.push(closingOrder({ id: 'h1', unit_id: 'store-1' }));
+  const now = Date.UTC(2026, 11, 18, 6, 5);
+  // O Drive "trava" a execução: o registro da tentativa já foi gravado antes.
+  const google = mockGoogleFetch([[() => true, () => { throw new Error('cortado'); }]]);
+  try {
+    const result = await runAutoClosing(env, now);
+    assert.equal(result.unitId, 'store-1');
+    assert.equal(env.DB.orders.length, 1);
+    const state = await loadClosingState(env);
+    assert.equal(state.units['store-1'].autoError, 'cortado');
+    assert.deepEqual(await runAutoClosing(env, now + 10 * 60_000), { skipped: 'not-eligible' });
+  } finally {
+    google.restore();
+  }
+});
+
+test('I21: without the Drive the automatic closing deletes nothing, records the error and tries other stores', async () => {
+  const env = createEnv({ GOOGLE_CLIENT_SECRET: 'client-secret' });
+  env.DB.units.push({ id: 'store-1', name: 'Hauer', slug: 'hauer' }, { id: 'store-2', name: 'Água Verde', slug: 'agua-verde' });
+  env.DB.orders.push(closingOrder({ id: 'h1', unit_id: 'store-1' }), closingOrder({ id: 'a1', unit_id: 'store-2' }));
+  const now = Date.UTC(2026, 11, 18, 6, 5);
+  const google = mockGoogleFetch([]);
+  try {
+    assert.deepEqual(await runAutoClosing(env, now), { unitId: 'store-1', saved: false });
+    assert.deepEqual(await runAutoClosing(env, now + 10 * 60_000), { unitId: 'store-2', saved: false }, 'a loja que falhou não trava as outras');
+    assert.deepEqual(await runAutoClosing(env, now + 20 * 60_000), { skipped: 'not-eligible' });
+    assert.equal(env.DB.orders.length, 2, 'nada apagado');
+    const status = await handleClosingStatusAdmin(new Request('https://cleia.example/api/admin/orders/closing-status'),
+      env, new URL('https://cleia.example/api/admin/orders/closing-status'), origin, 'store-2');
+    const body = await status.json();
+    assert.deepEqual(body.units.map((unit) => unit.unitId), ['store-2'], 'o Caixa só vê a própria loja');
+    assert.equal(body.units[0].autoError, 'O Google Drive não está conectado.');
+    assert.equal(body.units[0].autoErrorAt, now + 10 * 60_000);
+  } finally {
+    google.restore();
+  }
+  // Na noite seguinte, tenta de novo.
+  assert.equal(nextAutoClosingUnit([{ unit_id: 'store-1' }], { units: { 'store-1': { autoErrorAt: now } } }, now + 24 * 60 * 60_000), 'store-1');
+});
+
+test('I21: the automatic closing workbook stays light for the 10 ms CPU limit', () => {
+  const orders = Array.from({ length: MAX_AUTO_ORDERS }, (_, index) => ({
+    id: `o${index}`, number: String(1812000000 + index), status: index % 7 ? 'approved' : 'rejected', unitName: 'Hauer',
+    customerName: `Cliente ${index}`, customerPhone: '5541999991234', fulfillment: index % 2 ? 'delivery' : 'pickup',
+    deliveryAddress: 'Rua das Flores, 123', deliveryFeeCents: 800, subtotalCents: 5000, discountCents: 0,
+    items: [{ quantity: 2, name: 'Bolo de Cenoura · Médio', unitPriceCents: 2500, lineTotalCents: 5000 }],
+    createdAt: Date.UTC(2026, 11, 17, 15) + index * 60_000, statusUpdatedAt: Date.UTC(2026, 11, 17, 15) + index * 60_000,
+  }));
+  buildXlsx(closingWorkbookSheets(orders, { closedAt: Date.now() }), { zip: zipSync, level: 0 }); // aquece
+  const start = performance.now();
+  const bytes = buildXlsx(closingWorkbookSheets(orders, { closedAt: Date.now() }), { zip: zipSync, level: 0 });
+  const elapsed = performance.now() - start;
+  assert.ok(bytes.length > 0);
+  // Folga para máquinas lentas: no Worker a meta é bem abaixo de 10 ms.
+  assert.ok(elapsed < 40, `${elapsed.toFixed(1)} ms`);
 });

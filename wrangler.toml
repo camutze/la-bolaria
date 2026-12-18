@@ -40,5 +40,7 @@ GOOGLE_CLIENT_ID = "654111692373-db36egthptf8utk3o1vcme8v60u8m3rm.apps.googleuse
 ADMIN_GOOGLE_EMAIL = "labolariahauer@gmail.com"
 
 # Backup no Google Drive: roda todo dia às 3h (Brasília) e só envia nos dias escolhidos no painel.
+# Fechamento de caixa automático (I21): 3h05 a 3h55, uma loja por execução, só se ninguém fechou.
+# O texto do segundo tem de ser igual a AUTO_CLOSING_CRON (cloudflare/register-closing.mjs).
 [triggers]
-crons = ["0 6 * * *"]
+crons = ["0 6 * * *", "5,15,25,35,45,55 6 * * *"]
