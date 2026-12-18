@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
-import { strToU8 } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import realWorker from '../cloudflare/worker.mjs';
 import { createSession, readSession } from '../cloudflare/auth.mjs';
 
@@ -24,6 +24,9 @@ const worker = {
 import { DRIVE_PHOTOS_PER_RUN, runDriveBackup, runScheduledBackup } from '../cloudflare/drive-backup.mjs';
 import { closingDrivePath, uniqueClosingName } from '../cloudflare/drive-closing.mjs';
 import { salesSheetRequests, salesSheetTables } from '../cloudflare/google-sheets.mjs';
+import { salesByWeekday } from '../cloudflare/sales.mjs';
+import { buildXlsx, closingWorkbookSheets, salesWorkbookSheets, xlsxFormula } from '../public/script/xlsx.mjs';
+import { readXlsx } from './helpers/read-xlsx.mjs';
 import { decryptToken, encryptToken, readConnectState } from '../cloudflare/google.mjs';
 import {
   createPublicCode, progressError, shortReceiptExpiresAt, validPublicCode,
@@ -1477,7 +1480,7 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   env.DB.products.push(
     { id: 'cake-1', name: 'Bolo de Cenoura', available: 1, all_units: 1 },
     { id: 'broa', name: 'Broa', available: 1, all_units: 1 },
-    { id: 'pamonha', name: 'Bolo de Pamonha', available: 1, all_units: 0 },
+    { id: 'pamonha', name: 'Bolo de Pamonha', available: 1, all_units: 0, price_cents: 3000 },
     { id: 'off', name: 'Fora do ar', available: 0, all_units: 1 },
   );
   env.DB.productUnits.push({ product_id: 'pamonha', unit_id: 'store-2' });
@@ -1525,6 +1528,13 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   ]);
   assert.deepEqual(all.data.ranking[0].sizes.map((size) => [size.size, size.quantity]), [['Médio', 4], ['Grande', 2]]);
   assert.deepEqual(all.data.idle.map((entry) => entry.name), ['Bolo de Pamonha']);
+  // I20: parados com categoria e preço; vendas por dia da semana (domingo = 0), contando os dias com venda.
+  assert.deepEqual([all.data.idle[0].category, all.data.idle[0].priceCents], ['Sem categoria', 3000]);
+  assert.equal(all.data.byWeekday.length, 7);
+  const weekdayOf = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
+  assert.equal(all.data.byWeekday[weekdayOf('2027-01-20')].quantity, 3);
+  assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.quantity, 0), all.data.totalQuantity);
+  assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.revenueCents, 0), all.data.totalRevenueCents);
   const store1 = await report(`from=${today}&to=${today}&unit=store-1`);
   assert.deepEqual(store1.data.ranking.map((entry) => [entry.name, entry.quantity]), [['Bolo de Cenoura', 3]]);
   // Parados na loja 1: a Broa (que vendeu só na 2); a Pamonha não é desta loja; "Fora do ar" está indisponível.
@@ -5356,6 +5366,19 @@ test('I12: the spreadsheet content: data tabs, the panel numbers and the 4 chart
   const one = salesSheetRequests({ ...report, unitId: 'store-1', unitName: 'Hauer' }, { title: 'x' });
   assert.equal(one.filter((request) => request.addSheet).some((request) => request.addSheet.properties.title === 'Por loja'), false);
   assert.equal(one.filter((request) => request.addChart).at(-1).addChart.chart.spec.title, 'Tamanhos mais vendidos (unidades)');
+  // I20: com `byWeekday`, a aba "Por dia da semana" (segunda a domingo); parados com categoria e preço.
+  const withWeekdays = salesSheetTables({ ...report, idle: [{ name: 'Pudim', category: 'Doces', priceCents: 1500 }],
+    byWeekday: salesByWeekday([{ sale_date: '2026-12-01', quantity: 3, revenue_cents: 9000 }, { sale_date: '2026-12-02', quantity: 6, revenue_cents: 10500 }]) });
+  assert.deepEqual(withWeekdays.map((table) => table.name).slice(-2), ['Por dia da semana', 'Parados no período']);
+  assert.deepEqual(withWeekdays.at(-2).rows.slice(0, 3), [['Segunda', 0, 0, 0, 0], ['Terça', 3, 90, 9000 / 19500, 1], ['Quarta', 6, 105, 10500 / 19500, 1]]);
+  assert.equal(withWeekdays.at(-2).rows.at(-1)[0], 'Domingo');
+  assert.deepEqual(withWeekdays.at(-1).rows, [['Pudim', 'Doces', 15]]);
+  // Gráficos: dois por fileira, com folga entre eles.
+  const positions = requests.filter((request) => request.addChart).map((request) => request.addChart.chart.position.overlayPosition);
+  assert.deepEqual(positions.map((position) => [position.anchorCell.rowIndex, position.anchorCell.columnIndex, position.offsetXPixels]),
+    [[8, 0, 0], [8, 5, 20], [28, 0, 0], [28, 5, 20]]);
+  assert.ok(positions.every((position) => position.offsetXPixels + position.widthPixels <= 600), 'cabe em 5 colunas de 120 px');
+
   const empty = salesSheetRequests({ ...report, ranking: [], idle: [], totalQuantity: 0, totalRevenueCents: 0, byCategory: [], byUnit: [],
     timeline: { unit: 'day', rows: [{ key: '2026-12-01', quantity: 0, revenueCents: 0 }] } }, { title: 'x' });
   assert.equal(empty.filter((request) => request.addChart).length, 0);
@@ -5486,4 +5509,41 @@ test('I12: without the Google connection, syncing is refused and nothing is sent
   } finally {
     google.restore();
   }
+});
+
+test('I20: o motor .xlsx compartilhado roda no Worker (fflate nível 0), sem fórmula vinda do cadastro', () => {
+  const order = (id, status, extra = {}) => ({
+    id, number: id, status, unitName: extra.unitName || 'Hauer', customerName: '=SUM(A1)', customerPhone: '5541999991234',
+    fulfillment: 'delivery', deliveryAddress: '+cmd|calc', deliveryFeeCents: 500, subtotalCents: 4000, discountCents: 0,
+    items: [{ quantity: 2, name: 'Bolo · Médio', variantName: 'Médio', unitPriceCents: 2000, lineTotalCents: 4000 }],
+    notes: '@SUM(1)', createdAt: Date.UTC(2026, 11, 12, 18), ...extra,
+  });
+  // 60 pedidos de duas lojas (um fechamento de dia cheio), como o Cron do I21 vai montar.
+  const orders = Array.from({ length: 60 }, (_unused, index) => order(`p${index}`, ['approved', 'approved', 'rejected', 'cancelled'][index % 4],
+    { unitName: index % 2 ? 'Hauer' : 'Água Verde', ...(index % 5 === 0 ? { paymentMethod: 'pix', paidAt: 1 } : {}) }));
+  const started = performance.now();
+  const bytes = buildXlsx(closingWorkbookSheets(orders, { closedAt: Date.UTC(2026, 11, 13, 6) }), { zip: zipSync, level: 0 });
+  const elapsed = performance.now() - started;
+  // Referência local (a CPU da Cloudflare é parecida); o limite do plano grátis é 10 ms por requisição.
+  assert.ok(elapsed < 200, `montagem demorou ${elapsed.toFixed(1)} ms`);
+  const sheets = readXlsx(bytes);
+  assert.deepEqual(sheets.map((sheet) => sheet.name), ['Resumo', 'Pedidos', 'Itens', 'Produtos', 'Pagamentos', 'Por loja']);
+  const summary = sheets[0].rows;
+  assert.equal(summary.find((row) => row[0] === 'Caixa')[1], 'Fechamento automático');
+  assert.deepEqual(summary.find((row) => row[0] === 'PIX').slice(1), [6, 270]);
+  assert.ok(summary.some((row) => row[0] === 'Por loja (aprovados)'));
+  assert.deepEqual(sheets[5].rows.slice(1, 3).map((row) => row.slice(0, 3)), [['Água Verde', 30, 15], ['Hauer', 30, 15]]);
+  // Texto que parece fórmula fica como texto (inlineStr); as únicas fórmulas são os SUBTOTAL das linhas TOTAL.
+  const files = unzipSync(bytes);
+  const allXml = Object.entries(files).filter(([path]) => path.startsWith('xl/worksheets/')).map(([, file]) => new TextDecoder().decode(file)).join('');
+  assert.match(allXml, /<c r="F2" t="inlineStr" s="\d+"><is><t xml:space="preserve">=SUM\(A1\)<\/t><\/is><\/c>/);
+  const formulas = [...allXml.matchAll(/<f>([^<]*)<\/f>/g)].map((match) => match[1]);
+  assert.ok(formulas.length > 0);
+  assert.ok(formulas.every((formula) => /^SUBTOTAL\(109,[A-Z]+\d+:[A-Z]+\d+\)$/.test(formula)), formulas.join(' '));
+  assert.throws(() => xlsxFormula('HYPERLINK("http://x")'), /Fórmula não permitida/);
+  assert.throws(() => xlsxFormula('SUM(A1:A2)+1'), /Fórmula não permitida/);
+  assert.equal(xlsxFormula('SUM(B2:B9)'), 'SUM(B2:B9)');
+  // Mais vendidos também monta no Worker.
+  const report = { from: '2026-12-01', to: '2026-12-01', unitId: '', ranking: [], idle: [], totalQuantity: 0, totalRevenueCents: 0 };
+  assert.equal(readXlsx(buildXlsx(salesWorkbookSheets(report, { now: Date.UTC(2026, 11, 2) }), { zip: zipSync, level: 0 }))[0].name, 'Resumo');
 });

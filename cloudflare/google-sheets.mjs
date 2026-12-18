@@ -55,6 +55,7 @@ export function cell(value, format = {}) {
 
 const reais = (cents) => Math.round(Number(cents) || 0) / 100;
 const share = (part, total) => (total > 0 ? part / total : 0);
+const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 /** "05/12" (dia) ou "dez/26" (mês). */
@@ -129,11 +130,32 @@ export function salesSheetTables(report) {
       rows: report.byUnit.map((row) => [row.name, row.quantity, reais(row.revenueCents), share(row.revenueCents, total)]),
     });
   }
+  if (report.byWeekday) {
+    const byDay = new Map(report.byWeekday.map((row) => [row.weekday, row]));
+    tables.push({
+      key: 'weekdays',
+      name: 'Por dia da semana',
+      columns: [
+        { header: 'Dia da semana', width: 140 }, { header: 'Unidades', width: 100, type: 'int' },
+        { header: 'Receita', width: 120, type: 'money' }, { header: '% da receita', width: 110, type: 'percent' },
+        { header: 'Dias com venda', width: 120, type: 'int' },
+      ],
+      // Segunda a domingo, como na semana da loja.
+      rows: [1, 2, 3, 4, 5, 6, 0].map((weekday) => {
+        const row = byDay.get(weekday) || { quantity: 0, revenueCents: 0, days: 0 };
+        return [WEEKDAYS[weekday], row.quantity, reais(row.revenueCents), share(row.revenueCents, total), row.days];
+      }),
+    });
+  }
   tables.push({
     key: 'idle',
     name: 'Parados no período',
-    columns: [{ header: 'Produto do cardápio sem venda no período', width: 380 }],
-    rows: report.idle.map((entry) => [entry.name]),
+    columns: [
+      { header: 'Produto do cardápio sem venda no período', width: 380 }, { header: 'Categoria', width: 170 },
+      { header: 'Preço (a partir de)', width: 140, type: 'money' },
+    ],
+    rows: report.idle.map((entry) => [entry.name, entry.category || 'Sem categoria',
+      Number.isFinite(entry.priceCents) ? reais(entry.priceCents) : '']),
   });
   return tables;
 }
@@ -160,11 +182,22 @@ const gridRange = (sheetId, startRow, endRow, startColumn, endColumn) => ({
 const source = (...args) => ({ sourceRange: { sources: [gridRange(...args)] } });
 const textFormat = (extra = {}) => ({ fontFamily: 'Lato', ...extra });
 const titleFormat = { bold: true, fontSize: 14, foregroundColorStyle: color(COLORS.oliveDark) };
-const CHART_WIDTH = 600;
-const CHART_HEIGHT = 380;
+// Painel com 10 colunas de 120 px: dois gráficos por linha com 20 px de folga entre eles e 2 linhas
+// vazias entre a 1ª e a 2ª fileira (cada linha tem ~21 px).
+const CHART_WIDTH = 580;
+const CHART_HEIGHT = 360;
+const CHART_ROWS = [8, 28];
+const CHART_GAP = 20;
 
 function chartPosition(sheetId, row, column) {
-  return { overlayPosition: { anchorCell: { sheetId, rowIndex: row, columnIndex: column }, widthPixels: CHART_WIDTH, heightPixels: CHART_HEIGHT } };
+  return {
+    overlayPosition: {
+      anchorCell: { sheetId, rowIndex: row, columnIndex: column },
+      offsetXPixels: column ? CHART_GAP : 0,
+      widthPixels: CHART_WIDTH,
+      heightPixels: CHART_HEIGHT,
+    },
+  };
 }
 
 function basicChart(sheetId, { row, column, title, chartType, legend = 'NO_LEGEND', axis, domain, series, headerCount = 0 }) {
@@ -194,7 +227,7 @@ export function salesCharts(report, tables, ids, panelId) {
   const top = Math.min(10, size('ranking'));
   if (top) {
     charts.push(basicChart(panelId, {
-      row: 8, column: 0, title: 'Top 10 produtos (unidades)', chartType: 'BAR',
+      row: CHART_ROWS[0], column: 0, title: 'Top 10 produtos (unidades)', chartType: 'BAR',
       axis: [{ position: 'BOTTOM_AXIS', title: 'Unidades' }],
       domain: source(ids.ranking, 1, top + 1, 1, 2),
       series: [{
@@ -207,7 +240,7 @@ export function salesCharts(report, tables, ids, panelId) {
   if (report.totalQuantity > 0 && points) {
     const unit = report.timeline.unit === 'month' ? 'mês' : 'dia';
     charts.push(basicChart(panelId, {
-      row: 8, column: 5, title: `Vendas por ${unit}`, chartType: 'COMBO', legend: 'BOTTOM_LEGEND', headerCount: 1,
+      row: CHART_ROWS[0], column: 5, title: `Vendas por ${unit}`, chartType: 'COMBO', legend: 'BOTTOM_LEGEND', headerCount: 1,
       axis: [
         { position: 'BOTTOM_AXIS', title: unit === 'mês' ? 'Mês' : 'Dia' },
         { position: 'LEFT_AXIS', title: 'Receita (R$)' },
@@ -240,7 +273,7 @@ export function salesCharts(report, tables, ids, panelId) {
               pieHole: 0.5,
             },
           },
-          position: chartPosition(panelId, 29, 0),
+          position: chartPosition(panelId, CHART_ROWS[1], 0),
         },
       },
     });
@@ -248,7 +281,7 @@ export function salesCharts(report, tables, ids, panelId) {
   if (!report.unitId && size('units')) {
     const units = size('units');
     charts.push(basicChart(panelId, {
-      row: 29, column: 5, title: 'Receita por loja', chartType: 'COLUMN',
+      row: CHART_ROWS[1], column: 5, title: 'Receita por loja', chartType: 'COLUMN',
       axis: [{ position: 'BOTTOM_AXIS', title: 'Loja' }, { position: 'LEFT_AXIS', title: 'Receita (R$)' }],
       domain: source(ids.units, 1, units + 1, 0, 1),
       series: [{
@@ -259,7 +292,7 @@ export function salesCharts(report, tables, ids, panelId) {
   } else if (report.unitId && size('sizes')) {
     const top10 = Math.min(10, size('sizes'));
     charts.push(basicChart(panelId, {
-      row: 29, column: 5, title: 'Tamanhos mais vendidos (unidades)', chartType: 'BAR',
+      row: CHART_ROWS[1], column: 5, title: 'Tamanhos mais vendidos (unidades)', chartType: 'BAR',
       axis: [{ position: 'BOTTOM_AXIS', title: 'Unidades' }],
       domain: source(ids.sizes, 1, top10 + 1, 0, 1),
       series: [{

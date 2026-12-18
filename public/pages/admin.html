@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=39" />
   <link rel="stylesheet" href="../css/tailwind.css?v=7" />
+  <link rel="stylesheet" href="../css/admin-charts.css?v=1" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -349,6 +350,18 @@
           </label>
         </form>
         <p id="sales-summary" class="mt-4 text-sm font-semibold text-bolaria-oliveDark" aria-live="polite"></p>
+        <!-- Números e gráficos (sales-charts.js, css/admin-charts.css): o mesmo relatório, com os mesmos filtros. -->
+        <div id="sales-kpis" class="sales-kpis mt-3"></div>
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold">Medir os gráficos por</span>
+          <div class="sales-metric" role="group" aria-label="Medir os gráficos por">
+            <button type="button" data-sales-metric="revenue" aria-pressed="true">💰 Receita</button>
+            <button type="button" data-sales-metric="quantity" aria-pressed="false">📦 Unidades</button>
+          </div>
+        </div>
+        <div id="sales-charts" class="sales-charts mt-3"></div>
+        <div id="sales-chart-tip" class="sales-chart-tip" role="tooltip" hidden></div>
+        <h3 class="mt-6 text-sm font-bold text-bolaria-oliveDark">🏆 Ranking completo</h3>
         <div id="sales-ranking" class="mt-2"></div>
         <details id="sales-idle" class="mt-4 hidden rounded-xl border border-bolaria-sage/25 p-3">
           <summary class="cursor-pointer select-none text-sm font-semibold">💤 Parados no período (<span id="sales-idle-count">0</span>)</summary>
@@ -635,16 +648,19 @@
   <script src="../script/admin/profiles.js?v=2"></script>
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
-  <script src="../script/admin/sheets.js?v=3"></script>
+  <script src="../script/admin/sheets.js?v=4"></script>
   <script src="../script/admin/catalog.js?v=15"></script>
   <script src="../script/admin/units.js?v=21"></script>
-  <script src="../script/admin/orders.js?v=19"></script>
+  <script src="../script/admin/orders.js?v=20"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=3"></script>
-  <script src="../script/admin/sales.js?v=2"></script>
+  <script src="../script/admin/sales-charts.js?v=1"></script>
+  <script src="../script/admin/sales.js?v=4"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
   <script src="../script/admin/main.js?v=33"></script>
+  <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
+  <script type="module" src="../script/xlsx.mjs?v=1"></script>
 </body>
 </html>

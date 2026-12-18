@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { unzipSync, zipSync } from 'fflate';
 import { readXlsx } from './helpers/read-xlsx.mjs';
+import * as xlsxEngine from '../public/script/xlsx.mjs';
+
+// No navegador, o motor .xlsx (módulo) usa o fflate global e se expõe no `window`; aqui, o mesmo.
+globalThis.fflate ??= { zipSync };
+const XLSX_GLOBALS = {
+  buildXlsx: xlsxEngine.buildXlsx,
+  closingWorkbookSheets: xlsxEngine.closingWorkbookSheets,
+  salesWorkbookSheets: xlsxEngine.salesWorkbookSheets,
+};
 
 function loadScript(file, globals = {}) {
   const context = vm.createContext({
@@ -16,7 +26,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales-charts', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -31,6 +41,7 @@ function loadAdminScripts(globals = {}) {
   for (const name of ADMIN_SCRIPTS.slice(1)) {
     vm.runInContext(readFileSync(new URL(`../public/script/admin/${name}.js`, import.meta.url), 'utf8'), context);
   }
+  Object.assign(context, XLSX_GLOBALS);
   return context;
 }
 
@@ -1857,7 +1868,7 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   }, {
     id: 'b', number: '1212160000', status: 'rejected', unitName: 'Hauer', customerName: 'Bia', customerPhone: '',
     fulfillment: 'pickup', items: [{ quantity: 1, name: 'Broa' }], subtotalCents: 1200, deliveryFeeCents: null, notes: '',
-    createdAt: Date.UTC(2026, 11, 12, 19), scheduledDate: '2026-12-20', scheduledSlot: '09-12',
+    createdAt: Date.UTC(2026, 11, 12, 19), scheduledDate: '2026-12-20', scheduledSlot: '09-12', rejectionReason: 'sem estoque',
   }];
   const requests = [];
   const purgeBodies = [];
@@ -1899,29 +1910,63 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   assert.equal(driveBodies[0].type, blob.type);
   assert.deepEqual([...driveBodies[0].bytes], [...blob.bytes]);
   const sheets = readXlsx(blob.bytes);
-  assert.deepEqual([...sheets.map((sheet) => sheet.name)], ['Resumo', 'Pedidos', 'Itens', 'Produtos']);
-  const [summary, ordersSheet, itemsSheet, productsSheet] = sheets.map((sheet) => sheet.rows.map((row) => [...row]));
-  const summaryValue = (label) => summary.find((row) => row[0] === label)?.[1];
+  assert.deepEqual([...sheets.map((sheet) => sheet.name)], ['Resumo', 'Pedidos', 'Itens', 'Produtos', 'Pagamentos']);
+  const [summary, ordersSheet, itemsSheet, productsSheet, paymentsSheet] = sheets.map((sheet) => sheet.rows.map((row) => [...row]));
+  const summaryRow = (label) => summary.find((row) => row[0] === label)?.slice(1);
+  const summaryValue = (label) => summaryRow(label)?.[0];
   assert.equal(summary[0][0], 'La Bolaria — Hauer — Fechamento de caixa');
+  assert.equal(summaryValue('Loja'), 'Hauer');
   assert.equal(summaryValue('Caixa'), 'Maria da Silva');
   assert.equal(summaryValue('Fechado em'), '12/12/2026 19:05');
-  assert.equal(summaryValue('Total de pedidos'), 2);
-  assert.equal(summaryValue('Aprovados (entram no caixa)'), 1);
-  assert.equal(summaryValue('Rejeitados'), 1);
+  assert.deepEqual(summaryRow('Total de pedidos'), [2, 1]);
+  assert.deepEqual(summaryRow('Aprovados (entram no caixa)'), [1, 0.5]);
+  assert.deepEqual(summaryRow('Rejeitados'), [1, 0.5]);
   assert.equal(summaryValue('Agendados (encomendas)'), 1);
   assert.equal(summaryValue('Frete'), 8.75);
   assert.equal(summaryValue('Total aprovado'), 98.75);
   assert.equal(summaryValue('Ticket médio'), 98.75);
+  // Quebra por forma de pagamento (aprovados): antes do I23, a modalidade define a forma.
+  assert.deepEqual(summaryRow('Pagamento na entrega'), [1, 98.75]);
+  assert.deepEqual(summaryRow('Pagamento na retirada'), [0, 0]);
+  assert.deepEqual(summaryRow('PIX'), [0, 0]);
+  assert.deepEqual(summaryRow('Entrega'), [1, 98.75]);
+  assert.deepEqual(summaryRow('Site'), [1, 98.75]);
+  assert.equal(summaryRow('Lançado no painel')[0], 0);
+  assert.equal(summary.some((row) => row[0] === 'Por loja (aprovados)'), false, 'uma loja só: sem quebra por loja');
   assert.deepEqual(ordersSheet[0].slice(0, 10), ['Pedido', 'Data', 'Hora', 'Agendado para', 'Loja', 'Cliente', 'WhatsApp', 'Situação', 'Etapa', 'Entra no caixa']);
   // Data como data do Excel (número de série), WhatsApp formatado como texto, valores em reais.
   // A fórmula vira texto puro numa célula de string: a planilha não a executa.
   assert.deepEqual(ordersSheet[1], ['1212153045', 46368, '15:30', '', 'Hauer', '=HYPERLINK("x")', '(41) 99999-1234', 'Aprovado', 'Aprovado', 'Sim',
-    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'sem açúcar', 'Site']);
+    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'Pagamento na entrega', 'Cobrar na entrega', '', 'sem açúcar', 'Site']);
   assert.equal(ordersSheet[0].at(-1), 'Origem');
   assert.deepEqual(ordersSheet[2].slice(3, 14), ['20/12/2026 9h–12h', 'Hauer', 'Bia', '', 'Rejeitado', '', 'Não', 'Retirada', '', '1x Broa', 12]);
-  assert.deepEqual([...itemsSheet.map((row) => row[4])], ['Produto', 'Bolo · Médio', 'Broa']);
-  // Produtos: só os aprovados.
-  assert.deepEqual([...productsSheet.slice(1).map((row) => [row[0], row[2]])], [['Bolo · Médio', 2]]);
+  assert.deepEqual(ordersSheet[2].slice(18, 21), ['Pagamento na retirada', 'Não cobrado', 'sem estoque']);
+  // Linha TOTAL: SUBTOTAL (respeita o filtro) com o resultado já gravado.
+  assert.deepEqual(ordersSheet[3].slice(0, 1), ['TOTAL']);
+  assert.deepEqual(ordersSheet[3].slice(13, 18), [102, '', 0, 8.75, 110.75]);
+  assert.deepEqual([...itemsSheet[0].slice(0, 6)], ['Pedido', 'Data', 'Loja', 'Situação', 'Cliente', 'Produto']);
+  assert.deepEqual([...itemsSheet.slice(0, 3).map((row) => row[5])], ['Produto', 'Bolo · Médio', 'Broa']);
+  assert.equal(itemsSheet[1][2], 'Hauer');
+  // Produtos: só os aprovados, com %, preço médio e TOTAL.
+  assert.deepEqual(productsSheet[0], ['Produto', 'Tamanho', 'Quantidade', '% unidades', 'Total vendido', '% receita', 'Preço médio', 'Pedidos']);
+  assert.deepEqual([...productsSheet.slice(1).map((row) => [row[0], row[2], row[3]])], [['Bolo · Médio', 2, 1], ['TOTAL', 2, '']]);
+  assert.deepEqual(paymentsSheet.slice(1).map((row) => row.slice(0, 5)), [
+    ['Pagamento na entrega', 'Cobrar na entrega', 'Sim', 1, 98.75],
+    ['Pagamento na retirada', 'Não cobrado', 'Não', 1, 12],
+    ['TOTAL', '', '', 2, 110.75],
+  ]);
+  // Estilo: aba colorida, paisagem em 1 página de largura, cabeçalho repetido, cor da situação e fórmula fixa.
+  const files = unzipSync(blob.bytes);
+  const xml = (path) => new TextDecoder().decode(files[path]);
+  assert.match(xml('xl/worksheets/sheet2.xml'), /<sheetPr><tabColor rgb="FF688048"\/><pageSetUpPr fitToPage="1"\/><\/sheetPr>/);
+  assert.match(xml('xl/worksheets/sheet2.xml'), /<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"\/>/);
+  assert.match(xml('xl/worksheets/sheet2.xml'), /<f>SUBTOTAL\(109,R2:R3\)<\/f><v>110\.75<\/v>/);
+  assert.match(xml('xl/worksheets/sheet2.xml'), /<autoFilter ref="A1:W3"\/>/, 'o filtro não pega a linha TOTAL');
+  assert.match(xml('xl/workbook.xml'), /<definedName name="_xlnm.Print_Titles" localSheetId="1">'Pedidos'!\$1:\$1<\/definedName>/);
+  assert.doesNotMatch(xml('xl/worksheets/sheet2.xml'), /<f>[^<]*HYPERLINK/);
+  const styleOf = (sheetXml, ref) => Number(new RegExp(`<c r="${ref}"[^>]* s="(\\d+)"`).exec(sheetXml)[1]);
+  assert.equal(styleOf(xml('xl/worksheets/sheet2.xml'), 'A2'), xlsxEngine.XLSX_STYLE['code:approved']);
+  assert.equal(styleOf(xml('xl/worksheets/sheet2.xml'), 'A3'), xlsxEngine.XLSX_STYLE['code:rejected']);
   assert.match(feedback.at(-1), /apagados do banco\. 1 pedido\(s\) pendente/);
   assert.match(feedback.at(-1), /Caixa fechado por Maria da Silva: 2 pedido\(s\) na planilha, 1 aprovado\(s\) somando R\$\s*98,75\. Salva no Drive em Fechamento caixa › 2026 › 12 - dezembro\. Os pedidos foram apagados do banco\. 1 pedido\(s\) pendente/);
   assert.equal(feedbackErrors.at(-1), false);
@@ -3572,10 +3617,10 @@ test('order steps: labels, remaining buttons and the auto-completion countdown',
   assert.equal(context.progressTimerText({ ...out, progress: 'preparing' }, now), '');
 
   // Na planilha do caixa, quem saiu ou está pronto fecha como concluído.
-  assert.equal(context.closingProgressLabel(out), 'Concluído (saiu para entrega)');
-  assert.equal(context.closingProgressLabel({ ...out, fulfillment: 'pickup', progress: 'ready_for_pickup' }), 'Concluído (pronto para retirar)');
-  assert.equal(context.closingProgressLabel({ ...out, progress: 'delivered', progressAuto: true }), 'Entregue (baixa automática)');
-  assert.equal(context.closingProgressLabel({ ...out, status: 'rejected' }), '');
+  assert.equal(xlsxEngine.closingProgressLabel(out), 'Concluído (saiu para entrega)');
+  assert.equal(xlsxEngine.closingProgressLabel({ ...out, fulfillment: 'pickup', progress: 'ready_for_pickup' }), 'Concluído (pronto para retirar)');
+  assert.equal(xlsxEngine.closingProgressLabel({ ...out, progress: 'delivered', progressAuto: true }), 'Entregue (baixa automática)');
+  assert.equal(xlsxEngine.closingProgressLabel({ ...out, status: 'rejected' }), '');
 });
 
 test('the approval and step messages carry the short tracking link', () => {
@@ -3819,16 +3864,45 @@ test('best sellers tab: periods, workbook and reset only after typing ZERAR', as
       { productId: 'cake', name: 'Bolo de Cenoura', quantity: 6, revenueCents: 15200, sizes: [{ size: 'Médio', quantity: 4, revenueCents: 8000 }, { size: 'Grande', quantity: 2, revenueCents: 7200 }] },
       { productId: 'broa', name: 'Broa', quantity: 3, revenueCents: 3600, sizes: [] },
     ],
-    idle: [{ productId: 'pamonha', name: 'Bolo de Pamonha' }],
+    idle: [{ productId: 'pamonha', name: 'Bolo de Pamonha', category: 'Bolos', priceCents: 3500 }],
+    timeline: { unit: 'day', rows: [{ key: '2027-01-04', quantity: 5, revenueCents: 9000 }, { key: '2027-01-05', quantity: 4, revenueCents: 9800 }] },
+    byCategory: [{ name: 'Bolos', quantity: 6, revenueCents: 15200 }, { name: 'Broas', quantity: 3, revenueCents: 3600 }],
+    byUnit: [{ name: 'Hauer', quantity: 9, revenueCents: 18800 }],
+    byWeekday: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, quantity: { 1: 5, 2: 4 }[weekday] || 0, revenueCents: { 1: 9000, 2: 9800 }[weekday] || 0, days: weekday === 1 || weekday === 2 ? 1 : 0 })),
   };
   const sheets = context.salesWorkbookSheets(report);
-  assert.deepEqual(JSON.parse(JSON.stringify(sheets[0].rows)), [
-    [1, 'Bolo de Cenoura', 'Todos', 6, 15200],
-    [1, 'Bolo de Cenoura', 'Médio', 4, 8000],
-    [1, 'Bolo de Cenoura', 'Grande', 2, 7200],
-    [2, 'Broa', '', 3, 3600],
+  const rows = (name) => readXlsx(context.buildXlsx(sheets)).find((sheet) => sheet.name === name).rows.map((row) => [...row]);
+  assert.deepEqual([...sheets.map((sheet) => sheet.name)],
+    ['Resumo', 'Mais vendidos', 'Por dia', 'Por categoria', 'Por loja', 'Por tamanho', 'Por dia da semana', 'Parados']);
+  const cover = rows('Resumo');
+  const coverValue = (label) => cover.find((row) => row[0] === label)?.[1];
+  assert.equal(coverValue('Período'), 'janeiro de 2027');
+  assert.equal(coverValue('Loja'), 'Todas as lojas');
+  assert.equal(coverValue('Receita em produtos (sem frete e sem cupons)'), 188);
+  assert.equal(coverValue('Unidades vendidas'), 9);
+  assert.equal(coverValue('Produto campeão'), 'Bolo de Cenoura');
+  assert.equal(coverValue('Melhor dia da semana (receita)'), 'Terça');
+  assert.equal(coverValue('Produtos parados (sem venda)'), 1);
+  // Produto em destaque com os tamanhos embaixo; TOTAL com valores fixos (sem contar duas vezes).
+  assert.deepEqual(rows('Mais vendidos'), [
+    ['Posição', 'Produto', 'Categoria', 'Tamanho', 'Unidades', '% unid.', 'Receita', '% receita', 'Preço médio'],
+    [1, 'Bolo de Cenoura', 'Sem categoria', 'Todos', 6, 6 / 9, 152, 15200 / 18800, 25.33],
+    [1, 'Bolo de Cenoura', 'Sem categoria', 'Médio', 4, 4 / 9, 80, 8000 / 18800, 20],
+    [1, 'Bolo de Cenoura', 'Sem categoria', 'Grande', 2, 2 / 9, 72, 7200 / 18800, 36],
+    [2, 'Broa', 'Sem categoria', '', 3, 3 / 9, 36, 3600 / 18800, 12],
+    ['TOTAL', '', '', '', 9, 1, 188, 1, 20.89],
   ]);
-  assert.deepEqual(JSON.parse(JSON.stringify(sheets[1].rows)), [['Bolo de Pamonha']]);
+  const rankingXml = new TextDecoder().decode(unzipSync(context.buildXlsx(sheets))['xl/worksheets/sheet2.xml']);
+  assert.match(rankingXml, /<autoFilter ref="A1:I5"\/>/, 'a linha TOTAL fica fora do filtro');
+  assert.match(rankingXml, /<tabColor rgb="FF688048"\/>/);
+  assert.doesNotMatch(rankingXml, /<f>/, 'TOTAL fixo, sem fórmula');
+  assert.deepEqual(rows('Por dia').slice(1), [[46391, 5, 5 / 9, 90, 9000 / 18800], [46392, 4, 4 / 9, 98, 9800 / 18800], ['TOTAL', 9, '', 188, '']]);
+  assert.deepEqual(rows('Por tamanho').slice(1).map((row) => [row[0], row[1], row[5]]), [['Médio', 4, 1], ['Sem tamanho', 3, 1], ['Grande', 2, 1], ['TOTAL', 9, '']]);
+  assert.deepEqual(rows('Por dia da semana').slice(1, 3).map((row) => [row[0], row[1], row[5]]), [['Segunda', 5, 1], ['Terça', 4, 1]]);
+  assert.equal(rows('Por dia da semana')[7][0], 'Domingo');
+  assert.deepEqual(rows('Parados'), [['Produto disponível sem venda no período', 'Categoria', 'Preço (a partir de)'], ['Bolo de Pamonha', 'Bolos', 35]]);
+  // Uma loja: sem a aba "Por loja".
+  assert.equal(context.salesWorkbookSheets({ ...report, unitId: 'store-1' }).some((sheet) => sheet.name === 'Por loja'), false);
   const html = context.salesRankingHtml(report);
   assert.match(html, /1º[\s\S]*Bolo de Cenoura[\s\S]*6 un\.[\s\S]*Médio[\s\S]*2º[\s\S]*Broa/);
 
@@ -4552,4 +4626,99 @@ test('I12: the Google Sheets buttons of the Sales tab follow the connection, sen
   await assert.rejects(context.syncSalesSheet(), /não está ativada/);
   assert.equal(opened.at(-1).closed, true);
   assert.equal(nodes['#sales-sheets-sync'].disabled, false);
+});
+
+test('I20: o motor .xlsx (módulo compartilhado com o Worker) usa os mesmos rótulos e totais do painel', () => {
+  const context = loadAdminScripts();
+  const base = { id: '12345678-aaaa', subtotalCents: 5000, discountCents: 500, deliveryFeeCents: 700 };
+  const cases = [
+    ...['pending', 'approved', 'rejected', 'cancelled', 'outro'].map((status) => ({ ...base, status, fulfillment: 'delivery' })),
+    ...['preparing', 'out_for_delivery', 'ready_for_pickup', 'delivered', undefined].flatMap((progress) => ['delivery', 'pickup'].flatMap((fulfillment) => [
+      { ...base, status: 'approved', progress, fulfillment },
+      { ...base, status: 'approved', progress, fulfillment, progressAuto: true, number: '1212153045', deliveryFeeCents: null },
+    ])),
+  ];
+  for (const order of cases) {
+    assert.equal(xlsxEngine.sheetOrderStatusLabel(order.status), context.orderStatusLabel(order.status));
+    assert.equal(xlsxEngine.sheetOrderProgressLabel(order), context.orderProgressLabel(order));
+    assert.equal(xlsxEngine.sheetOrderNumber(order), context.orderNumberLabel(order));
+    assert.equal(xlsxEngine.sheetOrderTotalCents(order), context.orderTotalCents(order));
+  }
+  const now = Date.UTC(2026, 11, 31, 2, 59);
+  assert.deepEqual({ ...xlsxEngine.sheetDateParts(now) }, { ...context.brasiliaParts(now) });
+  // O painel carrega o módulo depois dos scripts clássicos, que não podem declarar as mesmas funções.
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<script type="module" src="\.\.\/script\/xlsx\.mjs\?v=\d+"><\/script>/);
+  assert.doesNotMatch(readAdminScripts(), /function (buildXlsx|closingWorkbookSheets|salesWorkbookSheets)\b/);
+});
+
+test('I24: números e gráficos da aba Vendas, com escape, vazio amigável e uma métrica por vez', () => {
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: () => null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); } }),
+    },
+  });
+  const report = {
+    from: '2027-01-01', to: '2027-01-31', unitId: '', label: 'janeiro de 2027', totalQuantity: 30, totalRevenueCents: 60000,
+    ranking: Array.from({ length: 12 }, (_unused, index) => ({
+      productId: `p${index}`, name: index === 0 ? '<img src=x onerror=alert(1)>' : `Produto ${index}`,
+      quantity: 12 - index, revenueCents: index === 11 ? 99000 : (12 - index) * 100,
+      sizes: index === 0 ? [{ size: 'Médio', quantity: 8, revenueCents: 800 }, { size: 'Grande', quantity: 4, revenueCents: 400 }] : [],
+    })),
+    idle: [{ productId: 'z', name: 'Pudim' }],
+    timeline: { unit: 'day', rows: [{ key: '2027-01-04', quantity: 10, revenueCents: 20000 }, { key: '2027-01-05', quantity: 20, revenueCents: 40000 }] },
+    byCategory: [{ name: 'Bolos & "Tortas"', quantity: 20, revenueCents: 45000 }, { name: 'Broas', quantity: 10, revenueCents: 15000 }],
+    byUnit: [{ name: 'Hauer', quantity: 20, revenueCents: 40000 }, { name: 'Água Verde', quantity: 10, revenueCents: 20000 }],
+    byWeekday: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, quantity: weekday === 1 ? 10 : weekday === 2 ? 20 : 0, revenueCents: weekday === 1 ? 20000 : weekday === 2 ? 40000 : 0, days: weekday === 1 || weekday === 2 ? 1 : 0 })),
+  };
+  const charts = (metric, data = report) => context.salesChartsHtml(data, metric);
+  const ids = (html) => [...html.matchAll(/data-sales-chart="([^"]+)"/g)].map((match) => match[1]);
+
+  const html = charts('revenue');
+  assert.deepEqual(ids(html), ['timeline', 'top', 'categories', 'units', 'weekdays', 'sizes']);
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /Bolos &amp; &quot;Tortas&quot;/);
+  // Top 10 pela métrica escolhida: em receita, o "Produto 11" (o que mais rendeu) vem primeiro.
+  const top = html.slice(html.indexOf('data-sales-chart="top"'), html.indexOf('data-sales-chart="categories"'));
+  const topNames = [...top.matchAll(/sales-bars__label">([^<]*)</g)].map((match) => match[1]);
+  assert.equal(topNames.length, 10);
+  assert.equal(topNames[0], 'Produto 11');
+  const byQuantity = charts('quantity');
+  const topQuantity = byQuantity.slice(byQuantity.indexOf('data-sales-chart="top"'), byQuantity.indexOf('data-sales-chart="categories"'));
+  assert.match(topQuantity, /sales-bars__label">&lt;img/);
+  assert.match(byQuantity, /Unidades por dia/);
+  // Semana começa na segunda; colunas: só a maior leva o valor.
+  const week = html.slice(html.indexOf('data-sales-chart="weekdays"'), html.indexOf('data-sales-chart="sizes"'));
+  assert.deepEqual([...week.matchAll(/sales-columns__label"[^>]*>([^<]*)</g)].map((match) => match[1]), ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']);
+  assert.equal((week.match(/sales-columns__peak/g) || []).length, 1);
+  assert.match(week, /Terça: R\$\s*400,00 · 20 unidades · 1 dia com venda/);
+  // Toda figura tem a tabela.
+  assert.equal((html.match(/Ver em tabela/g) || []).length, 6);
+  // Sem nenhum produto com tamanhos: sem o gráfico de tamanhos.
+  assert.equal(ids(charts('revenue', { ...report, ranking: report.ranking.map((entry) => ({ ...entry, sizes: [] })) })).includes('sizes'), false);
+  // Uma loja escolhida: sem o comparativo entre lojas.
+  assert.equal(ids(charts('revenue', { ...report, unitId: 'store-1' })).includes('units'), false);
+  // Sem vendas: aviso amigável, nenhum gráfico.
+  const empty = charts('revenue', { ...report, totalQuantity: 0, totalRevenueCents: 0, ranking: [] });
+  assert.deepEqual(ids(empty), []);
+  assert.match(empty, /Nenhuma venda aprovada neste período/);
+
+  // Números do topo (média por dia com 2 dias decorridos).
+  const kpis = context.salesKpisHtml({ ...report, from: '2027-01-04', to: '2027-01-31' }, Date.parse('2027-01-05T15:00:00Z'));
+  assert.match(kpis, /Receita em produtos[\s\S]*R\$\s*600,00/);
+  assert.match(kpis, /Média por dia \(2 dias\)[\s\S]*R\$\s*300,00/);
+  assert.match(kpis, /Produto campeão[\s\S]*&lt;img/);
+  assert.match(kpis, /Produtos parados[\s\S]*>1</);
+  assert.deepEqual([...context.salesNiceTicks(37000)], [0, 10000, 20000, 30000, 40000]);
+  assert.deepEqual([...context.salesNiceTicks(21600)], [0, 5000, 10000, 15000, 20000, 25000]);
+  assert.equal(context.formatSalesCompact(123456, 'revenue'), 'R$ 1,2 mil');
+  assert.equal(context.formatSalesCompact(12, 'quantity'), '12 un.');
+  // Caixa não vê a aba Vendas (só o Super Admin).
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'loja-a', permissions: { canEditStock: true } }", context);
+  assert.equal(context.canShowAdminTab('vendas'), false);
+  vm.runInContext("adminState.session = { role: 'admin' }", context);
+  assert.equal(context.canShowAdminTab('vendas'), true);
 });

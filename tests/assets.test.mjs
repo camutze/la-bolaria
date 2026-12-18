@@ -53,7 +53,7 @@ test('CSS e JS locais são chamados com ?v=N (ficam 30 dias no cache do navegado
   const pages = ['public/linktree.html', ...readdirSync('public/pages').map((name) => `public/pages/${name}`)];
   for (const path of pages) {
     const html = readFileSync(path, 'utf8');
-    for (const [, address] of html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)) {
+    for (const [, address] of html.matchAll(/(?:src|href)="([^"]+\.(?:m?js|css)(?:\?[^"]*)?)"/g)) {
       if (/^https:/.test(address)) continue;
       assert.match(address, /\?v=\d+$/, `${path}: ${address} sem ?v=N`);
     }

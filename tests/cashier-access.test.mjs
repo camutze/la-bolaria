@@ -49,6 +49,9 @@ test('Caixa tem sessão persistente, mas não pode sair do escopo da loja', asyn
     ['/api/admin/units/loja-a/closed-today', 'POST'],
     [`/api/admin/orders/${orderId}/access`, 'GET'],
     [`/api/admin/orders/${orderId}/calendar`, 'POST'],
+    // Vendas (números e gráficos, I24) é só do Super Admin.
+    ['/api/admin/reports/sales?from=2026-12-01&to=2026-12-31', 'GET'],
+    ['/api/admin/reports/sales/reset', 'POST'],
   ]) {
     assert.equal((await fetchPanel(path, method)).status, 403, path);
   }

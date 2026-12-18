@@ -106,7 +106,11 @@ export function buildSalesReport(salesRows, products, { unitId = '', productUnit
   const idle = products
     .filter((product) => product.available === 1 && !byProduct.has(product.id)
       && (!unitId || product.all_units !== 0 || inUnit.has(product.id)))
-    .map((product) => ({ productId: product.id, name: product.name }))
+    .map((product) => ({
+      productId: product.id,
+      name: product.name,
+      ...(Number.isSafeInteger(product.price_cents) ? { priceCents: product.price_cents } : {}),
+    }))
     .sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'));
   return {
     ranking,
@@ -164,6 +168,31 @@ export function salesByCategory(ranking, products, categories) {
   return [...groups.values()].sort((left, right) => right.revenueCents - left.revenueCents || left.name.localeCompare(right.name, 'pt-BR'));
 }
 
+/**
+ * Vendas por dia da semana (0 = domingo … 6 = sábado), a partir das linhas por data:
+ * [{ weekday, quantity, revenueCents, days }] (`days` = dias com venda). Sem migration: vem de sale_date.
+ */
+export function salesByWeekday(dailyRows) {
+  const rows = Array.from({ length: 7 }, (_unused, weekday) => ({ weekday, quantity: 0, revenueCents: 0, days: 0 }));
+  for (const row of dailyRows) {
+    if (!isValidDate(row.sale_date)) continue;
+    const quantity = Number(row.quantity) || 0;
+    if (quantity <= 0) continue;
+    const day = rows[new Date(`${row.sale_date}T12:00:00Z`).getUTCDay()];
+    day.quantity += quantity;
+    day.revenueCents += Number(row.revenue_cents) || 0;
+    day.days += 1;
+  }
+  return rows;
+}
+
+/** Anota a categoria de hoje em cada produto parado (apagada = "Sem categoria"). */
+function annotateIdleCategories(idle, products, categories) {
+  const categoryOf = new Map(products.map((product) => [product.id, product.category_id]));
+  const nameOf = new Map(categories.map((category) => [category.id, category.name]));
+  for (const entry of idle) entry.category = nameOf.get(categoryOf.get(entry.productId)) || 'Sem categoria';
+}
+
 /** O relatório completo de um período e loja (o painel e o Google Planilhas usam o mesmo). */
 export async function loadSalesReport(env, { from, to, unitId = '' }) {
   const range = [from, to, unitId, unitId];
@@ -175,7 +204,7 @@ export async function loadSalesReport(env, { from, to, unitId = '' }) {
     ).bind(...range).all(),
     env.DB.prepare(`SELECT sale_date, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents ${where} GROUP BY sale_date`).bind(...range).all(),
     env.DB.prepare(`SELECT unit_id, SUM(quantity) AS quantity, SUM(revenue_cents) AS revenue_cents ${where} GROUP BY unit_id`).bind(...range).all(),
-    env.DB.prepare('SELECT id, name, available, all_units, category_id FROM products ORDER BY name').all(),
+    env.DB.prepare('SELECT id, name, available, all_units, category_id, price_cents FROM products ORDER BY name').all(),
     env.DB.prepare('SELECT id, name FROM categories').all(),
     env.DB.prepare('SELECT id, name FROM units').all(),
     unitId
@@ -185,6 +214,7 @@ export async function loadSalesReport(env, { from, to, unitId = '' }) {
   ]);
   const productRows = products.results || [];
   const report = buildSalesReport(sales.results || [], productRows, { unitId, productUnits: productUnits.results || [] });
+  annotateIdleCategories(report.idle, productRows, categories.results || []);
   const unitName = new Map((units.results || []).map((unit) => [unit.id, unit.name]));
   const resetAt = Math.max(reset.all || 0, unitId ? reset.units[unitId] || 0 : 0) || null;
   return {
@@ -195,6 +225,7 @@ export async function loadSalesReport(env, { from, to, unitId = '' }) {
     unitMissing: Boolean(unitId && !unitName.has(unitId)),
     ...report,
     timeline: salesTimeline(daily.results || [], from, to),
+    byWeekday: salesByWeekday(daily.results || []),
     byCategory: salesByCategory(report.ranking, productRows, categories.results || []),
     byUnit: (perUnit.results || [])
       .map((row) => ({ unitId: row.unit_id, name: unitName.get(row.unit_id) || 'Loja apagada', quantity: Number(row.quantity) || 0, revenueCents: Number(row.revenue_cents) || 0 }))

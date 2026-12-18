@@ -111,6 +111,7 @@ function salesRankingHtml(report) {
 function renderSalesReport(report = adminState.salesReport) {
   if (!report) return;
   admin$('#sales-summary').textContent = `${report.label} · ${salesUnitName(report.unitId)}: ${report.totalQuantity} ${report.totalQuantity === 1 ? 'unidade vendida' : 'unidades vendidas'}, ${formatAdminCurrency(report.totalRevenueCents)} em produtos (sem frete e sem cupons).`;
+  renderSalesCharts(report);
   admin$('#sales-ranking').innerHTML = salesRankingHtml(report);
   const idle = admin$('#sales-idle');
   idle.classList.toggle('hidden', !report.idle.length);
@@ -138,44 +139,10 @@ async function loadSalesReport() {
   if (!adminState.salesSheets) loadSalesSheets().catch(() => {}); // só para mostrar o que a planilha tem
 }
 
-/** Abas da planilha: "Mais vendidos" (um produto ou tamanho por linha) e "Parados". */
-function salesWorkbookSheets(report) {
-  const rows = [];
-  report.ranking.forEach((entry, index) => {
-    rows.push([index + 1, entry.name, entry.sizes.length ? 'Todos' : '', entry.quantity, entry.revenueCents]);
-    for (const size of entry.sizes) rows.push([index + 1, entry.name, size.size, size.quantity, size.revenueCents]);
-  });
-  return [
-    {
-      name: 'Mais vendidos',
-      columns: [
-        { header: 'Posição', width: 9, type: 'int' }, { header: 'Produto', width: 40 }, { header: 'Tamanho', width: 16 },
-        { header: 'Quantidade', width: 12, type: 'int' }, { header: 'Receita (sem frete e cupons)', width: 26, type: 'money' },
-      ],
-      rows,
-    },
-    {
-      name: 'Parados',
-      columns: [{ header: 'Produto disponível sem venda no período', width: 48 }],
-      rows: report.idle.map((entry) => [entry.name]),
-    },
-    {
-      name: 'Filtro',
-      table: false,
-      columns: [{ width: 70 }],
-      rows: [
-        [{ value: 'Mais vendidos · La Bolaria', type: 'title' }],
-        [`Período: ${report.label}`],
-        [`Loja: ${salesUnitName(report.unitId)}`],
-        [`Total: ${report.totalQuantity} unidades`],
-      ],
-    },
-  ];
-}
-
 function downloadSalesSheet() {
   const report = adminState.salesReport;
   if (!report) throw new Error('Carregue o relatório antes de baixar.');
+  requireXlsxEngine();
   const name = `mais-vendidos-${report.from}${report.to !== report.from ? `-a-${report.to}` : ''}.xlsx`;
   downloadBinaryFile(name, buildXlsx(salesWorkbookSheets(report)));
   showFeedback('Planilha dos mais vendidos baixada.');
@@ -297,4 +264,5 @@ function setupSalesTab() {
   admin$('#sales-reset').addEventListener('click', () => resetSalesCount().catch((error) => showFeedback(error.message, true)));
   admin$('#sales-sheets-sync').addEventListener('click', () => syncSalesSheet().catch((error) => showFeedback(error.message, true)));
   admin$('#sales-sheets-swap').addEventListener('click', () => swapSalesSheets().catch((error) => showFeedback(error.message, true)));
+  setupSalesCharts();
 }

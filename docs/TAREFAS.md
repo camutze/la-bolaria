@@ -24,15 +24,13 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 ## Ordem e regras do ciclo atual (18/12/2026)
 
-O site está em **modo desenvolvedor** para este ciclo. Os itens **I20 a I24** seguem a ordem abaixo:
+O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 a I23** seguem a ordem abaixo:
 
 | Ordem | Item | Tam. | Depende de | Motivo da ordem |
 |---|---|---|---|---|
-| 1 | **I20** Melhoria de todas as planilhas + motor `.xlsx` compartilhado | M | — | I21 precisa do motor `.xlsx` rodando no Worker. |
-| 2 | **I21** Fechamento por loja + automático no Cron/Drive + saída do caixa | M | I20 | Depende do isolamento por loja e do motor `.xlsx`. |
-| 3 | **I22** Tela de descanso em 5 min com pedidos/agendados em letra grande | M | — | Introduz atualização periódica usada no I23. |
-| 4 | **I23** Pedido sem WhatsApp obrigatório + "Esperando aprovação" (pronto p/ PIX) | M | I22 | Sem o aviso do painel (I22), a loja não vê pedidos novos. |
-| 5 | **I24** Gráficos e KPIs na aba Vendas (Super Admin) | M | — | Baixo risco; pode rodar em paralelo ao visual do I20. |
+| 1 | **I21** Fechamento por loja + automático no Cron/Drive + saída do caixa | M | — | O motor `.xlsx` (`public/script/xlsx.mjs`) já roda no Worker. |
+| 2 | **I22** Tela de descanso em 5 min com pedidos/agendados em letra grande | M | — | Introduz atualização periódica usada no I23. |
+| 3 | **I23** Pedido sem WhatsApp obrigatório + "Esperando aprovação" (pronto p/ PIX) | M | I22 | Sem o aviso do painel (I22), a loja não vê pedidos novos. |
 | — | **1** Pagamento PIX online + reembolso no pedido negado | G | I23 | **Sonho** (contrato de banco/API já nasce pronto no I23). |
 
 **Restrições transversais do ciclo (além de [AGENTS.md](../AGENTS.md) e [SEGURANCA.md](./SEGURANCA.md)):**
@@ -45,7 +43,6 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I20 a I24** s
 2. **I22** — Dados no standby (monitor à vista de clientes): *(primeiro nome, itens, horário e loja — sem telefone nem endereço)*.
 3. **I22/I23** — Aviso de pedido novo *(som + título da aba piscando + polling a cada 20 s)*.
 4. **I23** — WhatsApp do cliente sem confirmação pelo envio *(aceitável com limite por IP?)*; pagamento na entrega/retirada pergunta dinheiro/cartão? *(não por enquanto)*; motivo da recusa *(opcional com sugestões: esgotado, fora da área, fechado)*.
-5. **I24** — Gráficos: *(Chart.js em `vendor/` ~200 KB só no painel, ou SVG próprio sem dependência)*.
 
 **Ciclo de execução por item:** (1) fechar perguntas acima → (2) implementar num branch com TDD (`npm test` verde) → (3) revisar diff contra AGENTS/SEGURANCA → (4) backup D1 antes de migration remota → (5) commit + push + deploy → (6) conferir em produção e **apagar o item daqui**, atualizando `AGENTS.md`, `SEGURANCA.md`, Ajuda e `manual.txt`.
 
@@ -53,21 +50,9 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I20 a I24** s
 
 ## Implementar
 
-### I20. Melhoria de todas as planilhas + motor `.xlsx` compartilhado (M)
-- **Motor `.xlsx` compartilhado:** extrair `buildXlsx` (`public/script/admin/sheets.js`) e os helpers de fechamento para módulo puro ESM utilizável no navegador e no Worker (base do I21).
-- **Visual e acabamento (`XLSX_STYLES` / `xlsxSheetXml`):** paleta La Bolaria (`#3B4B26`, `#E6EDE2`, `#F5EAC8`, `#FAFBF8`), cor nas abas (`tabColor`), bordas finas, linhas zebradas, alinhamento consistente, novos tipos (`percent`, `sectionHeader`, cores suaves de status Aprovado/Rejeitado/Cancelado, linha de total e `formula` **somente** para fórmulas fixas `SUM`/`SUBTOTAL`), `pageSetup` paisagem ajustado em 1 página de largura + cabeçalho repetido na impressão.
-- **Fechamento de caixa (`.xlsx`, `closingWorkbookSheets`):**
-  - `Resumo`: loja, operador (ou "Fechamento automático"), data/hora, pedidos com `%` aprovação, valores, **quebra por forma de pagamento** (Entrega / Retirada / PIX), modalidade, origem e resumo por loja (quando >1 loja);
-  - `Pedidos`: adicionar **Forma de pagamento**, **Status do pagamento**, **Motivo da recusa**, cor suave por situação e linha `TOTAL` (`SUBTOTAL`);
-  - `Itens`: adicionar **Loja**; `Produtos`: adicionar **% unidades**, **% receita**, **Preço médio** e `TOTAL`;
-  - Novas abas: `Pagamentos` (consolidado por forma/status) e `Por loja` (quando >1 loja).
-- **Mais vendidos (`.xlsx`, `salesWorkbookSheets`):** reestruturar aproveitando tudo que `/api/admin/reports/sales` já devolve: `Resumo` (capa com métricas), `Mais vendidos` (+ categoria, `%` unid., `%` receita, preço médio, destaque produto vs. tamanho, `TOTAL`), `Por dia`/`Por mês` (`timeline`), `Por categoria`, `Por loja` (quando todas), `Por tamanho`, `Por dia da semana` e `Parados` (+ categoria e preço).
-- **Google Planilhas (`cloudflare/google-sheets.mjs`):** alinhar métricas (dia da semana, parados com categoria/preço) e revisar espaçamento dos gráficos no `Painel`, mantendo `sync`, `open` e "Voltar à anterior".
-- **Testes:** ler `.xlsx` com `tests/helpers/read-xlsx.mjs`, validar novas abas/colunas/`pageSetup`, testar prevenção contra formula injection (`=SUM(A1)` sai como `inlineStr`) e abrir no Excel/LibreOffice.
-
 ### I21. Fechamento de caixa por loja, automático no Cron/Drive e escolha ao sair (M)
 - **Por loja (manual e automático):** adaptar `/api/admin/orders/close`, `/purge` (`orders.mjs`) e `/close/drive` (`drive-closing.mjs`) para filtrar por `unitId` (obrigatório em `cashier`; opcional em `admin`). No Drive, incluir o slug da loja no arquivo (`fechamento_caixa_<slug>_<dia>_<hora><minuto>.xlsx`).
-- **Fechamento automático no Cron (`scheduled` em `worker.mjs`):** após `completeStaleProgress`, para cada loja com pedidos decididos abertos (`approved`/`rejected`/`cancelled` com `closed_at IS NULL`, **nunca** tocando `pending` nem encomendas com `scheduled_date > hoje`): gera `.xlsx` no Worker (motor I20, `cashier = 'Fechamento automático'`), envia ao Drive e **só executa `DELETE` se `saveClosingToDrive` retornar `saved: true`**. Se o Drive falhar ou estiver desconectado, não apaga nada e registra o erro.
+- **Fechamento automático no Cron (`scheduled` em `worker.mjs`):** após `completeStaleProgress`, para cada loja com pedidos decididos abertos (`approved`/`rejected`/`cancelled` com `closed_at IS NULL`, **nunca** tocando `pending` nem encomendas com `scheduled_date > hoje`): gera `.xlsx` no Worker (`buildXlsx(closingWorkbookSheets(pedidos, { closedAt }), { zip: zipSync, level: 0 })` de `public/script/xlsx.mjs`; `cashier` vazio já vira "Fechamento automático"; ~3 ms para 60 pedidos no Node), envia ao Drive e **só executa `DELETE` se `saveClosingToDrive` retornar `saved: true`**. Se o Drive falhar ou estiver desconectado, não apaga nada e registra o erro.
 - **Saída / Trocar perfil no Caixa (não obrigar fechamento):** se houver pedidos decididos abertos naquela loja, abrir caixa perguntando: **"Fechar o caixa agora e sair"** (fecha a loja, baixa `.xlsx`, envia ao Drive, limpa e sai) ou **"Deixar para o fechamento automático e sair"** (apenas encerra a sessão). Sem pedidos abertos, sai direto. Super Admin sai direto.
 - **Testes:** isolamento entre lojas no `close`/`purge`, Cron com Drive ok (salva e limpa) vs. Drive falhando/desconectado (não apaga nada), medição de CPU no Worker, e modal de saída no `admin-ui.test.mjs`.
 
@@ -92,22 +77,12 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I20 a I24** s
   - **Negar (rejeitar):** campo opcional de motivo (`rejectionReason`); se pedido tiver PIX pago (`payment_method === 'pix' && payment_status === 'paid'`), aciona gancho de reembolso; exibe sempre o **botão de enviar WhatsApp para explicar** (com motivo e aviso de reembolso, se houver).
 - **Testes:** submit sem abrir WhatsApp, redirecionamento `/p/`, privacidade de `publicOrderView`, aprovação/rejeição com motivo e botão WhatsApp, gancho de reembolso PIX simulado e retrocompatibilidade de backup v1–v13.
 
-### I24. Gráficos e indicadores na aba Vendas do Super Admin (M)
-- **Acesso:** exclusivo do Super Admin (`403` para Caixa).
-- **KPIs no topo:** Receita em produtos (R$), Unidades vendidas, Média por dia/mês e Produto campeão / Produtos parados.
-- **6 gráficos (responsivos, tooltip, paleta La Bolaria, obedecendo filtros de período e loja):**
-  1. **Evolução de vendas no período** (barras R$ + linha unidades, por dia ou mês — `report.timeline`);
-  2. **Top 10 produtos** (barras horizontais com alternador `Unidades ↔ Receita` — `report.ranking`);
-  3. **Receita por categoria** (rosca com `%` — `report.byCategory`);
-  4. **Comparativo entre lojas** (colunas R$ e unidades, só quando "Todas as lojas" — `report.byUnit`);
-  5. **Vendas por dia da semana (Seg–Dom)** (colunas — calculado de `product_sales.sale_date` em `sales.mjs`, sem migration);
-  6. **Tamanhos mais vendidos** (barras horizontais ou rosca — calculado de `ranking[].sizes`, sem migration).
-- **Nota:** sem CDN (biblioteca em `public/script/vendor/` com licença ou SVG próprio), empty-state amigável, mantendo ranking, `.xlsx` (I20) e Google Planilhas. *(Bônus opcional futuro: tabela `daily_order_stats` para histórico de Entrega vs. Retirada, forma de pagamento e ticket médio real após o fechamento apagar `orders`.)*
-- **Testes:** `byWeekday` e `bySize` em `sales.mjs`, `403` para Caixa, renderização e empty-state em `admin-ui.test.mjs`.
-
 ---
 
 ## Futuros
+
+### 10. Histórico de pedidos depois do fechamento (P a M, opcional)
+- Tabela `daily_order_stats` (por dia e loja) para manter Entrega vs. Retirada, forma de pagamento e ticket médio real depois que o fechamento apaga `orders`, alimentando novos gráficos na aba Vendas.
 
 ### 2. Integração com o WhatsApp Business: só a confirmação do pedido (M, gratuita dentro da janela de 24 h)
 - **Escopo (16/12/2026):** só a confirmação (aprovação) ao cliente, enquanto gratuita (template de utilidade dentro da janela de 24 h aberta pela mensagem do cliente; fora dela, volta ao envio manual). *Atenção:* com o I23 (cliente sem enviar mensagem pelo WhatsApp), conferir se a janela de 24 h ainda se aplica ou se cada disparo passaria a ser cobrado pela Meta antes de avançar.

@@ -264,11 +264,22 @@ No fim do dia (ou quando quiser), na aba Pedidos:
 2. Informe o nome de quem está fechando o caixa (o painel lembra
    neste computador).
 3. O painel baixa uma planilha do Excel (.xlsx) com:
-   - RESUMO: contagens, subtotal, economia com promoções, cupons,
-     frete, total aprovado e ticket médio;
-   - PEDIDOS: um pedido por linha, com a etapa;
-   - ITENS: um produto por linha;
-   - PRODUTOS: quanto saiu de cada produto e tamanho.
+   - RESUMO: loja, quem fechou, contagens (com %), subtotal,
+     economia com promoções, cupons, frete, total aprovado, ticket
+     médio e a divisão por forma de pagamento (na entrega, na
+     retirada, PIX), modalidade, origem e loja;
+   - PEDIDOS: um pedido por linha, com a etapa, a forma e a
+     situação do pagamento e o motivo da recusa, colorido pela
+     situação, com a linha TOTAL no fim;
+   - ITENS: um produto por linha, com a loja;
+   - PRODUTOS: quanto saiu de cada produto e tamanho (com %,
+     preço médio e TOTAL);
+   - PAGAMENTOS: os pedidos somados por forma e situação do
+     pagamento;
+   - POR LOJA: só quando o fechamento tem mais de uma loja.
+   A linha TOTAL soma só as linhas que o filtro do cabeçalho
+   deixa à vista. A planilha já sai pronta para imprimir (deitada,
+   numa página de largura).
 4. Com o Google conectado (Lojas e backup), uma cópia da planilha
    vai também para o Google Drive, na pasta "Fechamento caixa",
    separada por ano e mês. Exemplo:
@@ -298,18 +309,29 @@ mostra "Este pedido já foi concluído".
 - O ranking mostra cada produto, do mais vendido para o menos,
   com a quantidade e quanto rendeu (sem frete e sem cupons). Em
   "Tamanhos", a conta de cada tamanho.
+- No alto: os números do período (receita, unidades, média por
+  dia, produto campeão e parados) e os gráficos: vendas por dia
+  (ou mês), os 10 mais vendidos, por categoria, entre lojas (com
+  "Todas as lojas"), por dia da semana e por tamanho. "Medir os
+  gráficos por": Receita ou Unidades. Passe o mouse (ou toque)
+  numa barra para ver os números; "Ver em tabela" mostra a lista.
 - Conta os pedidos APROVADOS. Cancelar um pedido aprovado
   desconta. Encomenda conta no dia agendado. O fechamento de
   caixa não mexe na contagem.
 - "Parados no período": produtos disponíveis que não venderam.
-- "📊 Baixar planilha": o ranking em Excel.
+- "📊 Baixar planilha": o relatório em Excel, com as abas Resumo
+  (os números do período), Mais vendidos (produto e tamanhos, com
+  % e preço médio), Por dia (ou Por mês), Por categoria, Por loja
+  (com todas as lojas), Por tamanho, Por dia da semana e Parados
+  (com categoria e preço).
 - "🔄 Sincronizar com o Google Planilhas" (precisa do Google
   conectado, seção 12): manda o período e a loja escolhidos para a
   planilha "La Bolaria · Mais vendidos", no Google Drive (pasta
   "La Bolaria · Planilhas"), e a abre. Ela tem o Painel (receita,
   unidades, média por dia, o mais vendido e 4 gráficos: os 10 mais
   vendidos, as vendas por dia, a receita por categoria e por loja)
-  e as tabelas, em abas. "Abrir a planilha" abre a atual.
+  e as tabelas, em abas (inclusive vendas por dia da semana e os
+  parados com categoria e preço). "Abrir a planilha" abre a atual.
 - "↩️ Voltar à anterior": traz de volta o que estava antes da
   última sincronização (clicar de novo desfaz). Só uma fica de
   histórico; para guardar outra, faça uma cópia no Google

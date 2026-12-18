@@ -18,7 +18,7 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 - **Google:** OAuth com `state` assinado e preso à conta vinculada; refresh token criptografado (AES-GCM) e nunca enviado ao navegador nem ao backup.
 - **Backup:** cada tabela é validada antes de importar; fotos conferidas pela assinatura do arquivo.
 - **Painel:** o HTML montado com dados usa `escapeAdminHtml`, que escapa também as aspas. Os avisos usam `textContent`.
-- **Planilhas (.xlsx):** textos vão como texto, nunca como fórmula.
+- **Planilhas (.xlsx):** textos vão como texto (`inlineStr`), nunca como fórmula. As únicas fórmulas são as fixas das linhas TOTAL (`SUBTOTAL`/`SUM` de um intervalo), conferidas por `xlsxFormula` em `public/script/xlsx.mjs` (há teste).
 
 ## Achados
 
