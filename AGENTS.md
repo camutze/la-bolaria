@@ -72,6 +72,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 
 ### Cardápio público e aviso (`public/script/cardapio.js`, `public/script/aviso.js`, `cloudflare/notice.mjs`)
 - `style.css` começa com `[hidden] { display: none !important; }` (para não perder para classes `flex` do Tailwind).
+- **Banner do cardápio no celular (I25):** abaixo de 768 px, `.menu-hero` vira faixa baixa (logo de 3,5 rem ao lado do título; frase, pílula, linha e bolhas `.menu-hero__extra` somem), e a faixa "Ofertas de hoje", `#result-info` e o título de categoria (`.menu-section`, descrição em até 2 linhas) encolhem, para os bolos aparecerem na primeira tela (390×844). Regras com duas classes no `style.css` para vencer o Tailwind; o computador não muda.
 - Busca flutuante compacta (`.filters-bar[data-compact]`): no celular fica fixa embaixo com `#dock-bag` à esquerda e `#to-top` à direita, sem trazer cabeçalho ao rolar para cima; no PC, ao chegar no rodapé (`data-at-end="true"`), esconde a barra da sacola e centraliza `↑`.
 - Grade em 2 colunas desde o celular (botões de tamanho direto no card). Janela `<dialog id="product-detail">` usa `history.pushState` e tem "Ver mais delícias →" + carrinho próprio.
 - Faixa de aviso no topo (`admin_settings.site_notice`, `GET|PUT /api/admin/notice`): texto até 120 chars, liga/desliga, loja e validade opcionais; intercala promoção de frete grátis por 6 s uma vez por visita (`sessionStorage`).

@@ -24,7 +24,7 @@
 
   <script src="/script/icons.js?v=2"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=40" />
+  <link rel="stylesheet" href="../css/style.css?v=41" />
   <link rel="stylesheet" href="../css/tailwind.css?v=9" />
 </head>
 
@@ -54,24 +54,26 @@
   </header>
 
   <!-- Hero -->
-  <section class="relative overflow-hidden">
+  <!-- Banner (I25): no celular vira uma faixa baixa (logo pequeno + título), para os bolos aparecerem
+       na primeira tela; frase, pílula e enfeites só a partir de 768 px (.menu-hero no style.css). -->
+  <section class="menu-hero relative overflow-hidden">
     <div class="hero-wave absolute inset-x-0 top-0 h-full"></div>
-    <span class="blob floaty left-[6%] top-10 h-24 w-24 bg-bolaria-gold/30" aria-hidden="true"></span>
-    <span class="blob floaty right-[8%] top-24 h-16 w-16 bg-white/25" style="animation-delay:1.5s" aria-hidden="true"></span>
-    <span class="blob floaty bottom-16 right-[30%] h-10 w-10 bg-bolaria-creamWarm/40" style="animation-delay:.8s" aria-hidden="true"></span>
-    <div class="relative mx-auto flex max-w-6xl flex-col items-center px-5 pb-16 pt-10 text-center text-white md:flex-row md:items-center md:gap-10 md:px-8 md:pb-20 md:pt-14 md:text-left">
+    <span class="menu-hero__extra blob floaty left-[6%] top-10 h-24 w-24 bg-bolaria-gold/30" aria-hidden="true"></span>
+    <span class="menu-hero__extra blob floaty right-[8%] top-24 h-16 w-16 bg-white/25" style="animation-delay:1.5s" aria-hidden="true"></span>
+    <span class="menu-hero__extra blob floaty bottom-16 right-[30%] h-10 w-10 bg-bolaria-creamWarm/40" style="animation-delay:.8s" aria-hidden="true"></span>
+    <div class="menu-hero__inner relative mx-auto flex max-w-6xl flex-col items-center px-5 pb-16 pt-10 text-center text-white md:flex-row md:items-center md:gap-10 md:px-8 md:pb-20 md:pt-14 md:text-left">
       <img src="../src/logo.webp" alt="Logo La Bolaria" width="160" height="160"
-        class="fade-in-up floaty h-28 w-28 rounded-full shadow-2xl shadow-bolaria-forest/30 ring-4 ring-white/70 md:h-40 md:w-40" />
-      <div class="mt-5 md:mt-0">
+        class="menu-hero__logo fade-in-up floaty h-28 w-28 rounded-full shadow-2xl shadow-bolaria-forest/30 ring-4 ring-white/70 md:h-40 md:w-40" />
+      <div class="menu-hero__text mt-5 md:mt-0">
         <p id="unit-heading" class="fade-in-up text-xs font-semibold uppercase tracking-[0.3em] text-white/85" style="animation-delay:.05s">La Bolaria · Curitiba</p>
-        <h1 class="fade-in-up mt-2 font-serif text-4xl font-semibold leading-tight md:text-6xl" style="animation-delay:.1s">
+        <h1 class="menu-hero__title fade-in-up mt-2 font-serif text-4xl font-semibold leading-tight md:text-6xl" style="animation-delay:.1s">
           Nosso Cardápio
         </h1>
-        <div class="fade-in-up logo-rule mx-auto mt-4 w-40 text-white/80 md:mx-0" style="animation-delay:.15s"></div>
-        <p class="fade-in-up mt-4 max-w-xl font-serif text-lg italic text-white/95 md:text-xl" style="animation-delay:.2s">
+        <div class="menu-hero__extra fade-in-up logo-rule mx-auto mt-4 w-40 text-white/80 md:mx-0" style="animation-delay:.15s"></div>
+        <p class="menu-hero__extra fade-in-up mt-4 max-w-xl font-serif text-lg italic text-white/95 md:text-xl" style="animation-delay:.2s">
           Bolo com sabor de Casa de Vó, feito com amor e tradição mineira.
         </p>
-        <p class="fade-in-up mt-5 inline-flex items-center gap-2 rounded-full bg-bolaria-gold px-4 py-2 text-xs font-bold text-bolaria-oliveDark shadow-lg shadow-bolaria-oliveDark/20 md:text-sm" style="animation-delay:.25s">
+        <p class="menu-hero__extra fade-in-up mt-5 inline-flex items-center gap-2 rounded-full bg-bolaria-gold px-4 py-2 text-xs font-bold text-bolaria-oliveDark shadow-lg shadow-bolaria-oliveDark/20 md:text-sm" style="animation-delay:.25s">
           <i data-lucide="message-circle-heart" class="h-4 w-4" aria-hidden="true"></i>
           Monte seu pedido e envie: a loja confirma pelo WhatsApp
         </p>
@@ -424,6 +426,6 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/aviso.js?v=2"></script>
-  <script src="../script/cardapio.js?v=55"></script>
+  <script src="../script/cardapio.js?v=56"></script>
 </body>
 </html>

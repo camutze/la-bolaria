@@ -82,6 +82,27 @@ body {
   to   { background-position: 100% 40%, 0% 60%, 0 0; }
 }
 
+/* Banner do cardápio no celular (I25): faixa baixa com logo pequeno e título lado a lado, para a
+   primeira fileira de bolos aparecer sem rolar. Duas classes vencem as utilidades do Tailwind. */
+@media (max-width: 767px) {
+  .menu-hero .menu-hero__inner { flex-direction: row; align-items: center; gap: 0.9rem; padding: 0.9rem 1.25rem 1.6rem; text-align: left; }
+  .menu-hero .menu-hero__logo { height: 3.5rem; width: 3.5rem; flex-shrink: 0; box-shadow: 0 8px 18px -8px rgb(59 75 38 / 0.45); border-width: 0; }
+  .menu-hero .menu-hero__text { margin-top: 0; min-width: 0; }
+  .menu-hero .menu-hero__title { margin-top: 0.1rem; font-size: 1.65rem; line-height: 1.15; }
+  .menu-hero .menu-hero__extra { display: none; }
+  .menu-hero .hero-wave { border-bottom-left-radius: 50% 22%; border-bottom-right-radius: 50% 22%; }
+  /* O que fica entre o banner e os bolos também encolhe um pouco. */
+  .promo-strip .promo-strip__title { font-size: 1.05rem; }
+  .promo-strip .promo-strip__spark { width: 1.4rem; height: 1.4rem; }
+  .promo-strip .promo-strip__list { margin-top: 0.35rem; padding-bottom: 0.4rem; }
+  .promo-strip .promo-card { padding: 0.5rem; }
+  .promo-strip .promo-card__value { width: 3.25rem; height: 3.25rem; }
+  #result-info { margin-top: 0.5rem; }
+  .menu-section.menu-section { gap: 0.75rem; padding-bottom: 0.5rem; }
+  .menu-section .menu-section__icon { height: 2.25rem; width: 2.25rem; border-radius: 0.8rem; }
+  .menu-section .menu-section__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+
 /* Bolhas decorativas no topo */
 .blob {
   position: absolute;
