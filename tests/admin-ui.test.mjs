@@ -4282,6 +4282,44 @@ test('"voltar ao topo": shows after 2 screens, scrolls smoothly to the top and, 
     'no celular, sem a busca embaixo, a barra "itens no pedido" ocupa o rodapé');
 });
 
+test('I17: on the computer, at the end of the page the "itens no pedido" bar hides and ↑ goes to the middle', () => {
+  const button = { dataset: { visible: 'false' }, addEventListener() {} };
+  const body = { dataset: {} };
+  const footer = { top: 2000, getBoundingClientRect() { return { top: this.top }; } };
+  const win = { location: { search: '' }, scrollY: 0, innerHeight: 800, matchMedia: () => ({ matches: false }) };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams, setTimeout, clearTimeout,
+    window: win,
+    document: {
+      body,
+      addEventListener() {},
+      querySelector: (selector) => ({ '#to-top': button, '.footer-brand': footer })[selector] || null,
+    },
+  });
+  // Rodapé à vista e o ↑ já aparecendo; uma página curta (sem o ↑) nunca esconde a barra.
+  assert.equal(context.pageEndReached(700, 800, true), true);
+  assert.equal(context.pageEndReached(780, 800, true), false, 'só a pontinha do rodapé ainda não conta');
+  assert.equal(context.pageEndReached(900, 800, true), false);
+  assert.equal(context.pageEndReached(100, 800, false), false);
+
+  win.scrollY = 2000;
+  footer.top = 1200;
+  context.updateToTop();
+  assert.equal(body.dataset.atEnd, 'false');
+  footer.top = 500;
+  context.updateToTop();
+  assert.equal(body.dataset.atEnd, 'true');
+  assert.equal(button.dataset.visible, 'true');
+  win.scrollY = 100;
+  context.updateToTop();
+  assert.equal(body.dataset.atEnd, 'false', 'sem o ↑, a barra volta');
+
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  const desktop = css.match(/@media \(min-width: 768px\) \{\s*\/\* I17[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(desktop, /body\[data-at-end="true"\] #bag-bar > button \{[^}]*visibility: hidden/);
+  assert.match(desktop, /body\[data-at-end="true"\] \.to-top \{[^}]*right: calc\(50% - 1\.375rem\)/);
+});
+
 test('I12: the Google Sheets buttons of the Sales tab follow the connection, send what is on screen and open the sheet', async () => {
   const el = () => ({ textContent: '', href: '', disabled: false, classList: fakeClassList() });
   const nodes = { '#sales-sheets-status': el(), '#sales-sheets-sync': el(), '#sales-sheets-open': el(), '#sales-sheets-swap': el() };

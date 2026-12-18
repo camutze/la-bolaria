@@ -1965,11 +1965,26 @@ function toTopVisible(y, viewportHeight) {
   return y > viewportHeight * TO_TOP_SCREENS;
 }
 
+// Fim da página (I17): o rodapé já aparece (ao menos 48 px dele) e o ↑ está à vista. No computador,
+// a barra "itens no pedido" some e o ↑ vai para o meio, no lugar dela (CSS: body[data-at-end]).
+// Sem o ↑ (página curta), a barra nunca some.
+const PAGE_END_FOOTER_PX = 48;
+
+function pageEndReached(footerTop, viewportHeight, toTop) {
+  return Boolean(toTop) && footerTop <= viewportHeight - PAGE_END_FOOTER_PX;
+}
+
 function updateToTop() {
   const button = $('#to-top');
   if (!button?.dataset) return;
-  const visible = toTopVisible(window.scrollY, window.innerHeight || 800);
+  const viewportHeight = window.innerHeight || 800;
+  const visible = toTopVisible(window.scrollY, viewportHeight);
   if (button.dataset.visible !== String(visible)) button.dataset.visible = String(visible);
+  const body = document.body;
+  const footer = document.querySelector('.footer-brand');
+  if (!body?.dataset || !footer?.getBoundingClientRect) return;
+  const atEnd = String(pageEndReached(footer.getBoundingClientRect().top, viewportHeight, visible));
+  if (body.dataset.atEnd !== atEnd) body.dataset.atEnd = atEnd;
 }
 
 function scrollToTop() {

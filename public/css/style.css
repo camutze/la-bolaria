@@ -872,6 +872,24 @@ html:has(.product-detail[open]) { overflow: hidden; }
     pointer-events: none;
   }
 }
+/* I17: no computador, no fim da página (cardapio.js: pageEndReached), a barra "itens no pedido" some e o ↑
+   desliza do canto para o meio, no lugar dela. Subindo, os dois voltam. */
+@media (min-width: 768px) {
+  /* I17 */
+  #bag-bar > button { transition: opacity 0.3s ease, visibility 0s linear 0s, background-color 0.15s ease; }
+  body[data-at-end="true"] #bag-bar > button {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0s linear 0.3s;
+  }
+  body[data-at-end="true"] #bag-bar { pointer-events: none; }
+  .to-top[data-visible="true"] {
+    transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), right 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+  }
+  body[data-at-end="true"] .to-top { right: calc(50% - 1.375rem); }
+  /* Espaço embaixo do rodapé do cardápio para o ↑ (e a barra) não cobrirem "Área do franqueado". */
+  body:has(#to-top) .footer-brand { padding-bottom: 4.5rem; }
+}
 @media (prefers-reduced-motion: reduce) { .to-top { transition: none !important; } }
 
 @keyframes search-dock-in { from { opacity: 0; transform: translateY(24px) scale(0.97); } to { opacity: 1; transform: none; } }

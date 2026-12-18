@@ -27,6 +27,7 @@ Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o 
 - [ ] **Estoque (I13 e I14, no ar desde 17/12/2026):** desde a migration 0031, **todos os produtos estão controlados e "Esgotado"** até a loja lançar a quantidade (decisão do usuário). Testar: lançar o estoque de um produto (digitar e Enter, ou − e +), pedir mais do que há no cardápio (não deixa), aprovar um pedido (desconta, inclusive encomenda), cancelar (devolve), "Sem controle" (sem limite), "Somente agendado" (pede data), "Desativado" (some do cardápio; ao reativar, a quantidade volta), "Todos os tamanhos" (muda todos; caixa com traço quando só alguns) e "Só os esgotados". Decisão por padrão, a confirmar com a loja: **encomendas também descontam do estoque** (`cloudflare/stock.mjs`).
 - [ ] **"Fechar a loja hoje" (I15, no ar desde 17/12/2026):** na aba Pedidos, fechar uma loja, abrir o cardápio dela no celular ("Hoje não abrimos"; até 1 minuto), tentar um pedido para agora (recusado) e, com a agenda ligada, uma encomenda para amanhã (aceita); depois "Reabrir hoje". No dia seguinte, conferir que abriu sozinha.
 - [ ] **Painel mais fácil (I16, no ar desde 17/12/2026):** no cartão da loja, clicar num link do Linktree (a linha fica dourada, com Salvar e Cancelar), tentar clicar em outra linha (não deixa e avisa), Enter, Esc e dois cliques fora (desfaz); "+ Botão personalizado" e o ×; "➕ Nova loja" abre o formulário; a faixa de aviso desligada fecha os campos; no computador, as letras maiores (ver se nada ficou apertado); no celular, "↓ Ir para o formulário" na aba Cardápio.
+- [ ] **Fim do cardápio no computador (I17, no ar desde 17/12/2026):** com itens na sacola, rolar até o rodapé: a barra "itens no pedido" some e o ↑ vai para o meio; subindo, os dois voltam. Conferir num computador de tela pequena (1366×768) e que o "Área do franqueado" fica livre.
 - [ ] Conferir no uso real o que os testes e os prints não cobrem:
   - painel com login Google: tela de descanso de 10 min (`#standby`, com o gradiente girando; ver se não pesa num computador antigo) e o filtro "Mostrar" do Histórico;
   - celular de verdade: tocar na busca que fica embaixo e ver o teclado abrir sem cobrir o campo; rolando para cima, nada volta no topo e o ↑ "voltar ao topo" aparece à direita, na altura do carrinho, que fica à esquerda (desde 17/12/2026); a grade de 2 colunas com produtos reais (nomes longos, etiqueta de promoção, tamanhos no próprio card);
@@ -67,13 +68,7 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ## Implementar
 
-Das ideias de 17/12/2026 (perguntas respondidas pelo usuário no mesmo dia). Descartadas: o frete fixo "direto na loja" (o frete já está como o usuário quer) e o "voltar ao topo" no cardápio (já existia; o que o usuário quer está no I17). Ordem: I17, I18 (o I14, o I15 e o I16 ficaram prontos em 17/12/2026).
-
-### I17. Cardápio no computador: no fim da página, o "itens no pedido" some e o ↑ vai para o meio (P)
-
-- **O que o usuário quer:** no computador (a partir de 768 px), ao chegar ao fim do cardápio (rodapé), a pílula "X itens no pedido" (`#bag-bar`) some e o botão ↑ (`#to-top`) desliza do canto direito para o **meio**, no lugar dela. Subindo de novo, a pílula volta e o ↑ volta para o canto. No celular nada muda.
-- **Como:** um `IntersectionObserver` no rodapé (ou a conta em `updateFiltersBar`, que já roda na rolagem) liga `data-at-end` no `body`; o CSS esconde o `#bag-bar` (opacidade e `visibility`, como o modo compacto) e move o `.to-top` com `transform` (sem animação com `prefers-reduced-motion`). O ↑ continua aparecendo só depois de duas telas.
-- **Testes:** admin-ui (a função que decide o "fim da página") e conferir no navegador local com uma sacola cheia. Atualizar o AGENTS ("Voltar ao topo").
+Das ideias de 17/12/2026 (perguntas respondidas pelo usuário no mesmo dia). Descartadas: o frete fixo "direto na loja" (o frete já está como o usuário quer) e o "voltar ao topo" no cardápio (já existia; o que o usuário quer está no I17). Falta o I18 (o I14 a o I17 ficaram prontos em 17/12/2026).
 
 ### I18. Escolher o ícone vendo os exemplos (P a M)
 
