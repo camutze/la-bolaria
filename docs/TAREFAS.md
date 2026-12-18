@@ -9,7 +9,7 @@ Backlog e plano de implementação, atualizado em 17/12/2026. Regras, arquitetur
 
 **Como usar:** implemente um item por vez. Cada plano indica arquivos, funções e commits de referência: leia só o que ele aponta. Ao concluir, confira em produção e **apague** o item daqui.
 
-Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0030; a próxima é a 0031).
+Tamanho: **P** = horas, **M** = um dia, **G** = vários dias. Migrations: use o próximo número livre em `cloudflare/migrations/` (hoje, 0030; a próxima é a 0031, reservada para o I14).
 
 ## Aguardando (sem desenvolvimento)
 
@@ -38,7 +38,7 @@ Fotos e descrições são responsabilidade da loja e entram pelo painel. Em 14/1
 
 ## Ordem sugerida e como executar (planejamento de 16/12/2026)
 
-Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I6 a I13 (o I11 foi descartado pelo usuário: o cardápio não sincroniza com o Google), e a seção está vazia: as próximas ideias entram por lá.
+Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I6 a I13 (o I11 foi descartado pelo usuário: o cardápio não sincroniza com o Google) e a caixa única dos botões do Linktree. As ideias do fim do dia viraram I14 a I16.
 
 **Ponto de retomada (17/12/2026).** I1 (Linktree legível), I2 (lupa só volta ao tocar) e I3 (link de avaliação do Google, migration 0025) foram feitos em 17/12/2026. Também feitos no mesmo dia:
 - **I6:** tela de descanso do painel (10 min, gradiente que gira, "La Bolaria · <LOJA> · CURITIBA", sem saudação nem logo), também no cartão de login.
@@ -64,6 +64,33 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 
 ## Implementar
+
+Das ideias de 17/12/2026 (perguntas respondidas pelo usuário no mesmo dia). A ideia do frete fixo "direto na loja" foi descartada: o frete já está como o usuário quer. Ordem: I14, I15, I16.
+
+### I14. Estoque: "Desativado", "Sem controle" desmarcado em todos, "Todos os tamanhos" completo e botões − e + (M)
+
+- **"Desativado"** (decisão do usuário): terceira caixa em cada produto sem tamanhos e em cada tamanho, valendo para todas as lojas, como as outras duas. Desativado = **some do cardápio** (o antigo "Fora do cardápio"). Usa a coluna `available` que já existe (0 = desativado), **sem migration de coluna**: o Worker já recusa `available !== 1` em `getOrderProducts` (`orders.mjs`) e o cardápio já esconde `disponivel === false` (`cardapio.js`). Falta só voltar a ler/gravar no painel: `PATCH /api/admin/products/<id>/stock-flags` aceita `desativado` (em `catalog.mjs`), o formulário do produto ganha a caixa e a lista mostra o selo "Desativado" (linha apagada). O estoque do item desativado fica guardado (reativar volta com a mesma quantidade). Tirar do AGENTS a nota "a coluna `available` ficou sem uso".
+- **"Sem controle" desmarcado em todos** (decisão do usuário): migration **0031** só de dados, `UPDATE products SET track_stock = 1` e `UPDATE product_variants SET track_stock = 1`. Os 116 produtos passam a **controlados com 0 = "Esgotado"** até a loja digitar a quantidade (o cardápio fica todo esgotado até lá: avisar o usuário antes de aplicar). Produto novo já nasce assim. Backup antes (`antes-0031`); a ordem com o deploy não importa (nenhuma coluna muda).
+- **"Todos os tamanhos"** (linha que hoje só tem "Somente agendado"): ganha também "Sem controle" e "Desativado". Marcar ou desmarcar ali muda **todos os tamanhos** de uma vez (um `PATCH` com `todosTamanhos: true`, num só `batch`, mantendo o invariante do `product_stock` com `keepStockStatement`). Caixa no estado misto (alguns marcados) aparece com `indeterminate`.
+- **Botões − e +** ao lado do campo da quantidade na lista (`productStockHtml` em `catalog.js`): cada clique soma ou tira 1 (nunca abaixo de 0 nem acima de `MAX_STOCK_QUANTITY`) e o campo salva **700 ms depois do último clique** (vários cliques = um `PUT /api/admin/stock`, pelo `saveListStock` que já existe). Botões de 44 px no celular.
+- **Testes:** Worker (`desativado` no `stock-flags`, `todosTamanhos`, produto desativado fora do `/api/menu` e recusado no pedido, migration 0031 no backup v13 sem mudar o formato) e admin-ui (as três caixas, o misto, o − e + agrupando cliques). Ajuda (`#estoque`, capturas `produto-lista` e `produto-form`) e manual (seção 8).
+
+### I15. "Fechar a loja hoje" (P)
+
+- **O que faz** (decisões do usuário): fecha a loja **na hora, até o fim do dia**; amanhã ela reabre sozinha. As **encomendas para outros dias continuam** (com a agenda ligada) e os pedidos **já aceitos continuam valendo** e são entregues. "Reabrir hoje" desfaz.
+- **Como:** acrescenta o dia de hoje (`brasiliaToday`) às datas bloqueadas da loja (`schedule_config.blockedDates`), que já fazem tudo: o banner "Hoje não abrimos" no cardápio, o selo "Fechado hoje", o "O quanto antes" escondido, o Worker recusando o pedido imediato (409) e a página inicial mostrando "Fechada hoje". Bloquear não cancela nada (regra que já existe). Aproveita para tirar das datas bloqueadas as que já passaram (o limite é `MAX_BLOCKED_DATES`).
+- **Rota:** `POST /api/admin/units/<id>/closed-today {closed: true|false}` em `units.mjs` (loja que nunca salvou a agenda recebe a configuração padrão, desligada, com o dia bloqueado). Invalida o cache do `/api/menu` (nos outros POPs, até 60 s).
+- **Painel:** botão "🔒 Fechar a loja hoje" no topo do cartão da loja e, na aba Pedidos, um por loja ao lado de "Lançar pedido" (onde a loja está durante o dia). Confirmação antes de fechar. Fechada, vira "🔓 Reabrir hoje" com o selo "Fechada hoje"; em dia de folga (dia da semana desmarcado), mostra "Hoje é dia de folga" sem botão.
+- **Testes:** Worker (fecha e reabre, pedido imediato recusado e agendado para amanhã aceito, datas passadas limpas, loja sem agenda salva) e admin-ui (os estados do botão). Ajuda e manual (seção das lojas), com captura nova.
+
+### I16. Painel mais fácil: editar botões, criar loja, textos de exemplo e letras maiores (M)
+
+- **Editar os botões do Linktree** (liberdade criativa dada pelo usuário): acaba o "Editar botão"/"Adicionar botão". O campo do link fica sempre com cara de campo e, ao clicar nele, a linha entra em edição: borda dourada, e aparecem **"Salvar"** e **"Cancelar"** na própria linha. **Só uma linha por vez:** clicar em outra linha com uma aberta não edita, a aberta balança e mostra "Salve ou cancele este botão primeiro". **Enter** salva, **Esc** cancela. **Dois cliques fora** desfazem: o primeiro mostra "Clique fora de novo para desfazer", o segundo volta o valor antigo. "Salvar" grava o cartão inteiro, como o "Salvar alterações". Botões personalizados funcionam igual (nome, link e ícone juntos). Feito com um estado só por cartão em `units.js` (`editingRow`, valores originais) e os eventos em `main.js`.
+- **Criar loja:** só o botão "➕ Nova loja"; o clique abre o nome e o endereço, com "Criar loja" e "Cancelar". Depois de criar, fecha.
+- **Textos de exemplo genéricos** nos campos (nada de dado real): WhatsApp "(41) 98452-5572" → "(DDD) 90000-0000", Yooga "https://saibamais.yooga.com.br/" → "Link da loja no Yooga", o aviso da faixa "Inauguração da La Bolaria Hauer em 16 de janeiro" → "Ex.: 🎉 Novidade da semana na loja!". Conferir todos os `placeholder` do painel (`admin.html` e os `.js` do admin) na hora.
+- **Letras maiores no computador:** a partir de 1024 px, `html { font-size: 112.5%; }` só no painel (o Tailwind é todo em `rem`, então letras, espaços e botões crescem juntos e o estilo fica igual). Conferir as medidas em `px` do `style.css` usadas no painel e ajustar as que ficarem pequenas. Celular não muda.
+- **Ajuda:** com a letra maior, **todas** as capturas do painel mudam: rodar o `npm run ajuda:capture` inteiro, conferir os marcadores e o texto dos passos que falam de "Editar botão" e do formulário de criar loja.
+- **Testes:** admin-ui (uma linha por vez, Esc, dois cliques fora, o formulário da loja escondido até o clique, nenhum placeholder com o número ou o endereço reais).
 
 ## Futuros
 
