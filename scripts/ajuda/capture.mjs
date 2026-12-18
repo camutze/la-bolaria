@@ -573,6 +573,7 @@ export function scenes({ base, token, info }) {
         { n: 1, selector: '[data-unit-form] [type="submit"]' },
         { n: 2, selector: '[data-unit-form] [name="whatsapp"]' },
         { n: 3, selector: '[data-unit-form] [data-edit-link="ifoodUrl"]' },
+        { n: 4, selector: '[data-unit-form] [data-link-key="ifood"] [data-move-link="up"]' },
       ],
     },
     {

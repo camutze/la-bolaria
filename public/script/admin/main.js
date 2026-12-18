@@ -115,9 +115,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   // "toggle" não borbulha: escuta na captura para abrir a agenda de qualquer loja.
-  // O nome do botão personalizado aparece também na lista da ordem do Linktree.
+  // Botão fixo sem link: a linha avisa que ele fica oculto no Linktree.
   admin$('#unit-list').addEventListener('input', (event) => {
-    if (event.target.matches?.('[data-custom-link-title]')) syncLinkOrder(event.target.closest('[data-unit-form]'));
+    const note = event.target.closest?.('[data-link-order-item]')?.querySelector('[data-link-hidden-note]');
+    if (note) note.hidden = Boolean(event.target.value.trim());
   });
   admin$('#unit-list').addEventListener('toggle', (event) => {
     if (event.target.matches?.('[data-unit-agenda]')) {
@@ -173,22 +174,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     const addButton = event.target.closest('[data-add-custom-link]');
     if (addButton) {
       const form = addButton.closest('[data-unit-form]');
-      const list = form.querySelector('[data-custom-links-list]');
-      if (list.children.length >= 20) {
+      if (form.querySelectorAll('[data-custom-link]').length >= 20) {
         showFeedback('Cada loja pode ter até 20 botões personalizados.', true);
         return;
       }
+      // Entra no fim da caixa "Botões do Linktree"; as setas mudam a posição.
+      const list = form.querySelector('[data-link-order]');
       list.insertAdjacentHTML('beforeend', renderCustomLinkRow());
       list.lastElementChild.querySelector('[data-custom-link-title]').focus();
-      syncLinkOrder(form);
       return;
     }
 
     const removeButton = event.target.closest('[data-remove-custom-link]');
     if (removeButton) {
-      const form = removeButton.closest('[data-unit-form]');
       removeButton.closest('[data-custom-link]').remove();
-      syncLinkOrder(form);
       return;
     }
 

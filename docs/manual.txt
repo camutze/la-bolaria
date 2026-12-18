@@ -489,8 +489,12 @@ Aba "Lojas e backup".
 11.2 Dados de cada loja
 -----------------------
 - WhatsApp da loja (para onde vão os pedidos).
-- Links do Linktree (Instagram, iFood e outros). Botão sem link
-  não aparece para o cliente.
+- "Botões do Linktree": uma caixa só, com todos os botões
+  (cardápio, localização, iFood, avaliação, personalizados...) na
+  ordem em que o cliente vê. Cada linha tem o link do botão e as
+  setas para cima e para baixo, que mudam a posição. Depois,
+  "Salvar alterações". Botão sem link fica marcado como "oculto:
+  sem link" e não aparece para o cliente, mas guarda o lugar.
 - "Avaliação no Google": o link de "Pedir avaliações" do Perfil da
   Empresa no Google (algo como https://g.page/r/.../review). No
   Google, logado na conta da loja, procure a loja e toque em
@@ -498,12 +502,8 @@ Aba "Lojas e backup".
   botão "Avalie a gente no Google" e a página de acompanhamento
   do pedido mostra o cartão "Gostou?" depois de entregue ou
   retirado.
-- "Botões personalizados": até 20 por loja. O link precisa
-  começar com https://.
-- "Ordem dos botões no Linktree": no fim do cartão, as setas
-  para cima e para baixo mudam a ordem de todos os botões
-  (cardápio, localização, iFood, avaliação, personalizados...).
-  Depois, "Salvar alterações"
+- "+ Botão personalizado": põe um botão seu no fim da caixa (até
+  20 por loja; o link precisa começar com https://). O "x" apaga.
 - Endereço de origem da entrega: usado no link de rota.
 - Frete fixo (R$): vazio = a combinar pelo WhatsApp; 0 = grátis.
   Preenchido, o cliente vê o frete e o total na sacola assim que

@@ -122,6 +122,39 @@ test('saving a store uses the submitted form from the delegated submit event', a
   assert.throws(() => context.parseDeliveryFeeInput('600'), /R\$ 500,00/);
 });
 
+test('store card: one "Botões do Linktree" box, in the saved order, with the arrows on every row', () => {
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' } },
+    document: { addEventListener() {}, createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); } }) },
+  });
+  const html = context.unitLinkRows({
+    id: 'store-1', nome: 'Hauer', ifoodUrl: 'https://ifood.test', reviewUrl: '',
+    customLinks: [{ title: 'Reservar', url: 'https://a.test', icon: 'link' }, { title: 'Blog', url: 'https://b.test', icon: 'globe' }],
+    linkOrder: ['custom-1', 'review', 'ifood', 'menu'],
+  });
+  const rows = html.split('<li data-link-order-item').slice(1);
+  // A ordem salva primeiro, depois o que faltar na ordem padrão; personalizado no meio, como linha própria.
+  assert.deepEqual(rows.map((row) => /data-link-key="([^"]+)"/.exec(row)[1]),
+    ['custom', 'review', 'ifood', 'menu', 'location', '99', 'yooga', 'instagram', 'facebook', 'custom']);
+  assert.match(rows[0], /data-custom-link /);
+  assert.match(rows[0], /value="Blog"/);
+  assert.match(rows[9], /value="Reservar"/);
+  assert.ok(rows.every((row) => row.includes('data-move-link="up"') && row.includes('data-move-link="down"')), 'setas em todas as linhas');
+  // O campo fixo fica na própria linha; sem link, a linha avisa que fica oculto.
+  assert.match(rows[1], /name="reviewUrl"/);
+  assert.match(rows[1], /<span data-link-hidden-note  class=/);
+  assert.match(rows[2], /name="ifoodUrl"/);
+  assert.match(rows[2], /data-link-hidden-note hidden/);
+  assert.match(rows[3], /Sempre aparece/);
+  assert.ok(!html.includes('name="whatsapp"'), 'o WhatsApp fica fora da ordem');
+  // Salvar: personalizados na ordem da tela, e a ordem aponta para eles.
+  const customRows = [{ dataset: { customUid: 'x' } }, { dataset: { customUid: 'y' } }];
+  const form = { querySelectorAll: () => [
+    { dataset: { linkKey: 'custom', customUid: 'x' } }, { dataset: { linkKey: 'menu' } }, { dataset: { linkKey: 'custom', customUid: 'y' } },
+  ] };
+  assert.deepEqual([...context.readLinkOrder(form, customRows)], ['custom-0', 'menu', 'custom-1']);
+});
+
 test('admin page signs in only with Google, on the welcome card', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();

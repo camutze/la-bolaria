@@ -1,70 +1,74 @@
 // Painel · lojas: links do Linktree, slug, criar, editar e apagar loja.
 let customLinkUid = 0;
 
+/** Setas ↑↓ de uma linha da caixa "Botões do Linktree". */
+function linkMoveButtons(label) {
+  return `
+      <div class="flex shrink-0 flex-col">
+        <button type="button" data-move-link="up" aria-label="Subir ${escapeAdminHtml(label)}" class="rounded-lg px-2 py-0.5 text-sm font-bold hover:bg-bolaria-sageLight">↑</button>
+        <button type="button" data-move-link="down" aria-label="Descer ${escapeAdminHtml(label)}" class="rounded-lg px-2 py-0.5 text-sm font-bold hover:bg-bolaria-sageLight">↓</button>
+      </div>`;
+}
+
+/** Botão personalizado: a linha dele é também o lugar dele na ordem do Linktree. */
 function renderCustomLinkRow(link = {}, uid = `c${++customLinkUid}`) {
   const selectedIcon = typeof link.icon === 'string' && /^[a-z0-9-]{1,40}$/i.test(link.icon) ? link.icon : 'link';
   const availableIcons = [...new Set([...CUSTOM_LINK_ICONS, selectedIcon])];
   return `
-    <div data-custom-link data-custom-uid="${uid}" class="grid gap-2 rounded-xl bg-white p-3 sm:grid-cols-[1fr_1.4fr_auto]">
-      <input data-custom-link-title maxlength="60" required value="${escapeAdminHtml(link.title || '')}" placeholder="Nome do botão" aria-label="Nome do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
-      <input data-custom-link-url type="url" maxlength="500" required value="${escapeAdminHtml(link.url || '')}" placeholder="https://..." aria-label="Link HTTPS do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
-      <div class="flex items-center gap-1">
-        <select data-custom-link-icon aria-label="Ícone do botão personalizado" class="min-w-0 flex-1 rounded-lg border border-bolaria-sage/30 px-2 py-2 text-sm">
-          ${availableIcons.map((icon) => `<option value="${icon}" ${icon === selectedIcon ? 'selected' : ''}>${icon}</option>`).join('')}
-        </select>
-        <button type="button" data-remove-custom-link aria-label="Remover botão personalizado" class="rounded-lg px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">×</button>
+    <li data-link-order-item data-link-key="custom" data-custom-link data-custom-uid="${uid}" class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bolaria-sageLight text-lg" aria-hidden="true">🔗</span>
+      <div class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
+        <input data-custom-link-title maxlength="60" required value="${escapeAdminHtml(link.title || '')}" placeholder="Nome do botão" aria-label="Nome do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
+        <input data-custom-link-url type="url" maxlength="500" required value="${escapeAdminHtml(link.url || '')}" placeholder="https://..." aria-label="Link HTTPS do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
+        <div class="flex items-center gap-1">
+          <select data-custom-link-icon aria-label="Ícone do botão personalizado" class="min-w-0 flex-1 rounded-lg border border-bolaria-sage/30 px-2 py-2 text-sm">
+            ${availableIcons.map((icon) => `<option value="${icon}" ${icon === selectedIcon ? 'selected' : ''}>${icon}</option>`).join('')}
+          </select>
+          <button type="button" data-remove-custom-link aria-label="Remover botão personalizado" class="rounded-lg px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">×</button>
+        </div>
       </div>
-    </div>
+      ${linkMoveButtons(link.title ? `botão ${link.title}` : 'botão personalizado')}
+    </li>
   `;
 }
 
-/** Um item da lista "Ordem dos botões no Linktree" (botão fixo ou personalizado, pelo uid da linha). */
-function renderLinkOrderItem({ key, label, uid = '' }) {
+/** Campo de um link fixo (WhatsApp no topo; os outros, como linha da caixa "Botões do Linktree"). */
+function renderUnitLinkField(unit, field) {
+  const value = unit[field.name] || '';
+  const inList = Boolean(field.linkKey);
   return `
-    <li data-link-order-item data-link-key="${escapeAdminHtml(key)}" ${uid ? `data-custom-uid="${escapeAdminHtml(uid)}"` : ''} class="flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm ring-1 ring-black/5">
-      <span data-link-order-label class="min-w-0 flex-1 truncate font-medium">${escapeAdminHtml(label)}</span>
-      <button type="button" data-move-link="up" aria-label="Subir ${escapeAdminHtml(label)}" class="rounded-lg px-2 py-1 text-sm font-bold hover:bg-bolaria-sageLight">↑</button>
-      <button type="button" data-move-link="down" aria-label="Descer ${escapeAdminHtml(label)}" class="rounded-lg px-2 py-1 text-sm font-bold hover:bg-bolaria-sageLight">↓</button>
-    </li>`;
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${['99', 'ifood'].includes(field.icon) ? 'overflow-hidden' : 'bg-bolaria-sageLight'} text-bolaria-olive">${UNIT_LINK_ICONS[field.icon]}</span>
+          <label class="min-w-0 flex-1 text-xs font-semibold text-bolaria-forest" for="${escapeAdminHtml(unit.id)}-${field.name}">${field.label}${inList ? ` <span data-link-hidden-note ${value ? 'hidden' : ''} class="font-normal text-bolaria-forest/55">· oculto: sem link</span>` : ''}
+            <input id="${escapeAdminHtml(unit.id)}-${field.name}" name="${field.name}" type="${field.type}" ${field.type === 'tel' ? 'inputmode="tel" maxlength="24"' : 'maxlength="500"'} value="${escapeAdminHtml(value)}" placeholder="${field.placeholder}" disabled class="mt-1 w-full min-w-0 rounded-lg border border-bolaria-sage/30 bg-bolaria-cream px-2.5 py-2 text-sm font-normal text-bolaria-oliveDark disabled:opacity-70" />
+          </label>
+          <button type="button" data-edit-link="${field.name}" aria-label="${value ? 'Editar' : 'Adicionar'} botão ${field.label} da unidade ${escapeAdminHtml(unit.nome)}" class="shrink-0 rounded-full px-3 py-2 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">${value ? 'Editar botão' : 'Adicionar botão'}</button>`;
 }
 
-function customLinkOrderLabel(title) {
-  return `🔗 ${String(title || '').trim() || 'Botão personalizado (sem nome)'}`;
-}
-
-/** Linhas dos botões personalizados (com uid) e a lista da ordem, na ordem salva. */
+/** Linhas da caixa "Botões do Linktree", na ordem salva: fixos, cardápio e personalizados juntos. */
 function unitLinkRows(unit) {
   const customLinks = Array.isArray(unit.customLinks) ? unit.customLinks : [];
-  const uids = customLinks.map(() => `c${++customLinkUid}`);
-  const labels = new Map(LINKTREE_BUTTONS.map((button) => [button.key, button.label]));
-  const orderItems = initialLinkOrder(unit).map((key) => {
+  const fields = new Map(UNIT_LINK_FIELDS.filter((field) => field.linkKey).map((field) => [field.linkKey, field]));
+  return initialLinkOrder(unit).map((key) => {
     const custom = /^custom-(\d+)$/.exec(key);
-    if (!custom) return renderLinkOrderItem({ key, label: labels.get(key) });
-    const index = Number(custom[1]);
-    return renderLinkOrderItem({ key: 'custom', uid: uids[index], label: customLinkOrderLabel(customLinks[index].title) });
-  }).join('');
-  return { customRows: customLinks.map((link, index) => renderCustomLinkRow(link, uids[index])).join(''), orderItems };
-}
-
-/** Mantém a lista da ordem igual às linhas de botões personalizados (novo vai para o fim, removido sai). */
-function syncLinkOrder(form) {
-  const list = form.querySelector('[data-link-order]');
-  if (!list) return;
-  const rows = [...form.querySelectorAll('[data-custom-link]')];
-  const uids = new Set(rows.map((row) => row.dataset.customUid));
-  list.querySelectorAll('[data-link-key="custom"]').forEach((item) => { if (!uids.has(item.dataset.customUid)) item.remove(); });
-  for (const row of rows) {
-    const title = row.querySelector('[data-custom-link-title]').value;
-    let item = list.querySelector(`[data-custom-uid="${row.dataset.customUid}"]`);
-    if (!item) {
-      list.insertAdjacentHTML('beforeend', renderLinkOrderItem({ key: 'custom', uid: row.dataset.customUid, label: customLinkOrderLabel(title) }));
-    } else {
-      item.querySelector('[data-link-order-label]').textContent = customLinkOrderLabel(title);
+    if (custom) return renderCustomLinkRow(customLinks[Number(custom[1])]);
+    const field = fields.get(key);
+    if (!field) {
+      return `
+    <li data-link-order-item data-link-key="menu" class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bolaria-sageLight text-lg" aria-hidden="true">🛒</span>
+      <p class="min-w-0 flex-1 text-xs font-semibold text-bolaria-forest">Cardápio <span class="block font-normal text-bolaria-forest/65">Sempre aparece: abre o cardápio desta loja.</span></p>
+      ${linkMoveButtons('Cardápio')}
+    </li>`;
     }
-  }
+    return `
+    <li data-link-order-item data-link-key="${escapeAdminHtml(key)}" class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+      ${renderUnitLinkField(unit, field)}
+      ${linkMoveButtons(field.label)}
+    </li>`;
+  }).join('');
 }
 
-/** Chaves de units.link_order a partir da lista; o personalizado vira custom-<posição na lista de botões>. */
+/** Chaves de units.link_order a partir da lista; o personalizado vira custom-<posição entre os personalizados>. */
 function readLinkOrder(form, customRows) {
   const indexByUid = new Map(customRows.map((row, index) => [row.dataset.customUid, index]));
   return [...form.querySelectorAll('[data-link-order-item]')].map((item) => (item.dataset.linkKey === 'custom'
@@ -89,7 +93,7 @@ function renderPublicMenuLinks() {
 
 function renderUnitList() {
   renderPublicMenuLinks();
-  admin$('#unit-list').innerHTML = adminState.units.map((unit) => { const linkRows = unitLinkRows(unit); return `
+  admin$('#unit-list').innerHTML = adminState.units.map((unit) => { return `
     <div class="rounded-2xl bg-bolaria-cream p-4">
     <form data-unit-form="${escapeAdminHtml(unit.id)}">
       <div class="flex items-center justify-between gap-3">
@@ -101,15 +105,17 @@ function renderUnitList() {
         <button type="submit" class="shrink-0 rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar alterações</button>
       </div>
       <div class="mt-3 space-y-3">
-        ${UNIT_LINK_FIELDS.map((field) => `
-          <div class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${['99', 'ifood'].includes(field.icon) ? 'overflow-hidden' : 'bg-bolaria-sageLight'} text-bolaria-olive">${UNIT_LINK_ICONS[field.icon]}</span>
-            <label class="min-w-0 flex-1 text-xs font-semibold text-bolaria-forest" for="${escapeAdminHtml(unit.id)}-${field.name}">${field.label}
-              <input id="${escapeAdminHtml(unit.id)}-${field.name}" name="${field.name}" type="${field.type}" ${field.type === 'tel' ? 'inputmode="tel" maxlength="24"' : 'maxlength="500"'} value="${escapeAdminHtml(unit[field.name] || '')}" placeholder="${field.placeholder}" disabled class="mt-1 w-full min-w-0 rounded-lg border border-bolaria-sage/30 bg-bolaria-cream px-2.5 py-2 text-sm font-normal text-bolaria-oliveDark disabled:opacity-70" />
-            </label>
-            <button type="button" data-edit-link="${field.name}" aria-label="${unit[field.name] ? 'Editar' : 'Adicionar'} botão ${field.label} da unidade ${escapeAdminHtml(unit.nome)}" class="shrink-0 rounded-full px-3 py-2 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">${unit[field.name] ? 'Editar botão' : 'Adicionar botão'}</button>
+        <div class="flex items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5">
+          ${renderUnitLinkField(unit, UNIT_LINK_FIELDS.find((field) => field.name === 'whatsapp'))}
+        </div>
+        <section class="rounded-xl border border-bolaria-sage/25 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-semibold">Botões do Linktree</h4>
+            <button type="button" data-add-custom-link class="rounded-full px-3 py-2 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">+ Botão personalizado</button>
           </div>
-        `).join('')}
+          <p class="mt-1 text-xs text-bolaria-forest/65">Na ordem em que o cliente vê. Use ↑ e ↓ para mudar a posição e clique em "Salvar alterações". Botão sem link fica oculto para o cliente, mas guarda o lugar dele. Até 20 botões personalizados; o link precisa começar com https://.</p>
+          <ol data-link-order class="mt-3 space-y-2">${unitLinkRows(unit)}</ol>
+        </section>
         <section class="rounded-xl border border-bolaria-sage/25 p-3">
           <h4 class="text-sm font-semibold">Entrega</h4>
           <p class="mt-1 text-xs text-bolaria-forest/65">Com o frete fixo preenchido, o cliente vê o valor na sacola assim que digita o endereço, e a aprovação não pede o frete. Vazio, o frete é combinado pelo WhatsApp. Rotas acima de 7 km precisam de conferência manual e não são recusadas automaticamente.</p>
@@ -120,21 +126,6 @@ function renderUnitList() {
             <input id="${escapeAdminHtml(unit.id)}-delivery-origin" data-delivery-origin type="text" maxlength="300" autocomplete="street-address" value="${escapeAdminHtml(unit.deliveryOriginAddress || '')}" placeholder="Rua, número, bairro, cidade - UF" class="mt-1 w-full rounded-lg border border-bolaria-sage/30 bg-white px-2.5 py-2 text-sm font-normal" />
           </label>
           <p class="mt-1 text-xs text-bolaria-forest/65">Esse endereço será usado como origem no link de rota enviado ao cliente.</p>
-        </section>
-        <section class="rounded-xl border border-bolaria-sage/25 p-3">
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="text-sm font-semibold">Botões personalizados</h4>
-            <button type="button" data-add-custom-link class="rounded-full px-3 py-2 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">Adicionar botão</button>
-          </div>
-          <p class="mt-1 text-xs text-bolaria-forest/65">Até 20 botões por loja. O link precisa começar com https://.</p>
-          <div data-custom-links-list class="mt-3 space-y-2">
-            ${linkRows.customRows}
-          </div>
-        </section>
-        <section class="rounded-xl border border-bolaria-sage/25 p-3">
-          <h4 class="text-sm font-semibold">Ordem dos botões no Linktree</h4>
-          <p class="mt-1 text-xs text-bolaria-forest/65">Use ↑ e ↓ para escolher a ordem e clique em "Salvar alterações". Botão sem link continua oculto para o cliente, mas guarda o lugar dele.</p>
-          <ol data-link-order class="mt-3 space-y-1.5">${linkRows.orderItems}</ol>
         </section>
         <button type="submit" class="w-full rounded-full bg-bolaria-gold px-4 py-3 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar alterações</button>
       </div>
