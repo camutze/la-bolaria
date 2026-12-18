@@ -10,7 +10,7 @@ function productInUnit(product, unitId) {
 
 /** "Só em Hauer, Centro" ou o aviso de produto sem loja; vazio quando aparece em todas. */
 function productUnitsLabel(product) {
-  if (!Array.isArray(product.lojas)) return '';
+  if (isCashier() || !Array.isArray(product.lojas)) return '';
   const names = adminState.units.filter((unit) => product.lojas.includes(unit.id)).map((unit) => unit.nome);
   return names.length ? `Só em ${names.join(', ')}` : '⚠️ Não aparece em nenhuma loja';
 }
@@ -113,6 +113,7 @@ const STOCK_STEP_DELAY_MS = 700;
 
 /** Loja do estoque na lista: a escolhida nos botões de loja; com uma loja só, ela. */
 function stockUnitId() {
+  if (isCashier()) return adminState.session.unitId;
   if (adminState.units.length === 1) return adminState.units[0].id;
   return adminState.productUnitFilter || '';
 }
@@ -178,12 +179,12 @@ function stockLineHtml(product, { size, label }, unitId) {
     <div class="stock-line${off ? ' stock-line--off' : ''}" data-stock-line="${escapeAdminHtml(key)}">
       ${label ? `<span class="stock-line__name">${escapeAdminHtml(label)}</span>` : ''}
       <span class="stock-line__field">${field}</span>
-      <span class="stock-line__flags">
+      ${isCashier() ? (off ? '<span class="stock-off">Fora do cardápio</span>' : '') : `<span class="stock-line__flags">
         ${stockFlagBox('untracked', scope, 'Sem controle', { checked: untracked, disabled: madeToOrder })}
         ${stockFlagBox('scheduled', scope, 'Somente agendado', { checked: madeToOrder, disabled: whole && Boolean(size) })}
         ${stockFlagBox('off', scope, 'Desativado', { checked: off })}
         ${off ? '<span class="stock-off">Fora do cardápio</span>' : ''}
-      </span>
+      </span>`}
     </div>`;
 }
 
@@ -197,7 +198,7 @@ function productStockHtml(product, unitId) {
   const sizes = product.tamanhos || [];
   // Com tamanhos, a linha "Todos os tamanhos" muda as caixas de todos de uma vez.
   const scope = `data-stock-product="${escapeAdminHtml(product.id)}" data-stock-all`;
-  const whole = sizes.length ? `
+  const whole = sizes.length && !isCashier() ? `
     <div class="stock-line stock-line--whole">
       <span class="stock-line__name">Todos os tamanhos</span>
       <span class="stock-line__flags">
@@ -228,7 +229,7 @@ function renderProductList() {
   const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter || adminState.productSoldOutOnly);
   if (count) {
     count.textContent = filtering
-      ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 ? ' · Enter abre a edição' : ''}`
+      ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 && !isCashier() ? ' · Enter abre a edição' : ''}`
       : `${adminState.products.length} produtos`;
   }
   const hint = admin$('#product-stock-hint');
@@ -247,10 +248,10 @@ function renderProductList() {
           <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}${productOff(product) ? ' <span class="stock-off">Desativado</span>' : ''}</p>
           <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
         </div>
-        <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
+        ${isCashier() ? '' : `<div class="flex w-full items-center justify-end gap-1 sm:w-auto">
           <button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>
           <button type="button" data-delete-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Excluir</button>
-        </div>
+        </div>`}
       </div>
       ${productStockHtml(product, unitId)}
     </article>
@@ -268,6 +269,7 @@ function parseStockQuantity(text, name) {
 
 /** Campo do estoque da lista: grava na hora para a loja escolhida. */
 async function saveListStock(input) {
+  if (isCashier() && !adminState.session.permissions?.canEditStock) return;
   const unitId = stockUnitId();
   const product = adminState.products.find((item) => item.id === input.dataset.stockProduct);
   if (!unitId || !product) return;
@@ -321,6 +323,7 @@ function stepListStock(button, onSaved) {
 
 /** Caixas da lista ("Sem controle", "Somente agendado", "Desativado"): gravam na hora (valem em todas as lojas). */
 async function saveStockFlag(box) {
+  if (isCashier()) return;
   const product = adminState.products.find((item) => item.id === box.dataset.stockProduct);
   if (!product) return;
   const allSizes = box.dataset.stockAll !== undefined;
@@ -485,7 +488,28 @@ function applyMenu(menu) {
   admin$('#empty-catalog').classList.toggle('hidden', adminState.products.length > 0);
 }
 
+async function refreshCashierMenu() {
+  const { unitId, permissions } = adminState.session;
+  const menu = await adminRequest('/api/menu');
+  adminState.units = (menu.units || []).filter((unit) => unit.id === unitId);
+  renderPublicMenuLinks();
+  renderStoreToday();
+  applyStoreLabel(adminState.units);
+  if (!permissions?.canEditStock || !adminState.units.length) return;
+  const { items } = await adminRequest(`/api/admin/stock?unit=${encodeURIComponent(unitId)}`);
+  adminState.units[0].estoque = Object.fromEntries(items.map(({ productId, variantId, quantity }) => [
+    variantId ? `${productId}|${variantId}` : productId, quantity,
+  ]));
+  adminState.categories = menu.categories;
+  adminState.products = menu.products.filter((product) => productInUnit(product, unitId));
+  adminState.productUnitFilter = unitId;
+  renderProductCategoryFilter();
+  renderProductList();
+  admin$('#empty-catalog').classList.toggle('hidden', adminState.products.length > 0);
+}
+
 async function refreshMenu() {
+  if (isCashier()) return refreshCashierMenu();
   const [menu, settings] = await Promise.all([
     adminRequest('/api/menu'),
     adminRequest('/api/admin/units'),

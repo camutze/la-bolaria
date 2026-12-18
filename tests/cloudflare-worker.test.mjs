@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 import { strToU8 } from 'fflate';
 import realWorker from '../cloudflare/worker.mjs';
+import { createSession, readSession } from '../cloudflare/auth.mjs';
 
 // Na Cloudflare toda requisição traz o CF-Connecting-IP; sem ele, o Worker recusa login, pedidos e
 // cupons (docs/SEGURANCA.md, S10). Os testes simulam um visitante fixo; quem quiser outro IP, ou
@@ -49,6 +51,7 @@ class MockDatabase {
     this.batchStatements = [];
     this.lastBindings = [];
     this.linkedGoogleAdmin = null;
+    this.adminTotp = { session_version: 1 };
     this.googleConnection = null;
     this.revokedSessions = [];
   }
@@ -66,6 +69,7 @@ class MockDatabase {
         return values;
       },
       async all() {
+        if (query.includes('LEFT JOIN unit_cashiers')) return { results: database.units };
         if (query.includes('FROM product_units WHERE unit_id = ?')) {
           const [unitId, ...ids] = values;
           return { results: database.productUnits.filter((row) => row.unit_id === unitId && (!ids.length || ids.includes(row.product_id))) };
@@ -132,6 +136,21 @@ class MockDatabase {
               return { scheduled_date, scheduled_slot, n };
             }),
           };
+        }
+        if (query.startsWith('WITH next_close(at)')) {
+          const [now, start, end, today, unitId] = values;
+          const closedAt = database.orders.reduce((next, order) =>
+            order.closed_at >= start && order.closed_at <= end ? Math.max(next, order.closed_at + 1) : next, now);
+          const orders = database.orders.filter((order) => order.status !== 'pending'
+            && !(order.status === 'approved' && order.scheduled_date && order.scheduled_date > today)
+            && (!unitId || order.unit_id === unitId));
+          for (const order of orders) order.closed_at = closedAt;
+          return { results: orders.map((order) => ({ ...order, ...database.unitColumns(order) })) };
+        }
+        if (query.startsWith("SELECT COUNT(*) AS count FROM orders WHERE status = 'pending'")) {
+          const count = database.orders.filter((order) => order.status === 'pending'
+            && (!values[0] || order.unit_id === values[0])).length;
+          return { results: [{ count }] };
         }
         if (query.includes('FROM units')) return { results: database.units };
         if (query.includes('FROM categories')) return { results: database.categories };
@@ -281,6 +300,7 @@ class MockDatabase {
           return coupon ? { ...coupon, pending_count: database.pendingCouponCount(coupon.code) } : null;
         }
         if (query.includes('FROM admin_google_account')) return database.linkedGoogleAdmin;
+        if (query.includes('FROM admin_totp')) return database.adminTotp;
         if (query.startsWith('SELECT 1 AS revoked FROM revoked_sessions WHERE jti = ?')) {
           return database.revokedSessions.some((row) => row.jti === values[0]) ? { revoked: 1 } : null;
         }
@@ -627,6 +647,11 @@ class MockDatabase {
     this.batchLength = statements.length;
     this.batchStatements = statements;
     this.batchQueries = statements.map((statement) => statement.query);
+    if (statements[0]?.query.startsWith('WITH next_close(at)')) {
+      const results = [];
+      for (const statement of statements) results.push(await statement.all());
+      return results;
+    }
     // Decisões de pedido e contadores de cupom rodam de verdade, em ordem, como numa transação.
     if (statements.some((statement) => statement.query.startsWith('UPDATE orders SET status =')
       || statement.query.startsWith('INSERT INTO orders') || statement.query.startsWith('INSERT INTO revoked_sessions'))) {
@@ -787,7 +812,9 @@ async function login(env, options = {}) {
   const credential = await googleIdentityToken(options);
   const response = await googleLoginRequest(env, credential);
   assert.equal(response.status, 200);
-  return (await response.json()).token;
+  const { token } = await response.json();
+  const stage = await readSession(new Request('https://api.example.workers.dev', { headers: { Authorization: `Bearer ${token}` } }), env.SESSION_SECRET);
+  return createSession(stage.sub, env.SESSION_SECRET, { role: 'admin', sessionVersion: 1 });
 }
 
 async function loginWithCredential(env, options = {}) {
@@ -939,6 +966,7 @@ test('requests from an unconfigured origin are rejected', async () => {
 
 test('Google login permanently binds the first authorized account and protects admin routes', async () => {
   const env = createEnv();
+  env.DB.adminTotp = null;
   const firstLogin = await loginWithCredential(env, { sub: 'first-google-account' });
   assert.equal(firstLogin.status, 200);
   const firstLoginResult = await firstLogin.json();
@@ -949,8 +977,8 @@ test('Google login permanently binds the first authorized account and protects a
   const session = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/session', {
     headers: { Origin: origin, Authorization: `Bearer ${firstLoginResult.token}` },
   }), env);
-  assert.equal(session.status, 200);
-  assert.deepEqual(await session.json(), { username: 'admin', email: 'admin@example.test' });
+  assert.equal(firstLoginResult.stage, 'totp_setup');
+  assert.equal(session.status, 401);
 
   const secondLogin = await loginWithCredential(env, { sub: 'second-google-account' });
   assert.equal(secondLogin.status, 403);
@@ -959,6 +987,138 @@ test('Google login permanently binds the first authorized account and protects a
   const wrongEmail = await loginWithCredential(env, { email: 'someone-else@example.test', sub: 'other-sub' });
   assert.equal(wrongEmail.status, 401);
   assert.equal(env.DB.linkedGoogleAdmin.google_sub, 'first-google-account');
+});
+
+async function profileTestEnv(t) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  for (const name of readdirSync('cloudflare/migrations').sort()) {
+    if (name.endsWith('.sql')) database.exec(readFileSync(`cloudflare/migrations/${name}`, 'utf8'));
+  }
+  const env = createEnv({ DB: {
+    prepare(sql) {
+      const statement = database.prepare(sql);
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        first() { return statement.get(...values) || null; },
+        all() { return { results: statement.all(...values) }; },
+        run() { return { meta: statement.run(...values) }; },
+      };
+    },
+    async batch(statements) {
+      database.exec('BEGIN');
+      try {
+        const results = statements.map((statement) => statement.run());
+        database.exec('COMMIT');
+        return results;
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  } });
+  const request = (path, token, body, method = body ? 'POST' : 'GET') => worker.fetch(new Request(`https://api.example.workers.dev${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  }), env);
+  return { database, env, request };
+}
+
+function authenticatorCode(secret) {
+  const bytes = [];
+  let buffer = 0;
+  let bits = 0;
+  for (const character of secret) {
+    buffer = (buffer << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(character);
+    bits += 5;
+    if (bits >= 8) bytes.push((buffer >>> (bits -= 8)) & 255);
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', Buffer.from(bytes)).update(counter).digest();
+  return String((digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+test('I19: enrollment is atomic, TOTP cannot be replayed, and recovery codes work once', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { env, request } = await profileTestEnv(t);
+  const setup = await (await loginWithCredential(env)).json();
+  assert.equal(setup.stage, 'totp_setup');
+  const code = authenticatorCode(setup.secret);
+  const confirmations = await Promise.all([
+    request('/api/auth/totp/confirm', setup.token, { code }),
+    request('/api/auth/totp/confirm', setup.token, { code }),
+  ]);
+  assert.deepEqual(confirmations.map((response) => response.status).sort(), [200, 409]);
+  const admin = await confirmations.find((response) => response.ok).json();
+  assert.equal(admin.role, 'admin');
+  assert.equal(admin.recoveryCodes.length, 8);
+  const profiles = await (await loginWithCredential(env)).json();
+  assert.equal(profiles.stage, 'profile_select');
+  assert.equal((await request('/api/auth/totp/login', profiles.token, { code })).status, 401);
+  const recovery = { code: admin.recoveryCodes[0] };
+  assert.equal((await request('/api/auth/totp/login', profiles.token, recovery)).status, 200);
+  assert.equal((await request('/api/auth/totp/login', profiles.token, recovery)).status, 401);
+  assert.equal((await request('/api/admin/totp/reset', admin.token, { code })).status, 400, 'código errado não invalida a sessão que pediu a troca');
+
+  t.mock.timers.tick(60_000);
+  const reset = await request('/api/admin/totp/reset', admin.token, { code: authenticatorCode(setup.secret) });
+  assert.equal(reset.status, 200);
+  const replacement = await reset.json();
+  assert.notEqual(replacement.secret, setup.secret);
+  assert.equal((await request('/api/admin/session', admin.token)).status, 200, 'não perde o acesso até confirmar a nova chave');
+  const confirmed = await request('/api/auth/totp/confirm', replacement.token, { code: authenticatorCode(replacement.secret) });
+  assert.equal(confirmed.status, 200);
+  assert.equal((await request('/api/admin/session', admin.token)).status, 401, 'a confirmação encerra sessões do Super Admin anteriores');
+  assert.equal((await request('/api/auth/totp/login', profiles.token, { code: admin.recoveryCodes[1] })).status, 401);
+});
+
+test('I19: Cashier login is scoped, rate-limited, permanent until logout or revocation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { database, env, request } = await profileTestEnv(t);
+  database.exec("INSERT INTO units (id, name, slug) VALUES ('auth-test', 'Loja de teste', 'auth-test')");
+  const setup = await (await loginWithCredential(env)).json();
+  const enroll = await request('/api/auth/totp/confirm', setup.token, { code: authenticatorCode(setup.secret) });
+  assert.equal(enroll.status, 200);
+  const admin = await enroll.json();
+  const settings = '/api/admin/units/auth-test/cashier';
+  assert.equal((await request(settings, admin.token, { enabled: true }, 'PUT')).status, 400);
+  assert.equal((await request(settings, admin.token, { password: 'senha Caixa 1' }, 'PUT')).status, 200);
+  const enable = await request(settings, admin.token, { enabled: true, canEditStock: true }, 'PUT');
+  assert.equal(enable.status, 200);
+  assert.deepEqual(await enable.json(), { enabled: true, canEditStock: true, canCloseToday: false });
+  const profiles = await (await loginWithCredential(env)).json();
+  assert.ok(profiles.units.some((unit) => unit.id === 'auth-test' && unit.cashierEnabled));
+  const loginCashier = (password) => request('/api/auth/cashier/login', profiles.token, { unitId: 'auth-test', password });
+  for (let attempt = 0; attempt < 5; attempt += 1) assert.equal((await loginCashier('senha errada')).status, 401);
+  assert.equal((await loginCashier('senha Caixa 1')).status, 429);
+  t.mock.timers.tick(900_000);
+  const freshProfiles = await (await loginWithCredential(env)).json();
+  const enter = (password) => request('/api/auth/cashier/login', freshProfiles.token, { unitId: 'auth-test', password });
+  const response = await enter('senha Caixa 1');
+  assert.equal(response.status, 200);
+  const cashier = await response.json();
+  assert.equal(cashier.role, 'cashier');
+  assert.equal(cashier.unitId, 'auth-test');
+  assert.equal((await request(settings, cashier.token)).status, 403);
+  assert.equal((await request(settings, admin.token, { canEditStock: false }, 'PUT')).status, 200);
+  const session = (token) => request('/api/admin/session', token);
+  assert.deepEqual((await (await session(cashier.token)).json()).permissions, { canEditStock: false, canCloseToday: false });
+  const second = await (await enter('senha Caixa 1')).json();
+  assert.equal((await request('/api/admin/logout', second.token, {})).status, 200);
+  assert.equal((await session(second.token)).status, 401);
+  assert.equal((await request(settings, admin.token, { password: 'senha Caixa 2' }, 'PUT')).status, 200);
+  assert.equal((await session(cashier.token)).status, 401);
+  const rotated = await (await enter('senha Caixa 2')).json();
+  assert.equal(rotated.role, 'cashier');
+  t.mock.timers.tick(365 * 86_400_000);
+  assert.equal((await session(admin.token)).status, 401);
+  assert.equal((await session(rotated.token)).status, 200, 'continua válido mesmo após um ano sem usar');
+  database.exec('DELETE FROM admin_totp WHERE id = 1');
+  assert.equal((await session(rotated.token)).status, 401, 'o painel exige configuração ativa do Authenticator');
 });
 
 test('Google sign-in config is public while login is disabled until configured', async () => {
@@ -1669,7 +1829,7 @@ test('admin can export and replace validated database backups', async () => {
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 12), [
+  assert.deepEqual(env.DB.batchQueries.slice(0, 13), [
     'DELETE FROM orders',
     'DELETE FROM coupons',
     'DELETE FROM promotions',
@@ -1679,18 +1839,21 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM product_variants',
     'DELETE FROM products',
     'DELETE FROM categories',
-    'DELETE FROM units',
+    "DELETE FROM units WHERE id NOT IN (SELECT json_extract(value, '$.id') FROM json_each(?))",
+    "UPDATE units SET slug = ':' || id",
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 23);
-  assert.equal(JSON.parse(env.DB.batchStatements[12].boundValues[0])[0].slug, 'nova-loja');
-  assert.equal(JSON.parse(env.DB.batchStatements[14].boundValues[0])[0].name, 'Bolo de Cenoura');
-  assert.match(env.DB.batchStatements[14].query, /all_units, track_stock\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\), COALESCE\(json_extract\(value, '\$\.track_stock'\), 0\)/);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[15].boundValues[0]), []);
-  assert.match(env.DB.batchStatements[16].query, /^INSERT INTO product_units/);
-  assert.match(env.DB.batchStatements[17].query, /^INSERT INTO product_sales/);
-  assert.equal(JSON.parse(env.DB.batchStatements[20].boundValues[0])[0].customer_phone, '');
+  assert.equal(env.DB.batchLength, 24);
+  const statement = (table) => env.DB.batchStatements.find(({ query }) => query.startsWith(`INSERT INTO ${table} (`));
+  const rows = (table) => JSON.parse(statement(table).boundValues[0]);
+  assert.equal(rows('units')[0].slug, 'nova-loja');
+  assert.equal(rows('products')[0].name, 'Bolo de Cenoura');
+  assert.match(statement('products').query, /all_units, track_stock\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\), COALESCE\(json_extract\(value, '\$\.track_stock'\), 0\)/);
+  assert.deepEqual(rows('product_variants'), []);
+  assert.ok(statement('product_units'));
+  assert.ok(statement('product_sales'));
+  assert.equal(rows('orders')[0].customer_phone, '');
 
   const productId = backup.tables.products[0].id;
   const variant = { id: 'v-1', product_id: productId, name: 'Baby', price_cents: 2200, available: 1, position: 0 };
@@ -1707,7 +1870,7 @@ test('admin can export and replace validated database backups', async () => {
   const withSizes = await importBackup({ ...backup, tables: { ...backup.tables, product_variants: [variant] } });
   assert.equal(withSizes.status, 200);
   assert.equal((await withSizes.json()).imported.variants, 1);
-  assert.equal(JSON.parse(env.DB.batchStatements[15].boundValues[0])[0].name, 'Baby');
+  assert.equal(rows('product_variants')[0].name, 'Baby');
 
   // Cardápio por loja: as lojas de cada produto precisam existir no próprio backup.
   const unitId = backup.tables.units[0].id;
@@ -1726,7 +1889,7 @@ test('admin can export and replace validated database backups', async () => {
     ...backup, tables: { ...backup.tables, products: [restricted], product_units: [{ product_id: productId, unit_id: unitId }] },
   });
   assert.equal(perStore.status, 200);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[16].boundValues[0]), [{ product_id: productId, unit_id: unitId }]);
+  assert.deepEqual(rows('product_units'), [{ product_id: productId, unit_id: unitId }]);
 
   // Mais vendidos: a loja precisa existir no backup; o produto pode ter sido apagado.
   const sale = { sale_date: '2027-01-16', unit_id: unitId, product_id: 'apagado', product_name: 'Bolo antigo', size: '', quantity: 3, revenue_cents: 9000 };
@@ -1739,7 +1902,7 @@ test('admin can export and replace validated database backups', async () => {
   }
   const withSales = await importBackup({ ...backup, tables: { ...backup.tables, product_sales: [sale] } });
   assert.equal(withSales.status, 200);
-  assert.deepEqual(JSON.parse(env.DB.batchStatements[17].boundValues[0]), [sale]);
+  assert.deepEqual(rows('product_sales'), [sale]);
 });
 
 test('a version 1 backup is still accepted through /import/apply, ignoring the legacy fields', async () => {
@@ -4835,7 +4998,8 @@ test('S4/S5: "Sair" revokes the session on the server; sessions without an id or
   assert.equal((await session(await forge({ sub: claims.sub, exp: now + 600 }))).status, 401, 'sessão antiga, sem jti');
   assert.equal((await session(await forge({ sub: claims.sub, exp: 'nunca', jti: 'abcdefghijklmnop' }))).status, 401, 'exp não numérico');
   assert.equal((await session(await forge({ sub: claims.sub, jti: 'abcdefghijklmnop' }))).status, 401, 'sem exp');
-  assert.equal((await session(await forge({ sub: claims.sub, exp: now + 600, jti: 'abcdefghijklmnop' }))).status, 200);
+  assert.equal((await session(await forge({ sub: claims.sub, exp: now + 600, jti: 'abcdefghijklmnop' }))).status, 401, 'tokens de antes dos perfis deixam de valer');
+  assert.equal((await session(await forge({ sub: claims.sub, exp: now + 600, jti: 'abcdefghijklmnop', role: 'admin', sessionVersion: 1 }))).status, 200);
 });
 
 test('B1/S8: malformed media path is 404 and cached photos get the CORS header of each requester', async () => {

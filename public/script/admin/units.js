@@ -238,6 +238,12 @@ function renderUnitList() {
         <button type="submit" class="w-full rounded-full bg-bolaria-gold px-4 py-3 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar alterações</button>
       </div>
     </form>
+    <details data-unit-cashier="${escapeAdminHtml(unit.id)}" class="mt-3 rounded-xl border border-bolaria-sage/25 bg-white/70">
+      <summary class="cursor-pointer select-none p-3 text-sm font-semibold">Acesso do caixa</summary>
+      <form data-unit-cashier-form="${escapeAdminHtml(unit.id)}" class="space-y-3 px-3 pb-3">
+        <p class="text-xs text-bolaria-forest/65">Carregando acesso do caixa…</p>
+      </form>
+    </details>
     <details data-unit-agenda="${escapeAdminHtml(unit.id)}" class="mt-3 rounded-xl border border-bolaria-sage/25 bg-white/70">
       <summary class="cursor-pointer select-none p-3 text-sm font-semibold">📅 Funcionamento e agenda de encomendas <span class="font-normal text-bolaria-forest/60">· agenda ${unit.agenda?.enabled ? 'ativa' : 'desligada'}</span></summary>
       <form data-unit-agenda-form="${escapeAdminHtml(unit.id)}" class="space-y-3 px-3 pb-3">
@@ -250,6 +256,83 @@ function renderUnitList() {
     </div>
   `; }).join('');
   if (window.lucide) window.lucide.createIcons();
+}
+
+function cashierSettingsFields(settings = {}, { creating = false } = {}) {
+  return `<fieldset class="space-y-2 rounded-xl border border-bolaria-sage/25 p-3">
+    <legend class="px-1 text-sm font-semibold">${creating ? 'Acesso do caixa' : 'Senha e permissões'}</legend>
+    <label class="flex items-center gap-2 text-sm">
+      <input name="cashierEnabled" type="checkbox" ${settings.enabled ? 'checked' : ''} /> Ativar acesso do caixa
+    </label>
+    <label class="block text-sm font-semibold">${creating || !settings.enabled ? 'Senha do caixa' : 'Nova senha do caixa'}
+      <input name="cashierPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password"
+        class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 font-normal" />
+    </label>
+    <p class="text-xs text-bolaria-forest/65">${creating
+      ? 'Opcional. Use pelo menos 8 caracteres para ativar.'
+      : 'Deixe a senha em branco para manter a que já existe. Trocar a senha ou desativar o acesso encerra as sessões deste caixa.'}</p>
+    <label class="flex items-center gap-2 text-sm">
+      <input name="canEditStock" type="checkbox" ${settings.canEditStock ? 'checked' : ''} /> Alterar estoque da loja
+    </label>
+    <label class="flex items-center gap-2 text-sm">
+      <input name="canCloseToday" type="checkbox" ${settings.canCloseToday ? 'checked' : ''} /> Fechar / reabrir a loja hoje
+    </label>
+  </fieldset>`;
+}
+
+function readCashierSettings(form) {
+  const enabled = form.elements.namedItem('cashierEnabled')?.checked ?? false;
+  const password = form.elements.namedItem('cashierPassword')?.value || '';
+  return {
+    enabled,
+    ...(password ? { password } : {}),
+    canEditStock: form.elements.namedItem('canEditStock')?.checked ?? false,
+    canCloseToday: form.elements.namedItem('canCloseToday')?.checked ?? false,
+  };
+}
+
+function cashierSettingsPath(unitId) {
+  return `/api/admin/units/${encodeURIComponent(unitId)}/cashier`;
+}
+
+function writeCashierSettings(unitId, settings) {
+  return adminRequest(cashierSettingsPath(unitId), { method: 'PUT', body: JSON.stringify(settings) });
+}
+
+function renderCashierSettings(form, settings) {
+  form.innerHTML = `${cashierSettingsFields(settings)}
+    <button type="submit" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Salvar acesso do caixa</button>`;
+}
+
+async function loadCashierSettings(details) {
+  if (!details.open || details.dataset.loaded || details.dataset.loading) return;
+  const form = details.querySelector('[data-unit-cashier-form]');
+  details.dataset.loading = 'true';
+  try {
+    const settings = await adminRequest(cashierSettingsPath(details.dataset.unitCashier));
+    renderCashierSettings(form, settings);
+    details.dataset.loaded = 'true';
+  } catch (error) {
+    form.textContent = 'Não foi possível carregar o acesso. Feche e reabra este bloco para tentar novamente.';
+    throw error;
+  } finally {
+    delete details.dataset.loading;
+  }
+}
+
+async function submitCashierSettings(event) {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    const settings = await writeCashierSettings(form.dataset.unitCashierForm, readCashierSettings(form));
+    renderCashierSettings(form, settings);
+    showFeedback('Acesso do caixa atualizado.');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /** "8", "8,50" ou "8.50" → centavos; vazio → null (a combinar). Até R$ 500,00. */
@@ -319,10 +402,12 @@ function storeTodayHtml(unit, today = brasiliaDateKey()) {
   if (status === 'day-off') {
     return '<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold text-bolaria-forest">😴 Hoje é dia de folga</span>';
   }
+  const canToggle = !isCashier() || (adminState.session.unitId === unit.id && adminState.session.permissions?.canCloseToday);
   if (status === 'closed') {
     return `<span class="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">🔒 Fechada hoje</span>
-      <button type="button" data-close-today="${id}" data-closed="false" aria-label="Reabrir a loja ${name} hoje" class="rounded-full border border-bolaria-sage px-3 py-1 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">🔓 Reabrir hoje</button>`;
+      ${canToggle ? `<button type="button" data-close-today="${id}" data-closed="false" aria-label="Reabrir a loja ${name} hoje" class="rounded-full border border-bolaria-sage px-3 py-1 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">🔓 Reabrir hoje</button>` : ''}`;
   }
+  if (!canToggle) return '<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold">Aberta hoje</span>';
   return `<button type="button" data-close-today="${id}" data-closed="true" aria-label="Fechar a loja ${name} hoje" class="rounded-full border border-red-200 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-50">🔒 Fechar a loja hoje</button>`;
 }
 
@@ -636,16 +721,39 @@ function showCreateUnitForm(open) {
 async function createUnit(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const result = await adminRequest('/api/admin/units', {
-    method: 'POST',
-    body: JSON.stringify({
-      nome: adminFormValue(form, 'nome').trim(),
-      slug: adminFormValue(form, 'slug').trim(),
-    }),
-  });
-  showCreateUnitForm(false);
-  await refreshMenu();
-  showFeedback(`Loja criada: ${window.location.origin}/${result.slug}`);
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const cashier = readCashierSettings(form);
+  if (cashier.enabled && !cashier.password) throw new Error('Defina a senha para ativar o caixa.');
+  button.disabled = true;
+  try {
+    const result = await adminRequest('/api/admin/units', {
+      method: 'POST',
+      body: JSON.stringify({
+        nome: adminFormValue(form, 'nome').trim(),
+        slug: adminFormValue(form, 'slug').trim(),
+      }),
+    });
+    showCreateUnitForm(false);
+    let cashierError;
+    if (cashier.enabled || cashier.password || cashier.canEditStock || cashier.canCloseToday) {
+      try {
+        await writeCashierSettings(result.id, cashier);
+      } catch (error) {
+        cashierError = error;
+      }
+    }
+    await refreshMenu();
+    if (cashierError) {
+      const details = admin$(`[data-unit-cashier="${CSS.escape(result.id)}"]`);
+      if (details) details.open = true;
+      showFeedback(`Loja criada, mas o acesso do caixa não foi salvo. Configure-o no cartão da loja. ${cashierError.message}`, true);
+      return;
+    }
+    showFeedback(`Loja criada: ${window.location.origin}/${result.slug}`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function deleteUnit(unitId) {

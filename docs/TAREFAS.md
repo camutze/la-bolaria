@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0032`. **Próximo item:** `I25`. **Próxima versão do backup:** `14`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0033`. **Próximo item:** `I25`. **Próxima versão do backup:** `14`.
 
 ---
 
@@ -24,53 +24,34 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 ## Ordem e regras do ciclo atual (18/12/2026)
 
-O site está em **modo desenvolvedor** para este ciclo. Os itens **I19 a I24** seguem a ordem abaixo:
+O site está em **modo desenvolvedor** para este ciclo. Os itens **I20 a I24** seguem a ordem abaixo:
 
 | Ordem | Item | Tam. | Depende de | Motivo da ordem |
 |---|---|---|---|---|
-| 1 | **I19** Perfis: Super Admin (Authenticator) + Caixas por loja | G | — | Base: papel e `unitId` da sessão usados por I20–I24. |
-| 2 | **I20** Melhoria de todas as planilhas + motor `.xlsx` compartilhado | M | — | I21 precisa do motor `.xlsx` rodando no Worker. |
-| 3 | **I21** Fechamento por loja + automático no Cron/Drive + saída do caixa | M | I19, I20 | Depende do isolamento por loja e do motor `.xlsx`. |
-| 4 | **I22** Tela de descanso em 5 min com pedidos/agendados em letra grande | M | I19 | Introduz atualização periódica usada no I23. |
-| 5 | **I23** Pedido sem WhatsApp obrigatório + "Esperando aprovação" (pronto p/ PIX) | M | I22 | Sem o aviso do painel (I22), a loja não vê pedidos novos. |
-| 6 | **I24** Gráficos e KPIs na aba Vendas (Super Admin) | M | I19 | Baixo risco; pode rodar em paralelo ao visual do I20. |
+| 1 | **I20** Melhoria de todas as planilhas + motor `.xlsx` compartilhado | M | — | I21 precisa do motor `.xlsx` rodando no Worker. |
+| 2 | **I21** Fechamento por loja + automático no Cron/Drive + saída do caixa | M | I20 | Depende do isolamento por loja e do motor `.xlsx`. |
+| 3 | **I22** Tela de descanso em 5 min com pedidos/agendados em letra grande | M | — | Introduz atualização periódica usada no I23. |
+| 4 | **I23** Pedido sem WhatsApp obrigatório + "Esperando aprovação" (pronto p/ PIX) | M | I22 | Sem o aviso do painel (I22), a loja não vê pedidos novos. |
+| 5 | **I24** Gráficos e KPIs na aba Vendas (Super Admin) | M | — | Baixo risco; pode rodar em paralelo ao visual do I20. |
 | — | **1** Pagamento PIX online + reembolso no pedido negado | G | I23 | **Sonho** (contrato de banco/API já nasce pronto no I23). |
 
 **Restrições transversais do ciclo (além de [AGENTS.md](../AGENTS.md) e [SEGURANCA.md](./SEGURANCA.md)):**
 - **"O que eu não digitei não precisa de mudança":** não altere layout, textos, regras ou rotas fora do escopo do item.
-- **10 ms de CPU (plano grátis), inclusive no Cron:** medir antes o PBKDF2 do I19 e a montagem do `.xlsx` no Worker do I21 (saídas: ZIP `level: 0`, uma loja por execução, iterações PBKDF2 calibradas para ~1–2 ms).
-- **Segredos fora do backup/Drive:** o balcão acessa o Drive da `labolariahauer@gmail.com`; `admin_totp` e `unit_cashiers` **nunca** entram em `collectBackup`.
+- **10 ms de CPU (plano grátis), inclusive no Cron:** medir antes a montagem do `.xlsx` no Worker do I21 (saídas: ZIP `level: 0` e uma loja por execução).
 - **Sem CDN e sem formula injection:** bibliotecas locais em `public/script/vendor/` com licença no topo e `?v=N`; textos de usuário em planilhas sempre como `inlineStr` (fórmulas só as estáticas do código, como `SUM`/`SUBTOTAL`).
 
 **Decisões em aberto antes do plano final de cada item** *(proposta entre parênteses)*:
-1. **I19** — Sessão do caixa sem uso: quanto tempo aberta? *(7 dias, renovando a cada uso)*
-2. **I21** — Horário do fechamento automático *(3h, no mesmo Cron do backup)*; falha no Drive *(não apagar nada e avisar no painel)*; Super Admin com várias lojas *(escolhe 1 loja ou todas)*.
-3. **I22** — Dados no standby (monitor à vista de clientes): *(primeiro nome, itens, horário e loja — sem telefone nem endereço)*.
-4. **I22/I23** — Aviso de pedido novo *(som + título da aba piscando + polling a cada 20 s)*.
-5. **I23** — WhatsApp do cliente sem confirmação pelo envio *(aceitável com limite por IP?)*; pagamento na entrega/retirada pergunta dinheiro/cartão? *(não por enquanto)*; motivo da recusa *(opcional com sugestões: esgotado, fora da área, fechado)*.
-6. **I24** — Gráficos: *(Chart.js em `vendor/` ~200 KB só no painel, ou SVG próprio sem dependência)*.
+1. **I21** — Horário do fechamento automático *(3h, no mesmo Cron do backup)*; falha no Drive *(não apagar nada e avisar no painel)*; Super Admin com várias lojas *(escolhe 1 loja ou todas)*.
+2. **I22** — Dados no standby (monitor à vista de clientes): *(primeiro nome, itens, horário e loja — sem telefone nem endereço)*.
+3. **I22/I23** — Aviso de pedido novo *(som + título da aba piscando + polling a cada 20 s)*.
+4. **I23** — WhatsApp do cliente sem confirmação pelo envio *(aceitável com limite por IP?)*; pagamento na entrega/retirada pergunta dinheiro/cartão? *(não por enquanto)*; motivo da recusa *(opcional com sugestões: esgotado, fora da área, fechado)*.
+5. **I24** — Gráficos: *(Chart.js em `vendor/` ~200 KB só no painel, ou SVG próprio sem dependência)*.
 
 **Ciclo de execução por item:** (1) fechar perguntas acima → (2) implementar num branch com TDD (`npm test` verde) → (3) revisar diff contra AGENTS/SEGURANCA → (4) backup D1 antes de migration remota → (5) commit + push + deploy → (6) conferir em produção e **apagar o item daqui**, atualizando `AGENTS.md`, `SEGURANCA.md`, Ajuda e `manual.txt`.
 
 ---
 
 ## Implementar
-
-### I19. Perfis de acesso: Super Admin (Google Authenticator) + Caixas por loja (G)
-- **Objetivo:** isolar pedidos, estoque e fechamento de cada loja mantendo **uma única Conta Google** (`labolariahauer@gmail.com`) para não quebrar Drive e Agenda.
-- **1º login obrigatório (configuração do Super Admin):** após `POST /api/auth/google`, enquanto não existir `admin_totp` confirmado (`enabled_at IS NOT NULL`), **nenhuma rota `/api/admin/*` abre**. O Worker emite token interno curto `stage: 'totp_setup'` (10 min) e o painel abre obrigatoriamente a tela de configurar o Google Authenticator: QR Code **local** (`qrcode-generator` de `package.json` copiado para `public/script/vendor/`), chave manual e confirmação do 1º código de 6 dígitos (`POST /api/auth/totp/confirm`). Fechar a aba antes de confirmar não trava nada (próximo login gera novo QR). Confirmado: mostra **uma única vez 8 códigos de reserva** (botão Copiar + confirmação) e libera sessão `role: 'admin'` (12 h).
-- **Cadastro e edição de lojas (Super Admin):** no formulário "Nova loja" e no cartão de cada loja (`units.js` / `units.mjs`), bloco **"Acesso do caixa"**:
-  - **1 senha por loja** (definir, trocar ou desativar — trocar/desativar incrementa `session_version` e derruba sessões abertas na hora);
-  - **Base obrigatória do caixa:** pedidos da própria loja (listar, aprovar, rejeitar, cancelar, etapas, `/a/<código>`, PDF `/r/`, reenviar Agenda do pedido), lançar pedido manual no cardápio da própria loja e fechar o caixa da própria loja;
-  - **Caixinhas opcionais por loja:** `[ ] Alterar estoque da loja` (`GET/PUT /api/admin/stock` só do `unitId`; bloqueado editar produto/preço/foto/categoria e `/stock-flags` globais) e `[ ] Fechar / reabrir a loja hoje` (`POST /api/admin/units/<id>/closed-today` só do `unitId`).
-- **Logins seguintes:** `POST /api/auth/google` retorna token interno curto `stage: 'profile_select'` (10 min, sem acesso a `/api/admin/*`) + lista de lojas. Tela **"Quem está acessando?"**: cartão da loja → senha da loja → sessão `role: 'cashier'` presa a `unitId` e `sessionVersion` (loja sem senha mostra "Caixa sem senha configurada"); botão **Super Admin** → apenas os **6 dígitos do Authenticator** (ou código de reserva) → sessão `role: 'admin'` (12 h). Botão **"Trocar perfil"** ao lado de "Sair".
-- **Sessão e UX do Caixa:** não desloga em 12 h (validade longa / renovação transparente até sair ou troca de senha); ativa `navigator.wakeLock?.request('screen')` (renovado em `visibilitychange`) para manter o monitor aceso; `/a/<código>` preserva `?aprovar=<id>` durante o login e bloqueia (`403`) pedido de outra loja; no cardápio (`cardapio.js`), `GET /api/admin/session` retorna `{ role, unitId, permissions, email }` e `#bag-launch` só aparece para a loja da sessão (`POST /api/admin/orders` recusa outra loja com `403`).
-- **Migration `0032` e segurança:**
-  - Tabelas `admin_totp (id CHECK(id=1), secret_encrypted, recovery_hashes, last_used_step, session_version, enabled_at)` e `unit_cashiers (unit_id PK FK CASCADE, password_hash, password_salt, enabled, can_edit_stock, can_close_today, session_version, updated_at)`.
-  - `secret_encrypted` em AES-GCM com chave HKDF do `SESSION_SECRET` (contexto separado do Google); TOTP RFC 6238 (janela `±1` de 30 s) com anti-replay atômico em `last_used_step`; senhas e códigos de reserva em PBKDF2-SHA256 com *salt* e comparação em tempo constante; rate limit de 5 erros / 15 min por IP + perfil; `handleAdmin` em **lista branca (*default-deny*)** para `cashier`; alterar/resetar TOTP exige 1 código atual.
-  - Excluir `admin_totp` e `unit_cashiers` de `collectBackup`; em `applyBackup`, preservar `admin_totp` e manter `unit_cashiers` das lojas existentes. Documentar comando de emergência `wrangler d1 execute` no `SEGURANCA.md`.
-  - Atualizar `login(env)` em `tests/cloudflare-worker.test.mjs` e `scripts/ajuda/seed.mjs` para o novo formato de sessão.
-- **Testes:** bloqueio sem `admin_totp`, anti-replay TOTP, isolamento total entre lojas (`403`), permissões opcionais, revogação imediata via `session_version`, backup sem segredos e `applyBackup` preservando 2FA.
 
 ### I20. Melhoria de todas as planilhas + motor `.xlsx` compartilhado (M)
 - **Motor `.xlsx` compartilhado:** extrair `buildXlsx` (`public/script/admin/sheets.js`) e os helpers de fechamento para módulo puro ESM utilizável no navegador e no Worker (base do I21).

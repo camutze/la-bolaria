@@ -135,10 +135,13 @@ export function keepStockStatement(env, productId, keys) {
  *   0). Produto com tamanhos é contado por tamanho; só item controlado. Tudo num batch; um item
  *   inválido recusa tudo.
  */
-export async function handleStockAdmin(request, env, url, origin) {
+export async function handleStockAdmin(request, env, url, origin, cashierUnitId = '') {
   if (url.pathname !== '/api/admin/stock') return null;
+  const outsideStore = () => responseJson({ error: 'O Caixa só pode acessar o estoque da própria loja.' }, 403, origin);
   if (request.method === 'GET') {
-    const unitId = url.searchParams.get('unit') || '';
+    const requested = url.searchParams.get('unit');
+    if (cashierUnitId && requested !== null && requested !== cashierUnitId) return outsideStore();
+    const unitId = cashierUnitId || requested || '';
     const unit = unitId ? await env.DB.prepare('SELECT id FROM units WHERE id = ?').bind(unitId).first() : null;
     if (!unit) return responseJson({ error: 'Loja não encontrada.' }, 404, origin);
     const result = await env.DB.prepare(
@@ -153,6 +156,7 @@ export async function handleStockAdmin(request, env, url, origin) {
   if (request.method !== 'PUT') return responseJson({ error: 'Método não permitido.' }, 405, origin);
 
   const body = await readJson(request);
+  if (cashierUnitId && body?.unitId !== undefined && body.unitId !== cashierUnitId) return outsideStore();
   if (!body || typeof body.unitId !== 'string' || !body.unitId || body.unitId.length > 100
     || !Array.isArray(body.items) || !body.items.length || body.items.length > MAX_STOCK_CHANGES) {
     return responseJson({ error: 'Informe a loja e os itens do estoque.' }, 400, origin);

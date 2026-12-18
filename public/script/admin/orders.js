@@ -435,11 +435,15 @@ function clearApprovalLinkFromUrl() {
   }
 }
 
-// Aprova pelo link da mensagem. Só roda depois do login Google: a sessão autenticada
+// Aprova pelo link da mensagem. Só roda depois da escolha do perfil: a sessão autenticada
 // é a decisão humana. Entrega sem frete fixo ainda exige o frete combinado, então só abre o pedido.
 async function handleApprovalLink() {
   const orderId = adminState.approvalLinkOrderId;
   if (!orderId) return;
+  if (isCashier()) {
+    // Se pertencer a outra loja, mantém o link para o operador trocar de perfil.
+    await adminRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/access`);
+  }
   adminState.approvalLinkOrderId = '';
   clearApprovalLinkFromUrl();
 
@@ -862,7 +866,8 @@ async function closeRegister(button) {
     return;
   }
   globalThis.localStorage?.setItem('labolaria-cashier-name', cashier);
-  if (!window.confirm(`Fechar o caixa em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return;
+  const cashierStore = isCashier() ? adminState.units.find((unit) => unit.id === adminState.session.unitId)?.nome : '';
+  if (!window.confirm(`Fechar o caixa${cashierStore ? ` da loja ${cashierStore}` : ''} em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return;
   button.disabled = true;
   try {
     const result = await adminRequest('/api/admin/orders/close', { method: 'POST', body: JSON.stringify({}) });

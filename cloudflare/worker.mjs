@@ -23,39 +23,92 @@ import {
 } from './orders.mjs';
 import { completeStaleProgress } from './order-tracking.mjs';
 import { handlePromotionsAdmin } from './promotions.mjs';
+import { handleProfileAuth, handleProfilesAdmin, readAdminAccess, readCashierAccess } from './profiles.mjs';
 import { handleSalesAdmin } from './sales.mjs';
 import { handleStockAdmin } from './stock.mjs';
 import { handleNoticeAdmin } from './notice.mjs';
 import { withSecurityHeaders } from './security-headers.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
 
-/** Rotas administrativas: exigem sessão válida da conta Google vinculada. */
+const NO_STORE = { 'Cache-Control': 'no-store' };
+const cashierDenied = (origin) => responseJson({ error: 'Esta ação não está disponível para o caixa desta loja.' }, 403, origin);
+
+/** A lista é fechada: nenhuma nova rota do painel fica disponível ao caixa por acidente. */
+async function handleCashier(request, env, url, origin, secret, ctx, session, permissions) {
+  const { pathname } = url;
+  const { method } = request;
+  const { unitId } = session;
+  const orderAction = pathname.match(/^\/api\/admin\/orders\/([a-f0-9-]{36})\/(access|calendar|approve|reject|cancel|progress|receipt-link)$/i);
+  if (orderAction) {
+    const [, orderId, rawAction] = orderAction;
+    const action = rawAction.toLowerCase();
+    if ((action === 'access' && method === 'GET') || (action === 'calendar' && method === 'POST')) {
+      const order = await env.DB.prepare('SELECT id FROM orders WHERE id = ? AND unit_id = ?').bind(orderId, unitId).first();
+      if (!order) return cashierDenied(origin);
+      if (action === 'access') return responseJson({ ok: true }, 200, origin, NO_STORE);
+      return handleGoogleAdmin(request, env, url, origin, unitId);
+    }
+    if (action !== 'access' && action !== 'calendar' && method === 'POST') {
+      return handleOrdersAdmin(request, env, url, origin, secret, ctx, unitId);
+    }
+  }
+  if ((pathname === '/api/admin/orders' && ['GET', 'POST'].includes(method))
+    || (method === 'POST' && ['/api/admin/orders/close', '/api/admin/orders/purge'].includes(pathname))) {
+    return handleOrdersAdmin(request, env, url, origin, secret, ctx, unitId);
+  }
+  if (pathname === '/api/admin/orders/close/drive' && method === 'POST') {
+    return handleClosingDriveAdmin(request, env, url, origin, unitId);
+  }
+  if (permissions.canEditStock && pathname === '/api/admin/stock' && ['GET', 'PUT'].includes(method)) {
+    return handleStockAdmin(request, env, url, origin, unitId);
+  }
+  if (permissions.canCloseToday && method === 'POST' && pathname === `/api/admin/units/${unitId}/closed-today`) {
+    return handleUnitsAdmin(request, env, url, origin);
+  }
+  return cashierDenied(origin);
+}
+
+/** Rotas administrativas: só sessões finais, vinculadas à conta Google e ao perfil ativo. */
 async function handleAdmin(request, env, url, origin, ctx) {
   const secret = sessionSecret(env, url);
   const session = await readSession(request, secret);
-  if (!session || await isSessionRevoked(env, session)) {
+  if (!session || session.stage || !['admin', 'cashier'].includes(session.role) || await isSessionRevoked(env, session)) {
     return responseJson({ error: 'Sessão inválida ou expirada. Entre novamente.' }, 401, origin);
   }
   const linkedAccount = await getLinkedGoogleAdmin(env);
   if (!linkedAccount || session.sub !== linkedAccount.google_sub) {
     return responseJson({ error: 'A conta Google vinculada mudou. Entre novamente.' }, 401, origin);
   }
+  const cashier = session.role === 'cashier';
+  const permissions = cashier ? await readCashierAccess(env, session) : null;
+  if (cashier ? !permissions : !await readAdminAccess(env, session)) {
+    return responseJson({ error: 'O acesso deste perfil mudou. Entre novamente.' }, 401, origin);
+  }
 
   if (url.pathname === '/api/admin/session' && request.method === 'GET') {
-    return responseJson({ username: 'admin', email: linkedAccount.email }, 200, origin);
+    return responseJson({
+      username: cashier ? 'caixa' : 'admin', role: session.role, email: linkedAccount.email,
+      ...(cashier ? { unitId: session.unitId, permissions } : {}),
+    }, 200, origin, NO_STORE);
   }
   // "Sair": encerra esta sessão também no servidor (docs/SEGURANCA.md, S4).
   if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
     await revokeSession(env, session);
     return responseJson({ ok: true }, 200, origin);
   }
+  if (cashier) return await handleCashier(request, env, url, origin, secret, ctx, session, permissions) || cashierDenied(origin);
+
+  const profileResponse = await handleProfilesAdmin(request, env, url, origin, session);
+  if (profileResponse) return profileResponse;
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleSheetsAdmin, handleOrdersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleSheetsAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
   ]) {
-    const response = await handle(request, env, url, origin, secret, ctx);
+    const response = await handle(request, env, url, origin);
     if (response) return response;
   }
+  const ordersResponse = await handleOrdersAdmin(request, env, url, origin, secret, ctx);
+  if (ordersResponse) return ordersResponse;
   return responseJson({ error: 'Rota administrativa não encontrada.' }, 404, origin);
 }
 
@@ -143,6 +196,9 @@ async function route(request, env, ctx) {
 
     if (url.pathname === '/api/auth/google' && request.method === 'POST') {
       return await authenticateGoogle(request, env, origin, url);
+    }
+    if (request.method === 'POST' && ['/api/auth/totp/confirm', '/api/auth/totp/login', '/api/auth/cashier/login'].includes(url.pathname)) {
+      return await handleProfileAuth(request, env, url, origin);
     }
 
     // Volta do Google ao conectar Drive e Agenda (navegação, sem a sessão do painel; o `state` é assinado).

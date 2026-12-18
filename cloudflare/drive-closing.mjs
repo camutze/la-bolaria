@@ -83,10 +83,16 @@ export async function saveClosingToDrive(env, { closedAt, bytes }) {
 }
 
 /** POST /api/admin/orders/close/drive?closedAt=<ms>: corpo = a planilha (.xlsx) que o painel acabou de baixar. */
-export async function handleClosingDriveAdmin(request, env, url, origin) {
+export async function handleClosingDriveAdmin(request, env, url, origin, cashierUnitId = '') {
   if (url.pathname !== '/api/admin/orders/close/drive' || request.method !== 'POST') return null;
   const closedAt = Number(url.searchParams.get('closedAt'));
   if (!Number.isSafeInteger(closedAt) || closedAt <= 0) return responseJson({ error: 'Fechamento inválido.' }, 400, origin);
+  if (cashierUnitId) {
+    const closing = await env.DB.prepare(
+      "SELECT 1 FROM orders WHERE closed_at = ? AND unit_id = ? AND status IN ('approved', 'rejected', 'cancelled') LIMIT 1",
+    ).bind(closedAt, cashierUnitId).first();
+    if (!closing) return responseJson({ error: 'O Caixa só pode enviar fechamentos da própria loja.' }, 403, origin);
+  }
   const result = await readLimitedBody(request, MAX_CLOSING_BYTES);
   if (result.error) return responseJson({ error: 'A planilha do fechamento passa de 5 MB ou está vazia.' }, 413, origin);
   const { bytes } = result;

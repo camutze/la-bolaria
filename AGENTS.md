@@ -38,7 +38,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 
 - **Produção:** conta Cloudflare da La Bolaria (`account_id` `1482d512…`, conta `labolariahauer@gmail.com`), Worker `la` em `https://la.bolaria.workers.dev` (sem domínio próprio por decisão de 17/12/2026), D1 e R2 `la-bolaria-cardapio` (`wrangler.toml`).
 - **Google em produção:** `labolariahauer@gmail.com`, projeto `la-bolaria-517803`, cliente OAuth `654111692373-db36…` (máx. 2 chaves no Google contando desativadas).
-- **Migrations:** `0001` a `0031` aplicadas na produção; próxima livre é **`0032`**.
+- **Migrations:** `0032` adiciona os perfis do painel; próxima livre é **`0033`**.
 - **Cron (`0 6 * * *`, 3h Brasília):** chama `runScheduledBackup` e `completeStaleProgress`.
 - **Limites do plano grátis:** **10 ms de CPU** por requisição e **50 subrequisições**. Por isso o Worker **nunca monta nem abre ZIP de backup** (fica no navegador com `fflate`) e `DRIVE_PHOTOS_PER_RUN = 15` (gasta <45 subrequisições; há teste).
 - **Cache:** estáticos não passam pelo Worker (`run_worker_first` com exclusões); `/api/menu` tem 60 s no cache de borda e `no-cache` no navegador; mutações no painel invalidam o POP atual (nos outros POPs, até 60 s).
@@ -49,8 +49,9 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 ## Decisões de produto e contratos técnicos
 
 ### Login, sessão e painel (`cloudflare/auth.mjs`, `public/script/admin/`)
-- Login só por Google Identity Services (`GOOGLE_CLIENT_ID` e `ADMIN_GOOGLE_EMAIL` em `[vars]`; `sub` vinculado em `admin_google_account`). `GOOGLE_CLIENT_SECRET` (secret, opcional) habilita Drive, Agenda e Planilhas.
-- Sessão HMAC-SHA256 de 12 h assinada com `SESSION_SECRET` (≥32 chars) com `exp` inteiro e `jti` aleatório; fica em `localStorage` (`labolaria-admin-token`). `POST /api/admin/logout` grava `jti` em `revoked_sessions`.
+- O login começa com Google Identity Services (`GOOGLE_CLIENT_ID` e `ADMIN_GOOGLE_EMAIL` em `[vars]`; `sub` vinculado em `admin_google_account`). O token intermediário de 10 min não acessa rotas do painel. Super Admin entra com Authenticator ou código de reserva; Caixa usa a senha da própria loja. `GOOGLE_CLIENT_SECRET` (opcional) habilita Drive, Agenda e Planilhas na mesma conta.
+- Sessões HMAC-SHA256 com `SESSION_SECRET` (≥32 chars), perfil, versão e `jti` aleatório; ficam em `localStorage` (`labolaria-admin-token`). **Super Admin** expira em 12 h; **Caixa** não expira e só opera na loja da sessão. Sair ou trocar de perfil revoga o `jti`; trocar a senha ou desativar o Caixa revoga todas as sessões daquela loja.
+- `handleAdmin` usa uma lista fechada para Caixa: pedidos, Agenda do pedido, PDF, lançamento e fechamento da própria loja; estoque e fechar/reabrir hoje só com a permissão da loja. Novas rotas não ficam liberadas para Caixa por padrão.
 - Sem saudação nem nome de pessoa: selo `[data-store-label]` (`labolaria-store-label`) mostra `<LOJAS> · CURITIBA` (ou `CURITIBA`). Tela de descanso `#standby` após 10 min (`STANDBY_IDLE_MS`, em `core.js`), bloqueando o 1º clique ao despertar.
 - Painel (`/pages/admin`) tem 5 abas com hash próprio (`#pedidos`, `#cardapio`, `#cupons`, `#vendas`, `#lojas`), letra maior a partir de 1024 px (`html.admin-root { font-size: 112.5% }`), avisos flutuantes (`showFeedback`) e placeholders genéricos (há teste).
 
@@ -97,6 +98,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 
 ### Backup e Google Drive/Agenda (`backup.mjs`, `google.mjs`, `drive-backup.mjs`, `drive-closing.mjs`)
 - **Backup:** formato versão **13** (importa versões `1–13`; até 150 MB ZIP / 20 MB JSON). Fluxo: `/backup/data` + `/media` no navegador (export) e `/import/image` + `/import/apply` + `/import/discard` (import). Nunca recrie as antigas rotas de ZIP no Worker.
+- **Credenciais de painel:** `admin_totp` e `unit_cashiers` não entram no backup. A restauração mantém o Authenticator e os acessos de Caixa das lojas com o mesmo ID.
 - **Google OAuth:** `state` assinado (10 min, tempo constante); `refresh_token` em `google_connection` cifrado com AES-GCM (chave HKDF do `SESSION_SECRET`), **nunca** no navegador nem no backup; erros 401/403 do Google voltam como 502.
 - **Drive:** "Fazer backup agora" usa upload resumable direto do navegador; Cron das 3h envia JSON nos dias configurados + até 15 fotos/noite (mantém os 2 mais recentes de cada tipo; fotos não giram). Fechamentos vão em `Fechamento caixa/<ano>/<mês>/fechamento_caixa_<dia>_<hora><minuto>.xlsx` (não giram). Agenda sincroniza em `ctx.waitUntil` (falha grava `calendar_sync_error`).
 
@@ -106,7 +108,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 
 - **Worker (`cloudflare/`):** `worker.mjs` (entrada e `handleAdmin`), `http.mjs` (CORS/JSON/body), `security-headers.mjs` (CSP e `_headers`), `auth.mjs`, `units.mjs`, `catalog.mjs`, `stock.mjs`, `orders.mjs`, `order-receipt.mjs`, `order-tracking.mjs`, `schedule.mjs`, `coupons.mjs`, `promotions.mjs`, `sales.mjs`, `notice.mjs`, `backup.mjs`, `google.mjs`, `drive-backup.mjs`, `drive-closing.mjs`, `google-sheets.mjs`, `migrations/`.
 - **Páginas públicas (`public/`):** `pages/stores.html` (`stores.js`), `linktree.html` (`links.js`), `pages/cardapio.html` (`cardapio.js`), `pages/pedido.html` (`pedido.js`), `pages/ajuda.html` (`ajuda.js`), `pages/privacidade.html`, `pages/desenvolvedor.html`, `pages/loja-nao-encontrada.html`, `script/aviso.js`, `script/config.js`, `script/icons.js`, `script/vendor/` (`fflate.js`, `lucide-0.468.0.min.js`).
-- **Painel (`public/pages/admin.html`, `public/script/admin/`):** scripts globais carregados nesta ordem (manter igual em `loadAdminScripts` dos testes): `icons.js`, `vendor/fflate.js`, `core`, `icon-choices`, `icon-picker`, `sheets`, `catalog`, `units`, `orders`, `coupons`, `promotions`, `backup`, `google`, `sales`, `manual-order`, `main`.
+- **Painel (`public/pages/admin.html`, `public/script/admin/`):** scripts globais carregados nesta ordem (manter igual em `loadAdminScripts` dos testes): `icons.js`, `vendor/fflate.js`, `vendor/qrcode-generator-2.0.4.js`, `core`, `profiles`, `icon-choices`, `icon-picker`, `sheets`, `catalog`, `units`, `orders`, `coupons`, `promotions`, `backup`, `google`, `sales`, `manual-order`, `main`.
 - **Capturas da Ajuda (`scripts/ajuda/`):** `npm run ajuda:capture` usa banco/R2 locais limpos em `.wrangler/ajuda-state`, `wrangler dev --local` (porta 8787), `seed.mjs` (dados fictícios + `docs/cardapio-com-fotos.zip`) e Chromium via CDP (`cdp.mjs`). **Nunca** capture produção nem dados reais.
 - **Testes (`tests/`):**
   - `cloudflare-worker.test.mjs`: usa `MockDatabase` (reconhece SQL por texto — query nova precisa suporte no mock) e injeta `TEST_CLIENT_IP`.

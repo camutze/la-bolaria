@@ -78,14 +78,24 @@ Importante:
    (a mesma que foi vinculada ao painel). Nenhuma outra conta
    consegue entrar.
 
-- A sessão dura 12 horas. Depois disso, é só entrar de novo.
-- Para sair, clique em "Sair", no topo.
+4. Na primeira vez, configure o Google Authenticator: leia o
+   QR Code (ou digite a chave no app), confirme com o código
+   de 6 dígitos e guarde os 8 códigos de reserva fora do painel.
+5. Nas próximas vezes, em "Quem está acessando?", escolha:
+   - "Super Admin": digite o código do Authenticator ou um
+     código de reserva. A sessão dura 12 horas.
+   - O nome da loja: digite a senha do Caixa daquela loja.
+     O Caixa não sai sozinho, mesmo se fechar o navegador.
+
+- "Trocar perfil" encerra a sessão atual e volta à entrada.
+  "Sair", no topo, encerra a sessão naquele navegador.
 - Depois de 10 minutos sem mexer, o painel mostra a tela de
   descanso ("La Bolaria" sobre cores que giram devagar). Mexa o
   mouse ou toque na tela para continuar. Nada é perdido.
 
-O painel tem quatro abas:
-  Pedidos · Cardápio · Cupons · Lojas e backup
+O Super Admin tem acesso a Pedidos, Cardápio, Cupons, Vendas e
+Lojas e backup. O Caixa só opera pedidos e fechamento da própria
+loja e pode alterar estoque ou fechar/reabrir hoje se autorizado.
 
 
 ================================================================
@@ -533,6 +543,12 @@ Clique em "➕ Nova loja" para abrir o formulário ("Cancelar" fecha):
 - "Ver cardápio" abre o cardápio público da loja.
 - Clique em "Salvar alterações".
 
+O Super Admin também pode configurar "Acesso do caixa" na criação
+ou no cartão da loja. Defina a senha daquela loja e, se quiser,
+permita alterar o estoque ou fechar/reabrir a loja hoje. Depois
+de trocar a senha ou desativar o acesso, os caixas daquela loja
+precisam entrar de novo.
+
 11.3 Funcionamento e agenda de encomendas
 -----------------------------------------
 Em cada loja, abra "📅 Funcionamento e agenda de encomendas":
@@ -683,7 +699,8 @@ endereço). Guarde em lugar seguro e não compartilhe.
   confira se o Google está conectado (seção 12).
 
 "O painel voltou para a tela de entrada."
-  A sessão de 12 horas acabou. Entre de novo com o Google.
+  Se for Super Admin, a sessão pode ter vencido após 12 horas.
+  O Caixa não tem prazo; confira se o acesso da loja foi alterado.
 
 
 ================================================================

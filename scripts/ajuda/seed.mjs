@@ -3,17 +3,11 @@
 // inventados. Roda só contra o `wrangler dev` local (scripts/ajuda/run.mjs); nunca contra a produção.
 import { readFileSync } from 'node:fs';
 import { unzipSync } from 'fflate';
+import { createSession } from '../../cloudflare/auth.mjs';
 
 /** Mesmo formato da sessão de cloudflare/auth.mjs (createSession), assinada com o segredo local. */
-export async function localSessionToken(sub, secret) {
-  const encode = (bytes) => Buffer.from(bytes).toString('base64url');
-  // Mesmo formato do createSession (cloudflare/auth.mjs): sem o jti, a sessão é recusada.
-  const payload = encode(JSON.stringify({
-    sub, exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60, jti: encode(crypto.getRandomValues(new Uint8Array(16))),
-  }));
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
-  return `${payload}.${encode(signature)}`;
+export function localSessionToken(sub, secret) {
+  return createSession(sub, secret, { role: 'admin', sessionVersion: 1 });
 }
 
 export function client(base, token) {

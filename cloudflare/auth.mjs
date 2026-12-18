@@ -1,5 +1,6 @@
 // Login Google (Identity Services), vínculo da conta administradora e sessão assinada.
-import { base64UrlDecode, base64UrlEncode, isLocalHostname, readLimitedBody, responseJson } from './http.mjs';
+import { base64UrlDecode, base64UrlEncode, isLocalHostname, NO_STORE, readLimitedBody, responseJson } from './http.mjs';
+import { prepareTotpSetup } from './profile-crypto.mjs';
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
@@ -47,10 +48,12 @@ export function sessionSecret(env, url) {
   return env.SESSION_SECRET || (isLocalDevelopment(url) ? 'local-development-session-secret-do-not-use-in-production' : '');
 }
 
-async function createSession(sub, secret) {
+export async function createSession(sub, secret, claims) {
+  const ttl = claims.stage ? 10 * 60 : SESSION_TTL_SECONDS;
   const payload = base64UrlEncode(JSON.stringify({
+    ...claims,
     sub,
-    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+    exp: claims.role === 'cashier' ? null : Math.floor(Date.now() / 1000) + ttl,
     // Identificador aleatório: "Sair" o revoga no servidor (revokeSession).
     jti: base64UrlEncode(crypto.getRandomValues(new Uint8Array(16))),
   }));
@@ -196,10 +199,22 @@ export async function authenticateGoogle(request, env, origin, url) {
   }
 
   await env.DB.prepare('DELETE FROM login_attempts WHERE ip_hash = ?').bind(ipHash).run();
-  return responseJson({
-    token: await createSession(identity.sub, secret),
-    email: linkedAccount.email,
-  }, 200, origin);
+  const totp = await env.DB.prepare('SELECT session_version FROM admin_totp WHERE id = 1').first();
+  const email = linkedAccount.email;
+  if (!totp) {
+    const stage = 'totp_setup';
+    const setup = await prepareTotpSetup(email, secret);
+    const token = await createSession(identity.sub, secret, { stage, encrypted: setup.encrypted });
+    return responseJson({ token, stage, email, secret: setup.secret, uri: setup.uri }, 200, origin, NO_STORE);
+  }
+  const stage = 'profile_select';
+  const { results } = await env.DB.prepare(
+    `SELECT units.id, units.name, unit_cashiers.enabled FROM units
+     LEFT JOIN unit_cashiers ON unit_cashiers.unit_id = units.id ORDER BY units.name, units.id`,
+  ).all();
+  const units = results.map((row) => ({ id: row.id, nome: row.name, cashierEnabled: row.enabled === 1 }));
+  const token = await createSession(identity.sub, secret, { stage, sessionVersion: totp.session_version });
+  return responseJson({ token, stage, email, units }, 200, origin, NO_STORE);
 }
 
 const SESSION_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -214,12 +229,12 @@ export async function revokeSession(env, session) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM revoked_sessions WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000)),
     env.DB.prepare('INSERT INTO revoked_sessions (jti, expires_at) VALUES (?, ?) ON CONFLICT(jti) DO NOTHING')
-      .bind(session.jti, session.exp),
+      .bind(session.jti, session.exp ?? Number.MAX_SAFE_INTEGER),
   ]);
 }
 
 export async function readSession(request, secret) {
-  const token = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+  const token = request.headers.get('Authorization')?.match(/^Bearer\s+([A-Za-z0-9_.-]{1,2048})$/i)?.[1];
   if (!token || !secret) return null;
   const [payload, encodedSignature, extra] = token.split('.');
   if (!payload || !encodedSignature || extra) return null;
@@ -242,9 +257,19 @@ export async function readSession(request, secret) {
     const session = JSON.parse(new TextDecoder().decode(base64UrlDecode(payload)));
     // Validade numérica e identificador obrigatórios (docs/SEGURANCA.md, S4 e S5): sessões antigas,
     // sem jti, deixam de valer.
-    if (typeof session.sub !== 'string' || !Number.isSafeInteger(session.exp)
-      || session.exp <= Date.now() / 1000 || !SESSION_ID.test(session.jti)) return null;
-    return session;
+    if (typeof session.sub !== 'string' || !session.sub || typeof session.jti !== 'string' || !SESSION_ID.test(session.jti)) return null;
+    const versioned = Number.isSafeInteger(session.sessionVersion) && session.sessionVersion > 0;
+    if (session.role === 'cashier') {
+      return session.stage === undefined && session.exp === null && versioned
+        && typeof session.unitId === 'string' && session.unitId.length > 0 && session.unitId.length <= 100 ? session : null;
+    }
+    if (!Number.isSafeInteger(session.exp) || session.exp <= Date.now() / 1000) return null;
+    if (session.role === 'admin' && session.stage === undefined && versioned) return session;
+    if (session.role !== undefined) return null;
+    if (session.stage === 'profile_select' && versioned) return session;
+    if (session.stage === 'totp_setup' && typeof session.encrypted === 'string'
+      && (session.sessionVersion === undefined || versioned)) return session;
+    return null;
   } catch {
     return null;
   }

@@ -27,7 +27,7 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
   - Mostra os descontos automáticos: faixa "Ofertas de hoje", filtro "Promoções", etiqueta na foto e preço riscado.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
   - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
-- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", entra só com a conta Google autorizada, mostra uma tela de descanso (gradiente que gira) depois de 10 minutos sem uso e tem cinco abas:
+- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", usa a conta Google autorizada e depois o Authenticator do Super Admin ou a senha do Caixa da loja. Mostra uma tela de descanso (gradiente que gira) depois de 10 minutos sem uso e dá acesso a cinco abas ao Super Admin (o Caixa opera só a sua loja):
   - **Pedidos:**
     - aprovar, rejeitar ou cancelar;
     - histórico filtrável por aprovados, cancelados ou rejeitados;

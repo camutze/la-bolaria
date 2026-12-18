@@ -57,11 +57,12 @@ export function progressError(fulfillment, current, next) {
  * Dá baixa como entregue/retirado nos pedidos parados em "Saiu para entrega" ou "Pronto para
  * retirar" há 4 horas ou mais. A hora gravada é o fim do prazo, não a hora desta consulta.
  */
-export async function completeStaleProgress(env, now = Date.now()) {
+export async function completeStaleProgress(env, now = Date.now(), unitId = '') {
+  const unitFilter = unitId ? ' AND unit_id = ?' : '';
   return env.DB.prepare(
     `UPDATE orders SET progress = 'delivered', progress_auto = 1, progress_updated_at = progress_updated_at + ?
-     WHERE status = 'approved' AND progress IN ('out_for_delivery', 'ready_for_pickup') AND progress_updated_at <= ?`,
-  ).bind(DELIVERY_AUTO_COMPLETE_MS, now - DELIVERY_AUTO_COMPLETE_MS).run();
+     WHERE status = 'approved' AND progress IN ('out_for_delivery', 'ready_for_pickup') AND progress_updated_at <= ?${unitFilter}`,
+  ).bind(DELIVERY_AUTO_COMPLETE_MS, now - DELIVERY_AUTO_COMPLETE_MS, ...(unitId ? [unitId] : [])).run();
 }
 
 /** Assinatura curta do PDF: HMAC-SHA256 do SESSION_SECRET sobre o id, 16 caracteres base64url. */

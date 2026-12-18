@@ -10,7 +10,7 @@ Revisão do código inteiro (Worker, páginas públicas e painel), feita a pedid
 ## O que foi revisado e está bem
 
 - **Login e sessão:** o token do Google é conferido por completo (assinatura RS256 com as chaves do Google, `aud`, `iss`, validade, e-mail verificado); só a conta vinculada entra; limite de 10 tentativas erradas por IP em 15 min; sessão assinada com HMAC-SHA256 e conferida em tempo constante (`crypto.subtle.verify`).
-- **Rotas do painel:** todas passam por `handleAdmin`, que exige a sessão e confere a conta vinculada a cada pedido.
+- **Rotas do painel:** todas passam por `handleAdmin`, que confere a conta Google vinculada, o perfil e a sua versão. Um token intermediário de login nunca tem acesso ao painel. Rotas de Caixa seguem lista fechada e o identificador da loja vem da sessão, não da requisição.
 - **SQL:** toda consulta usa parâmetros (`?`). As interpolações em SQL são só constantes do código e listas de `?`. Não há SQL injection.
 - **Pedidos públicos:** o preço, o desconto, o cupom, a loja, o dia e a vaga são recalculados no Worker; o navegador não decide valores. Limites de requisições separados para pedidos, cupons e acompanhamento.
 - **Links do cliente:** código público de 10 caracteres aleatórios (cerca de 59 bits); PDF com assinatura HMAC de 96 bits, conferida em tempo constante, com prazo; a API pública nunca devolve endereço, telefone, observações nem nome completo.
@@ -125,10 +125,10 @@ Ver "Trocar o `SESSION_SECRET`" abaixo.
 
 ## Trocar o `SESSION_SECRET`
 
-O `SESSION_SECRET` assina as sessões do painel, os links do PDF (`/r/…`) e o `state` do OAuth, cifra o refresh token do Google e embaralha os IPs dos contadores de tentativas. Trocá-lo é o jeito de **derrubar todas as sessões de uma vez**.
+O `SESSION_SECRET` assina as sessões do painel, os links do PDF (`/r/…`) e o `state` do OAuth. Ele também protege o refresh token do Google, o Authenticator, os hashes de credenciais e os IPs dos contadores de tentativas. Trocá-lo **derruba todas as sessões de uma vez**.
 
 **Quando trocar**
-- aparelho com o painel aberto foi perdido, roubado ou emprestado, e não dá para clicar em "Sair" nele (o "Sair" só derruba a sessão daquele aparelho; sem trocar o segredo, ela vale até 12 h);
+- aparelho com o painel aberto foi perdido, roubado ou emprestado, e não dá para clicar em "Sair" nele. Para um aparelho do Caixa, basta trocar a senha ou desativar o acesso daquela loja;
 - suspeita de que o valor vazou (apareceu num print, num arquivo, num commit);
 - saída de alguém que tinha acesso à conta da Cloudflare.
 
@@ -142,11 +142,23 @@ Vale na hora, sem deploy. O valor não aparece na tela e não deve ser gravado e
 
 **O que acontece depois**
 - todos saem do painel: entre de novo com a conta Google;
+- redefina o Authenticator pelo procedimento de recuperação a seguir e defina novas senhas dos Caixas; os códigos e hashes antigos dependem do segredo anterior;
 - o Google Drive e a Agenda pedem "Conectar de novo" em "Lojas e backup" (o token guardado não abre mais com a chave nova). Até reconectar, o backup das 3h e os eventos da Agenda não acontecem;
 - os links de PDF (`/r/…`) já enviados aos clientes param de abrir. O link do acompanhamento (`/p/<código>`) continua, e o painel gera um link novo do PDF se o cliente pedir;
 - os contadores de tentativas recomeçam do zero (inofensivo).
 
 Se a desconfiança é sobre a **conta Google** (não só um aparelho), troque também a senha dela e confira em myaccount.google.com → Segurança os aparelhos conectados. Trocar o `SESSION_SECRET` não impede um novo login de quem tem a senha do Google.
+
+## Authenticator e senhas de Caixa (I19)
+
+- Primeiro acesso: a conta Google autorizada cadastra o Authenticator uma vez. O segredo é cifrado com AES-GCM/HKDF separado do Google Drive. A etapa TOTP usada fica registrada em atualização condicional para impedir reutilização; os oito códigos de reserva são individuais e de uso único.
+- Senhas de Caixa e códigos de reserva usam PBKDF2-SHA256 com sal e um segredo adicional do Worker. A verificação de tentativas usa o IP e o perfil, com até cinco tentativas por janela de 15 min. Backup e restauração não levam credenciais para arquivos.
+- **Trocar Authenticator normalmente:** use a opção do Super Admin e confirme o código atual. A configuração anterior continua válida se a nova não for confirmada.
+- **Emergência, sem Authenticator nem códigos de reserva** (ou após trocar o `SESSION_SECRET`): na conta Cloudflare da La Bolaria, derrube a configuração antiga com o comando abaixo. As sessões do Super Admin deixam de valer e o próximo login da **conta Google autorizada** pede novo QR Code. Guarde os novos códigos de reserva. Não compartilhe o resultado de consultas que leiam a tabela de credenciais.
+
+```bash
+npx wrangler d1 execute la-bolaria-cardapio --remote --command 'DELETE FROM admin_totp WHERE id = 1'
+```
 
 ## Como manter
 

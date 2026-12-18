@@ -2341,6 +2341,9 @@ async function checkAdminSession() {
       cache: 'no-store',
     });
     if (!response.ok) return false;
+    const session = await response.json();
+    if (session.role !== 'admin' && !(session.role === 'cashier' && session.unitId === unidadeAtiva().id)) return false;
+    if (token !== readAdminToken()) return false;
     adminLaunch.token = token;
     return true;
   } catch {
@@ -2354,7 +2357,9 @@ function renderAdminLaunch() {
   if (button) button.hidden = !active;
   // Lado a lado no celular, o rótulo longo quebraria em três linhas: o ícone já diz "WhatsApp".
   const sendLabel = $('#bag-send-label');
-  if (active && sendLabel && unidadeAtiva()?.whatsapp) sendLabel.textContent = 'Enviar';
+  if (!orderSubmitting && sendLabel && unidadeAtiva().whatsapp) {
+    sendLabel.textContent = active ? 'Enviar' : 'Enviar pedido pelo WhatsApp';
+  }
   $('#admin-launch-note')?.classList.toggle('hidden', !active);
   updateAdminFeeField();
   const feeInput = $('#admin-delivery-fee');
@@ -2479,10 +2484,15 @@ function setupAdminLaunch() {
     launchOrder().catch((error) => showToast(error.message));
   });
   $('#launch-result-close')?.addEventListener('click', () => $('#launch-result').classList.add('hidden'));
-  checkAdminSession().then((active) => {
+  const refresh = async () => {
+    const token = readAdminToken();
+    const active = await checkAdminSession();
+    if (token !== readAdminToken()) return;
     adminLaunch.active = active;
     renderAdminLaunch();
-  });
+  };
+  window.addEventListener('storage', (event) => { if (event.key === ADMIN_TOKEN_KEY) refresh(); });
+  refresh();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {

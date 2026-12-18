@@ -770,50 +770,54 @@ function orderForAdmin(order) {
   };
 }
 
-export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) {
+export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, cashierUnitId = '') {
+  const unitBindings = cashierUnitId ? [cashierUnitId] : [];
+  const ownOrder = cashierUnitId ? ' AND orders.unit_id = ?' : '';
+  const outsideStore = () => responseJson({ error: 'O Caixa só pode acessar pedidos da própria loja.' }, 403, origin);
   // Lançar pedido pelo painel: mesmas regras do cardápio, sem limite de requisições, já aprovado.
   if (url.pathname === '/api/admin/orders' && request.method === 'POST') {
     const parsed = await readOrderBody(request);
     if (parsed.error) return responseJson({ error: parsed.error }, parsed.status, origin);
+    if (cashierUnitId && typeof parsed.body?.unitId === 'string' && parsed.body.unitId !== cashierUnitId) return outsideStore();
     const prepared = await prepareOrder(env, parsed.body, { panel: true });
     if (prepared.error) return responseJson({ error: prepared.error, ...prepared.extra }, prepared.status, origin);
     const created = await insertOrder(env, prepared, { approved: true });
     if (created.error) return responseJson({ error: created.error, ...created.extra }, created.status, origin);
     if (!created.order.scheduledDate) await invalidateMenuCache(url.origin);
     if (created.order.scheduledDate && ctx?.waitUntil) {
-      ctx.waitUntil(syncOrderCalendar(env, created.order.id).catch((error) => console.error('Calendar sync failed', error)));
+      ctx.waitUntil(syncOrderCalendar(env, created.order.id, cashierUnitId).catch((error) => console.error('Calendar sync failed', error)));
     }
     return responseJson(created.order, 201, origin);
   }
 
   if (url.pathname === '/api/admin/orders' && request.method === 'GET') {
     const view = url.searchParams.get('view') || 'pending';
-    await completeStaleProgress(env);
+    await completeStaleProgress(env, Date.now(), cashierUnitId);
     const select = `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config
            FROM orders JOIN units ON units.id = orders.unit_id`;
     let statement;
     if (view === 'pending') {
       statement = env.DB.prepare(`${select}
-           WHERE orders.status = 'pending'
-           ORDER BY orders.created_at, orders.id LIMIT 100`);
+           WHERE orders.status = 'pending'${ownOrder}
+           ORDER BY orders.created_at, orders.id LIMIT 100`).bind(...unitBindings);
     } else if (view === 'history') {
       statement = env.DB.prepare(`${select}
-           WHERE orders.status IN ('approved', 'rejected', 'cancelled') AND orders.closed_at IS NULL
-           ORDER BY orders.created_at DESC, orders.id DESC LIMIT 100`);
+           WHERE orders.status IN ('approved', 'rejected', 'cancelled') AND orders.closed_at IS NULL${ownOrder}
+           ORDER BY orders.created_at DESC, orders.id DESC LIMIT 100`).bind(...unitBindings);
     } else if (view === 'scheduled') {
       // Encomendas de hoje em diante (horário de Brasília), na ordem da agenda.
       statement = env.DB.prepare(`${select}
-           WHERE orders.status IN ('pending', 'approved') AND orders.scheduled_date >= ?
+           WHERE orders.status IN ('pending', 'approved') AND orders.scheduled_date >= ?${ownOrder}
            ORDER BY orders.scheduled_date, orders.scheduled_slot, orders.created_at LIMIT 200`)
-        .bind(brasiliaToday().date);
+        .bind(brasiliaToday().date, ...unitBindings);
     } else if (view === 'active') {
       // Em andamento: aprovados de hoje (ou sem data) ainda não entregues nem retirados.
       statement = env.DB.prepare(`${select}
            WHERE orders.status = 'approved' AND orders.closed_at IS NULL
              AND (orders.progress IS NULL OR orders.progress <> 'delivered')
-             AND (orders.scheduled_date IS NULL OR orders.scheduled_date <= ?)
+             AND (orders.scheduled_date IS NULL OR orders.scheduled_date <= ?)${ownOrder}
            ORDER BY orders.created_at, orders.id LIMIT 200`)
-        .bind(brasiliaToday().date);
+        .bind(brasiliaToday().date, ...unitBindings);
     } else {
       return responseJson({ error: 'Selecione a lista de pedidos pendentes, em andamento, agendados ou do histórico.' }, 400, origin);
     }
@@ -831,26 +835,31 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   // Encomendas aprovadas para depois de hoje (Brasília) também não entram: continuam em
   // "Agendados" até o dia, e só fecham num fechamento desse dia em diante.
   if (url.pathname === '/api/admin/orders/close' && request.method === 'POST') {
-    const closedAt = Date.now();
-    await completeStaleProgress(env, closedAt);
-    await env.DB.prepare(
-      `UPDATE orders SET closed_at = ?
-       WHERE status IN ('approved', 'rejected', 'cancelled')
-         AND NOT (status = 'approved' AND scheduled_date IS NOT NULL AND scheduled_date > ?)`,
-    ).bind(closedAt, brasiliaToday(closedAt).date).run();
-    const [closed, pending] = await Promise.all([
+    const now = Date.now();
+    await completeStaleProgress(env, now, cashierUnitId);
+    // Um único snapshot decide o carimbo e devolve os pedidos que ele marcou. Se já
+    // existe um carimbo neste ms, não o reutiliza. Ignora datas muito futuras de
+    // backups antigos para preservar a hora exibida na planilha de hoje.
+    const [closed, pending] = await env.DB.batch([
       env.DB.prepare(
-        `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config
-         FROM orders JOIN units ON units.id = orders.unit_id
-         WHERE orders.closed_at = ?
-         ORDER BY orders.created_at, orders.id`,
-      ).bind(closedAt).all(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM orders WHERE status = 'pending'").first(),
+        `WITH next_close(at) AS MATERIALIZED (
+           SELECT COALESCE(MAX(closed_at) + 1, ?) FROM orders WHERE closed_at BETWEEN ? AND ?
+         )
+       UPDATE orders SET closed_at = (SELECT at FROM next_close)
+       WHERE status IN ('approved', 'rejected', 'cancelled')
+         AND NOT (status = 'approved' AND scheduled_date IS NOT NULL AND scheduled_date > ?)${ownOrder}
+       RETURNING *,
+         (SELECT name FROM units WHERE units.id = orders.unit_id) AS unit_name,
+         (SELECT schedule_config FROM units WHERE units.id = orders.unit_id) AS unit_schedule_config`,
+      ).bind(now, now, now + 60_000, brasiliaToday(now).date, ...unitBindings),
+      env.DB.prepare(`SELECT COUNT(*) AS count FROM orders WHERE status = 'pending'${ownOrder}`).bind(...unitBindings),
     ]);
+    const orders = (closed.results || []).sort((left, right) =>
+      left.created_at - right.created_at || left.id.localeCompare(right.id));
     return responseJson({
-      closedAt,
-      orders: (closed.results || []).map(orderForAdmin),
-      pendingCount: pending?.count || 0,
+      closedAt: orders[0]?.closed_at ?? now,
+      orders: orders.map(orderForAdmin),
+      pendingCount: pending.results?.[0]?.count || 0,
     }, 200, origin);
   }
 
@@ -866,8 +875,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     }
     const result = await env.DB.prepare(
       `DELETE FROM orders
-       WHERE closed_at = ? AND status IN ('approved', 'rejected', 'cancelled')`,
-    ).bind(body.closedAt).run();
+       WHERE closed_at = ? AND status IN ('approved', 'rejected', 'cancelled')${ownOrder}`,
+    ).bind(body.closedAt, ...unitBindings).run();
     return responseJson({ deleted: result.meta?.changes || 0 }, 200, origin);
   }
 
@@ -875,8 +884,9 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   if (orderReceiptLinkMatch && request.method === 'POST') {
     const orderId = orderReceiptLinkMatch[1];
     const order = await env.DB.prepare(
-      'SELECT id, status, public_code, status_updated_at, created_at, scheduled_date FROM orders WHERE id = ?',
-    ).bind(orderId).first();
+      `SELECT id, status, public_code, status_updated_at, created_at, scheduled_date FROM orders WHERE id = ?${ownOrder}`,
+    ).bind(orderId, ...unitBindings).first();
+    if (!order && cashierUnitId) return outsideStore();
     if (!order) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
     if (order.status !== 'approved') {
       return responseJson({ error: 'O PDF só pode ser gerado para pedidos aprovados.' }, 409, origin);
@@ -906,10 +916,11 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     const orderId = orderProgressMatch[1];
     const body = await readJson(request);
     const next = body?.progress;
-    await completeStaleProgress(env);
+    await completeStaleProgress(env, Date.now(), cashierUnitId);
     const current = await env.DB.prepare(
-      'SELECT id, fulfillment, status, status_updated_at, progress FROM orders WHERE id = ?',
-    ).bind(orderId).first();
+      `SELECT id, fulfillment, status, status_updated_at, progress FROM orders WHERE id = ?${ownOrder}`,
+    ).bind(orderId, ...unitBindings).first();
+    if (!current && cashierUnitId) return outsideStore();
     if (!current) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
     if (current.status !== 'approved') {
       return responseJson({ error: 'Só pedidos aprovados mudam de etapa.' }, 409, origin);
@@ -923,8 +934,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     // Só grava se ninguém cancelou nem mudou a etapa desde a leitura.
     const result = await env.DB.prepare(
       `UPDATE orders SET progress = ?, progress_updated_at = ?, progress_auto = 0
-       WHERE id = ? AND status = 'approved' AND status_updated_at = ? AND COALESCE(progress, '') = ?`,
-    ).bind(next, updatedAt, orderId, current.status_updated_at, current.progress ?? '').run();
+       WHERE id = ? AND status = 'approved' AND status_updated_at = ? AND COALESCE(progress, '') = ?${ownOrder}`,
+    ).bind(next, updatedAt, orderId, current.status_updated_at, current.progress ?? '', ...unitBindings).run();
     if (!result.meta?.changes) {
       return responseJson({ error: 'O pedido foi alterado por outra ação. Atualize a lista antes de continuar.' }, 409, origin);
     }
@@ -935,8 +946,9 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
   if (orderActionMatch && request.method === 'POST') {
     const [, orderId, rawAction] = orderActionMatch;
     const action = rawAction.toLowerCase();
-    const current = await env.DB.prepare('SELECT id, unit_id, items, fulfillment, status, subtotal_cents, delivery_fee_cents, scheduled_date, status_updated_at FROM orders WHERE id = ?')
-      .bind(orderId).first();
+    const current = await env.DB.prepare(`SELECT id, unit_id, items, fulfillment, status, subtotal_cents, delivery_fee_cents, scheduled_date, status_updated_at FROM orders WHERE id = ?${ownOrder}`)
+      .bind(orderId, ...unitBindings).first();
+    if (!current && cashierUnitId) return outsideStore();
     if (!current) return responseJson({ error: 'Pedido não encontrado.' }, 404, origin);
 
     const updatedAt = Date.now();
@@ -964,8 +976,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
       [result] = await env.DB.batch([
         env.DB.prepare(
           `UPDATE orders SET status = 'approved', delivery_fee_cents = ?, status_updated_at = ?
-           WHERE id = ? AND status = 'pending'`,
-        ).bind(deliveryFeeCents, updatedAt, orderId),
+           WHERE id = ? AND status = 'pending'${ownOrder}`,
+        ).bind(deliveryFeeCents, updatedAt, orderId, ...unitBindings),
         env.DB.prepare(
           `UPDATE coupons SET used_count = used_count + 1
            WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'approved' AND status_updated_at = ?)`,
@@ -981,8 +993,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
       }
       result = await env.DB.prepare(
         `UPDATE orders SET status = 'rejected', status_updated_at = ?
-         WHERE id = ? AND status = 'pending'`,
-      ).bind(updatedAt, orderId).run();
+         WHERE id = ? AND status = 'pending'${ownOrder}`,
+      ).bind(updatedAt, orderId, ...unitBindings).run();
     } else {
       if (!['pending', 'approved'].includes(current.status)) {
         return responseJson({ error: 'Somente pedidos pendentes ou aprovados podem ser cancelados.' }, 409, origin);
@@ -990,8 +1002,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
       // Cancelar um pedido aprovado devolve o uso do cupom; um pendente só libera a reserva.
       const cancel = env.DB.prepare(
         `UPDATE orders SET status = 'cancelled', status_updated_at = ?
-         WHERE id = ? AND status = ?`,
-      ).bind(updatedAt, orderId, current.status);
+         WHERE id = ? AND status = ?${ownOrder}`,
+      ).bind(updatedAt, orderId, current.status, ...unitBindings);
       if (current.status === 'approved') {
         const salesReset = await loadSalesReset(env);
         [result] = await env.DB.batch([
@@ -1019,7 +1031,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx) 
     // Google Agenda (se conectado): aprovar cria o evento da encomenda, cancelar o remove. Em segundo
     // plano: uma falha não desfaz a decisão, fica em calendar_sync_error.
     if (action !== 'reject' && ctx?.waitUntil) {
-      ctx.waitUntil(syncOrderCalendar(env, orderId).catch((error) => console.error('Calendar sync failed', error)));
+      ctx.waitUntil(syncOrderCalendar(env, orderId, cashierUnitId).catch((error) => console.error('Calendar sync failed', error)));
     }
     return responseJson({
       ok: true,

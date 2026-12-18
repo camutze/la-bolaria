@@ -1,74 +1,4 @@
 // Painel · inicialização: login Google, sair e os listeners da página. Carregue por último.
-// O login fica só aqui, no cartão "La Bolaria · <LOJA> · CURITIBA" (#login-panel).
-async function handleGoogleCredential(credential) {
-  if (typeof credential !== 'string' || !credential) {
-    throw new Error('O Google não retornou uma credencial válida.');
-  }
-  const result = await adminRequest('/api/auth/google', {
-    method: 'POST',
-    body: JSON.stringify({ credential }),
-  });
-  adminState.token = result.token;
-  localStorage.setItem('labolaria-admin-token', result.token);
-  setAuthenticated(true);
-  showFeedback(`Acesso autorizado para ${result.email}.`);
-  await refreshMenu();
-  loadNotice().catch((error) => showFeedback(error.message, true));
-  loadCoupons().catch((error) => showFeedback(error.message, true));
-  loadPromotions().catch((error) => showFeedback(error.message, true));
-  loadGoogleStatus().catch((error) => showFeedback(error.message, true));
-  if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
-  await refreshOrders();
-  await handleApprovalLink();
-}
-
-async function initializeGoogleSignIn() {
-  const config = await adminRequest('/api/auth/google/config');
-  // Cartão de login: o nome da loja vem do cardápio público (sem sessão).
-  adminRequest('/api/menu').then((menu) => applyStoreLabel(menu.units)).catch(() => {});
-  await new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Não foi possível carregar o login do Google.'));
-    document.head.appendChild(script);
-  });
-  if (!window.google?.accounts?.id) throw new Error('O login do Google não ficou disponível.');
-  window.google.accounts.id.initialize({
-    client_id: config.clientId,
-    callback: ({ credential }) => {
-      handleGoogleCredential(credential).catch((error) => showFeedback(error.message, true));
-    },
-    auto_select: false,
-  });
-  const button = admin$('#google-signin-button');
-  window.google.accounts.id.renderButton(button, {
-    theme: 'outline',
-    size: 'large',
-    shape: 'pill',
-    text: 'signin_with',
-    width: Math.min(320, Math.max(200, button.clientWidth || 320)),
-  });
-}
-
-/** "Sair": encerra a sessão também no servidor (docs/SEGURANCA.md, S4); sem rede, sai do mesmo jeito. */
-async function logoutAdmin() {
-  if (adminState.token) {
-    try {
-      await adminRequest('/api/admin/logout', { method: 'POST' });
-    } catch (error) {
-      console.warn('Não foi possível encerrar a sessão no servidor.', error);
-    }
-  }
-  localStorage.removeItem('labolaria-admin-token');
-  adminState.token = '';
-  window.google?.accounts?.id?.disableAutoSelect();
-  setAuthenticated(false);
-  showFeedback('Você saiu do painel.');
-  window.location.assign('/');
-}
-
 /** Botão "Fechar a loja hoje" / "Reabrir hoje" (cartão da loja e aba Pedidos). */
 function closeToday(button) {
   button.disabled = true;
@@ -89,6 +19,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Na volta do Google (?google=…) também não: o aviso da conexão aparece direto.
   if (adminState.token && !adminState.approvalLinkOrderId && !/[?&]google=/.test(window.location.search || '')) showStandby();
   setupIconPicker();
+  setupProfileUi();
+  const newCashier = admin$('#new-unit-cashier');
+  if (newCashier) newCashier.innerHTML = cashierSettingsFields({}, { creating: true });
   admin$('#product-form').addEventListener('submit', (event) => {
     saveProduct(event).catch((error) => showFeedback(error.message, true));
   });
@@ -124,6 +57,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       saveUnit(event).catch((error) => showFeedback(error.message, true));
     } else if (event.target.matches('[data-unit-agenda-form]')) {
       saveUnitAgenda(event).catch((error) => showFeedback(error.message, true));
+    } else if (event.target.matches('[data-unit-cashier-form]')) {
+      submitCashierSettings(event).catch((error) => showFeedback(error.message, true));
     }
   });
   // "toggle" não borbulha: escuta na captura para abrir a agenda de qualquer loja.
@@ -164,6 +99,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   admin$('#unit-list').addEventListener('toggle', (event) => {
     if (event.target.matches?.('[data-unit-agenda]')) {
       loadUnitAgenda(event.target).catch((error) => showFeedback(error.message, true));
+    } else if (event.target.matches?.('[data-unit-cashier]')) {
+      loadCashierSettings(event.target).catch((error) => showFeedback(error.message, true));
     }
   }, true);
   setupCouponForm();
@@ -357,7 +294,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
   });
-  admin$('#logout').addEventListener('click', () => { logoutAdmin(); });
+  admin$('#logout').addEventListener('click', () => {
+    logoutAdmin().catch((error) => showFeedback(`Não foi possível sair. ${error.message}`, true));
+  });
   admin$('#go-product-form').addEventListener('click', () => {
     admin$('#product-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
     admin$('#product-form').elements.namedItem('nome').focus({ preventScroll: true });
@@ -372,7 +311,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       event.target.value = '';
       adminState.productQuery = '';
       renderProductList();
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && !isCashier()) {
       // Enter com um único resultado abre a edição direto.
       event.preventDefault();
       const matches = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);
@@ -482,24 +421,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (adminState.token) {
     try {
-      await adminRequest('/api/admin/session');
-      setAuthenticated(true);
-      await refreshMenu();
-      loadNotice().catch((error) => showFeedback(error.message, true));
-      loadCoupons().catch((error) => showFeedback(error.message, true));
-      loadPromotions().catch((error) => showFeedback(error.message, true));
-      loadGoogleStatus().catch((error) => showFeedback(error.message, true));
-      if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
-      try {
-        await refreshOrders();
-        await handleApprovalLink();
-      } catch (error) {
-        showFeedback(error.message, true);
-      }
+      const session = await adminRequest('/api/admin/session');
+      await loadSessionPanel(session);
     } catch (error) {
-      localStorage.removeItem('labolaria-admin-token');
-      adminState.token = '';
-      setAuthenticated(false);
+      if (error.status === 401) return; // adminRequest já está recarregando sem a sessão inválida
+      if (adminState.token && !adminState.session) {
+        hideStandby();
+        showProfilePanel('Não foi possível verificar a sessão', `
+          <p class="mt-3 text-sm">Verifique a conexão e tente novamente. Sua sessão continua guardada neste navegador.</p>
+          <button id="retry-session" type="button" class="mt-4 ${PROFILE_BUTTON}">Tentar novamente</button>
+        `);
+        admin$('#retry-session').addEventListener('click', () => window.location.reload());
+      }
       showFeedback(error.message, true);
     }
   }

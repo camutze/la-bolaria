@@ -362,7 +362,7 @@
         <summary><span class="icon" aria-hidden="true">🔐</span><span class="q">Como entro no painel?</span></summary>
         <div class="body">
           <p>Abra o painel pelo botão <span class="btn">Área do franqueado</span> (com o cadeado), no rodapé de qualquer página do site, e clique no botão do Google. Use a conta Google da loja: nenhuma outra consegue entrar.</p>
-          <p>Não existe senha. A sessão dura 12 horas; depois é só entrar de novo. Para sair, clique em <span class="btn">Sair</span>.</p>
+          <p>Depois do Google, escolha <b>Super Admin</b> para entrar com o Authenticator ou escolha <b>a loja</b> para entrar com a senha do Caixa. Só a sessão do Super Admin vence após 12 horas.</p>
         </div>
       </details>
 
@@ -370,7 +370,7 @@
         <summary><span class="icon" aria-hidden="true">💤</span><span class="q">O painel voltou para a tela de descanso. Perdi alguma coisa?</span></summary>
         <div class="body">
           <p>Não. Depois de 10 minutos sem mexer, o painel mostra a tela de descanso, com "La Bolaria" sobre cores que giram devagar. Mexa o mouse ou toque na tela e tudo volta como estava.</p>
-          <p>Se aparecer o botão do Google, a sessão de 12 horas acabou: entre de novo.</p>
+          <p>A tela de descanso não encerra a sessão. Se precisar entrar novamente como Caixa, confira se o acesso da sua loja foi alterado.</p>
         </div>
       </details>
 
@@ -697,13 +697,24 @@
             <li>
               <div class="step-text">
                 <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Entre com a conta Google</h3>
-                <p>Abra o painel pelo botão <span class="btn">Área do franqueado</span>, no rodapé do site, ou pelo endereço <b>la.bolaria.workers.dev/pages/admin</b>. Não há senha: quem entra é a conta Google da loja.</p>
+                <p>Abra o painel pelo botão <span class="btn">Área do franqueado</span>, no rodapé do site, ou pelo endereço <b>la.bolaria.workers.dev/pages/admin</b>. A entrada começa sempre com a conta Google da loja.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
-                  <li><span class="n" aria-hidden="true">1</span><span>Toque em <b>Fazer login com o Google</b> e escolha a conta da loja. A sessão vale por 12 horas.</span></li>
+                  <li><span class="n" aria-hidden="true">1</span><span>Toque em <b>Fazer login com o Google</b> e escolha a conta da loja.</span></li>
                 </ol>
               </div>
               <figure class="shot shot--crop">
                 <div class="frame"><div class="screen"><img src="/ajuda/login.webp?v=3" width="390" height="470" alt="Tela de entrada do painel, com La Bolaria, o nome da loja e o botão do Google" loading="lazy" decoding="async" /><span class="pin" data-shot="login" data-pin="1" style="left: 9.7%; top: 75.5%" aria-hidden="true">1</span></div></div>
+              </figure>
+            </li>
+            <li>
+              <div class="step-text">
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Escolha quem está acessando</h3>
+                <p>No primeiro acesso, configure o <b>Google Authenticator</b>: leia o QR Code ou digite a chave no app, confirme um código de 6 dígitos e guarde os 8 códigos de reserva fora do painel.</p>
+                <p>Nos próximos acessos, escolha <b>Super Admin</b> para entrar com o código do Authenticator (ou um código de reserva), ou escolha <b>o nome da loja</b> e digite a senha do Caixa daquela loja.</p>
+                <p>O Super Admin entra por 12 horas. O Caixa não sai sozinho, mesmo se fechar o navegador. Use <b>Trocar perfil</b> ou <b>Sair</b> no topo para encerrar a sessão atual.</p>
+              </div>
+              <figure class="shot shot--crop">
+                <div class="frame"><div class="screen"><img src="/ajuda/perfis-do-painel.webp?v=1" width="370" height="270" alt="Tela Quem está acessando?, com as opções Super Admin e Caixa da loja Exemplo" loading="lazy" decoding="async" /></div></div>
               </figure>
             </li>
             <li>
@@ -718,16 +729,16 @@
             <li class="wide">
               <div class="step-text">
                 <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Conheça o painel</h3>
-                <p>O painel tem quatro abas, e cada uma cuida de uma parte da loja.</p>
+                <p>O Super Admin tem acesso a todas as abas. O Caixa vê os pedidos e fecha o caixa da própria loja; só pode alterar estoque ou fechar/reabrir hoje se o Super Admin permitir.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
-                  <li><span class="n" aria-hidden="true">1</span><span><b>Abas:</b> Pedidos, Cardápio, Cupons e Lojas e backup.</span></li>
+                  <li><span class="n" aria-hidden="true">1</span><span><b>Abas:</b> Pedidos, Cardápio, Cupons, Vendas e Lojas e backup.</span></li>
                   <li><span class="n" aria-hidden="true">2</span><span><b>Listas de pedidos:</b> Pendentes, Em andamento, Agendados e Histórico.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Atualizar pedidos</span> busca os pedidos novos.</span></li>
                   <li><span class="n" aria-hidden="true">4</span><span><span class="btn">❓ Ajuda</span> abre esta página.</span></li>
                 </ol>
               </div>
               <figure class="shot shot--browser">
-                <div class="frame"><div class="screen"><img src="/ajuda/painel-abas.webp?v=4" width="1280" height="520" alt="Painel no computador, com as abas, as listas de pedidos e os botões do topo" loading="lazy" decoding="async" /><span class="pin" data-shot="painel-abas" data-pin="1" style="left: 3.0%; top: 39.5%" aria-hidden="true">1</span><span class="pin" data-shot="painel-abas" data-pin="2" style="left: 4.8%; top: 97.0%" aria-hidden="true">2</span><span class="pin" data-shot="painel-abas" data-pin="3" style="left: 78.5%; top: 61.6%" aria-hidden="true">3</span><span class="pin" data-shot="painel-abas" data-pin="4" style="left: 83.0%; top: 7.5%" aria-hidden="true">4</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/painel-abas.webp?v=5" width="1280" height="520" alt="Painel no computador, com as abas, as listas de pedidos e os botões do topo" loading="lazy" decoding="async" /><span class="pin" data-shot="painel-abas" data-pin="1" style="left: 3.0%; top: 39.5%" aria-hidden="true">1</span><span class="pin" data-shot="painel-abas" data-pin="2" style="left: 4.8%; top: 97.0%" aria-hidden="true">2</span><span class="pin" data-shot="painel-abas" data-pin="3" style="left: 78.5%; top: 61.6%" aria-hidden="true">3</span><span class="pin" data-shot="painel-abas" data-pin="4" style="left: 72.3%; top: 7.5%" aria-hidden="true">4</span></div></div>
               </figure>
             </li>
           </ol>
@@ -1106,9 +1117,10 @@
                   <li><span class="n" aria-hidden="true">2</span><span><b>Endereço do link</b>: letras minúsculas, números e hífens (por exemplo, <i>sao-jose</i>). Embaixo aparece o link completo.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Criar loja</span>.</span></li>
                 </ol>
+                <p>Em <b>Acesso do caixa</b>, defina a senha da loja e escolha se o Caixa pode alterar estoque ou fechar/reabrir hoje. Também dá para configurar no cartão da loja. Ao trocar a senha ou desativar o Caixa, as sessões daquela loja são encerradas.</p>
               </div>
               <figure class="shot shot--wide">
-                <div class="frame"><div class="screen"><img src="/ajuda/loja-criar.webp?v=2" width="1170" height="158" alt="Formulário para criar a loja São José, com o endereço do link" loading="lazy" decoding="async" /><span class="pin" data-shot="loja-criar" data-pin="1" style="left: 3.0%; top: 48.4%" aria-hidden="true">1</span><span class="pin" data-shot="loja-criar" data-pin="2" style="left: 58.1%; top: 48.4%" aria-hidden="true">2</span><span class="pin" data-shot="loja-criar" data-pin="3" style="left: 78.3%; top: 47.6%" aria-hidden="true">3</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/loja-criar.webp?v=3" width="1170" height="422" alt="Formulário para criar a loja São José, com o endereço do link" loading="lazy" decoding="async" /><span class="pin" data-shot="loja-criar" data-pin="1" style="left: 3.0%; top: 18.1%" aria-hidden="true">1</span><span class="pin" data-shot="loja-criar" data-pin="2" style="left: 58.1%; top: 18.1%" aria-hidden="true">2</span><span class="pin" data-shot="loja-criar" data-pin="3" style="left: 78.3%; top: 17.8%" aria-hidden="true">3</span></div></div>
               </figure>
             </li>
             <li>

@@ -210,13 +210,14 @@ export function calendarEventForOrder(order) {
  * Deixa o Google Agenda igual ao pedido: encomenda aprovada tem evento; cancelada não tem.
  * Nunca lança erro: a falha vai para `orders.calendar_sync_error`, e o painel oferece "Tentar de novo".
  */
-export async function syncOrderCalendar(env, orderId) {
+export async function syncOrderCalendar(env, orderId, cashierUnitId = '') {
   if (!googleIntegrationConfigured(env)) return { skipped: true };
   const connection = await readGoogleConnection(env);
   if (!connection || !connection.calendar_enabled || !hasScope(connection, 'calendar')) return { skipped: true };
+  const unitFilter = cashierUnitId ? ' AND orders.unit_id = ?' : '';
   const order = await env.DB.prepare(
-    `SELECT orders.*, units.name AS unit_name FROM orders JOIN units ON units.id = orders.unit_id WHERE orders.id = ?`,
-  ).bind(orderId).first();
+    `SELECT orders.*, units.name AS unit_name FROM orders JOIN units ON units.id = orders.unit_id WHERE orders.id = ?${unitFilter}`,
+  ).bind(orderId, ...(cashierUnitId ? [cashierUnitId] : [])).first();
   if (!order) return { skipped: true };
   const wantsEvent = order.status === 'approved' && isValidDate(order.scheduled_date) && Boolean(parseSlotId(order.scheduled_slot));
   if (!wantsEvent && !order.calendar_event_id) return { skipped: true };
@@ -341,7 +342,7 @@ export function googleStatus(env, connection) {
   };
 }
 
-export async function handleGoogleAdmin(request, env, url, origin) {
+export async function handleGoogleAdmin(request, env, url, origin, cashierUnitId = '') {
   if (url.pathname === '/api/admin/google' && request.method === 'GET') {
     return responseJson(googleStatus(env, await readGoogleConnection(env)), 200, origin, NO_STORE);
   }
@@ -402,7 +403,7 @@ export async function handleGoogleAdmin(request, env, url, origin) {
 
   const calendarMatch = url.pathname.match(/^\/api\/admin\/orders\/([a-f0-9-]{36})\/calendar$/i);
   if (calendarMatch && request.method === 'POST') {
-    const result = await syncOrderCalendar(env, calendarMatch[1]);
+    const result = await syncOrderCalendar(env, calendarMatch[1], cashierUnitId);
     if (result.skipped) return responseJson({ error: 'A Agenda não está conectada ou o pedido não é uma encomenda aprovada.' }, 409, origin);
     return responseJson(result, result.calendarSyncError ? 502 : 200, origin);
   }

@@ -16,7 +16,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -216,7 +216,78 @@ test('store card: one "Botões do Linktree" box, in the saved order, with the ar
   assert.deepEqual([...context.readLinkOrder(form, customRows)], ['custom-0', 'menu', 'custom-1']);
 });
 
-test('admin page signs in only with Google, on the welcome card', () => {
+test('o login Google abre a seleção de perfil sem guardar o token intermediário', async () => {
+  const writes = [];
+  const context = loadAdminScripts({
+    localStorage: { getItem: () => null, setItem: (...entry) => writes.push(entry), removeItem() {} },
+  });
+  context.adminRequest = async () => ({ token: 'intermediario', stage: 'profile_select', units: [] });
+  const displayed = [];
+  context.renderProfileChallenge = (challenge) => displayed.push(challenge);
+  await context.handleGoogleCredential('google');
+  assert.equal(displayed[0].stage, 'profile_select');
+  assert.equal(vm.runInContext('adminState.token', context), '');
+  assert.deepEqual(writes, []);
+});
+
+test('o perfil Caixa só pode abrir Pedidos e, se autorizado, Cardápio', () => {
+  const context = loadAdminScripts();
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'a', permissions: {} }", context);
+  assert.equal(context.adminTabFromHash('#cardapio'), 'pedidos');
+  assert.equal(context.adminTabFromHash('#vendas'), 'pedidos');
+  vm.runInContext('adminState.session.permissions.canEditStock = true', context);
+  assert.equal(context.adminTabFromHash('#cardapio'), 'cardapio');
+  assert.equal(context.adminTabFromHash('#lojas'), 'pedidos');
+});
+
+test('o modo Caixa mantém a tela ligada e libera o bloqueio ao sair', async () => {
+  const storage = { value: 'cashier-token' };
+  const lock = { released: false, async release() { this.released = true; } };
+  let requests = 0;
+  const context = loadAdminScripts({
+    navigator: { wakeLock: { async request(type) { assert.equal(type, 'screen'); requests += 1; return lock; } } },
+    localStorage: { getItem: () => storage.value, setItem() {}, removeItem() { storage.value = null; } },
+  });
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'a' }", context);
+  await context.requestCashierWakeLock();
+  await context.requestCashierWakeLock();
+  assert.equal(requests, 1);
+  context.clearAdminSession();
+  assert.equal(lock.released, true);
+  assert.equal(storage.value, null);
+});
+
+test('link de aprovação de outra loja preserva o pedido para trocar de perfil', async () => {
+  const context = loadAdminScripts();
+  const orderId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  vm.runInContext(`adminState.session = { role: 'cashier', unitId: 'a' }; adminState.approvalLinkOrderId = '${orderId}'`, context);
+  context.refreshOrders = () => assert.fail('não consulta listas para um pedido sem acesso');
+  context.clearApprovalLinkFromUrl = () => assert.fail('não remove o link ao negar o acesso');
+  context.adminRequest = async (path) => {
+    assert.equal(path, `/api/admin/orders/${orderId}/access`);
+    throw Object.assign(new Error('Pedido de outra loja.'), { status: 403 });
+  };
+  await assert.rejects(context.handleApprovalLink(), { status: 403 });
+  assert.equal(vm.runInContext('adminState.approvalLinkOrderId', context), orderId);
+});
+
+test('o Caixa ajusta quantidades sem controles de disponibilidade globais', () => {
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      createElement: () => ({ get innerHTML() { return this.textContent; } }),
+    },
+  });
+  vm.runInContext(`adminState.session = { role: 'cashier', unitId: 'a', permissions: { canEditStock: true } };
+    adminState.units = [{ id: 'a', estoque: { 'bolo|m': 3 } }]`, context);
+  const product = { id: 'bolo', nome: 'Bolo', tamanhos: [{ id: 'm', nome: 'Médio', controlaEstoque: true }] };
+  const stock = context.productStockHtml(product, 'a');
+  assert.match(stock, /data-stock-input="bolo\|m"[^>]*value="3"/);
+  assert.doesNotMatch(stock, /data-stock-flag|Todos os tamanhos/);
+  assert.doesNotMatch(context.storeTodayHtml({ id: 'a', nome: 'Loja' }), /data-close-today/);
+});
+
+test('o login começa com Google no cartão de boas-vindas', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   const script = readAdminScripts();
 
@@ -225,7 +296,7 @@ test('admin page signs in only with Google, on the welcome card', () => {
   assert.doesNotMatch(html, /id="welcome-form"|manager-greeting|manager-name|Seja bem-vinda|Cléia|standby__logo/);
   const loginCard = html.slice(html.indexOf('<section id="login-panel"'), html.indexOf('<section id="admin-panel"'));
   assert.doesNotMatch(loginCard, /<img/);
-  assert.doesNotMatch(html, /type="password"|id="login-form"|password-recovery-form|account-setup-form|auth-redirect/);
+  assert.doesNotMatch(loginCard, /type="password"|id="login-form"|password-recovery-form|account-setup-form|auth-redirect/);
   assert.match(script, /accounts\.google\.com\/gsi\/client/);
   assert.match(script, /\/api\/auth\/google/);
   assert.doesNotMatch(html, /maps\.js|GOOGLE_MAPS/);
@@ -1667,6 +1738,39 @@ test('logout ends the session on the server, clears it and redirects to root', a
   assert.equal(vm.runInContext('adminState.token', context), '');
   assert.equal(disabledAutoSelect, true);
   assert.deepEqual(assigned, ['/']);
+});
+
+test('I19: Caixa não perde o token antes de o servidor confirmar que saiu', async () => {
+  const context = loadAdminScripts({
+    localStorage: {
+      getItem: () => 'cashier-token',
+      removeItem() { assert.fail('sessão permanente ainda não revogada'); },
+    },
+  });
+  vm.runInContext("adminState.session = { role: 'cashier' }", context);
+  context.adminRequest = async () => { throw new Error('Sem conexão'); };
+  await assert.rejects(context.logoutAdmin(), /Sem conexão/);
+  assert.equal(vm.runInContext('adminState.token', context), 'cashier-token');
+});
+
+test('I19: sessão invalidada recarrega o painel sem reutilizar dados de outro perfil', async () => {
+  const actions = [];
+  const context = loadAdminScripts({
+    Headers,
+    fetch: async () => ({ ok: false, status: 401, json: async () => ({ error: 'Sessão inválida' }) }),
+    localStorage: {
+      getItem: () => 'expired-admin-token',
+      removeItem(key) { actions.push(key); },
+    },
+    window: {
+      LABOLARIA_API_URL: 'https://api.example.test',
+      location: { reload() { actions.push('reload'); } },
+    },
+  });
+  context.setAuthenticated = (active) => actions.push(active);
+  context.initializeGoogleSignIn = () => assert.fail('a página antiga não pode iniciar outro perfil');
+  await assert.rejects(context.adminRequest('/api/admin/session'), /Sessão inválida/);
+  assert.deepEqual(actions, ['labolaria-admin-token', false, 'reload']);
 });
 
 test('store deletion requires typing the exact store name and reloads stores on success', async () => {
@@ -3972,11 +4076,22 @@ test('I8: free shipping by product gives the same answer in the menu and in the 
   }
 });
 
+test('o caixa só vê Lançar pedido no cardápio da própria loja', async () => {
+  const session = { role: 'cashier', unitId: 'outra-loja' };
+  const { context } = loadMenuForCheckout({
+    storage: { 'labolaria-admin-token': 'tok' },
+    fetch: async () => ({ ok: true, json: async () => session }),
+  });
+  assert.equal(await context.checkAdminSession(), false);
+  session.unitId = 'store-1';
+  assert.equal(await context.checkAdminSession(), true);
+});
+
 test('launch order from the menu: only with a valid panel session, approved through the admin route, nothing saved', async () => {
   const calls = [];
   const fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
-    if (String(url).endsWith('/api/admin/session')) return { ok: options.headers?.Authorization === 'Bearer tok', json: async () => ({}) };
+    if (String(url).endsWith('/api/admin/session')) return { ok: options.headers?.Authorization === 'Bearer tok', json: async () => ({ role: 'admin' }) };
     return {
       ok: true,
       status: 201,

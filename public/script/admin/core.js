@@ -18,6 +18,7 @@ function readStoredOrderSort() {
 
 const adminState = {
   token: localStorage.getItem('labolaria-admin-token') || '',
+  session: null,
   categories: [],
   products: [],
   units: [],
@@ -136,7 +137,8 @@ function adminUrl(path) {
 
 async function adminRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
-  if (adminState.token) headers.set('Authorization', `Bearer ${adminState.token}`);
+  const token = adminState.token;
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', options.body instanceof Blob ? options.body.type || 'application/octet-stream' : 'application/json');
   }
@@ -147,10 +149,12 @@ async function adminRequest(path, options = {}) {
   } catch {
     throw new Error(`Resposta inválida do servidor (${response.status}).`);
   }
-  if (response.status === 401 && path.startsWith('/api/admin/')) {
-    localStorage.removeItem('labolaria-admin-token');
-    adminState.token = '';
+  if (response.status === 401 && path.startsWith('/api/admin/') && path !== '/api/admin/logout'
+    && token && token === adminState.token) {
+    clearAdminSession();
     setAuthenticated(false);
+    // Descarte também os pedidos, links e formulários carregados pelo perfil anterior.
+    window.location.reload();
   }
   if (!response.ok) {
     throw Object.assign(new Error(data.error || `A operação falhou (${response.status}).`), { status: response.status, data });
@@ -167,26 +171,41 @@ const ADMIN_TABS = {
   lojas: 'Lojas e backup',
 };
 
+function isCashier() {
+  return adminState.session?.role === 'cashier';
+}
+
+function canShowAdminTab(tab) {
+  return Object.hasOwn(ADMIN_TABS, tab) && (!isCashier() || tab === 'pedidos'
+    || (tab === 'cardapio' && adminState.session.permissions?.canEditStock === true));
+}
+
 function adminTabFromHash(hash) {
   const tab = String(hash || '').replace(/^#/, '');
-  return Object.hasOwn(ADMIN_TABS, tab) ? tab : 'pedidos';
+  return canShowAdminTab(tab) ? tab : 'pedidos';
 }
 
 function showAdminTab(tab) {
-  const current = Object.hasOwn(ADMIN_TABS, tab) ? tab : 'pedidos';
+  const current = canShowAdminTab(tab) ? tab : 'pedidos';
   for (const panel of document.querySelectorAll?.('[data-admin-tab]') ?? []) {
     panel.classList.toggle('hidden', panel.dataset.adminTab !== current);
   }
   for (const link of document.querySelectorAll?.('[data-admin-tab-link]') ?? []) {
+    link.hidden = !canShowAdminTab(link.dataset.adminTabLink);
     const selected = link.dataset.adminTabLink === current;
     if (selected) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
     link.className = `rounded-full px-1.5 py-2.5 text-center text-xs font-semibold transition sm:px-3 sm:text-sm ${selected
       ? 'bg-bolaria-olive text-white shadow-sm'
       : 'bg-white text-bolaria-oliveDark ring-1 ring-bolaria-sage/40 hover:bg-bolaria-sageLight'}`;
+    if (link.dataset.adminTabLink === 'cardapio') link.textContent = isCashier() ? 'Estoque' : 'Cardápio';
   }
+  const tabs = document.querySelector?.('#admin-tab-links');
+  tabs?.classList.toggle('grid-cols-5', !isCashier());
+  tabs?.classList.toggle('grid-cols-2', isCashier() && canShowAdminTab('cardapio'));
+  tabs?.classList.toggle('grid-cols-1', isCashier() && !canShowAdminTab('cardapio'));
   const title = document.querySelector?.('#admin-tab-title');
-  if (title) title.textContent = ADMIN_TABS[current];
+  if (title) title.textContent = isCashier() && current === 'cardapio' ? 'Estoque' : ADMIN_TABS[current];
   return current;
 }
 
@@ -194,6 +213,11 @@ function showAdminTab(tab) {
 function setAuthenticated(authenticated) {
   setAuthPanel(authenticated ? 'admin-panel' : 'login-panel');
   admin$('#logout').classList.toggle('hidden', !authenticated);
+  admin$('#switch-profile')?.classList.toggle('hidden', !authenticated);
+  for (const control of document.querySelectorAll?.('[data-super-admin]') ?? []) {
+    control.hidden = isCashier();
+  }
+  admin$('#admin-catalog-grid')?.classList.toggle('lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,.7fr)]', !isCashier());
   if (!authenticated) hideStandby();
   else markActivity();
 }
@@ -305,8 +329,8 @@ function readCachedStoreLabel() {
 }
 
 function setAuthPanel(panelId) {
-  for (const id of ['login-panel', 'admin-panel']) {
-    admin$(`#${id}`).classList.toggle('hidden', id !== panelId);
+  for (const id of ['login-panel', 'profile-panel', 'admin-panel']) {
+    admin$(`#${id}`)?.classList.toggle('hidden', id !== panelId);
   }
 }
 

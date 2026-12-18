@@ -104,6 +104,25 @@ export function scenes({ base, token, info }) {
       pins: [{ n: 1, selector: '#google-signin-button' }],
     },
     {
+      name: 'perfis-do-painel',
+      device: PHONE,
+      async setup(page) {
+        await page.goto(`${base}/pages/privacidade`, { settle: 100 });
+        await page.evaluate('localStorage.clear(); true');
+        await page.goto(`${base}/pages/admin`);
+        await page.waitFor('#login-panel:not(.hidden)');
+        // Mostra somente a tela; este marcador não é uma credencial e não é enviado a nenhuma API.
+        await page.evaluate(`renderProfileChallenge({
+          token: 'ilustracao-local', stage: 'profile_select',
+          units: [{ nome: 'Exemplo', cashierEnabled: true }],
+        }); true`);
+        await page.waitFor('#profile-panel:not(.hidden) [data-cashier-profile]');
+      },
+      clip: '#profile-panel',
+      pad: 6,
+      pins: [],
+    },
+    {
       name: 'tela-de-espera',
       device: PHONE,
       async setup(page) {

@@ -445,6 +445,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     const key = stockKey(row.product_id, row.variant_id);
     return allowed.has(key) && !wasOff.has(key);
   });
+  const unitsJson = JSON.stringify(units);
   const statements = [
     env.DB.prepare('DELETE FROM orders'),
     env.DB.prepare('DELETE FROM coupons'),
@@ -455,12 +456,23 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare('DELETE FROM product_variants'),
     env.DB.prepare('DELETE FROM products'),
     env.DB.prepare('DELETE FROM categories'),
-    env.DB.prepare('DELETE FROM units'),
+    // Manter o ID preserva o acesso do caixa nas lojas que continuam no backup.
+    // Soltar os slugs dentro do mesmo batch permite trocar slugs entre duas lojas.
+    env.DB.prepare("DELETE FROM units WHERE id NOT IN (SELECT json_extract(value, '$.id') FROM json_each(?))").bind(unitsJson),
+    env.DB.prepare("UPDATE units SET slug = ':' || id"),
     env.DB.prepare('DELETE FROM admin_settings'),
     env.DB.prepare('DELETE FROM login_attempts'),
     env.DB.prepare(
-      'INSERT INTO units (id, name, whatsapp, position, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, slug, custom_links, delivery_origin_address, schedule_config, delivery_fee_cents, review_url, link_order) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.whatsapp\'), json_extract(value, \'$.position\'), json_extract(value, \'$.location_url\'), json_extract(value, \'$.instagram_url\'), json_extract(value, \'$.delivery99_url\'), json_extract(value, \'$.ifood_url\'), json_extract(value, \'$.yooga_url\'), json_extract(value, \'$.facebook_url\'), json_extract(value, \'$.slug\'), COALESCE(json_extract(value, \'$.custom_links\'), \'[]\'), COALESCE(json_extract(value, \'$.delivery_origin_address\'), \'\'), COALESCE(json_extract(value, \'$.schedule_config\'), \'{}\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.review_url\'), \'\'), COALESCE(json_extract(value, \'$.link_order\'), \'[]\') FROM json_each(?)',
-    ).bind(JSON.stringify(units)),
+      `INSERT INTO units (id, name, whatsapp, position, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, slug, custom_links, delivery_origin_address, schedule_config, delivery_fee_cents, review_url, link_order) SELECT json_extract(value, '$.id'), json_extract(value, '$.name'), json_extract(value, '$.whatsapp'), json_extract(value, '$.position'), json_extract(value, '$.location_url'), json_extract(value, '$.instagram_url'), json_extract(value, '$.delivery99_url'), json_extract(value, '$.ifood_url'), json_extract(value, '$.yooga_url'), json_extract(value, '$.facebook_url'), json_extract(value, '$.slug'), COALESCE(json_extract(value, '$.custom_links'), '[]'), COALESCE(json_extract(value, '$.delivery_origin_address'), ''), COALESCE(json_extract(value, '$.schedule_config'), '{}'), json_extract(value, '$.delivery_fee_cents'), COALESCE(json_extract(value, '$.review_url'), ''), COALESCE(json_extract(value, '$.link_order'), '[]') FROM json_each(?) WHERE 1
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name, whatsapp = excluded.whatsapp, position = excluded.position,
+         location_url = excluded.location_url, instagram_url = excluded.instagram_url,
+         delivery99_url = excluded.delivery99_url, ifood_url = excluded.ifood_url,
+         yooga_url = excluded.yooga_url, facebook_url = excluded.facebook_url, slug = excluded.slug,
+         custom_links = excluded.custom_links, delivery_origin_address = excluded.delivery_origin_address,
+         schedule_config = excluded.schedule_config, delivery_fee_cents = excluded.delivery_fee_cents,
+         review_url = excluded.review_url, link_order = excluded.link_order`,
+    ).bind(unitsJson),
     env.DB.prepare(
       'INSERT INTO categories (id, name, icon, color, description, position) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\') FROM json_each(?)',
     ).bind(JSON.stringify(categories)),

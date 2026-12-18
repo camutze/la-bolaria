@@ -74,7 +74,9 @@ async function main() {
   rmSync(new URL(`../../${state}`, import.meta.url), { recursive: true, force: true });
   wrangler(['d1', 'migrations', 'apply', 'la-bolaria-cardapio', '--local', '--persist-to', state]);
   wrangler(['d1', 'execute', 'la-bolaria-cardapio', '--local', '--persist-to', state, '--command',
-    `INSERT INTO admin_google_account (id, google_sub, email, linked_at) VALUES (1, '${ADMIN_SUB}', 'ajuda@example.com', 0)`]);
+    `INSERT INTO admin_google_account (id, google_sub, email, linked_at) VALUES (1, '${ADMIN_SUB}', 'ajuda@example.com', 0);
+     INSERT INTO admin_totp (id, secret_encrypted, recovery_hashes, last_used_step, session_version, enabled_at)
+     VALUES (1, 'fixture-only', '[]', -1, 1, 0)`]);
 
   console.log('2/4 Site local (wrangler dev)…');
   // Grupo de processos próprio (detached): o wrangler abre o workerd, e só matar o grupo encerra tudo.
