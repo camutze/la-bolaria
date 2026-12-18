@@ -197,7 +197,15 @@ acompanhamento. Nada do cliente fica guardado no aparelho.
   "Loja fechada". O cliente vê o motivo na página do pedido. O
   pedido vai para o Histórico com a "Mensagem de recusa para
   WhatsApp" aberta: use "Revisar no WhatsApp" para enviar.
-- "Cancelar pedido": para um pedido que já foi aprovado.
+- "Cancelar e avisar cliente" ("Cancelar pedido", se o cliente não
+  deixou telefone): para um pedido que já foi aprovado. O WhatsApp
+  abre numa aba nova com a mensagem de cancelamento pronta: confira
+  e envie. O pedido vai para o Histórico com a "Mensagem de
+  cancelamento para WhatsApp".
+
+Sem a integração com o WhatsApp, TODOS os avisos ao cliente são
+manuais: o painel deixa a mensagem pronta e a loja aperta "Enviar"
+no WhatsApp (aprovação, recusa, cancelamento e etapas).
 
 As duas decisões NÃO podem ser desfeitas. O sistema pede
 confirmação antes. Rejeitar ou cancelar libera a vaga da agenda
@@ -477,8 +485,9 @@ tamanhos, a linha "Todos os tamanhos" muda "Sem controle" e
 aparece com um traço).
 
 Lançar o estoque: digite a quantidade e aperte Enter (ou saia do
-campo), ou use "-" e "+" para tirar ou somar 1 (salva sozinho
-logo depois do último clique). O cardápio mostra em até 1 minuto.
+campo), ou use "−" e "+" na pílula à direita da linha para tirar
+ou somar 1. O número muda na hora a cada clique (nenhum clique se
+perde) e salva sozinho logo depois do último. O cardápio mostra em até 1 minuto.
 Vazio vale 0. Produto novo começa com 0 (Esgotado).
 
 Como funciona:

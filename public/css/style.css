@@ -1,6 +1,8 @@
 /* Atributo hidden sempre vence: classes como "flex" do Tailwind mostravam elementos escondidos
    (o "Lançar pedido" aparecia para o cliente). */
 [hidden] { display: none !important; }
+/* Toques rápidos seguidos (+ + +) não viram "toque duplo para zoom" no celular, que engole o 2º toque (18/12). */
+button, a, input, select, label, summary, [role="button"] { touch-action: manipulation; }
 
 /* =========================================================================
    La Bolaria — estilos compartilhados do Linktree e do cardápio
@@ -1237,14 +1239,23 @@ html:has(.product-detail[open]) { overflow: hidden; }
 .stock-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; border-radius: 0.75rem; background: rgb(232 238 223 / 0.45); padding: 0.35rem 0.6rem; font-size: 0.8rem; }
 .stock-line--whole { background: transparent; padding-top: 0; padding-bottom: 0; }
 /* "Todos os tamanhos": as caixas alinhadas com as dos tamanhos, depois da coluna do estoque. */
-@media (min-width: 640px) { .stock-line--whole .stock-line__name { min-width: calc(4.5rem + 0.9rem + 14.25rem); } }
-.stock-line__name { min-width: 4.5rem; font-weight: 700; }
+.stock-line__name { min-width: 8.5rem; font-weight: 700; }
 /* As três caixas andam juntas: quebram de linha inteiras, nunca uma só. */
 .stock-line__flags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; }
-.stock-line__field { display: inline-flex; align-items: center; gap: 0.3rem; min-width: 14.25rem; }
+.stock-line__field { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+/* No celular, a pílula ganha linha própria, na direita. */
+@media (max-width: 639px) { .stock-line__field { width: 100%; } .stock-line__name { min-width: 0; } }
 .stock-line__hint { color: rgb(47 62 40 / 0.55); font-style: italic; }
-.stock-input { width: 4.75rem; border-radius: 0.6rem; border: 1px solid rgb(104 128 72 / 0.4); background: #fff; padding: 0.3rem 0.5rem; text-align: right; font-variant-numeric: tabular-nums; }
-.stock-input:focus { outline: none; border-color: #688048; box-shadow: 0 0 0 3px rgb(104 128 72 / 0.2); }
+/* Botões do pedido pendente: grade de botões iguais e alinhados, para decidir rápido (18/12). */
+.order-decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+@media (min-width: 1024px) { .order-decisions { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.order-decisions > button { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; text-align: center; line-height: 1.2; }
+
+/* Pílula do estoque (I27): − com contorno, número no meio, + cheio. */
+.stock-stepper { display: inline-flex; align-items: center; gap: 0.15rem; border-radius: 999px; background: #fff; padding: 0.2rem; box-shadow: 0 0 0 1px rgb(104 128 72 / 0.35), 0 4px 10px -8px rgb(59 75 38 / 0.6); }
+.stock-input { width: 3.75rem; border: 0; border-radius: 0.5rem; background: transparent; padding: 0.2rem 0.25rem; text-align: center; font-size: 1rem; font-weight: 800; color: #3b4b26; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.stock-input::-webkit-inner-spin-button, .stock-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.stock-input:focus { outline: none; background: #e8eedf; }
 .stock-out { border-radius: 999px; background: #8a3414; padding: 0.1rem 0.5rem; font-size: 0.68rem; font-weight: 800; color: #fff; }
 .stock-flag { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 .stock-flag:has(input:disabled) { opacity: 0.5; }
@@ -1261,8 +1272,10 @@ html:has(.product-detail[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .link-row--nudge { animation: none; } }
 
 /* Botões − e + do estoque (I14): 44 px de toque no celular. */
-.stock-step { display: inline-flex; height: 1.9rem; width: 1.9rem; align-items: center; justify-content: center; border-radius: 999px; background: #fff; font-size: 1.05rem; font-weight: 800; line-height: 1; color: #3b4b26; box-shadow: 0 0 0 1px rgb(104 128 72 / 0.35); }
+.stock-step { display: inline-flex; height: 2.1rem; width: 2.1rem; align-items: center; justify-content: center; border-radius: 999px; background: #fff; font-size: 1.15rem; font-weight: 800; line-height: 1; color: #3b4b26; box-shadow: 0 0 0 1px rgb(104 128 72 / 0.35); }
 .stock-step:hover { background: #e8eedf; }
+.stock-step--plus { background: #688048; color: #fff; box-shadow: none; }
+.stock-step--plus:hover { background: #4b5e33; }
 .stock-step:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(104 128 72 / 0.35); }
 @media (pointer: coarse) { .stock-step { height: 2.75rem; width: 2.75rem; } }
 /* "Desativado" (I14): fora do cardápio; a linha fica apagada, mas dá para mexer. */

@@ -108,8 +108,9 @@ function readProductUnits(form) {
 // tamanhos" muda todos de uma vez. Tudo salva na hora: PUT /api/admin/stock e
 // PATCH /api/admin/products/<id>/stock-flags.
 const STOCK_MAX = 99999;
-// Botões − e +: grava depois desta pausa sem cliques (vários cliques = um pedido só).
-const STOCK_STEP_DELAY_MS = 700;
+// Botões − e +: grava depois desta pausa sem cliques (vários cliques = um pedido só). Clique durante
+// a gravação nunca se perde: o número muda na hora e a próxima gravação espera a anterior (18/12).
+const STOCK_STEP_DELAY_MS = 400;
 
 /** Loja do estoque na lista: a escolhida nos botões de loja; com uma loja só, ela. */
 function stockUnitId() {
@@ -173,18 +174,19 @@ function stockLineHtml(product, { size, label }, unitId) {
   else if (untracked) field = '<span class="stock-line__hint">sem limite</span>';
   else if (!unitId) field = '<span class="stock-line__hint">escolha a loja</span>';
   else {
-    field = `<button type="button" data-stock-step="-1" aria-label="Tirar 1 de ${escapeAdminHtml(name)}" class="stock-step">−</button><input data-stock-input="${escapeAdminHtml(key)}" ${scope} type="number" inputmode="numeric" min="0" max="${STOCK_MAX}" step="1" value="${quantity}" aria-label="Estoque de ${escapeAdminHtml(name)}" class="stock-input" /><button type="button" data-stock-step="1" aria-label="Somar 1 em ${escapeAdminHtml(name)}" class="stock-step">+</button>${quantity === 0 && !off ? '<span class="stock-out">Esgotado</span>' : ''}`;
+    // Pílula − número + (I27): sempre na direita da linha, alinhada entre as linhas; "Esgotado" à esquerda dela.
+    field = `${quantity === 0 && !off ? '<span class="stock-out">Esgotado</span>' : ''}<span class="stock-stepper"><button type="button" data-stock-step="-1" aria-label="Tirar 1 de ${escapeAdminHtml(name)}" class="stock-step">−</button><input data-stock-input="${escapeAdminHtml(key)}" ${scope} type="number" inputmode="numeric" min="0" max="${STOCK_MAX}" step="1" value="${quantity}" aria-label="Estoque de ${escapeAdminHtml(name)}" class="stock-input" /><button type="button" data-stock-step="1" aria-label="Somar 1 em ${escapeAdminHtml(name)}" class="stock-step stock-step--plus">+</button></span>`;
   }
   return `
     <div class="stock-line${off ? ' stock-line--off' : ''}" data-stock-line="${escapeAdminHtml(key)}">
       ${label ? `<span class="stock-line__name">${escapeAdminHtml(label)}</span>` : ''}
-      <span class="stock-line__field">${field}</span>
       ${isCashier() ? (off ? '<span class="stock-off">Fora do cardápio</span>' : '') : `<span class="stock-line__flags">
         ${stockFlagBox('untracked', scope, 'Sem controle', { checked: untracked, disabled: madeToOrder })}
         ${stockFlagBox('scheduled', scope, 'Somente agendado', { checked: madeToOrder, disabled: whole && Boolean(size) })}
         ${stockFlagBox('off', scope, 'Desativado', { checked: off })}
         ${off ? '<span class="stock-off">Fora do cardápio</span>' : ''}
       </span>`}
+      <span class="stock-line__field">${field}</span>
     </div>`;
 }
 
@@ -267,8 +269,11 @@ function parseStockQuantity(text, name) {
   return Number(value);
 }
 
-/** Campo do estoque da lista: grava na hora para a loja escolhida. */
-async function saveListStock(input) {
+/**
+ * Campo do estoque da lista: grava na hora para a loja escolhida. Com `stepping` (botões − e +), o campo
+ * não trava durante a gravação e um número clicado nesse meio-tempo não é sobrescrito.
+ */
+async function saveListStock(input, { stepping = false } = {}) {
   if (isCashier() && !adminState.session.permissions?.canEditStock) return;
   const unitId = stockUnitId();
   const product = adminState.products.find((item) => item.id === input.dataset.stockProduct);
@@ -286,7 +291,9 @@ async function saveListStock(input) {
     throw error;
   }
   if (quantity === previous) return;
-  input.disabled = true;
+  const sent = String(input.value);
+  const untouched = () => !stepping || String(input.value) === sent;
+  if (!stepping) input.disabled = true;
   try {
     await adminRequest('/api/admin/stock', {
       method: 'PUT',
@@ -294,20 +301,25 @@ async function saveListStock(input) {
     });
     unit.estoque = { ...(unit.estoque || {}), [key]: quantity };
   } catch (error) {
-    input.value = previous;
+    if (untouched()) input.value = previous;
     throw error;
   } finally {
-    input.disabled = false;
+    if (!stepping) input.disabled = false;
   }
   // Sem redesenhar a lista (o Enter já levou o foco ao próximo campo): só o selo "Esgotado".
-  input.value = quantity;
-  input.parentElement.querySelector('.stock-out')?.remove();
-  if (quantity === 0 && !itemOff(product, size)) input.parentElement.insertAdjacentHTML('beforeend', '<span class="stock-out">Esgotado</span>');
+  if (untouched()) input.value = quantity;
+  // O selo fica fora da pílula, à esquerda dela (no campo da linha).
+  const field = input.parentElement.parentElement || input.parentElement;
+  field.querySelector('.stock-out')?.remove();
+  if (quantity === 0 && untouched() && !itemOff(product, size)) field.insertAdjacentHTML('afterbegin', '<span class="stock-out">Esgotado</span>');
   if (adminState.productSoldOutOnly) renderProductList();
   return `${name}: ${quantity === 0 ? 'esgotado' : quantity} na ${unit.nome}.`;
 }
 
-/** Botões − e + do estoque: mudam o campo na hora e gravam depois da pausa (STOCK_STEP_DELAY_MS). */
+/**
+ * Botões − e + do estoque: mudam o campo na hora e gravam depois da pausa (STOCK_STEP_DELAY_MS).
+ * Nunca ignoram um clique: se uma gravação está em andamento, a próxima espera por ela.
+ */
 function stepListStock(button, onSaved) {
   const input = button.parentElement?.querySelector('[data-stock-input]');
   if (!input || input.disabled) return;
@@ -317,7 +329,12 @@ function stepListStock(button, onSaved) {
   clearTimeout(input.stockStepTimer);
   input.stockStepTimer = setTimeout(() => {
     input.stockStepTimer = null;
-    saveListStock(input).then(onSaved, (error) => onSaved(null, error));
+    const previous = input.stockSaving || Promise.resolve();
+    const saving = previous.catch(() => {}).then(() => saveListStock(input, { stepping: true }));
+    input.stockSaving = saving;
+    saving.then(onSaved, (error) => onSaved(null, error)).finally(() => {
+      if (input.stockSaving === saving) input.stockSaving = null;
+    });
   }, STOCK_STEP_DELAY_MS);
 }
 

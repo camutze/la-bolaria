@@ -21,6 +21,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 - [ ] **Fechar a loja hoje (I15), Painel (I16) e Fim do cardápio no PC (I17):** conferir fechar/reabrir hoje e reabertura automática no dia seguinte; edição linha a linha do Linktree, "➕ Nova loja", faixa de aviso desligada e letra maior no PC; rodapé do cardápio em tela 1366×768.
 - [ ] **Pedido sem WhatsApp (I23):** no PC da loja, conferir o sinal sonoro e o título piscando com o painel em segundo plano por mais de 5 min (o navegador pode espaçar a consulta para 1 por minuto); cliente no celular indo para `/p/` com "⏳ Esperando aprovação da loja"; recusa com motivo aparecendo no `/p/`.
 - [ ] **Ticket médio e botões do pedido (18/12, migration 0034):** aprovar um pedido real e conferir o número "Ticket médio" e o gráfico na aba Vendas (só conta aprovados a partir de 18/12); no PC da loja, "✅ Aceitar e avisar cliente" abre o WhatsApp com a mensagem (se o navegador bloquear a aba, liberar pop-ups para `la.bolaria.workers.dev`) e "📵 Cliente não encontrado" mostra o motivo no `/p/`.
+- [ ] **Estoque e cancelamento (18/12):** no PC/celular da loja, clicar "+" várias vezes seguidas (inclusive enquanto salva) e conferir que o número final é o salvo; "Cancelar e avisar cliente" abre o WhatsApp com a mensagem. Se no celular o "+" do cardápio ainda demorar, anotar modelo do aparelho e navegador.
 - [ ] **Banner do cardápio (I25):** no celular da pessoa que testou, abrir o cardápio e conferir que os bolos aparecem sem rolar (faixa verde baixa com logo pequeno e "Nosso Cardápio").
 - [ ] **Uso real geral:** (cardápio no celular confirmado em 18/12) tela de descanso `#standby` com os pedidos em letra grande (I22) em PC antigo e filtro "Mostrar" do Histórico; cupons, link `&cupom=` e descontos automáticos. *(Fotos e descrições são responsabilidade da loja.)*
 
@@ -31,11 +32,6 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 ### I26. Voltar ao topo no fim do cardápio (P)
 - Teste com outra pessoa (18/12): no fim da página ainda aparecia a busca e não o "↑". Hoje o ↑ só aparece depois de 2 telas (`TO_TOP_SCREENS`) e, no celular, a busca compacta fica embaixo até o fim.
 - Fazer: ↑ depois de 1 tela ou sempre que o rodapé entrar na tela; no fim da página, no celular, esconder a busca compacta e pôr o ↑ no lugar (como o PC já faz com `body[data-at-end]`); subindo, a busca volta. Testes em `admin-ui.test.mjs`.
-
-### I27. Controle de estoque mais bonito, à direita (P)
-- O − / número / + (`stockLineHtml` em `catalog.js`, `.stock-step`/`.stock-input` no `style.css`) vira uma pílula única encostada na direita da linha, alinhada entre as linhas: − com contorno, + cheio oliva, número centralizado maior sem as setas do campo; no celular, linha própria à direita com botões de 2,75 rem. Sem mudar a lógica (debounce de 700 ms, `Enter`).
-
-**Restrições que continuam valendo:** "o que eu não digitei não precisa de mudança"; 10 ms de CPU e 50 subrequisições no plano grátis (inclusive Cron); sem CDN; textos de usuário em planilhas sempre `inlineStr`.
 
 ---
 

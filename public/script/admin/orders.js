@@ -191,6 +191,19 @@ const CUSTOMER_NOT_FOUND = 'Cliente não encontrado';
 /** Sugestões da janela de recusa (o motivo é opcional; vai para o cliente na mensagem e em /p/). */
 const REJECTION_SUGGESTIONS = ['Esgotado', 'Fora da área de entrega', 'Loja fechada'];
 
+/** Mensagem de cancelamento para o cliente (rascunho no WhatsApp; sem a API, todo aviso é manual). */
+function buildOrderCancellationMessage(order) {
+  const tracking = orderTrackingUrl(order);
+  return [
+    `Olá, ${order.customerName}! 🧁`,
+    '',
+    `Precisamos cancelar o seu pedido *${orderNumberLabel(order)}* da *La Bolaria ${order.unitName}*. Pedimos desculpas pelo transtorno. 😔`,
+    ...(tracking ? ['', `📦 Detalhes do pedido: ${tracking}`] : []),
+    '',
+    'Se tiver alguma dúvida ou quiser fazer um novo pedido, é só responder esta mensagem. 💚',
+  ].join('\n');
+}
+
 /** Mensagem de recusa para o cliente (rascunho no WhatsApp; nada é enviado sozinho). */
 function buildOrderRejectionMessage(order) {
   const tracking = orderTrackingUrl(order);
@@ -327,7 +340,8 @@ function renderOrders() {
     currentDay = day;
     const time = new Date(order.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const message = order.status === 'approved' ? buildOrderApprovalMessage(order)
-      : order.status === 'rejected' ? buildOrderRejectionMessage(order) : '';
+      : order.status === 'rejected' ? buildOrderRejectionMessage(order)
+      : order.status === 'cancelled' ? buildOrderCancellationMessage(order) : '';
     const receiptLink = adminState.receiptLinks[order.id];
     const whatsappUrl = customerWhatsAppUrl(order, message);
     const itemRows = order.items.map((item) => `
@@ -347,7 +361,7 @@ function renderOrders() {
          <button type="button" data-order-action="approve" data-free-delivery="true"${order.customerPhone ? ' data-notify="true"' : ''} data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-full border-2 border-bolaria-olive bg-bolaria-sageLight px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-olive hover:text-white">${order.customerPhone ? '🚚 Aceitar com frete grátis e avisar' : '🚚 Aprovar com frete grátis'}</button>`
       : '';
     const decisionButtons = order.status === 'pending'
-      ? `<div class="flex flex-wrap gap-2">
+      ? `<div class="order-decisions">
            ${order.customerPhone
              ? `<button type="button" data-order-action="approve" data-notify="true" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">✅ Aceitar e avisar cliente</button>
                 <button type="button" data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Só aprovar</button>`
@@ -356,7 +370,7 @@ function renderOrders() {
            <button type="button" data-order-action="reject" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Rejeitar</button>
          </div>`
       : order.status === 'approved'
-        ? `<button type="button" data-order-action="cancel" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Cancelar pedido</button>`
+        ? `<button type="button" data-order-action="cancel" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">${order.customerPhone ? 'Cancelar e avisar cliente' : 'Cancelar pedido'}</button>`
         : '';
     const approvalMessage = order.status === 'approved'
       ? `<details data-order-details="${escapeAdminHtml(order.id)}" ${adminState.openOrderMessages.has(order.id) ? 'open' : ''} class="rounded-xl bg-bolaria-sageLight/60 p-3">
@@ -376,10 +390,11 @@ function renderOrders() {
            <p class="mt-2 text-xs text-bolaria-forest/70">A mensagem abre como rascunho. Revise e envie manualmente; nada é enviado automaticamente.</p>
          </details>`
       : '';
-    const rejectionMessage = order.status === 'rejected'
+    const closedKind = order.status === 'rejected' ? 'recusa' : 'cancelamento';
+    const rejectionMessage = order.status === 'rejected' || order.status === 'cancelled'
       ? `<details data-order-details="${escapeAdminHtml(order.id)}" ${adminState.openOrderMessages.has(order.id) ? 'open' : ''} class="rounded-xl bg-red-50/70 p-3">
-           <summary class="cursor-pointer text-sm font-semibold">Mensagem de recusa para WhatsApp</summary>
-           <textarea data-order-message readonly rows="7" aria-label="Mensagem de recusa para ${escapeAdminHtml(order.customerName)}" class="mt-3 w-full rounded-lg border border-bolaria-sage/30 bg-white p-3 text-sm">${escapeAdminHtml(message)}</textarea>
+           <summary class="cursor-pointer text-sm font-semibold">Mensagem de ${closedKind} para WhatsApp</summary>
+           <textarea data-order-message readonly rows="7" aria-label="Mensagem de ${closedKind} para ${escapeAdminHtml(order.customerName)}" class="mt-3 w-full rounded-lg border border-bolaria-sage/30 bg-white p-3 text-sm">${escapeAdminHtml(message)}</textarea>
            <div class="mt-2 flex flex-wrap items-center gap-2">
              <button type="button" data-copy-order-message class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-white">Copiar mensagem</button>
              ${whatsappUrl ? `<a href="${escapeAdminHtml(whatsappUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Revisar no WhatsApp</a>` : '<span class="text-xs text-bolaria-forest/70">O cliente não informou telefone; copie a mensagem para enviá-la por outro meio.</span>'}
@@ -551,7 +566,8 @@ async function performOrderAction(button) {
   let body = {};
   // "Aceitar e avisar cliente": a aba do WhatsApp abre já no clique (depois de esperar o servidor,
   // o navegador bloquearia) e recebe a mensagem de aprovação quando o pedido for aprovado.
-  const notify = action === 'approve' && button.dataset.notify === 'true' && Boolean(order.customerPhone);
+  // Cancelar também avisa: sem a API do WhatsApp, todo aviso ao cliente é manual (18/12).
+  const notify = ((action === 'approve' && button.dataset.notify === 'true') || action === 'cancel') && Boolean(order.customerPhone);
   let popup = null;
   if (action === 'approve') {
     if (hasFixedDeliveryFee(order)) {
@@ -587,7 +603,14 @@ async function performOrderAction(button) {
     if (reason === null) return;
     body = { reason };
   } else if (action === 'cancel') {
-    if (!window.confirm('Cancelar este pedido aprovado? Essa decisão não poderá ser desfeita.')) return;
+    const question = notify
+      ? 'Cancelar este pedido aprovado e abrir o WhatsApp com a mensagem para o cliente? Essa decisão não poderá ser desfeita.'
+      : 'Cancelar este pedido aprovado? Essa decisão não poderá ser desfeita.';
+    if (!window.confirm(question)) return;
+    if (notify) {
+      popup = window.open('about:blank', '_blank');
+      if (popup) popup.opener = null;
+    }
   } else {
     throw new Error('Ação de pedido desconhecida.');
   }
@@ -629,11 +652,22 @@ async function performOrderAction(button) {
         showFeedback(`Pedido recusado, mas não foi possível atualizar a lista: ${error.message}`, true);
       }
     } else {
-      showFeedback('Pedido cancelado.');
+      // Abre o pedido no Histórico com a mensagem de cancelamento (e o WhatsApp, se a aba abriu).
+      adminState.openOrderMessages.add(orderId);
+      showFeedback(order.customerPhone
+        ? 'Pedido cancelado. A mensagem para o cliente está no pedido, no Histórico.'
+        : 'Pedido cancelado. O cliente não informou telefone: copie a mensagem do pedido.');
       try {
-        await refreshOrders();
+        await refreshOrders('history');
+        highlightOrder(orderId);
       } catch (error) {
         showFeedback(`A ação foi salva, mas não foi possível atualizar a lista: ${error.message}`, true);
+      }
+      if (notify) {
+        const cancelled = adminState.orders.find((item) => item.id === orderId) || { ...order, status: 'cancelled' };
+        openCustomerWhatsApp(popup, customerWhatsAppUrl(cancelled, buildOrderCancellationMessage(cancelled)),
+          'Pedido cancelado. A mensagem para o cliente abriu no WhatsApp: confira e envie.',
+          'Pedido cancelado, mas o navegador bloqueou a janela do WhatsApp. Use “Revisar no WhatsApp” no pedido.');
       }
     }
   } finally {
@@ -647,14 +681,20 @@ async function performOrderAction(button) {
  */
 function openApprovalWhatsApp(orderId, popup, fallbackOrder, receiptError) {
   const approved = adminState.orders.find((item) => item.id === orderId) || { ...fallbackOrder, status: 'approved' };
-  const url = customerWhatsAppUrl(approved, buildOrderApprovalMessage(approved));
+  openCustomerWhatsApp(popup, customerWhatsAppUrl(approved, buildOrderApprovalMessage(approved)),
+    receiptError ? '' : 'Pedido aprovado. A mensagem para o cliente abriu no WhatsApp: confira e envie.',
+    'Pedido aprovado, mas o navegador bloqueou a janela do WhatsApp. Use “Revisar no WhatsApp” no pedido.');
+}
+
+/** Leva a aba aberta no clique para o WhatsApp; sem a aba (bloqueada) ou sem link, fecha e avisa. */
+function openCustomerWhatsApp(popup, url, okText, blockedText) {
   if (popup && url) {
     popup.location.href = url;
-    if (!receiptError) showFeedback('Pedido aprovado. A mensagem para o cliente abriu no WhatsApp: confira e envie.');
+    if (okText) showFeedback(okText);
     return;
   }
   popup?.close();
-  showFeedback('Pedido aprovado, mas o navegador bloqueou a janela do WhatsApp. Use “Revisar no WhatsApp” no pedido.', true);
+  showFeedback(blockedText, true);
 }
 
 /**

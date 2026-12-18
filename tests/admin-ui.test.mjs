@@ -508,6 +508,38 @@ test('pending orders: "Aceitar e avisar cliente" opens WhatsApp in the click and
   assert.equal(requests[0][0], `/api/admin/orders/${order.id}/reject`);
   assert.deepEqual(JSON.parse(requests[0][1].body), { reason: 'Cliente não encontrado' });
   assert.match(context.feedback, /cliente não encontrado/);
+
+  // Botões iguais e alinhados (grade), para decidir rápido.
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
+  context.renderOrders();
+  assert.match(list.innerHTML, /<div class="order-decisions">\s*<button type="button" data-order-action="approve" data-notify="true"/);
+
+  // Cancelar um aprovado também avisa: aba aberta no clique, pedido no Histórico com a mensagem de cancelamento.
+  requests.length = 0;
+  context.window.open = (url, target) => {
+    const popup = { url, target, opener: 'painel', closed: false, location: { href: url }, close() { this.closed = true; } };
+    opened.push(popup);
+    return popup;
+  };
+  context.refreshOrders = async (view) => {
+    context.refreshedView = view;
+    vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'cancelled' })}]`, context);
+  };
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'approved' })}]; adminState.orderView = 'active'`, context);
+  context.renderOrders();
+  assert.match(list.innerHTML, /data-order-action="cancel"[^>]*>Cancelar e avisar cliente</);
+  await context.performOrderAction({ dataset: { orderId: order.id, orderAction: 'cancel' }, disabled: false });
+  assert.match(confirmations.at(-1), /Cancelar este pedido aprovado e abrir o WhatsApp/);
+  assert.equal(requests[0][0], `/api/admin/orders/${order.id}/cancel`);
+  assert.equal(context.refreshedView, 'history');
+  const cancelText = new URL(opened.at(-1).location.href).searchParams.get('text');
+  assert.match(cancelText, /^Olá, Ana! 🧁\n\nPrecisamos cancelar o seu pedido \*1812153045\* da \*La Bolaria Hauer\*/);
+  assert.match(cancelText, /\/p\/aB3dE5gH9k/);
+  assert.match(context.feedback, /mensagem para o cliente abriu no WhatsApp/);
+  vm.runInContext(`adminState.orderView = 'history'`, context);
+  context.renderOrders();
+  assert.match(list.innerHTML, /Mensagem de cancelamento para WhatsApp/);
+  assert.match(list.innerHTML, /Revisar no WhatsApp/);
 });
 
 test('I23: rejecting asks an optional reason, sends it and opens the rejection message for WhatsApp', async () => {
@@ -1260,12 +1292,15 @@ test('I13: the product list shows the stock of the chosen store, "Esgotado" at 0
   assert.equal(hint.hidden, true);
   const html = list.innerHTML;
   // Broa: controlada, 0 na Hauer = Esgotado.
-  assert.match(html, /data-stock-input="broa" data-stock-product="broa" type="number"[^>]*value="0"[^>]*\/><button type="button" data-stock-step="1"[^>]*>\+<\/button><span class="stock-out">Esgotado<\/span>/);
+  assert.match(html, /<span class="stock-out">Esgotado<\/span><span class="stock-stepper"><button type="button" data-stock-step="-1"[^>]*>−<\/button><input data-stock-input="broa" data-stock-product="broa" type="number"[^>]*value="0"[^>]*\/><button type="button" data-stock-step="1"[^>]*>\+<\/button><\/span>/);
+  // I27: a pílula vem por último na linha (depois das caixas), para ficar na direita.
+  const broaLine = html.split('data-stock-line="broa"')[1].split('</div>')[0];
+  assert.ok(broaLine.indexOf('stock-line__flags') < broaLine.indexOf('stock-stepper'));
   assert.match(html, /data-stock-step="-1" aria-label="Tirar 1 de Broa"/);
   // Médio: 3; Grande somente agendado (sem campo, sem controle desabilitado); Baby sem controle.
   assert.match(html, /data-stock-input="bolo\|m"[^>]*value="3"/);
-  assert.match(html, /data-stock-line="bolo\|g">[\s\S]*?sob encomenda[\s\S]*?data-stock-flag="untracked"[^>]*disabled/);
-  assert.match(html, /data-stock-line="bolo\|b">[\s\S]*?sem limite[\s\S]*?data-stock-flag="untracked" data-stock-product="bolo" data-stock-size="b" checked/);
+  assert.match(html, /data-stock-line="bolo\|g">[\s\S]*?data-stock-flag="untracked"[^>]*disabled[\s\S]*?sob encomenda/);
+  assert.match(html, /data-stock-line="bolo\|b">[\s\S]*?data-stock-flag="untracked" data-stock-product="bolo" data-stock-size="b" checked[\s\S]*?sem limite/);
   assert.match(html, /Todos os tamanhos[\s\S]*?data-stock-flag="scheduled" data-stock-product="bolo"\s+class/);
   assert.match(html, /data-stock-line="pudim">[\s\S]*?sem limite/);
   assert.doesNotMatch(html, /data-product-sale|Pronta entrega|Fora do cardápio/);
@@ -1395,7 +1430,7 @@ test('I14: "Desativado" in the list and the form, "Todos os tamanhos" with every
   context.stepListStock(button(-1), (message) => messages.push(message));
   assert.equal(input.value, 4);
   assert.equal(timers.filter((timer) => timer.fn).length, 1, 'só o último clique fica valendo');
-  assert.equal(timers.at(-1).ms, 700);
+  assert.equal(timers.at(-1).ms, 400);
   timers.at(-1).fn();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(saved, [4]);
@@ -1403,9 +1438,49 @@ test('I14: "Desativado" in the list and the form, "Todos os tamanhos" with every
   input.value = '0';
   context.stepListStock(button(-1), () => {});
   assert.equal(input.value, 0, 'nunca abaixo de 0');
-  input.disabled = true;
-  context.stepListStock(button(1), () => {});
-  assert.equal(input.value, 0, 'enquanto grava, os botões não mexem');
+
+  // A demora (18/12): antes, clique durante a gravação era ignorado. Agora o número sobe na hora e a
+  // próxima gravação espera a anterior terminar, sem perder nenhum clique.
+  let finishSave;
+  const order = [];
+  context.saveListStock = (field, options) => {
+    order.push([field.value, options?.stepping]);
+    return order.length === 1 ? new Promise((resolve) => { finishSave = () => resolve('primeira'); }) : Promise.resolve('segunda');
+  };
+  timers.length = 0;
+  input.value = '5';
+  context.stepListStock(button(1), (message) => messages.push(message));
+  timers.at(-1).fn();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(order, [[6, true]], 'gravando o 6');
+  context.stepListStock(button(1), (message) => messages.push(message));
+  context.stepListStock(button(1), (message) => messages.push(message));
+  assert.equal(input.value, 8, 'os cliques durante a gravação contam na hora');
+  timers.filter((timer) => timer.fn).at(-1).fn();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(order.length, 1, 'a segunda gravação espera a primeira');
+  finishSave();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(order, [[6, true], [8, true]]);
+  assert.deepEqual(messages.slice(-2), ['primeira', 'segunda']);
+});
+
+test('estoque: gravar pelos botões não trava o campo nem apaga o número clicado durante a gravação', async () => {
+  const context = loadAdminScripts({});
+  vm.runInContext(`adminState.session = { role: 'admin' }; adminState.units = [{ id: 'u1', nome: 'Hauer', estoque: { bolo: 2 } }];
+    adminState.products = [{ id: 'bolo', nome: 'Bolo', controlaEstoque: true, disponivel: true, tamanhos: [] }];`, context);
+  let release;
+  context.adminRequest = () => new Promise((resolve) => { release = resolve; });
+  const parent = { querySelector: () => null, insertAdjacentHTML() {} };
+  const input = { value: '3', disabled: false, dataset: { stockProduct: 'bolo', stockInput: 'bolo' }, parentElement: parent };
+  const pending = context.saveListStock(input, { stepping: true });
+  assert.equal(input.disabled, false, 'o campo continua livre');
+  input.value = '5'; // cliques durante a gravação
+  release({});
+  assert.match(await pending, /Bolo: 3 na Hauer\./);
+  assert.equal(input.value, '5', 'o número clicado não volta para 3');
+  assert.equal(vm.runInContext('adminState.units[0].estoque.bolo', context), 3);
 });
 
 test('I15: "Fechar a loja hoje" in the store card and in the orders tab: states, confirmation and only the badges redrawn', async () => {
