@@ -663,6 +663,7 @@ async function addCategory(event) {
   });
   form.reset();
   form.elements.namedItem('icone').value = 'cake';
+  syncIconChoice(admin$('#category-icon'));
   form.elements.namedItem('cor').value = '#688048';
   await refreshMenu();
   showFeedback('Categoria adicionada.');

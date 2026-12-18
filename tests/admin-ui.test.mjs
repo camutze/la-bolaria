@@ -16,7 +16,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -33,6 +33,67 @@ function loadAdminScripts(globals = {}) {
   }
   return context;
 }
+
+test('o seletor de ícones abre, busca sem acento e altera só o campo escolhido', () => {
+  const listeners = {};
+  const input = { value: 'cake' };
+  const trigger = { previousElementSibling: input };
+  const search = { value: '', addEventListener: (name, handler) => { listeners[name] = handler; } };
+  const options = { innerHTML: '' };
+  const empty = { hidden: true };
+  const dialog = {
+    open: false,
+    querySelector: (selector) => ({
+      '#icon-search': search,
+      '#icon-options': options,
+      '#icon-empty': empty,
+    })[selector],
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    addEventListener(name, handler) { listeners[`dialog:${name}`] = handler; },
+  };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener(name, handler) { listeners[name] = handler; },
+      querySelector: (selector) => selector === '#icon-picker' ? dialog : null,
+    },
+  });
+  context.setupIconPicker();
+  listeners.click({ target: { closest: () => trigger } });
+  assert.equal(dialog.open, true);
+  assert.match(options.innerHTML, /data-pick-icon="cake" aria-pressed="true"/);
+  search.value = 'CORACAO';
+  listeners.input();
+  assert.match(options.innerHTML, /Coração/);
+  assert.doesNotMatch(options.innerHTML, /Bolo/);
+  search.value = 'inexistente';
+  listeners.input();
+  assert.equal(empty.hidden, false);
+  listeners['dialog:keydown']({ key: 'Escape', preventDefault() {} });
+  assert.equal(dialog.open, false);
+  assert.equal(input.value, 'cake');
+
+  listeners.click({ target: { closest: () => trigger } });
+  assert.equal(search.value, '');
+  listeners['dialog:click']({ target: {
+    closest: (selector) => selector === '[data-pick-icon]' ? { dataset: { pickIcon: 'heart' } } : null,
+  } });
+  assert.equal(input.value, 'heart');
+  assert.match(trigger.innerHTML, /Coração/);
+  assert.equal(dialog.open, false);
+});
+
+test('botão do Linktree preserva ícone antigo e o mostra como Outro', () => {
+  const context = loadAdminScripts({ document: {
+    addEventListener() {},
+    createElement: () => ({ get innerHTML() { return this.textContent; } }),
+  } });
+  const html = context.renderCustomLinkRow({ icon: 'accessibility' });
+  assert.match(html, /type="hidden" data-custom-link-icon value="accessibility"/);
+  assert.match(html, /data-open-icon-picker/);
+  assert.match(html, /Outro \(accessibility\)/);
+  assert.doesNotMatch(html, /<select/);
+});
 
 test('saving a store uses the submitted form from the delegated submit event', async () => {
   class TestForm {

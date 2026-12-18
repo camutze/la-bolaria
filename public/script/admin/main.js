@@ -88,6 +88,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Com sessão, o painel abre na tela de espera (menos quando chega pelo link de aprovação).
   // Na volta do Google (?google=…) também não: o aviso da conexão aparece direto.
   if (adminState.token && !adminState.approvalLinkOrderId && !/[?&]google=/.test(window.location.search || '')) showStandby();
+  setupIconPicker();
   admin$('#product-form').addEventListener('submit', (event) => {
     saveProduct(event).catch((error) => showFeedback(error.message, true));
   });
@@ -127,11 +128,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   // "toggle" não borbulha: escuta na captura para abrir a agenda de qualquer loja.
   // Editar um botão do Linktree (I16): o foco num campo de link abre a linha; com outra aberta, não.
+  const linkEditControl = 'input:not([type="hidden"]), [data-open-icon-picker]';
   admin$('#unit-list').addEventListener('focusin', (event) => {
-    if (!event.target.closest?.('[data-link-row]') || !event.target.matches?.('input, select')) return;
+    if (!event.target.closest?.('[data-link-row]') || !event.target.matches?.(linkEditControl)) return;
     if (!linkEditFocus(event.target)) {
       event.target.blur();
-      linkEdit?.row.querySelector('input, select')?.focus({ preventScroll: true });
+      linkEdit?.row.querySelector(linkEditControl)?.focus({ preventScroll: true });
     }
   });
   // Enter salva e Esc cancela a linha aberta.
@@ -147,8 +149,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   // Toque fora da linha aberta: o primeiro avisa, o segundo desfaz. Outra linha não ganha o foco.
   document.addEventListener('pointerdown', (event) => {
+    if (event.target.closest?.('#icon-picker')) return;
     const result = linkEditPointer(event.target);
-    if (result === 'armed' && event.target.closest?.('[data-link-row]') && event.target.matches?.('input, select')) {
+    if (result === 'armed' && event.target.closest?.('[data-link-row]') && event.target.closest?.(linkEditControl)) {
       event.preventDefault();
     }
     if (result === 'cancelled') showFeedback('Alteração do botão desfeita.');
@@ -225,6 +228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Entra no fim da caixa "Botões do Linktree", já aberto; as setas mudam a posição.
       const list = form.querySelector('[data-link-order]');
       list.insertAdjacentHTML('beforeend', renderCustomLinkRow());
+      window.lucide?.createIcons();
       startLinkEdit(list.lastElementChild, { isNew: true });
       list.lastElementChild.querySelector('[data-custom-link-title]').focus();
       return;

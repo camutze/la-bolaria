@@ -321,6 +321,10 @@ mudança.
 --------------
 Em "Categorias", use "Adicionar categoria". Cada categoria tem
 um ícone e uma cor, usados nos produtos sem foto.
+Para trocar o ícone, clique no desenho ao lado do nome atual
+(começa em "Bolo"), digite em "Buscar ícone" e clique no desenho
+que preferir. A janela fecha na escolha; Esc ou "Cancelar" mantém
+o ícone anterior.
 
 7.2 Novo produto
 ----------------
@@ -518,7 +522,10 @@ Clique em "➕ Nova loja" para abrir o formulário ("Cancelar" fecha):
   retirado.
 - "+ Botão personalizado": põe um botão seu no fim da caixa (até
   20 por loja; o link precisa começar com https://), já aberto
-  para preencher. O "x" apaga o botão, depois de confirmar.
+  para preencher. Clique no ícone atual para escolher outro na
+  grade, depois salve a linha. Se aparecer "Outro", o botão ainda
+  usa o ícone antigo até você escolher um novo. O "x" apaga o
+  botão, depois de confirmar.
 - Endereço de origem da entrega: usado no link de rota.
 - Frete fixo (R$): vazio = a combinar pelo WhatsApp; 0 = grátis.
   Preenchido, o cliente vê o frete e o total na sacola assim que

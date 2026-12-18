@@ -449,6 +449,17 @@ export function scenes({ base, token, info }) {
         { n: 5, selector: '#product-form button:not([type])' },
       ],
     },
+    {
+      name: 'escolher-icone',
+      device: DESKTOP,
+      async setup(page) {
+        await openTab(page, 'cardapio');
+        await page.evaluate("document.querySelector('#category-icon').click(); true");
+        await page.waitFor('#icon-picker[open] [data-pick-icon="cake"] svg');
+      },
+      clip: '#icon-picker',
+      pins: [],
+    },
     // ── Cupons e promoções ───────────────────────────────────────────
     {
       name: 'cupom-form',

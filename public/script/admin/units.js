@@ -13,7 +13,6 @@ function linkMoveButtons(label) {
 /** Botão personalizado: a linha dele é também o lugar dele na ordem do Linktree. */
 function renderCustomLinkRow(link = {}, uid = `c${++customLinkUid}`) {
   const selectedIcon = typeof link.icon === 'string' && /^[a-z0-9-]{1,40}$/i.test(link.icon) ? link.icon : 'link';
-  const availableIcons = [...new Set([...CUSTOM_LINK_ICONS, selectedIcon])];
   return `
     <li data-link-order-item data-link-key="custom" data-custom-link data-link-row data-custom-uid="${uid}" class="link-row flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-black/5 sm:flex-nowrap">
       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bolaria-sageLight text-lg" aria-hidden="true">🔗</span>
@@ -21,9 +20,10 @@ function renderCustomLinkRow(link = {}, uid = `c${++customLinkUid}`) {
         <input data-custom-link-title maxlength="60" required value="${escapeAdminHtml(link.title || '')}" placeholder="Nome do botão" aria-label="Nome do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
         <input data-custom-link-url type="url" maxlength="500" required value="${escapeAdminHtml(link.url || '')}" placeholder="https://..." aria-label="Link HTTPS do botão personalizado" class="min-w-0 rounded-lg border border-bolaria-sage/30 px-2.5 py-2 text-sm" />
         <div class="flex items-center gap-1">
-          <select data-custom-link-icon aria-label="Ícone do botão personalizado" class="min-w-0 flex-1 rounded-lg border border-bolaria-sage/30 px-2 py-2 text-sm">
-            ${availableIcons.map((icon) => `<option value="${icon}" ${icon === selectedIcon ? 'selected' : ''}>${icon}</option>`).join('')}
-          </select>
+          <input type="hidden" data-custom-link-icon value="${selectedIcon}" />
+          <button type="button" data-open-icon-picker aria-haspopup="dialog" aria-controls="icon-picker" class="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-bolaria-sage/30 px-2 py-2 text-left text-sm hover:bg-bolaria-sageLight">
+            <span class="sr-only">Ícone: </span>${iconChoicePreview(selectedIcon)}
+          </button>
           <button type="button" data-remove-custom-link aria-label="Apagar botão personalizado" class="rounded-lg px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">×</button>
         </div>
       </div>
@@ -126,6 +126,8 @@ function cancelLinkEdit() {
     return;
   }
   for (const [field, value] of values) field.value = value;
+  const iconButton = row.querySelector('[data-open-icon-picker]');
+  if (iconButton) syncIconChoice(iconButton);
   const note = row.querySelector('[data-link-hidden-note]');
   const input = row.querySelector('input');
   if (note && input) note.hidden = Boolean(input.value.trim());

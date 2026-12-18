@@ -1,6 +1,6 @@
-// Gera public/script/icons.js: só os ícones do Lucide que o site usa (~10 KB no lugar dos 357 KB
+// Gera public/script/icons.js: só os ícones do Lucide que o site usa (no lugar dos 357 KB
 // da biblioteca inteira). Rode `npm run icons:build` depois de usar um ícone novo; o teste
-// "icons.js está em dia" acusa quando falta. Ícones digitados no painel (categorias) que não
+// "icons.js está em dia" acusa quando falta. Ícones de cadastros antigos que não
 // estão aqui continuam funcionando: o icons.js baixa a biblioteca inteira só quando encontra um.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,6 +12,7 @@ export const LUCIDE_FULL = '/script/vendor/lucide-0.468.0.min.js';
 
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 const pascal = (name) => name.replace(/(\w)(\w*)(_|-|\s*)/g, (_, first, rest) => first.toUpperCase() + rest.toLowerCase());
+const choices = vm.runInNewContext(`${read('public/script/admin/icon-choices.js')}\nObject.keys(ICON_CHOICES)`);
 
 /** Nomes de ícone que aparecem no código das páginas que usam o Lucide (cardápio e Linktree). */
 export function usedIconNames() {
@@ -26,9 +27,8 @@ export function usedIconNames() {
     }
     for (const [, name] of text.matchAll(/\bicone?: '([a-z0-9-]+)'/g)) names.add(name);
   }
-  // Botões personalizados do Linktree (lista do painel) e ícones das categorias do cardápio padrão.
-  const custom = read('public/script/admin/core.js').match(/const CUSTOM_LINK_ICONS = \[([^\]]*)\]/)[1];
-  for (const [, name] of custom.matchAll(/'([a-z0-9-]+)'/g)) names.add(name);
+  // Seletor do painel e ícones das categorias do cardápio padrão.
+  for (const name of choices) names.add(name);
   for (const category of JSON.parse(read('docs/cardapio.json')).tables.categories) names.add(category.icon);
   return [...names].sort();
 }
@@ -44,6 +44,9 @@ function lucideIcons() {
 
 export function buildIconsFile() {
   const all = lucideIcons();
+  for (const name of choices) {
+    if (!Object.hasOwn(all, pascal(name))) throw new Error(`Ícone do seletor não encontrado no Lucide: ${name}`);
+  }
   const icons = {};
   for (const name of usedIconNames()) {
     const node = all[pascal(name)];
@@ -52,7 +55,7 @@ export function buildIconsFile() {
   const [, defaults] = all.Cake;
   return `// Gerado por scripts/build-icons.mjs (npm run icons:build). Não edite à mão.
 // Ícones do Lucide 0.468.0 (ISC) que o site usa, com o mesmo createIcons() da biblioteca.
-// Um nome que não está aqui (ícone de categoria digitado no painel) baixa a biblioteca inteira.
+// Um ícone antigo que não está aqui pode carregar a biblioteca inteira nas páginas públicas.
 (() => {
   const ICONS = ${JSON.stringify(icons)};
   const DEFAULTS = ${JSON.stringify(defaults)};

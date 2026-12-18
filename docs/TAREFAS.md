@@ -24,7 +24,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 ## Ordem e regras do ciclo atual (18/12/2026)
 
-O site está em **modo desenvolvedor** para este ciclo. O **I18** é independente e pode entrar a qualquer momento; **I19 a I24** seguem a ordem abaixo:
+O site está em **modo desenvolvedor** para este ciclo. Os itens **I19 a I24** seguem a ordem abaixo:
 
 | Ordem | Item | Tam. | Depende de | Motivo da ordem |
 |---|---|---|---|---|
@@ -55,12 +55,6 @@ O site está em **modo desenvolvedor** para este ciclo. O **I18** é independent
 ---
 
 ## Implementar
-
-### I18. Escolher o ícone vendo os exemplos (P a M)
-- **Problema:** o ícone da categoria (`name="icone"`, padrão `cake`) é campo de texto livre e o do botão personalizado é `<select>` em inglês.
-- **Solução:** substituir ambos por botão com ícone atual + nome em português que abre uma grade (~40 ícones selecionados) com busca sem acento (1 clique escolhe e fecha; Esc fecha). Continua salvando o nome do Lucide (sem mudança no Worker/banco); nome antigo fora da lista aparece como "outro".
-- **Arquivos:** lista única (ex.: `public/script/icon-choices.js`) lida pelo seletor e por `scripts/build-icons.mjs` para incluir os ícones no `icons.js`; painel passa a carregar `icons.js` (`npm run icons:build`, conferir tamanho).
-- **Testes:** `admin-ui.test.mjs` (abre, busca sem acento, escolhe, nome antigo) e `assets.test.mjs` (`icons.js` em dia). Atualizar Ajuda e `manual.txt`.
 
 ### I19. Perfis de acesso: Super Admin (Google Authenticator) + Caixas por loja (G)
 - **Objetivo:** isolar pedidos, estoque e fechamento de cada loja mantendo **uma única Conta Google** (`labolariahauer@gmail.com`) para não quebrar Drive e Agenda.
