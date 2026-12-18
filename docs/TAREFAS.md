@@ -65,7 +65,7 @@ Os itens de **Implementar** vêm do `ideias.md`. Em 17/12/2026 ficaram prontos I
 
 ## Implementar
 
-Das ideias de 17/12/2026 (perguntas respondidas pelo usuário no mesmo dia). A ideia do frete fixo "direto na loja" foi descartada: o frete já está como o usuário quer. Ordem: I15, I16 (o I14 ficou pronto em 17/12/2026).
+Das ideias de 17/12/2026 (perguntas respondidas pelo usuário no mesmo dia). Descartadas: o frete fixo "direto na loja" (o frete já está como o usuário quer) e o "voltar ao topo" no cardápio (já existia; o que o usuário quer está no I17). Ordem: I15, I16, I17, I18 (o I14 ficou pronto em 17/12/2026).
 
 ### I15. "Fechar a loja hoje" (P)
 
@@ -79,10 +79,25 @@ Das ideias de 17/12/2026 (perguntas respondidas pelo usuário no mesmo dia). A i
 
 - **Editar os botões do Linktree** (liberdade criativa dada pelo usuário): acaba o "Editar botão"/"Adicionar botão". O campo do link fica sempre com cara de campo e, ao clicar nele, a linha entra em edição: borda dourada, e aparecem **"Salvar"** e **"Cancelar"** na própria linha. **Só uma linha por vez:** clicar em outra linha com uma aberta não edita, a aberta balança e mostra "Salve ou cancele este botão primeiro". **Enter** salva, **Esc** cancela. **Dois cliques fora** desfazem: o primeiro mostra "Clique fora de novo para desfazer", o segundo volta o valor antigo. "Salvar" grava o cartão inteiro, como o "Salvar alterações". Botões personalizados funcionam igual (nome, link e ícone juntos). Feito com um estado só por cartão em `units.js` (`editingRow`, valores originais) e os eventos em `main.js`.
 - **Criar loja:** só o botão "➕ Nova loja"; o clique abre o nome e o endereço, com "Criar loja" e "Cancelar". Depois de criar, fecha.
+- **Tirar o botão "Adicionar produto"** (decisão do usuário): ele só limpava o formulário e levava a tela até ele. Para sair de uma edição fica o "Cancelar edição" do formulário (`#cancel-product-edit`, `resetProductForm`). No celular (o formulário fica abaixo da lista), no lugar dele, o link "↓ Ir para o formulário" (só abaixo de `lg`). Atualizar Ajuda (passo "A lista de produtos" do `#tutorial-produto`, que manda clicar nele) e manual.
+- **Faixa de aviso desligada fecha os campos** (decisão do usuário): desligada, a caixa mostra só o título e o botão deslizante; o `#notice-form` (texto, loja, até, prévia) fica escondido. Ligar abre os campos: com texto, salva ligada na hora (como hoje); sem texto, abre com o foco no texto e o aviso "Escreva o aviso e clique em Salvar" (o botão fica ligado, sem salvar, e o "Salvar" grava ligada; desligar de novo fecha sem salvar nada). Desligar salva na hora e fecha. Em `units.js` (`updateNoticeForm`, `saveNotice`).
 - **Textos de exemplo genéricos** nos campos (nada de dado real): WhatsApp "(41) 98452-5572" → "(DDD) 90000-0000", Yooga "https://saibamais.yooga.com.br/" → "Link da loja no Yooga", o aviso da faixa "Inauguração da La Bolaria Hauer em 16 de janeiro" → "Ex.: 🎉 Novidade da semana na loja!". Conferir todos os `placeholder` do painel (`admin.html` e os `.js` do admin) na hora.
 - **Letras maiores no computador:** a partir de 1024 px, `html { font-size: 112.5%; }` só no painel (o Tailwind é todo em `rem`, então letras, espaços e botões crescem juntos e o estilo fica igual). Conferir as medidas em `px` do `style.css` usadas no painel e ajustar as que ficarem pequenas. Celular não muda.
 - **Ajuda:** com a letra maior, **todas** as capturas do painel mudam: rodar o `npm run ajuda:capture` inteiro, conferir os marcadores e o texto dos passos que falam de "Editar botão" e do formulário de criar loja.
-- **Testes:** admin-ui (uma linha por vez, Esc, dois cliques fora, o formulário da loja escondido até o clique, nenhum placeholder com o número ou o endereço reais).
+- **Testes:** admin-ui (uma linha por vez, Esc, dois cliques fora, o formulário da loja escondido até o clique, nenhum placeholder com o número ou o endereço reais, o "Adicionar produto" fora da página, a faixa desligada com os campos escondidos e o ligar sem texto).
+
+### I17. Cardápio no computador: no fim da página, o "itens no pedido" some e o ↑ vai para o meio (P)
+
+- **O que o usuário quer:** no computador (a partir de 768 px), ao chegar ao fim do cardápio (rodapé), a pílula "X itens no pedido" (`#bag-bar`) some e o botão ↑ (`#to-top`) desliza do canto direito para o **meio**, no lugar dela. Subindo de novo, a pílula volta e o ↑ volta para o canto. No celular nada muda.
+- **Como:** um `IntersectionObserver` no rodapé (ou a conta em `updateFiltersBar`, que já roda na rolagem) liga `data-at-end` no `body`; o CSS esconde o `#bag-bar` (opacidade e `visibility`, como o modo compacto) e move o `.to-top` com `transform` (sem animação com `prefers-reduced-motion`). O ↑ continua aparecendo só depois de duas telas.
+- **Testes:** admin-ui (a função que decide o "fim da página") e conferir no navegador local com uma sacola cheia. Atualizar o AGENTS ("Voltar ao topo").
+
+### I18. Escolher o ícone vendo os exemplos (P a M)
+
+- **Problema** (ideia do usuário): o ícone da categoria é um campo de texto com o nome do Lucide (`name="icone"`, padrão `cake`) e o do botão personalizado é uma lista só com nomes em inglês. A loja não sabe esses nomes.
+- **Seletor de ícones:** no lugar do campo, um botão com o ícone atual e o nome em português; o clique abre uma grade com cerca de 40 ícones escolhidos (bolos, doces, café, pão, presente, coração, estrela, festa, folha, fogo, relógio, sacola, telefone, mapa, Instagram…), cada um com o desenho e um nome em português, e uma busca. Um clique escolhe e fecha; Esc fecha. Serve à categoria (formulário de categoria) e aos botões personalizados das lojas (no lugar do `<select>`). O valor gravado continua o nome do Lucide (sem mudança no Worker nem no banco); um nome antigo fora da lista continua valendo e aparece como "outro".
+- **Desenhos:** a lista fica num arquivo só (por exemplo, `public/script/icon-choices.js`, com `{ nome do Lucide, nome em português, palavras de busca }`), usada pelo seletor e pelo `scripts/build-icons.mjs`, que passa a pôr esses ícones no `icons.js`. Assim o cardápio e o Linktree desenham qualquer ícone escolhido sem baixar o Lucide inteiro, e o painel carrega o mesmo `icons.js` (hoje o painel não usa o Lucide). Rodar `npm run icons:build`; conferir o tamanho do `icons.js` (hoje 11 KB).
+- **Testes:** admin-ui (abre, busca sem acento, escolhe e grava o nome; nome antigo aparece como "outro") e o teste "icons.js está em dia" (os ícones da lista entram). Ajuda (cadastro de categoria e botões personalizados) e manual.
 
 ## Futuros
 
