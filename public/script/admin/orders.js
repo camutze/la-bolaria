@@ -589,14 +589,19 @@ async function performOrderAction(button) {
       ? (body.deliveryFeeCents === 0 ? ' O frete será grátis.' : ` O frete combinado será ${formatAdminCurrency(body.deliveryFeeCents)}.`)
       : '';
     const question = notify ? 'Aceitar este pedido e abrir o WhatsApp com a mensagem para o cliente?' : 'Aprovar este pedido?';
-    if (!window.confirm(`${question}${feeConfirmation}`)) return;
-    if (notify) {
-      popup = window.open('about:blank', '_blank');
-      if (popup) popup.opener = null;
-    }
+    const confirmed = await confirmAction(`${question}${feeConfirmation}`, {
+      title: notify ? 'Aceitar e avisar cliente' : 'Aprovar pedido',
+      okLabel: notify ? '✅ Aceitar e abrir WhatsApp' : 'Aprovar',
+      onConfirm: () => (notify ? openBlankTab() : null),
+    });
+    if (!confirmed) return;
+    popup = confirmed.value;
   } else if (action === 'reject' && button.dataset.rejectReason) {
     const reason = button.dataset.rejectReason;
-    if (!window.confirm(`Recusar este pedido com o motivo “${reason}”? O cliente vê o motivo na página do pedido.`)) return;
+    const confirmed = await confirmAction(`Recusar este pedido com o motivo “${reason}”? O cliente vê o motivo na página do pedido.`, {
+      title: reason, okLabel: 'Recusar pedido', danger: true,
+    });
+    if (!confirmed) return;
     body = { reason };
   } else if (action === 'reject') {
     const reason = await askRejectionReason(order);
@@ -606,11 +611,14 @@ async function performOrderAction(button) {
     const question = notify
       ? 'Cancelar este pedido aprovado e abrir o WhatsApp com a mensagem para o cliente? Essa decisão não poderá ser desfeita.'
       : 'Cancelar este pedido aprovado? Essa decisão não poderá ser desfeita.';
-    if (!window.confirm(question)) return;
-    if (notify) {
-      popup = window.open('about:blank', '_blank');
-      if (popup) popup.opener = null;
-    }
+    const confirmed = await confirmAction(question, {
+      title: 'Cancelar pedido',
+      okLabel: notify ? 'Cancelar e abrir WhatsApp' : 'Cancelar pedido',
+      danger: true,
+      onConfirm: () => (notify ? openBlankTab() : null),
+    });
+    if (!confirmed) return;
+    popup = confirmed.value;
   } else {
     throw new Error('Ação de pedido desconhecida.');
   }
@@ -695,6 +703,51 @@ function openCustomerWhatsApp(popup, url, okText, blockedText) {
   }
   popup?.close();
   showFeedback(blockedText, true);
+}
+
+/**
+ * Confirmação dos pedidos na janela do painel (#action-confirm), no lugar do confirm() do navegador.
+ * `onConfirm` roda DENTRO do clique em "Confirmar": a aba do WhatsApp aberta ali nunca é bloqueada
+ * (com o confirm(), o navegador bloqueava se a pessoa levasse alguns segundos para responder).
+ * Devolve { value } com o retorno de onConfirm, ou null se a pessoa voltou.
+ */
+function confirmAction(text, { title = 'Confirmar', okLabel = 'Confirmar', danger = false, onConfirm = () => null } = {}) {
+  const dialog = typeof document.querySelector === 'function' ? admin$('#action-confirm') : null;
+  if (typeof dialog?.showModal !== 'function') {
+    return Promise.resolve(window.confirm(text) ? { value: onConfirm() } : null);
+  }
+  admin$('#action-confirm-title').textContent = title;
+  admin$('#action-confirm-text').textContent = text;
+  const ok = dialog.querySelector('[data-action-confirm="ok"]');
+  const cancel = dialog.querySelector('[data-action-confirm="cancel"]');
+  ok.textContent = okLabel;
+  ok.className = danger
+    ? 'rounded-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800'
+    : 'rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark';
+  return new Promise((resolve) => {
+    let result = null;
+    const onOk = () => {
+      result = { value: onConfirm() };
+      dialog.close();
+    };
+    const onCancel = () => dialog.close();
+    ok.addEventListener('click', onOk);
+    cancel.addEventListener('click', onCancel);
+    dialog.addEventListener('close', () => {
+      ok.removeEventListener('click', onOk);
+      cancel.removeEventListener('click', onCancel);
+      resolve(result);
+    }, { once: true });
+    dialog.showModal();
+    ok.focus();
+  });
+}
+
+/** Aba vazia aberta no clique, levada depois ao WhatsApp (sem acesso de volta ao painel). */
+function openBlankTab() {
+  const popup = window.open('about:blank', '_blank');
+  if (popup) popup.opener = null;
+  return popup;
 }
 
 /**
@@ -888,17 +941,31 @@ function standbyTimeLabel(order) {
   return new Date(order.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 }
 
-/** Agendados de hoje já aprovados e ainda não entregues (os pendentes ficam na outra coluna). */
-function standbyScheduledToday(orders, today = brasiliaDateKey()) {
-  return orders.filter((order) => order.status === 'approved' && order.scheduledDate === today && order.progress !== 'delivered');
+/**
+ * Agendados já aprovados, de hoje e dos próximos dias, ainda não entregues (18/12: antes eram só os de
+ * hoje). Os pendentes ficam na outra coluna. A ordem é a da agenda (o Worker já devolve assim).
+ */
+function standbyScheduledUpcoming(orders, today = brasiliaDateKey()) {
+  return orders.filter((order) => order.status === 'approved' && order.scheduledDate >= today && order.progress !== 'delivered');
+}
+
+/** Dia do agendado na tela de descanso: "Hoje", "Amanhã" ou o dia da agenda ("qui 01/01"). */
+function standbyDayLabel(order, today = brasiliaDateKey()) {
+  if (!order.scheduledDate) return '';
+  if (order.scheduledDate === today) return 'Hoje';
+  const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  if (order.scheduledDate === tomorrow) return 'Amanhã';
+  const day = String(order.scheduledLabel || '').split(' · ')[0];
+  return day || order.scheduledDate.split('-').reverse().slice(0, 2).join('/');
 }
 
 function standbyRowsHtml(orders, { showUnit, kind }) {
   const rows = orders.slice(0, STANDBY_BOARD_MAX).map((order) => {
     const items = (order.items || []).map((item) => `${item.quantity}× ${item.name}`).join(' · ');
     const extra = kind === 'pending' && order.scheduledLabel ? `📅 ${order.scheduledLabel}` : kind === 'scheduled' ? orderProgressLabel(order) : '';
+    const day = kind === 'scheduled' ? standbyDayLabel(order) : '';
     return `<li class="standby__row${standbyBoard.fresh.has(order.id) ? ' standby__row--new' : ''}">
-        <span class="standby__time">${escapeAdminHtml(standbyTimeLabel(order))}</span>
+        <span class="standby__time">${day ? `<span class="standby__day">${escapeAdminHtml(day)}</span>` : ''}${escapeAdminHtml(standbyTimeLabel(order))}</span>
         <span class="standby__who"><b>${escapeAdminHtml(standbyFirstName(order.customerName))}</b>${showUnit ? ` <span class="standby__unit">${escapeAdminHtml(order.unitName)}</span>` : ''}${order.fulfillment === 'delivery' ? ' <span class="standby__unit">🛵 entrega</span>' : ''}
           <span class="standby__items">${escapeAdminHtml(items)}</span>
           ${extra ? `<span class="standby__unit">${escapeAdminHtml(extra)}</span>` : ''}</span>
@@ -930,7 +997,7 @@ function renderStandbyBoard() {
   admin$('#standby')?.classList.toggle('standby--board', hasOrders);
 }
 
-/** Busca os pendentes (opcional) e os agendados de hoje para o quadro da tela de descanso. */
+/** Busca os pendentes (opcional) e os agendados de hoje em diante para o quadro da tela de descanso. */
 async function refreshStandbyBoard({ pending = true } = {}) {
   if (!adminState.token || standbyBoard.loading) return;
   standbyBoard.loading = true;
@@ -940,7 +1007,7 @@ async function refreshStandbyBoard({ pending = true } = {}) {
       adminRequest('/api/admin/orders?view=scheduled'),
     ]);
     if (Array.isArray(pendingResult?.orders)) standbyBoard.pending = pendingResult.orders;
-    if (Array.isArray(scheduledResult?.orders)) standbyBoard.scheduled = standbyScheduledToday(scheduledResult.orders);
+    if (Array.isArray(scheduledResult?.orders)) standbyBoard.scheduled = standbyScheduledUpcoming(scheduledResult.orders);
   } catch {
     // Sem conexão: o quadro fica como estava e tenta de novo na próxima consulta.
   } finally {

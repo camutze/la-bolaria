@@ -116,6 +116,9 @@ async function connectPage(url) {
 
   await send('Page.enable');
   await send('Runtime.enable');
+  // A página age como se estivesse sempre com o foco: sem isso, focus() não dispara focusin
+  // quando a janela do Chromium perde o foco (o painel abre a edição dos links no focusin).
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   // Datas e números do navegador no formato brasileiro (campos de data em dd/mm/aaaa).
   await send('Emulation.setLocaleOverride', { locale: 'pt-BR' }).catch(() => {});
 

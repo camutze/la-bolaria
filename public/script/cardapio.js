@@ -1827,6 +1827,7 @@ function renderSavedCustomerNote() {
 let lastFocus = null;
 function openBag() {
   fillSavedCustomer();
+  renderPhoneCheck();
   lastFocus = document.activeElement;
   $('#drawer').dataset.open = 'true';
   $('#backdrop').dataset.open = 'true';
@@ -2107,6 +2108,7 @@ function bindEvents() {
 
   $('#customer-phone').addEventListener('input', (event) => {
     event.target.value = formatPhoneInput(event.target.value);
+    renderPhoneCheck();
   });
   $('#customer-forget')?.addEventListener('click', forgetCustomer);
   $('#coupon-entry-form')?.addEventListener('submit', (event) => {
@@ -2315,6 +2317,51 @@ async function submitOrder() {
 }
 
 /* ---------- Inicialização ---------- */
+/* ---------- Conferência do WhatsApp do cliente ---------- */
+// DDDs que existem no Brasil (Anatel). Fixo (8 dígitos começando com 2 a 5) quase nunca tem WhatsApp.
+const BRAZIL_DDDS = new Set([
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24, 27, 28, 31, 32, 33, 34, 35, 37, 38,
+  41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 53, 54, 55, 61, 62, 63, 64, 65, 66, 67, 68, 69,
+  71, 73, 74, 75, 77, 79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 93, 94, 95, 96, 97, 98, 99,
+]);
+
+/** Só os dígitos com DDD (sem o 55); vazio quando ainda não dá para conferir. */
+function customerPhoneDigits(text) {
+  let digits = String(text ?? '').replace(/\D/g, '');
+  if (digits.length > 11 && digits.startsWith('55')) digits = digits.slice(2);
+  return digits.length >= 10 ? digits : '';
+}
+
+/** Motivo para desconfiar do número (texto para a tela) ou '' quando parece um celular com WhatsApp. */
+function phoneWhatsappIssue(text) {
+  const digits = customerPhoneDigits(text);
+  if (!digits) return '';
+  if (digits.length > 11) return 'Número comprido demais: confira o DDD e o número.';
+  if (!BRAZIL_DDDS.has(Number(digits.slice(0, 2)))) return `O DDD ${digits.slice(0, 2)} não existe: confira o número.`;
+  const number = digits.slice(2);
+  if (number.length === 8 && /^[2-5]/.test(number)) return 'Parece telefone fixo: fixo quase nunca tem WhatsApp.';
+  if (number.length === 8) return 'Falta o 9 na frente do celular, ex.: (41) 99999-9999.';
+  if (!number.startsWith('9')) return 'Celular começa com 9 depois do DDD: confira o número.';
+  return '';
+}
+
+/** Aviso embaixo do WhatsApp (todos) e o botão "Conferir no WhatsApp" (só no "Lançar pedido"). */
+function renderPhoneCheck() {
+  const box = $('#customer-phone-check');
+  if (!box) return;
+  const value = $('#customer-phone')?.value || '';
+  const issue = phoneWhatsappIssue(value);
+  const digits = customerPhoneDigits(value);
+  const issueText = $('#customer-phone-issue');
+  issueText.textContent = issue ? `⚠️ ${issue}` : '';
+  issueText.hidden = !issue;
+  const link = $('#customer-phone-whatsapp');
+  const canCheck = adminLaunch.active && Boolean(digits) && digits.length <= 11;
+  link.hidden = !canCheck;
+  if (canCheck) link.href = `https://api.whatsapp.com/send?phone=55${digits}`;
+  box.hidden = !issue && !canCheck;
+}
+
 /* ---------- Lançar pedido (conta do painel logada neste aparelho) ---------- */
 // O painel guarda a sessão no localStorage desta mesma origem. Com ela válida (GET /api/admin/session),
 // a sacola ganha "Lançar pedido" ao lado de "Enviar": POST /api/admin/orders, que grava o pedido já
@@ -2364,6 +2411,7 @@ function renderAdminLaunch() {
   const sendLabel = $('#bag-send-label');
   if (!orderSubmitting && sendLabel) sendLabel.textContent = active ? 'Enviar' : 'Enviar pedido';
   $('#admin-launch-note')?.classList.toggle('hidden', !active);
+  renderPhoneCheck();
   updateAdminFeeField();
   const feeInput = $('#admin-delivery-fee');
   if (feeInput) {
@@ -2433,7 +2481,9 @@ async function launchOrder() {
   if (adminLaunch.submitting || !bagCount() || !adminLaunch.active) return;
   const { fulfillment, customerName, body } = collectOrderForm();
   if (fulfillment === 'delivery') body.deliveryFeeCents = adminLaunchFeeCents();
-  if (!window.confirm(`Lançar o pedido de ${customerName} já aprovado? Ele vai direto para "Em andamento" no painel.`)) return;
+  const phoneIssue = phoneWhatsappIssue($('#customer-phone').value);
+  const phoneWarning = phoneIssue ? `\n\n⚠️ ${phoneIssue} Use "Conferir no WhatsApp" antes, se puder.` : '';
+  if (!window.confirm(`Lançar o pedido de ${customerName} já aprovado? Ele vai direto para "Em andamento" no painel.${phoneWarning}`)) return;
   const button = $('#bag-launch');
   const label = $('#bag-launch-label');
   adminLaunch.submitting = true;

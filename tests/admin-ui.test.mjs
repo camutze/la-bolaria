@@ -1209,7 +1209,7 @@ test('the panel standby screen shows after 5 idle minutes, only with a session, 
   assert.equal(visible(), false);
 });
 
-test('I22: the standby screen lists pending and today scheduled orders in large type, without private data', async () => {
+test('I22: the standby screen lists pending and upcoming scheduled orders in large type, without private data', async () => {
   const fakeList = () => ({ innerHTML: '', closest() { return this.section; }, section: { hidden: true } });
   const nodes = {
     '#standby': { classList: fakeClassList() },
@@ -1260,8 +1260,12 @@ test('I22: the standby screen lists pending and today scheduled orders in large 
   assert.equal(nodes['[data-standby-count="pending"]'].textContent, '10');
 
   const scheduledHtml = nodes['#standby-scheduled'].innerHTML;
-  assert.match(scheduledHtml, /15h–18h<\/span>[\s\S]*<b>Bia<\/b>[\s\S]*Em preparo/);
-  assert.doesNotMatch(scheduledHtml, /Futuro|Pendente|Entregue/, 'só os aprovados de hoje, ainda não entregues');
+  assert.match(scheduledHtml, /<span class="standby__day">Hoje<\/span>15h–18h<\/span>[\s\S]*<b>Bia<\/b>[\s\S]*Em preparo/);
+  // Os agendados dos próximos dias também aparecem (18/12), com o dia da agenda.
+  assert.match(scheduledHtml, /<span class="standby__day">qui 01\/01<\/span>9h–12h<\/span>[\s\S]*<b>Futuro<\/b>/);
+  assert.doesNotMatch(scheduledHtml, /Pendente|Entregue/, 'só os aprovados, ainda não entregues');
+  const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  assert.equal(context.standbyDayLabel({ scheduledDate: tomorrow, scheduledLabel: 'sáb 19/12 · 9h–12h' }), 'Amanhã');
   assert.equal(nodes['#standby-board'].hidden, false);
   assert.equal(nodes['#standby'].classList.contains('standby--board'), true);
 
@@ -5291,4 +5295,137 @@ test('I24: números e gráficos da aba Vendas, com escape, vazio amigável e uma
   assert.match(year, /Ticket médio por mês/);
   assert.match(year, /data-ticket-period="day" aria-pressed="false" disabled/);
   vm.runInContext("adminState.salesTicketPeriod = ''", context);
+});
+
+test('confirmAction: a janela do painel abre a aba do WhatsApp dentro do clique em Confirmar', async () => {
+  const handlers = {};
+  const button = (kind) => ({
+    textContent: '', className: '',
+    addEventListener: (name, fn) => { handlers[kind] = fn; },
+    removeEventListener: () => { delete handlers[kind]; },
+    focus() {},
+  });
+  const ok = button('ok');
+  const cancel = button('cancel');
+  const title = { textContent: '' };
+  const text = { textContent: '' };
+  let onClose;
+  const dialog = {
+    open: false,
+    querySelector: (selector) => (selector.includes('"ok"') ? ok : cancel),
+    showModal() { this.open = true; },
+    close() { this.open = false; onClose(); },
+    addEventListener: (name, fn) => { if (name === 'close') onClose = fn; },
+  };
+  const context = loadAdminScripts({
+    window: { confirm: () => { throw new Error('não deve usar o confirm do navegador'); } },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => ({ '#action-confirm': dialog, '#action-confirm-title': title, '#action-confirm-text': text })[selector] ?? null,
+    },
+  });
+  let openedInClick = false;
+  const pending = context.confirmAction('Aceitar <b>?', { title: 'Aceitar', okLabel: 'Abrir', onConfirm: () => { openedInClick = true; return 'aba'; } });
+  assert.equal(dialog.open, true);
+  assert.equal(text.textContent, 'Aceitar <b>?');
+  assert.equal(ok.textContent, 'Abrir');
+  handlers.ok();
+  assert.equal(openedInClick, true);
+  assert.deepEqual({ ...(await pending) }, { value: 'aba' });
+
+  const back = context.confirmAction('Cancelar?', { danger: true, onConfirm: () => { throw new Error('não abre'); } });
+  assert.match(ok.className, /bg-red-700/);
+  handlers.cancel();
+  assert.equal(await back, null);
+});
+
+test('cor do perfil: Super Admin e Caixa ganham tema e selo próprios no cabeçalho', () => {
+  const badge = { hidden: true, textContent: '' };
+  const root = { dataset: {} };
+  const context = loadAdminScripts({
+    document: {
+      documentElement: root,
+      addEventListener() {},
+      querySelector: (selector) => (selector === '#role-badge' ? badge : null),
+    },
+  });
+  context.applyRoleTheme('admin');
+  assert.equal(root.dataset.role, 'admin');
+  assert.equal(badge.textContent, '👑 Super Admin');
+  assert.equal(badge.hidden, false);
+  context.applyRoleTheme('cashier');
+  assert.equal(root.dataset.role, 'cashier');
+  assert.equal(badge.textContent, '🧾 Caixa');
+  context.applyRoleTheme('');
+  assert.equal(root.dataset.role, undefined);
+  assert.equal(badge.hidden, true);
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  assert.match(css, /html\[data-role="admin"\] \.admin-header\.admin-header/);
+  assert.match(readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8'), /id="role-badge"/);
+});
+
+test('0036: caixinhas do Caixa abrem abas, botões de produto e o cartão da loja mostra todas', () => {
+  const context = loadAdminScripts({ document: {
+    addEventListener() {},
+    querySelector: () => null,
+    createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+  } });
+  const asCashier = (permissions) => vm.runInContext(`adminState.session = ${JSON.stringify({ role: 'cashier', unitId: 'loja-a', permissions })}`, context);
+  asCashier({});
+  assert.equal(context.canShowAdminTab('cardapio'), false);
+  assert.equal(context.canShowAdminTab('vendas'), false);
+  assert.equal(context.productActionsHtml({ id: 'p1', lojas: ['loja-a'] }), '');
+  asCashier({ canEditProducts: true, canDeleteProducts: true, canViewSales: true });
+  assert.equal(context.canShowAdminTab('cardapio'), true);
+  assert.equal(context.canShowAdminTab('vendas'), true);
+  assert.equal(context.canShowAdminTab('lojas'), false);
+  assert.equal(context.canShowAdminTab('cupons'), false);
+  assert.equal(context.cashierStockOnly(), false);
+  const own = context.productActionsHtml({ id: 'p1', lojas: ['loja-a'] });
+  assert.match(own, /data-edit-product="p1"/);
+  assert.match(own, /data-delete-product="p1"/);
+  const shared = context.productActionsHtml({ id: 'p2' });
+  assert.match(shared, /data-edit-product="p2"/);
+  assert.doesNotMatch(shared, /data-delete-product/, 'produto de todas as lojas só o Super Admin apaga');
+  asCashier({ canEditStock: true });
+  assert.equal(context.cashierStockOnly(), true);
+  vm.runInContext("adminState.session = { role: 'admin' }", context);
+  assert.match(context.productActionsHtml({ id: 'p3' }), /data-delete-product="p3"/);
+  const html = context.cashierSettingsFields({ canViewSales: true });
+  for (const name of ['canEditStock', 'canCloseToday', 'canEditProducts', 'canDeleteProducts', 'canEditCategories', 'canViewSales']) {
+    assert.match(html, new RegExp(`name="${name}"`));
+  }
+  assert.match(html, /name="canViewSales" type="checkbox" class="mt-1" checked/);
+});
+
+test('WhatsApp do cliente: avisa DDD inexistente, fixo e falta do 9; "Conferir no WhatsApp" só no Lançar pedido', () => {
+  const el = (extra = {}) => ({ hidden: true, textContent: '', href: '#', value: '', ...extra });
+  const elements = {
+    'customer-phone-check': el(), 'customer-phone-issue': el(), 'customer-phone-whatsapp': el(), 'customer-phone': el(),
+  };
+  const context = loadScript('../public/script/cardapio.js', {
+    URLSearchParams,
+    window: { location: { search: '' } },
+    document: { addEventListener() {}, querySelector: (selector) => elements[selector.slice(1)] },
+  });
+  assert.equal(context.phoneWhatsappIssue('(41) 99999-1234'), '');
+  assert.equal(context.phoneWhatsappIssue('5541999991234'), '');
+  assert.equal(context.phoneWhatsappIssue('(41) 9999'), '', 'incompleto ainda não avisa');
+  assert.match(context.phoneWhatsappIssue('(20) 99999-1234'), /DDD 20 não existe/);
+  assert.match(context.phoneWhatsappIssue('(41) 3333-1234'), /fixo/);
+  assert.match(context.phoneWhatsappIssue('(41) 8888-1234'), /Falta o 9/);
+  assert.match(context.phoneWhatsappIssue('(41) 89999-1234'), /começa com 9/);
+
+  elements['customer-phone'].value = '(41) 3333-1234';
+  context.renderPhoneCheck();
+  assert.equal(elements['customer-phone-check'].hidden, false);
+  assert.match(elements['customer-phone-issue'].textContent, /fixo/);
+  assert.equal(elements['customer-phone-whatsapp'].hidden, true, 'o cliente não vê o botão de conferir');
+
+  vm.runInContext('adminLaunch.active = true', context);
+  elements['customer-phone'].value = '(41) 99999-1234';
+  context.renderPhoneCheck();
+  assert.equal(elements['customer-phone-issue'].hidden, true);
+  assert.equal(elements['customer-phone-whatsapp'].hidden, false);
+  assert.equal(elements['customer-phone-whatsapp'].href, 'https://api.whatsapp.com/send?phone=5541999991234');
 });

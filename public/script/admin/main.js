@@ -309,7 +309,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       event.target.value = '';
       adminState.productQuery = '';
       renderProductList();
-    } else if (event.key === 'Enter' && !isCashier()) {
+    } else if (event.key === 'Enter' && canDo('canEditProducts')) {
       // Enter com um único resultado abre a edição direto.
       event.preventDefault();
       const matches = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);

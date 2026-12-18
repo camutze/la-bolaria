@@ -10,14 +10,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../css/style.css?v=43" />
+  <link rel="stylesheet" href="../css/style.css?v=44" />
   <link rel="stylesheet" href="../css/tailwind.css?v=9" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
-  <header class="border-b border-bolaria-sage/20 bg-white">
+  <header class="admin-header border-b border-bolaria-sage/20 bg-white">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 md:px-8">
-      <a href="admin.html" class="font-serif text-xl font-semibold text-bolaria-forest">La Bolaria · Administração</a>
+      <div class="flex flex-wrap items-center gap-3">
+        <a href="admin.html" class="admin-header__title font-serif text-xl font-semibold text-bolaria-forest">La Bolaria · Administração</a>
+        <span id="role-badge" class="role-badge" hidden></span>
+      </div>
       <div class="flex items-center gap-2">
         <a id="help-link" href="/ajuda" target="_blank" rel="noopener" class="whitespace-nowrap rounded-full border border-bolaria-sage px-3 py-2 text-sm font-semibold hover:bg-bolaria-sageLight sm:px-4" title="Tutorial e perguntas frequentes">❓ Ajuda</a>
         <button id="switch-profile" type="button" class="hidden whitespace-nowrap rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Trocar perfil</button>
@@ -349,7 +352,7 @@
           <label data-sales-field="periodo" class="block text-xs font-semibold">Até
             <input name="to" type="date" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
           </label>
-          <label class="block text-xs font-semibold">Loja
+          <label data-super-admin class="block text-xs font-semibold">Loja
             <select name="unit" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal">
               <option value="">Todas as lojas</option>
             </select>
@@ -376,10 +379,10 @@
         </details>
         <div class="mt-4 flex flex-wrap gap-2">
           <button id="sales-download" type="button" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">📊 Baixar planilha</button>
-          <button id="sales-reset" type="button" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Zerar contagem</button>
+          <button id="sales-reset" type="button" data-super-admin class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Zerar contagem</button>
         </div>
         <!-- Google Planilhas (sales.js, cloudflare/google-sheets.mjs): o que está na tela, com gráficos. -->
-        <div id="sales-sheets" class="mt-4 rounded-2xl border border-bolaria-sage/30 bg-bolaria-cream p-4">
+        <div id="sales-sheets" data-super-admin class="mt-4 rounded-2xl border border-bolaria-sage/30 bg-bolaria-cream p-4">
           <p class="text-sm font-semibold">📗 Google Planilhas, com gráficos</p>
           <p id="sales-sheets-status" class="mt-1 text-xs text-bolaria-forest/70" aria-live="polite"></p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -506,7 +509,7 @@
           <div class="flex items-center justify-between gap-3">
             <h2 class="font-serif text-2xl font-semibold">Produtos</h2>
             <!-- No celular o formulário fica abaixo da lista: atalho até ele (no computador, ele está ao lado). -->
-            <button id="go-product-form" type="button" data-super-admin class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight lg:hidden">↓ Ir para o formulário</button>
+            <button id="go-product-form" type="button" data-super-admin="canEditProducts" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight lg:hidden">↓ Ir para o formulário</button>
           </div>
           <div class="mt-4 flex flex-col gap-2 sm:flex-row" role="search">
             <label for="product-search" class="sr-only">Pesquisar produtos</label>
@@ -529,8 +532,9 @@
           <div id="product-list" class="mt-2 divide-y divide-bolaria-sage/15"></div>
         </section>
 
-        <div data-super-admin class="space-y-6">
-          <section class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
+        <!-- data-super-admin="caixinhas": também aparece para o Caixa com uma delas (core.js: setAuthenticated). -->
+        <div id="catalog-side" data-super-admin="canEditProducts canEditCategories" class="space-y-6">
+          <section data-super-admin="canEditProducts" class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
             <h2 id="product-form-title" class="font-serif text-2xl font-semibold">Novo produto</h2>
             <form id="product-form" class="mt-4 space-y-3">
               <label class="block text-sm font-semibold">Nome
@@ -540,7 +544,7 @@
                 <select name="categoria" required class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 font-normal"></select>
               </label>
               <!-- Cardápio por loja: em quais lojas o produto aparece (catalog.js: readProductUnits). -->
-              <fieldset id="product-units" class="rounded-xl border border-bolaria-sage/30 p-3">
+              <fieldset id="product-units" data-super-admin class="rounded-xl border border-bolaria-sage/30 p-3">
                 <legend class="px-1 text-sm font-semibold">Aparece em</legend>
                 <label class="flex items-center gap-2 text-sm"><input type="radio" name="lojasModo" value="todas" checked class="h-4 w-4 accent-bolaria-olive" /> Todas as lojas <span class="text-xs text-bolaria-forest/60">(lojas novas também)</span></label>
                 <label class="mt-1 flex items-center gap-2 text-sm"><input type="radio" name="lojasModo" value="algumas" class="h-4 w-4 accent-bolaria-olive" /> Só nestas lojas:</label>
@@ -593,7 +597,7 @@
             </form>
           </section>
 
-          <section class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
+          <section data-super-admin="canEditCategories" class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
             <h2 class="font-serif text-2xl font-semibold">Categorias</h2>
             <form id="category-form" class="mt-4 space-y-3">
               <label class="block text-sm font-semibold">Nome
@@ -642,7 +646,7 @@
           <ul id="standby-pending" class="standby__list"></ul>
         </section>
         <section class="standby__col">
-          <h3 class="standby__col-title">📅 Agendados para hoje <span data-standby-count="scheduled" class="standby__count">0</span></h3>
+          <h3 class="standby__col-title">📅 Agendados: hoje e próximos dias <span data-standby-count="scheduled" class="standby__count">0</span></h3>
           <ul id="standby-scheduled" class="standby__list"></ul>
         </section>
       </div>
@@ -684,6 +688,17 @@
     </form>
   </dialog>
 
+  <!-- Confirmação dos pedidos (orders.js: confirmAction). O clique em Confirmar abre a aba do WhatsApp na
+       hora; com o confirm() do navegador a aba era bloqueada se a pessoa demorasse para responder. -->
+  <dialog id="action-confirm" aria-labelledby="action-confirm-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
+    <h2 id="action-confirm-title" class="font-serif text-xl font-semibold">Confirmar</h2>
+    <p id="action-confirm-text" class="mt-2 whitespace-pre-line text-sm"></p>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      <button type="button" data-action-confirm="cancel" class="rounded-full px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Voltar</button>
+      <button type="button" data-action-confirm="ok" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Confirmar</button>
+    </div>
+  </dialog>
+
   <dialog id="icon-picker" aria-labelledby="icon-picker-title" class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
     <div class="flex items-center justify-between gap-2">
       <h2 id="icon-picker-title" class="font-serif text-xl font-semibold">Escolher ícone</h2>
@@ -699,22 +714,22 @@
   <script src="/script/icons.js?v=2"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/vendor/qrcode-generator-2.0.4.js?v=1"></script>
-  <script src="../script/admin/core.js?v=32"></script>
-  <script src="../script/admin/profiles.js?v=4"></script>
+  <script src="../script/admin/core.js?v=33"></script>
+  <script src="../script/admin/profiles.js?v=5"></script>
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
-  <script src="../script/admin/catalog.js?v=17"></script>
-  <script src="../script/admin/units.js?v=21"></script>
-  <script src="../script/admin/orders.js?v=25"></script>
+  <script src="../script/admin/catalog.js?v=18"></script>
+  <script src="../script/admin/units.js?v=22"></script>
+  <script src="../script/admin/orders.js?v=26"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=3"></script>
   <script src="../script/admin/sales-charts.js?v=3"></script>
-  <script src="../script/admin/sales.js?v=4"></script>
+  <script src="../script/admin/sales.js?v=5"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=35"></script>
+  <script src="../script/admin/main.js?v=36"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
   <script type="module" src="../script/xlsx.mjs?v=1"></script>
 </body>

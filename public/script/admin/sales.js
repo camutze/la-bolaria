@@ -136,7 +136,7 @@ async function loadSalesReport() {
   const report = await adminRequest(`/api/admin/reports/sales?${params}`);
   adminState.salesReport = { ...report, label: period.label };
   renderSalesReport();
-  if (!adminState.salesSheets) loadSalesSheets().catch(() => {}); // só para mostrar o que a planilha tem
+  if (!adminState.salesSheets && !isCashier()) loadSalesSheets().catch(() => {}); // só para mostrar o que a planilha tem
 }
 
 function downloadSalesSheet() {

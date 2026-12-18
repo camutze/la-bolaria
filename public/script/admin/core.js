@@ -175,9 +175,21 @@ function isCashier() {
   return adminState.session?.role === 'cashier';
 }
 
+/** Super Admin pode tudo; o Caixa só o que a caixinha da loja liberou (Lojas → Acesso do caixa). */
+function canDo(permission) {
+  return !isCashier() || adminState.session?.permissions?.[permission] === true;
+}
+
+/** Caixa que só mexe no estoque vê a aba como "Estoque"; com produtos ou categorias, como "Cardápio". */
+function cashierStockOnly() {
+  return isCashier() && !canDo('canEditProducts') && !canDo('canDeleteProducts') && !canDo('canEditCategories');
+}
+
 function canShowAdminTab(tab) {
-  return Object.hasOwn(ADMIN_TABS, tab) && (!isCashier() || tab === 'pedidos'
-    || (tab === 'cardapio' && adminState.session.permissions?.canEditStock === true));
+  if (!Object.hasOwn(ADMIN_TABS, tab)) return false;
+  if (!isCashier() || tab === 'pedidos') return true;
+  if (tab === 'cardapio') return ['canEditStock', 'canEditProducts', 'canDeleteProducts', 'canEditCategories'].some(canDo);
+  return tab === 'vendas' && canDo('canViewSales');
 }
 
 function adminTabFromHash(hash) {
@@ -198,14 +210,14 @@ function showAdminTab(tab) {
     link.className = `rounded-full px-1.5 py-2.5 text-center text-xs font-semibold transition sm:px-3 sm:text-sm ${selected
       ? 'bg-bolaria-olive text-white shadow-sm'
       : 'bg-white text-bolaria-oliveDark ring-1 ring-bolaria-sage/40 hover:bg-bolaria-sageLight'}`;
-    if (link.dataset.adminTabLink === 'cardapio') link.textContent = isCashier() ? 'Estoque' : 'Cardápio';
+    if (link.dataset.adminTabLink === 'cardapio') link.textContent = cashierStockOnly() ? 'Estoque' : 'Cardápio';
   }
   const tabs = document.querySelector?.('#admin-tab-links');
-  tabs?.classList.toggle('grid-cols-5', !isCashier());
-  tabs?.classList.toggle('grid-cols-2', isCashier() && canShowAdminTab('cardapio'));
-  tabs?.classList.toggle('grid-cols-1', isCashier() && !canShowAdminTab('cardapio'));
+  const visible = Object.keys(ADMIN_TABS).filter(canShowAdminTab).length;
+  ['grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5']
+    .forEach((name, index) => tabs?.classList.toggle(name, index + 1 === visible));
   const title = document.querySelector?.('#admin-tab-title');
-  if (title) title.textContent = isCashier() && current === 'cardapio' ? 'Estoque' : ADMIN_TABS[current];
+  if (title) title.textContent = cashierStockOnly() && current === 'cardapio' ? 'Estoque' : ADMIN_TABS[current];
   return current;
 }
 
@@ -215,16 +227,37 @@ function setAuthenticated(authenticated) {
   admin$('#logout').classList.toggle('hidden', !authenticated);
   admin$('#switch-profile')?.classList.toggle('hidden', !authenticated);
   for (const control of document.querySelectorAll?.('[data-super-admin]') ?? []) {
-    control.hidden = isCashier();
+    // data-super-admin="canEditProducts": também aparece para o Caixa com essa caixinha.
+    const permissions = String(control.dataset.superAdmin || '').split(/\s+/).filter(Boolean);
+    control.hidden = isCashier() && !permissions.some(canDo);
   }
-  admin$('#admin-catalog-grid')?.classList.toggle('lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,.7fr)]', !isCashier());
+  admin$('#admin-catalog-grid')?.classList.toggle('lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,.7fr)]',
+    !isCashier() || ['canEditProducts', 'canEditCategories'].some(canDo));
+  applyRoleTheme(authenticated ? adminState.session?.role : '');
   if (!authenticated) hideStandby();
   else markActivity();
 }
 
+/**
+ * Cor do perfil: Super Admin tem cabeçalho escuro com faixa dourada e selo "👑 Super Admin"; o Caixa
+ * fica com o cabeçalho claro e selo verde "🧾 Caixa". Assim ninguém mexe no cardápio ou nas lojas
+ * achando que está no Caixa (css/style.css: html[data-role]).
+ */
+function applyRoleTheme(role) {
+  const theme = role === 'admin' || role === 'cashier' ? role : '';
+  if (document.documentElement) {
+    if (theme) document.documentElement.dataset.role = theme;
+    else delete document.documentElement.dataset.role;
+  }
+  const badge = admin$('#role-badge');
+  if (!badge) return;
+  badge.hidden = !theme;
+  badge.textContent = theme === 'admin' ? '👑 Super Admin' : theme === 'cashier' ? '🧾 Caixa' : '';
+}
+
 // Tela de descanso (#standby): só com sessão. Aparece ao abrir o painel e depois de 5 min sem uso;
 // some com qualquer movimento. O clique que a dispensa não chega ao que estava embaixo. Mostra em
-// letra grande os pendentes e os agendados de hoje (orders.js: refreshStandbyBoard, I22).
+// letra grande os pendentes e os agendados de hoje e dos próximos dias (orders.js: refreshStandbyBoard, I22).
 const STANDBY_IDLE_MS = 5 * 60 * 1000;
 const STANDBY_CHECK_MS = 30 * 1000;
 // Sem isso, o mousemove que o navegador dispara quando a tela aparece sob o cursor a fecharia na hora.

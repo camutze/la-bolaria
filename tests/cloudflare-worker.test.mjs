@@ -1178,7 +1178,7 @@ test('I19: Cashier login is scoped, rate-limited, permanent until logout or revo
   assert.equal((await request(settings, admin.token, { password: 'senha Caixa 1' }, 'PUT')).status, 200);
   const enable = await request(settings, admin.token, { enabled: true, canEditStock: true }, 'PUT');
   assert.equal(enable.status, 200);
-  assert.deepEqual(await enable.json(), { enabled: true, canEditStock: true, canCloseToday: false });
+  assert.deepEqual(await enable.json(), { enabled: true, canEditStock: true, canCloseToday: false, canEditProducts: false, canDeleteProducts: false, canEditCategories: false, canViewSales: false });
   const profiles = await (await loginWithCredential(env)).json();
   assert.ok(profiles.units.some((unit) => unit.id === 'auth-test' && unit.cashierEnabled));
   const loginCashier = (password) => request('/api/auth/cashier/login', profiles.token, { unitId: 'auth-test', password });
@@ -1195,7 +1195,7 @@ test('I19: Cashier login is scoped, rate-limited, permanent until logout or revo
   assert.equal((await request(settings, cashier.token)).status, 403);
   assert.equal((await request(settings, admin.token, { canEditStock: false }, 'PUT')).status, 200);
   const session = (token) => request('/api/admin/session', token);
-  assert.deepEqual((await (await session(cashier.token)).json()).permissions, { canEditStock: false, canCloseToday: false });
+  assert.deepEqual((await (await session(cashier.token)).json()).permissions, { canEditStock: false, canCloseToday: false, canEditProducts: false, canDeleteProducts: false, canEditCategories: false, canViewSales: false });
   const second = await (await enter('senha Caixa 1')).json();
   assert.equal((await request('/api/admin/logout', second.token, {})).status, 200);
   assert.equal((await session(second.token)).status, 401);
@@ -1208,6 +1208,63 @@ test('I19: Cashier login is scoped, rate-limited, permanent until logout or revo
   assert.equal((await session(rotated.token)).status, 200, 'continua válido mesmo após um ano sem usar');
   database.exec('DELETE FROM admin_totp WHERE id = 1');
   assert.equal((await session(rotated.token)).status, 401, 'o painel exige configuração ativa do Authenticator');
+});
+
+test('0036: caixinhas do Caixa liberam produtos, apagar, categorias e Vendas só da loja dele', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { database, env, request } = await profileTestEnv(t);
+  database.exec(`INSERT INTO units (id, name, slug) VALUES ('loja-a', 'Loja A', 'loja-a'), ('loja-b', 'Loja B', 'loja-b');
+    INSERT INTO categories (id, name, position) VALUES ('bolos', 'Bolos', 0);
+    INSERT INTO products (id, category_id, name, description, tags, price_cents, available, position, all_units)
+      VALUES ('11111111-1111-4111-8111-111111111111', 'bolos', 'Bolo de todas', '', '[]', 5000, 1, 0, 1),
+             ('22222222-2222-4222-8222-222222222222', 'bolos', 'Bolo da B', '', '[]', 5000, 1, 1, 0),
+             ('33333333-3333-4333-8333-333333333333', 'bolos', 'Bolo da A', '', '[]', 5000, 1, 2, 0);
+    INSERT INTO product_units (product_id, unit_id) VALUES ('22222222-2222-4222-8222-222222222222', 'loja-b'),
+      ('33333333-3333-4333-8333-333333333333', 'loja-a');`);
+  const setup = await (await loginWithCredential(env)).json();
+  const admin = await (await request('/api/auth/totp/confirm', setup.token, { code: authenticatorCode(setup.secret) })).json();
+  const settings = '/api/admin/units/loja-a/cashier';
+  assert.equal((await request(settings, admin.token, { password: 'senha Caixa 1', enabled: true }, 'PUT')).status, 200);
+  assert.equal((await request(settings, admin.token, { canEditProducts: 'sim' }, 'PUT')).status, 400);
+  const profiles = await (await loginWithCredential(env)).json();
+  const cashier = await (await request('/api/auth/cashier/login', profiles.token, { unitId: 'loja-a', password: 'senha Caixa 1' })).json();
+  const product = { categoria: 'bolos', nome: 'Bolo novo', descricao: '', tags: '', preco: 40, lojas: null };
+
+  // Sem as caixinhas, tudo continua fechado.
+  assert.equal((await request('/api/admin/products', cashier.token, product)).status, 403);
+  assert.equal((await request('/api/admin/products/33333333-3333-4333-8333-333333333333', cashier.token, null, 'DELETE')).status, 403);
+  assert.equal((await request('/api/admin/categories', cashier.token, { nome: 'Tortas' })).status, 403);
+  assert.equal((await request('/api/admin/reports/sales', cashier.token)).status, 403);
+
+  const enable = await request(settings, admin.token, { canEditProducts: true, canDeleteProducts: true, canEditCategories: true, canViewSales: true }, 'PUT');
+  assert.deepEqual(await enable.json(), {
+    enabled: true, canEditStock: false, canCloseToday: false,
+    canEditProducts: true, canDeleteProducts: true, canEditCategories: true, canViewSales: true,
+  });
+  // Produto novo do Caixa nasce só na loja dele, mesmo pedindo "todas".
+  const created = await request('/api/admin/products', cashier.token, product);
+  assert.equal(created.status, 201, await created.clone().text());
+  const { id } = await created.json();
+  assert.equal(database.prepare('SELECT all_units FROM products WHERE id = ?').get(id).all_units, 0);
+  assert.deepEqual(database.prepare('SELECT unit_id FROM product_units WHERE product_id = ?').all(id).map((row) => row.unit_id), ['loja-a']);
+  // Editar não muda as lojas; produto de outra loja fica de fora.
+  const edit = await request('/api/admin/products/11111111-1111-4111-8111-111111111111', cashier.token, { ...product, nome: 'Bolo editado', lojas: ['loja-a'] }, 'PUT');
+  assert.equal(edit.status, 200, await edit.clone().text());
+  assert.equal(database.prepare("SELECT all_units FROM products WHERE id = '11111111-1111-4111-8111-111111111111'").get().all_units, 1);
+  assert.equal((await request('/api/admin/products/22222222-2222-4222-8222-222222222222', cashier.token, product, 'PUT')).status, 403);
+  // Apagar: só o que é exclusivo da loja dele.
+  assert.equal((await request('/api/admin/products/11111111-1111-4111-8111-111111111111', cashier.token, null, 'DELETE')).status, 409);
+  assert.equal((await request('/api/admin/products/22222222-2222-4222-8222-222222222222', cashier.token, null, 'DELETE')).status, 403);
+  assert.equal((await request('/api/admin/products/33333333-3333-4333-8333-333333333333', cashier.token, null, 'DELETE')).status, 200);
+  assert.equal((await request('/api/admin/categories', cashier.token, { nome: 'Tortas' })).status, 201);
+  // Vendas: sempre filtradas na loja do Caixa, e sem zerar a contagem.
+  const sales = await request('/api/admin/reports/sales?from=2026-12-01&to=2026-12-18&unit=loja-b', cashier.token);
+  assert.equal(sales.status, 200);
+  assert.equal((await sales.json()).unitId, 'loja-a');
+  assert.equal((await request('/api/admin/reports/sales/reset', cashier.token, {})).status, 403);
+  // Outras rotas de Super Admin continuam fechadas.
+  assert.equal((await request('/api/admin/units', cashier.token)).status, 403);
+  assert.equal((await request('/api/admin/coupons', cashier.token)).status, 403);
 });
 
 test('Google sign-in config is public while login is disabled until configured', async () => {

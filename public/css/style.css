@@ -654,6 +654,7 @@ body {
   font-variant-numeric: tabular-nums;
   color: #688048;
 }
+.standby__day { display: block; font-size: 0.7em; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #a0521c; }
 .standby__who { display: flex; flex-wrap: wrap; gap: 0.15rem 0.6rem; align-items: baseline; min-width: 0; }
 .standby__items { flex-basis: 100%; font-size: 0.8em; color: rgba(47, 62, 30, 0.85); }
 .standby__unit { font-size: 0.7em; font-weight: 600; color: rgba(47, 62, 30, 0.65); }
@@ -1712,4 +1713,69 @@ fieldset:disabled .google-day span { cursor: not-allowed; opacity: 0.5; }
    botões crescem juntos e o estilo fica igual. Só o painel (<html class="admin-root">). */
 @media (min-width: 1024px) {
   html.admin-root { font-size: 112.5%; }
+}
+
+/* Cor do perfil no painel (core.js: applyRoleTheme). Super Admin: cabeçalho verde-escuro com faixa
+   dourada e selo dourado; Caixa: cabeçalho claro com selo verde. Duas classes/atributo para vencer o
+   Tailwind (bg-white, text-bolaria-forest). */
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+html[data-role="cashier"] .role-badge {
+  background: #e6ede2;
+  color: #3b4b26;
+  box-shadow: inset 0 0 0 1px #96b08a;
+}
+html[data-role="admin"] .role-badge {
+  background: #e3b45a;
+  color: #2b2410;
+}
+html[data-role="admin"] .admin-header.admin-header {
+  background: #3b4b26;
+  border-bottom: 4px solid #e3b45a;
+  color: #fafbf8;
+}
+html[data-role="admin"] .admin-header .admin-header__title {
+  color: #fafbf8;
+}
+html[data-role="admin"] .admin-header a.rounded-full,
+html[data-role="admin"] .admin-header button.rounded-full {
+  border-color: rgba(250, 251, 248, 0.55);
+  color: #fafbf8;
+}
+html[data-role="admin"] .admin-header a.rounded-full:hover,
+html[data-role="admin"] .admin-header button.rounded-full:hover {
+  background: rgba(250, 251, 248, 0.14);
+}
+
+/* Conferência do WhatsApp do cliente no cardápio (cardapio.js: renderPhoneCheck). */
+.phone-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: -0.25rem;
+  font-size: 0.75rem;
+}
+.phone-check__issue {
+  color: #916e2a;
+  font-weight: 600;
+}
+.phone-check__link {
+  border-radius: 9999px;
+  background: #e6ede2;
+  padding: 0.3rem 0.75rem;
+  color: #3b4b26;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #96b08a;
+}
+.phone-check__link:hover {
+  background: #d8e3d2;
 }

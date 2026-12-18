@@ -183,6 +183,9 @@ export function scenes({ base, token, info }) {
           card.querySelector('[data-order-action="approve"]:not([data-notify])').click();
           return true;
         })()`);
+        // A confirmação é a janela do painel (#action-confirm), não o confirm() do navegador.
+        await page.waitFor('#action-confirm[open]');
+        await page.evaluate(`document.querySelector('[data-action-confirm="ok"]').click(); true`);
         await page.waitFor(`[data-order-details="${orders.pendingDelivery.id}"]`);
         await page.evaluate(`(() => {
           const details = document.querySelector('[data-order-details="${orders.pendingDelivery.id}"]');

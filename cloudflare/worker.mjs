@@ -69,6 +69,19 @@ async function handleCashier(request, env, url, origin, secret, ctx, session, pe
   if (permissions.canCloseToday && method === 'POST' && pathname === `/api/admin/units/${unitId}/closed-today`) {
     return handleUnitsAdmin(request, env, url, origin);
   }
+  // Caixinhas de 0036: catálogo (com a loja do Caixa como limite em catalog.mjs) e Vendas só da loja dele.
+  const productPath = /^\/api\/admin\/products(\/[a-f0-9-]+(\/stock-flags)?)?$/i.exec(pathname);
+  const allowedCatalog = (permissions.canEditProducts && ((productPath && ['POST', 'PUT', 'PATCH'].includes(method))
+      || (pathname === '/api/admin/upload' && method === 'POST')))
+    || (permissions.canDeleteProducts && productPath?.[1] && !productPath[2] && method === 'DELETE')
+    || (permissions.canEditCategories && /^\/api\/admin\/categories(\/[a-z0-9-]+)?$/i.test(pathname)
+      && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method));
+  if (allowedCatalog) return handleCatalogAdmin(request, env, url, origin, { cashierUnitId: unitId });
+  if (permissions.canViewSales && pathname === '/api/admin/reports/sales' && method === 'GET') {
+    const scoped = new URL(url);
+    scoped.searchParams.set('unit', unitId);
+    return handleSalesAdmin(request, env, scoped, origin);
+  }
   return cashierDenied(origin);
 }
 

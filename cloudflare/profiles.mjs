@@ -12,10 +12,18 @@ const ID = /^[a-z0-9-]{1,100}$/i;
 
 const readTotp = (env) => env.DB.prepare('SELECT * FROM admin_totp WHERE id = 1').first();
 const readCashier = (env, unitId) => env.DB.prepare('SELECT * FROM unit_cashiers WHERE unit_id = ?').bind(unitId).first();
-const permissionsFor = (cashier) => ({
-  canEditStock: cashier?.can_edit_stock === 1,
-  canCloseToday: cashier?.can_close_today === 1,
-});
+// Caixinhas do Caixa: nome no painel/JSON → coluna em unit_cashiers (0032 e 0036).
+export const CASHIER_PERMISSIONS = {
+  canEditStock: 'can_edit_stock',
+  canCloseToday: 'can_close_today',
+  canEditProducts: 'can_edit_products',
+  canDeleteProducts: 'can_delete_products',
+  canEditCategories: 'can_edit_categories',
+  canViewSales: 'can_view_sales',
+};
+const permissionsFor = (cashier) => Object.fromEntries(
+  Object.entries(CASHIER_PERMISSIONS).map(([name, column]) => [name, cashier?.[column] === 1]),
+);
 const fail = (message, status, origin) => responseJson({ error: message }, status, origin, NO_STORE);
 
 export async function readAdminAccess(env, session) {
@@ -25,7 +33,7 @@ export async function readAdminAccess(env, session) {
 
 export async function readCashierAccess(env, session) {
   const cashier = await env.DB.prepare(
-    `SELECT session_version, enabled, can_edit_stock, can_close_today FROM unit_cashiers
+    `SELECT session_version, enabled, ${Object.values(CASHIER_PERMISSIONS).join(', ')} FROM unit_cashiers
      WHERE unit_id = ? AND EXISTS (SELECT 1 FROM admin_totp WHERE id = 1)`,
   ).bind(session.unitId).first();
   return cashier?.enabled === 1 && cashier.session_version === session.sessionVersion ? permissionsFor(cashier) : null;
@@ -164,8 +172,9 @@ export async function handleProfileAuth(request, env, url, origin) {
 async function configureCashier(request, env, origin, unitId, secret, current) {
   const body = await smallBody(request);
   if (!body) return fail('Preencha os dados do caixa.', 400, origin);
-  const { password, enabled, canEditStock, canCloseToday } = body;
-  if ([enabled, canEditStock, canCloseToday].some((flag) => flag !== undefined && typeof flag !== 'boolean')) {
+  const { password, enabled } = body;
+  const names = Object.keys(CASHIER_PERMISSIONS);
+  if ([enabled, ...names.map((name) => body[name])].some((flag) => flag !== undefined && typeof flag !== 'boolean')) {
     return fail('Permissões do caixa inválidas.', 400, origin);
   }
   if (password !== undefined && (typeof password !== 'string' || password.trim().length < 8 || password.length > 128)) {
@@ -177,22 +186,22 @@ async function configureCashier(request, env, origin, unitId, secret, current) {
   const version = randomSessionVersion();
   // Permissões são lidas da linha a cada requisição, sem precisar revogar para mudar uma caixa.
   // Senha ou ativação sempre trocam a versão; não reutilize versão ao recriar loja de um backup.
+  const columns = Object.values(CASHIER_PERMISSIONS);
   await env.DB.prepare(
     `INSERT INTO unit_cashiers
-       (unit_id, password_hash, password_salt, enabled, can_edit_stock, can_close_today, session_version, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       (unit_id, password_hash, password_salt, enabled, ${columns.join(', ')}, session_version, updated_at)
+     VALUES (?, ?, ?, ?, ${columns.map(() => '?').join(', ')}, ?, ?)
      ON CONFLICT(unit_id) DO UPDATE SET
        password_hash = COALESCE(excluded.password_hash, unit_cashiers.password_hash),
        password_salt = COALESCE(excluded.password_salt, unit_cashiers.password_salt),
        enabled = COALESCE(?, unit_cashiers.enabled),
-       can_edit_stock = COALESCE(?, unit_cashiers.can_edit_stock),
-       can_close_today = COALESCE(?, unit_cashiers.can_close_today),
+       ${columns.map((column) => `${column} = COALESCE(?, unit_cashiers.${column}),`).join('\n       ')}
        session_version = CASE WHEN excluded.password_hash IS NOT NULL OR ? <> unit_cashiers.enabled
          THEN excluded.session_version ELSE unit_cashiers.session_version END,
        updated_at = excluded.updated_at`,
   ).bind(unitId, credential.hash ?? null, credential.salt ?? null, Number(Boolean(enabled && credential.hash)),
-    Number(canEditStock ?? false), Number(canCloseToday ?? false), version, Date.now(),
-    flag(enabled), flag(canEditStock), flag(canCloseToday), flag(enabled)).run();
+    ...names.map((name) => Number(body[name] ?? false)), version, Date.now(),
+    flag(enabled), ...names.map((name) => flag(body[name])), flag(enabled)).run();
   return null;
 }
 

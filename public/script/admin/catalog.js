@@ -173,6 +173,7 @@ function stockLineHtml(product, { size, label }, unitId) {
   if (madeToOrder) field = '<span class="stock-line__hint">sob encomenda</span>';
   else if (untracked) field = '<span class="stock-line__hint">sem limite</span>';
   else if (!unitId) field = '<span class="stock-line__hint">escolha a loja</span>';
+  else if (!canDo('canEditStock')) field = quantity === 0 && !off ? '<span class="stock-out">Esgotado</span>' : '';
   else {
     // Pílula − número + (I27): sempre na direita da linha, alinhada entre as linhas; "Esgotado" à esquerda dela.
     field = `${quantity === 0 && !off ? '<span class="stock-out">Esgotado</span>' : ''}<span class="stock-stepper"><button type="button" data-stock-step="-1" aria-label="Tirar 1 de ${escapeAdminHtml(name)}" class="stock-step">−</button><input data-stock-input="${escapeAdminHtml(key)}" ${scope} type="number" inputmode="numeric" min="0" max="${STOCK_MAX}" step="1" value="${quantity}" aria-label="Estoque de ${escapeAdminHtml(name)}" class="stock-input" /><button type="button" data-stock-step="1" aria-label="Somar 1 em ${escapeAdminHtml(name)}" class="stock-step stock-step--plus">+</button></span>`;
@@ -180,7 +181,7 @@ function stockLineHtml(product, { size, label }, unitId) {
   return `
     <div class="stock-line${off ? ' stock-line--off' : ''}" data-stock-line="${escapeAdminHtml(key)}">
       ${label ? `<span class="stock-line__name">${escapeAdminHtml(label)}</span>` : ''}
-      ${isCashier() ? (off ? '<span class="stock-off">Fora do cardápio</span>' : '') : `<span class="stock-line__flags">
+      ${!canDo('canEditProducts') ? (off ? '<span class="stock-off">Fora do cardápio</span>' : '') : `<span class="stock-line__flags">
         ${stockFlagBox('untracked', scope, 'Sem controle', { checked: untracked, disabled: madeToOrder })}
         ${stockFlagBox('scheduled', scope, 'Somente agendado', { checked: madeToOrder, disabled: whole && Boolean(size) })}
         ${stockFlagBox('off', scope, 'Desativado', { checked: off })}
@@ -200,7 +201,7 @@ function productStockHtml(product, unitId) {
   const sizes = product.tamanhos || [];
   // Com tamanhos, a linha "Todos os tamanhos" muda as caixas de todos de uma vez.
   const scope = `data-stock-product="${escapeAdminHtml(product.id)}" data-stock-all`;
-  const whole = sizes.length && !isCashier() ? `
+  const whole = sizes.length && canDo('canEditProducts') ? `
     <div class="stock-line stock-line--whole">
       <span class="stock-line__name">Todos os tamanhos</span>
       <span class="stock-line__flags">
@@ -217,6 +218,22 @@ function markMixedStockFlags(root) {
   root?.querySelectorAll?.('[data-stock-flag][data-mixed]').forEach((box) => { box.indeterminate = true; });
 }
 
+/** O Caixa só apaga produto que aparece apenas na loja dele (o Worker confere de novo). */
+function canDeleteProduct(product) {
+  if (!canDo('canDeleteProducts')) return false;
+  return !isCashier() || (Array.isArray(product.lojas) && product.lojas.length === 1 && product.lojas[0] === adminState.session.unitId);
+}
+
+function productActionsHtml(product) {
+  const edit = canDo('canEditProducts');
+  const remove = canDeleteProduct(product);
+  if (!edit && !remove) return '';
+  return `<div class="flex w-full items-center justify-end gap-1 sm:w-auto">
+          ${edit ? `<button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>` : ''}
+          ${remove ? `<button type="button" data-delete-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Excluir</button>` : ''}
+        </div>`;
+}
+
 function renderProductList() {
   const list = admin$('#product-list');
   const count = admin$('#product-search-count');
@@ -231,7 +248,7 @@ function renderProductList() {
   const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter || adminState.productSoldOutOnly);
   if (count) {
     count.textContent = filtering
-      ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 && !isCashier() ? ' · Enter abre a edição' : ''}`
+      ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 && canDo('canEditProducts') ? ' · Enter abre a edição' : ''}`
       : `${adminState.products.length} produtos`;
   }
   const hint = admin$('#product-stock-hint');
@@ -250,10 +267,7 @@ function renderProductList() {
           <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}${productOff(product) ? ' <span class="stock-off">Desativado</span>' : ''}</p>
           <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
         </div>
-        ${isCashier() ? '' : `<div class="flex w-full items-center justify-end gap-1 sm:w-auto">
-          <button type="button" data-edit-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Editar</button>
-          <button type="button" data-delete-product="${escapeAdminHtml(product.id)}" class="rounded-full px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Excluir</button>
-        </div>`}
+        ${productActionsHtml(product)}
       </div>
       ${productStockHtml(product, unitId)}
     </article>
@@ -274,7 +288,7 @@ function parseStockQuantity(text, name) {
  * não trava durante a gravação e um número clicado nesse meio-tempo não é sobrescrito.
  */
 async function saveListStock(input, { stepping = false } = {}) {
-  if (isCashier() && !adminState.session.permissions?.canEditStock) return;
+  if (!canDo('canEditStock')) return;
   const unitId = stockUnitId();
   const product = adminState.products.find((item) => item.id === input.dataset.stockProduct);
   if (!unitId || !product) return;
@@ -340,7 +354,7 @@ function stepListStock(button, onSaved) {
 
 /** Caixas da lista ("Sem controle", "Somente agendado", "Desativado"): gravam na hora (valem em todas as lojas). */
 async function saveStockFlag(box) {
-  if (isCashier()) return;
+  if (!canDo('canEditProducts')) return;
   const product = adminState.products.find((item) => item.id === box.dataset.stockProduct);
   if (!product) return;
   const allSizes = box.dataset.stockAll !== undefined;
@@ -515,15 +529,20 @@ async function refreshCashierMenu() {
   renderPublicMenuLinks();
   renderStoreToday();
   applyStoreLabel(adminState.units);
-  if (!permissions?.canEditStock || !adminState.units.length) return;
-  const { items } = await adminRequest(`/api/admin/stock?unit=${encodeURIComponent(unitId)}`);
-  adminState.units[0].estoque = Object.fromEntries(items.map(({ productId, variantId, quantity }) => [
-    variantId ? `${productId}|${variantId}` : productId, quantity,
-  ]));
+  if (!canShowAdminTab('cardapio') || !adminState.units.length) return;
+  if (permissions?.canEditStock) {
+    const { items } = await adminRequest(`/api/admin/stock?unit=${encodeURIComponent(unitId)}`);
+    adminState.units[0].estoque = Object.fromEntries(items.map(({ productId, variantId, quantity }) => [
+      variantId ? `${productId}|${variantId}` : productId, quantity,
+    ]));
+  }
   adminState.categories = menu.categories;
   adminState.products = menu.products.filter((product) => productInUnit(product, unitId));
   adminState.productUnitFilter = unitId;
   renderProductCategoryFilter();
+  // Caixa com "Criar e editar produtos" ou "categorias" (0036) usa os mesmos formulários do Super Admin.
+  if (permissions?.canEditProducts) renderCategoryOptions();
+  if (permissions?.canEditCategories) renderCategoryList();
   renderProductList();
   admin$('#empty-catalog').classList.toggle('hidden', adminState.products.length > 0);
 }
@@ -646,7 +665,8 @@ async function saveProduct(event) {
   const form = event.currentTarget;
   const tamanhos = collectProductSizes(readSizeRows());
   const antecedenciaHoras = readLeadTimeHours(form);
-  const lojas = readProductUnits(form);
+  // O Caixa não escolhe lojas: produto novo dele nasce só na loja dele (o Worker garante).
+  const lojas = isCashier() ? undefined : readProductUnits(form);
   if (Array.isArray(lojas) && !lojas.length
     && !window.confirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?')) return;
   const rawPrice = adminFormValue(form, 'preco').trim();

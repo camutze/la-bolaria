@@ -271,14 +271,23 @@ function cashierSettingsFields(settings = {}, { creating = false } = {}) {
     <p class="text-xs text-bolaria-forest/65">${creating
       ? 'Opcional. Use pelo menos 8 caracteres para ativar.'
       : 'Deixe a senha em branco para manter a que já existe. Trocar a senha ou desativar o acesso encerra as sessões deste caixa.'}</p>
-    <label class="flex items-center gap-2 text-sm">
-      <input name="canEditStock" type="checkbox" ${settings.canEditStock ? 'checked' : ''} /> Alterar estoque da loja
-    </label>
-    <label class="flex items-center gap-2 text-sm">
-      <input name="canCloseToday" type="checkbox" ${settings.canCloseToday ? 'checked' : ''} /> Fechar / reabrir a loja hoje
-    </label>
+    <p class="pt-1 text-xs font-semibold uppercase tracking-wide text-bolaria-forest/60">O Caixa pode:</p>
+    ${CASHIER_PERMISSION_BOXES.map(([name, label, hint]) => `<label class="flex items-start gap-2 text-sm">
+      <input name="${name}" type="checkbox" class="mt-1" ${settings[name] ? 'checked' : ''} />
+      <span>${label}${hint ? `<span class="block text-xs text-bolaria-forest/60">${hint}</span>` : ''}</span>
+    </label>`).join('')}
   </fieldset>`;
 }
+
+/** Caixinhas do Caixa (Worker: CASHIER_PERMISSIONS em profiles.mjs). Texto fixo, sem dado de cadastro. */
+const CASHIER_PERMISSION_BOXES = [
+  ['canEditStock', 'Alterar estoque da loja', ''],
+  ['canCloseToday', 'Fechar / reabrir a loja hoje', ''],
+  ['canEditProducts', 'Criar e editar produtos', 'Preço, foto e tamanhos valem em todas as lojas do produto. Produto novo aparece só nesta loja.'],
+  ['canDeleteProducts', 'Apagar produtos', 'Só os que aparecem apenas nesta loja.'],
+  ['canEditCategories', 'Criar, editar e apagar categorias', 'Valem para todas as lojas.'],
+  ['canViewSales', 'Ver Mais vendidos desta loja', 'Sem zerar a contagem.'],
+];
 
 function readCashierSettings(form) {
   const enabled = form.elements.namedItem('cashierEnabled')?.checked ?? false;
@@ -286,8 +295,7 @@ function readCashierSettings(form) {
   return {
     enabled,
     ...(password ? { password } : {}),
-    canEditStock: form.elements.namedItem('canEditStock')?.checked ?? false,
-    canCloseToday: form.elements.namedItem('canCloseToday')?.checked ?? false,
+    ...Object.fromEntries(CASHIER_PERMISSION_BOXES.map(([name]) => [name, form.elements.namedItem(name)?.checked ?? false])),
   };
 }
 
@@ -736,7 +744,7 @@ async function createUnit(event) {
     });
     showCreateUnitForm(false);
     let cashierError;
-    if (cashier.enabled || cashier.password || cashier.canEditStock || cashier.canCloseToday) {
+    if (cashier.enabled || cashier.password || CASHIER_PERMISSION_BOXES.some(([name]) => cashier[name])) {
       try {
         await writeCashierSettings(result.id, cashier);
       } catch (error) {

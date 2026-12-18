@@ -365,8 +365,37 @@ export async function imageResponse(request, env, key, origin, ctx) {
   return withCors(response);
 }
 
-/** Rotas administrativas de categorias, produtos e fotos. Retorna null quando a rota não é deste módulo. */
-export async function handleCatalogAdmin(request, env, url, origin) {
+/**
+ * Produto visto pelo Caixa (0036): `mine` = aparece na loja dele; `shared` = aparece em outra loja também.
+ * Null quando o produto não existe.
+ */
+async function cashierProductScope(env, productId, unitId) {
+  const row = await env.DB.prepare(
+    `SELECT p.all_units AS allUnits,
+       EXISTS (SELECT 1 FROM product_units pu WHERE pu.product_id = p.id AND pu.unit_id = ?) AS mine,
+       EXISTS (SELECT 1 FROM product_units pu WHERE pu.product_id = p.id AND pu.unit_id <> ?) AS others
+     FROM products p WHERE p.id = ?`,
+  ).bind(unitId, unitId, productId).first();
+  if (!row) return null;
+  return { mine: row.allUnits === 1 || row.mine === 1, shared: row.allUnits === 1 || row.others === 1 };
+}
+
+/**
+ * Rotas administrativas de categorias, produtos e fotos. Retorna null quando a rota não é deste módulo.
+ * `cashierUnitId` (Caixa com as caixinhas de 0036): produto novo nasce só na loja dele, editar não muda
+ * as lojas do produto, e só mexe/apaga produto que aparece na loja dele (apagar: só se for exclusivo dela).
+ */
+export async function handleCatalogAdmin(request, env, url, origin, { cashierUnitId = '' } = {}) {
+  const cashierProductId = cashierUnitId
+    && /^\/api\/admin\/products\/([a-f0-9-]+)(?:\/stock-flags)?$/i.exec(url.pathname)?.[1];
+  if (cashierProductId) {
+    const scope = await cashierProductScope(env, cashierProductId, cashierUnitId);
+    if (!scope) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
+    if (!scope.mine) return responseJson({ error: 'Este produto não aparece na sua loja.' }, 403, origin);
+    if (request.method === 'DELETE' && scope.shared) {
+      return responseJson({ error: 'Este produto aparece em outras lojas: só o Super Admin pode apagá-lo.' }, 409, origin);
+    }
+  }
   if (url.pathname === '/api/admin/categories' && request.method === 'POST') {
     const body = await readJson(request);
     if (!body || typeof body.nome !== 'string' || !body.nome.trim() || body.nome.length > 80) {
@@ -389,6 +418,7 @@ export async function handleCatalogAdmin(request, env, url, origin) {
 
   if (url.pathname === '/api/admin/products' && request.method === 'POST') {
     const body = await readJson(request);
+    if (cashierUnitId && body && typeof body === 'object') body.lojas = [cashierUnitId];
     const error = validateProduct(body);
     if (error) return responseJson({ error }, 400, origin);
     const id = crypto.randomUUID();
@@ -473,6 +503,7 @@ export async function handleCatalogAdmin(request, env, url, origin) {
   const productMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)$/i);
   if (productMatch && request.method === 'PUT') {
     const body = await readJson(request);
+    if (cashierUnitId && body && typeof body === 'object') delete body.lojas;
     const error = validateProduct(body);
     if (error) return responseJson({ error }, 400, origin);
     const current = await env.DB.prepare('SELECT image_key, track_stock FROM products WHERE id = ?').bind(productMatch[1]).first();

@@ -92,13 +92,16 @@ Importante:
 - Depois de 5 minutos sem mexer, o painel mostra a tela de
   descanso ("La Bolaria" sobre cores que giram devagar) com, em
   letra grande, os pedidos esperando aprovação e os agendados
-  para hoje. Ela se atualiza sozinha e destaca o pedido novo.
+  de hoje e dos próximos dias (com "Hoje", "Amanhã" ou a data).
+  Ela se atualiza sozinha e destaca o pedido novo.
   Mostra só primeiro nome, itens, horário e loja (nunca telefone,
   endereço nem observações). No Caixa, só os pedidos da loja.
   Mexa o mouse ou toque na tela para continuar. Nada é perdido.
 
 O Super Admin tem acesso a Pedidos, Cardápio, Cupons, Vendas e
-Lojas e backup. O Caixa só opera pedidos e fechamento da própria
+Lojas e backup. No Super Admin o topo do painel fica verde-escuro
+com faixa dourada e o selo "👑 Super Admin"; no Caixa o topo é
+claro, com o selo verde "🧾 Caixa". O Caixa só opera pedidos e fechamento da própria
 loja e pode alterar estoque ou fechar/reabrir hoje se autorizado.
 
 
@@ -147,9 +150,12 @@ Abra a lista Pendentes no painel.
   Se a loja tem frete fixo, o valor já vem no pedido e é só
   clicar em "✅ Aceitar e avisar cliente".
 
-O pedido é aprovado e o WhatsApp abre numa aba nova com a
-mensagem de aprovação pronta: confira e envie. Se o navegador
-bloquear a aba, use "Revisar no WhatsApp" no pedido. "Só aprovar"
+O painel pede confirmação numa janela própria; ao clicar em
+"✅ Aceitar e abrir WhatsApp", o pedido é aprovado e o WhatsApp
+abre numa aba nova com a mensagem de aprovação pronta: confira e
+envie. Se o navegador ainda bloquear a aba, clique no ícone de
+janela bloqueada na barra de endereço e escolha "Sempre permitir
+pop-ups" deste site, ou use "Revisar no WhatsApp" no pedido. "Só aprovar"
 aprova sem abrir o WhatsApp (pedido sem telefone mostra só
 "Aprovar").
 
@@ -641,10 +647,21 @@ Clique em "➕ Nova loja" para abrir o formulário ("Cancelar" fecha):
 - Clique em "Salvar alterações".
 
 O Super Admin também pode configurar "Acesso do caixa" na criação
-ou no cartão da loja. Defina a senha daquela loja e, se quiser,
-permita alterar o estoque ou fechar/reabrir a loja hoje. Depois
-de trocar a senha ou desativar o acesso, os caixas daquela loja
-precisam entrar de novo.
+ou no cartão da loja. Defina a senha daquela loja e marque o que
+o Caixa pode fazer:
+- Alterar estoque da loja.
+- Fechar / reabrir a loja hoje.
+- Criar e editar produtos: preço, foto e tamanhos valem em todas
+  as lojas onde o produto aparece. Produto criado pelo Caixa
+  aparece só na loja dele; o Caixa não muda em quais lojas um
+  produto aparece.
+- Apagar produtos: só os que aparecem apenas na loja dele.
+- Criar, editar e apagar categorias (valem para todas as lojas).
+- Ver Mais vendidos desta loja (sem zerar a contagem e sem o
+  Google Planilhas).
+Depois de trocar a senha ou desativar o acesso, os caixas daquela
+loja precisam entrar de novo. As caixinhas valem na hora, sem
+precisar entrar de novo.
 
 11.3 Funcionamento e agenda de encomendas
 -----------------------------------------

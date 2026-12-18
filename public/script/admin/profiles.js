@@ -212,8 +212,9 @@ async function loadSessionPanel(session) {
     loadCoupons().catch((error) => showFeedback(error.message, true));
     loadPromotions().catch((error) => showFeedback(error.message, true));
     loadGoogleStatus().catch((error) => showFeedback(error.message, true));
-    if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
   }
+  // Vendas: Super Admin, ou Caixa com "Ver Mais vendidos desta loja" (o Worker filtra na loja dele).
+  if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
   await refreshOrders();
   startOrderAlerts();
   loadClosingStatus().catch(() => {});

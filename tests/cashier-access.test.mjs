@@ -40,7 +40,7 @@ test('Caixa tem sessão persistente, mas não pode sair do escopo da loja', asyn
 
   assert.deepEqual(await (await fetchPanel('/api/admin/session')).json(), {
     username: 'caixa', role: 'cashier', unitId: 'loja-a',
-    permissions: { canEditStock: false, canCloseToday: false }, email: 'admin@example.test',
+    permissions: { canEditStock: false, canCloseToday: false, canEditProducts: false, canDeleteProducts: false, canEditCategories: false, canViewSales: false }, email: 'admin@example.test',
   });
   for (const [path, method] of [
     ['/api/admin/backup/data', 'GET'],
