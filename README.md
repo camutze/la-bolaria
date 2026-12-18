@@ -15,7 +15,7 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
 
 ## O que o site faz
 
-- **Página inicial (`/`):** "La Bolaria Curitiba", o site das lojas franqueadas, com o link do site oficial, o botão "Área do franqueado" e a lista das lojas cadastradas. Cada loja tem um Linktree próprio em `/<slug>`, com WhatsApp flutuante, localização, Instagram, 99, iFood e botões personalizados.
+- **Página inicial (`/`):** "Escolha sua loja" no topo com os cartões de cada loja (aberta/fechada hoje, cardápio e Linktree) e, embaixo, "La Bolaria Curitiba", link do site oficial, "Área do franqueado" e Ajuda. Cada loja tem um Linktree próprio em `/<slug>`, com WhatsApp flutuante, localização, Instagram, 99, iFood, avaliação no Google e botões personalizados na ordem escolhida.
 - **Cardápio:**
   - É o mesmo para todas as lojas e sai só do cadastro feito no painel.
   - Tem busca, categorias, fotos e tamanhos com preço próprio (o Médio já vem marcado).
@@ -27,7 +27,7 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
   - Mostra os descontos automáticos: faixa "Ofertas de hoje", filtro "Promoções", etiqueta na foto e preço riscado.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
   - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
-- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", entra só com a conta Google autorizada, mostra uma tela de descanso (gradiente que gira) depois de 10 minutos sem uso e tem quatro abas:
+- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", entra só com a conta Google autorizada, mostra uma tela de descanso (gradiente que gira) depois de 10 minutos sem uso e tem cinco abas:
   - **Pedidos:**
     - aprovar, rejeitar ou cancelar;
     - histórico filtrável por aprovados, cancelados ou rejeitados;
@@ -36,13 +36,14 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
     - PDF térmico de 80 mm, com QR code da rota na entrega;
     - pedidos agendados (encomendas) numa lista própria, com botão "Adicionar ao Google Agenda";
     - fechar caixa: baixa uma planilha do Excel (resumo, pedidos, itens e produtos) e depois apaga do banco os pedidos fechados.
-  - **Cardápio:** produtos, tamanhos, fotos, disponibilidade rápida e categorias. Preços e disponibilidade também podem ser alterados numa planilha (baixar, editar e importar, com revisão antes de aplicar).
+  - **Cardápio:** produtos, tamanhos, fotos, controle de estoque por loja ("Sem controle", "Somente agendado", "Desativado" e quantidades), cardápio por loja e categorias.
   - **Cupons:** cria cupons em % ou valor fixo, com pedido mínimo, loja e expiração por data, por número de usos ou pelas duas. O uso fica reservado enquanto o pedido está pendente, conta quando é aprovado e volta se for rejeitado. Cada cupom tem um link que já o aplica no cardápio.
-    No seletor **Descontos**, cria descontos automáticos (sem código) para produtos escolhidos ou a loja toda, com período e dias da semana.
+    No seletor **Descontos**, cria descontos automáticos (sem código) para produtos escolhidos ou a loja toda, além de frete grátis, com período e dias da semana.
+  - **Vendas:** ranking de mais vendidos, produtos parados por período e loja, exportação em Excel e sincronização com o Google Planilhas (com gráficos).
   - **Lojas e backup:** faixa de aviso, links e agenda de encomendas de cada loja, apagar loja e backup ZIP do banco com as fotos.
     Com a conta Google conectada (opcional), as encomendas aprovadas entram sozinhas no Google Agenda, e o backup vai para o Google Drive nos dias escolhidos, guardando sempre os 2 mais recentes.
 
-Pagamento online e chaves pagas do Google Maps estão fora do escopo.
+Chaves pagas do Google Maps estão fora do escopo. Pagamento online (Pix) está planejado como etapa futura no [TAREFAS.md](./docs/TAREFAS.md).
 
 ## Desenvolvimento
 

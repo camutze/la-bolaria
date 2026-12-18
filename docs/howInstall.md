@@ -113,7 +113,7 @@ npx wrangler login     # abre o navegador: entre na conta Cloudflare da LA BOLAR
 npx wrangler whoami    # confira o e-mail da conta
 ```
 
-Para montar tudo do zero noutra conta, ou levar o site para um domínio próprio, siga o [IMPLANTACAO.md](./IMPLANTACAO.md). O que ainda falta na publicação atual (Google Drive e Agenda, importar os dados antigos) está no [TAREFAS.md](./TAREFAS.md).
+Para montar tudo do zero noutra conta, ou levar o site para um domínio próprio, siga o [IMPLANTACAO.md](./IMPLANTACAO.md). O backlog e o que aguarda conferência estão no [TAREFAS.md](./TAREFAS.md).
 
 ## 5. No dia a dia
 
