@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../css/style.css?v=42" />
+  <link rel="stylesheet" href="../css/style.css?v=43" />
   <link rel="stylesheet" href="../css/tailwind.css?v=9" />
-  <link rel="stylesheet" href="../css/admin-charts.css?v=2" />
+  <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -614,6 +614,10 @@
               <label class="block text-sm font-semibold">Descrição
                 <input name="descricao" maxlength="300" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-normal" />
               </label>
+              <label class="flex items-start gap-2 text-sm font-semibold">
+                <input name="precisaBolo" type="checkbox" class="mt-0.5 h-4 w-4 accent-bolaria-olive" />
+                <span>Só com um bolo na sacola <span class="block text-xs font-normal text-bolaria-forest/60">Para coberturas e adicionais: o cliente só consegue pedir junto com um bolo.</span></span>
+              </label>
               <button type="submit" class="w-full rounded-full border border-bolaria-olive px-4 py-2.5 font-semibold text-bolaria-olive hover:bg-bolaria-sageLight">Adicionar categoria</button>
             </form>
             <div id="category-list" class="mt-4 space-y-2"></div>
@@ -700,17 +704,17 @@
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
-  <script src="../script/admin/catalog.js?v=16"></script>
+  <script src="../script/admin/catalog.js?v=17"></script>
   <script src="../script/admin/units.js?v=21"></script>
   <script src="../script/admin/orders.js?v=25"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
   <script src="../script/admin/backup.js?v=4"></script>
   <script src="../script/admin/google.js?v=3"></script>
-  <script src="../script/admin/sales-charts.js?v=2"></script>
+  <script src="../script/admin/sales-charts.js?v=3"></script>
   <script src="../script/admin/sales.js?v=4"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=34"></script>
+  <script src="../script/admin/main.js?v=35"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
   <script type="module" src="../script/xlsx.mjs?v=1"></script>
 </body>

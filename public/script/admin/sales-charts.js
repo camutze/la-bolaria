@@ -100,6 +100,63 @@ function formatSalesOrders(orders) {
   return `${orders} ${orders === 1 ? 'pedido' : 'pedidos'}`;
 }
 
+/* ---------- Ticket médio por dia, semana ou mês (escolha no próprio gráfico) ---------- */
+const SALES_TICKET_PERIODS = [['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês']];
+const SALES_TICKET_MAX_DAYS = 62; // mais que isso, "Dia" vira barra demais
+
+function salesAddDays(date, days) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+}
+
+function salesDaysInRange(report) {
+  return Math.round((Date.parse(`${report.to}T00:00:00Z`) - Date.parse(`${report.from}T00:00:00Z`)) / 86400000) + 1;
+}
+
+/** Segunda-feira da semana da data (a semana da loja começa na segunda). */
+function salesWeekStart(date) {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return salesAddDays(date, -((weekday + 6) % 7));
+}
+
+/** Período do gráfico: o escolhido ou, sem escolha, dia até 62 dias e mês depois. "Dia" só até 62 dias. */
+function salesTicketPeriod(report) {
+  const chosen = adminState.salesTicketPeriod;
+  const dayAllowed = salesDaysInRange(report) <= SALES_TICKET_MAX_DAYS;
+  if (chosen === 'week' || chosen === 'month' || (chosen === 'day' && dayAllowed)) return chosen;
+  return dayAllowed ? 'day' : 'month';
+}
+
+/**
+ * Agrupa os dias com pedido (report.tickets.days) em dias, semanas ou meses do período, com os vazios
+ * zerados: [{ key, name, orders, revenueCents }].
+ */
+function salesTicketRows(report, period) {
+  const keyOf = (date) => (period === 'month' ? date.slice(0, 7) : period === 'week' ? salesWeekStart(date) : date);
+  const buckets = new Map();
+  for (let day = report.from; day <= report.to; day = salesAddDays(day, 1)) {
+    const key = keyOf(day);
+    if (!buckets.has(key)) {
+      const name = period === 'week' ? `sem. ${salesTimelineLabel(key)}` : salesTimelineLabel(key);
+      buckets.set(key, { key, name, orders: 0, revenueCents: 0 });
+    }
+  }
+  for (const row of report.tickets?.days || []) {
+    const bucket = buckets.get(keyOf(row.date));
+    if (!bucket) continue;
+    bucket.orders += Number(row.orders) || 0;
+    bucket.revenueCents += Number(row.revenueCents) || 0;
+  }
+  return [...buckets.values()];
+}
+
+function salesTicketPeriodButtons(report, period) {
+  const dayAllowed = salesDaysInRange(report) <= SALES_TICKET_MAX_DAYS;
+  return `<div class="sales-ticket-periods" role="group" aria-label="Ticket médio por">${SALES_TICKET_PERIODS.map(([value, label]) => {
+    const disabled = value === 'day' && !dayAllowed;
+    return `<button type="button" data-ticket-period="${value}" aria-pressed="${value === period}"${disabled ? ' disabled title="Escolha até 62 dias para ver por dia"' : ''}>${label}</button>`;
+  }).join('')}</div>`;
+}
+
 /* ---------- Peças ---------- */
 
 function salesTableHtml(headers, rows) {
@@ -286,8 +343,9 @@ function salesChartsHtml(report, metric = salesMetric()) {
   // 7 e 8. Ticket médio: medida própria (sempre em R$), por isso gráfico próprio, sem misturar com "Medir por".
   const tickets = report.tickets;
   if (tickets?.orders) {
-    const ticketMonthly = tickets.unit === 'month';
-    const ticketRows = (tickets.rows || []).map((row) => ({ ...row, name: salesTimelineLabel(row.key), ticket: salesTicketCents(row) }));
+    const period = salesTicketPeriod(report);
+    const periodName = { day: 'dia', week: 'semana', month: 'mês' }[period];
+    const ticketRows = salesTicketRows(report, period).map((row) => ({ ...row, ticket: salesTicketCents(row) }));
     const ticketTip = (row) => (row.orders
       ? `${row.name}: ticket ${formatAdminCurrency(salesTicketCents(row))} · ${formatSalesOrders(row.orders)} · ${formatAdminCurrency(row.revenueCents)}`
       : `${row.name}: sem pedidos`);
@@ -296,11 +354,12 @@ function salesChartsHtml(report, metric = salesMetric()) {
     ]));
     cards.push(salesChartCard({
       id: 'ticket',
-      title: `Ticket médio por ${ticketMonthly ? 'mês' : 'dia'}`,
+      title: `Ticket médio por ${periodName}`,
       subtitle: `receita em produtos ÷ pedidos aprovados · no período: ${formatAdminCurrency(salesTicketCents(tickets))}`,
       wide: true,
-      body: salesColumnsHtml(ticketRows.map((row) => ({ label: row.name, value: row.ticket, tip: ticketTip(row) })), 'revenue'),
-      table: ticketTable(ticketMonthly ? 'Mês' : 'Dia', ticketRows),
+      body: salesTicketPeriodButtons(report, period)
+        + salesColumnsHtml(ticketRows.map((row) => ({ label: row.name, value: row.ticket, tip: ticketTip(row) })), 'revenue'),
+      table: ticketTable(periodName[0].toUpperCase() + periodName.slice(1), ticketRows),
     }));
     const ticketUnits = [...(tickets.byUnit || [])].sort((left, right) => salesTicketCents(right) - salesTicketCents(left) || left.name.localeCompare(right.name, 'pt-BR'));
     if (!report.unitId && ticketUnits.length > 1) {
@@ -356,6 +415,14 @@ function setupSalesCharts() {
   charts.addEventListener('focusin', (event) => { if (target(event)) showSalesTip(target(event)); });
   charts.addEventListener('focusout', hideSalesTip);
   window.addEventListener('scroll', hideSalesTip, { passive: true });
+  // Ticket médio por dia, semana ou mês: só redesenha (os dados já estão na tela).
+  charts.addEventListener('click', (event) => {
+    const button = event.target?.closest?.('[data-ticket-period]');
+    if (!button || button.disabled) return;
+    adminState.salesTicketPeriod = button.dataset.ticketPeriod;
+    renderSalesCharts();
+    admin$(`[data-ticket-period="${button.dataset.ticketPeriod}"]`)?.focus?.();
+  });
   for (const button of document.querySelectorAll('[data-sales-metric]')) {
     button.addEventListener('click', () => {
       adminState.salesMetric = button.dataset.salesMetric;

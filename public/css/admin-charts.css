@@ -215,3 +215,10 @@
   pointer-events: none;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
 }
+
+/* Ticket médio: Dia / Semana / Mês (escolha no próprio gráfico, sem nova consulta). */
+.sales-ticket-periods { display: inline-flex; gap: 0.25rem; margin: 0.25rem 0 0.75rem; border-radius: 999px; background: #f1f4ec; padding: 0.2rem; }
+.sales-ticket-periods button { border-radius: 999px; padding: 0.3rem 0.85rem; font-size: 0.8rem; font-weight: 700; color: #3b4b26; }
+.sales-ticket-periods button[aria-pressed="true"] { background: #688048; color: #fff; }
+.sales-ticket-periods button:disabled { opacity: 0.45; cursor: not-allowed; }
+.sales-ticket-periods button:focus-visible { outline: 2px solid #688048; outline-offset: 2px; }

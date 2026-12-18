@@ -185,7 +185,7 @@ function normalizeCustomerPhone(value) {
 async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   const ids = [...new Set(items.map((item) => item.productId))];
   const placeholders = ids.map(() => '?').join(', ');
-  const [result, variantResult, promotions, unitProductResult] = await Promise.all([
+  const [result, variantResult, promotions, unitProductResult, needsCakeResult] = await Promise.all([
     env.DB.prepare(
       `SELECT id, name, price_cents, available, made_to_order, track_stock, lead_time_hours, all_units FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
@@ -197,6 +197,10 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       ? env.DB.prepare(`SELECT product_id FROM product_units WHERE unit_id = ? AND product_id IN (${placeholders})`)
         .bind(unitId, ...ids).all()
       : { results: [] },
+    // Complementos (0035): produtos de categoria "só com um bolo na sacola".
+    env.DB.prepare(
+      `SELECT p.id FROM products p JOIN categories c ON c.id = p.category_id WHERE c.requires_cake = 1 AND p.id IN (${placeholders})`,
+    ).bind(...ids).all(),
   ]);
   const products = new Map((result.results || []).map((product) => [product.id, product]));
   if (products.size !== ids.length) {
@@ -207,6 +211,11 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   if (unitId) {
     const outside = [...products.values()].find((product) => product.all_units === 0 && !inUnit.has(product.id));
     if (outside) return { error: `O produto "${outside.name}" não está no cardápio desta loja.` };
+  }
+  // Cobertura (e outro complemento) só vai junto com um bolo: algum item de categoria sem a marca.
+  const needsCake = new Set((needsCakeResult.results || []).map((row) => row.id));
+  if (needsCake.size && ids.every((id) => needsCake.has(id))) {
+    return { error: `"${products.get(ids[0]).name}" só pode ser pedido junto com um bolo. Escolha um bolo também.` };
   }
   const variantsByProduct = groupVariants(variantResult.results);
   const snapshots = [];

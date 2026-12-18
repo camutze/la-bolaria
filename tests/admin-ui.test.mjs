@@ -903,6 +903,57 @@ test('cardapio shows only the products of the open store and hides categories le
   assert.equal(storage['labolaria-store-1:sacola'], JSON.stringify({ 'p-1': 1 }));
 });
 
+test('cardapio: o esgotado sai da sacola sozinho (ao abrir e a cada minuto) e cobertura só vai com bolo', async () => {
+  const storage = { 'labolaria-store-1:sacola': JSON.stringify({ bolo: 2, broa: 5, cobertura: 1 }) };
+  let estoque = { bolo: 0, broa: 3 };
+  const { context } = loadMenuScript({
+    storage,
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        units: [{ id: 'store-1', nome: 'Hauer', whatsapp: '5541999991234', estoque: { ...estoque } }],
+        categories: [
+          { id: 'bolos', nome: 'Bolos', icone: 'cake', cor: '#688048', precisaBolo: false },
+          { id: 'coberturas', nome: 'Coberturas no Bolo', icone: 'paintbrush', cor: '#688048', precisaBolo: true },
+        ],
+        products: [
+          { id: 'bolo', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 25, disponivel: true, imagem: '', controlaEstoque: true },
+          { id: 'broa', nome: 'Broa', categoria: 'bolos', preco: 12, disponivel: true, imagem: '', controlaEstoque: true },
+          { id: 'cobertura', nome: 'Cobertura de Brigadeiro', categoria: 'coberturas', preco: 8, disponivel: true, imagem: '' },
+        ],
+      }),
+    }),
+  });
+  await context.loadRemoteMenu();
+  // Ao abrir: o bolo esgotado sai, a broa fica no que tem de estoque, e o aviso espera a tela.
+  assert.equal(JSON.stringify(vm.runInContext('state.sacola', context)), JSON.stringify({ broa: 3, cobertura: 1 }));
+  assert.deepEqual([...vm.runInContext('pendingBagNotices', context)], [
+    'Bolo de Cenoura esgotou e saiu do seu pedido', 'Só restam 3 de Broa: ajustamos a quantidade',
+  ]);
+  // Cobertura: precisa de um bolo (a broa conta, é de categoria sem a marca).
+  assert.equal(context.needsCake('cobertura'), true);
+  assert.equal(context.needsCake('broa'), false);
+  assert.equal(context.bagHasCake(), true);
+  assert.deepEqual([...context.toppingsWithoutCake()], []);
+  vm.runInContext("state.sacola = { cobertura: 1 }", context);
+  assert.equal(context.bagHasCake(), false);
+  assert.deepEqual([...context.toppingsWithoutCake()], ['cobertura']);
+
+  // A cada minuto: a broa esgotou com a página aberta e sai da sacola, com aviso.
+  const toasts = [];
+  context.renderGrid = () => {};
+  context.renderBag = () => {};
+  context.showToast = (text) => toasts.push(text);
+  vm.runInContext("state.sacola = { broa: 2, cobertura: 1 }", context);
+  estoque = { bolo: 0, broa: 0 };
+  await context.refreshStock();
+  assert.equal(JSON.stringify(vm.runInContext('state.sacola', context)), JSON.stringify({ cobertura: 1 }));
+  assert.deepEqual(toasts, ['📦 Broa esgotou e saiu do seu pedido.']);
+  // Sem mudança no estoque: nada acontece.
+  await context.refreshStock();
+  assert.equal(toasts.length, 1);
+});
+
 test('cardapio keeps one card per product and stores each chosen size separately in the bag', async () => {
   const storage = {
     'labolaria-store-1:sacola': JSON.stringify({ 'cake-1|v-baby': 1, 'cake-1|v-medio': 2, 'cake-1': 1, 'cake-1|sumiu': 1 }),
@@ -5203,6 +5254,7 @@ test('I24: números e gráficos da aba Vendas, com escape, vazio amigável e uma
   const tickets = {
     orders: 4, revenueCents: 10000, unit: 'day',
     rows: [{ key: '2027-01-04', orders: 1, revenueCents: 1000 }, { key: '2027-01-05', orders: 3, revenueCents: 9000 }, { key: '2027-01-06', orders: 0, revenueCents: 0 }],
+    days: [{ date: '2027-01-04', orders: 1, revenueCents: 1000 }, { date: '2027-01-05', orders: 3, revenueCents: 9000 }, { date: '2027-01-12', orders: 2, revenueCents: 2000 }],
     byUnit: [{ name: 'Hauer', orders: 3, revenueCents: 6000 }, { name: '<b>Água</b>', orders: 1, revenueCents: 4000 }],
   };
   const withTickets = { ...report, tickets };
@@ -5217,4 +5269,26 @@ test('I24: números e gráficos da aba Vendas, com escape, vazio amigável e uma
   assert.deepEqual([...ticketUnits.matchAll(/sales-bars__label">([^<]*)</g)].map((match) => match[1]), ['&lt;b&gt;Água&lt;/b&gt;', 'Hauer']);
   assert.equal(ids(charts('revenue', { ...withTickets, unitId: 'store-1' })).includes('ticket-units'), false);
   assert.equal(ids(charts('revenue', { ...report, tickets: { ...tickets, orders: 0 } })).includes('ticket'), false);
+
+  // Dia / Semana / Mês: o painel agrupa os dias com pedido, sem nova consulta. Janeiro inteiro (31 dias).
+  const ticketCard = (html) => html.slice(html.indexOf('data-sales-chart="ticket"'), html.indexOf('data-sales-chart="ticket-units"'));
+  assert.match(ticketCard(ticketHtml), /Ticket médio por dia/);
+  assert.match(ticketCard(ticketHtml), /data-ticket-period="day" aria-pressed="true"/);
+  assert.equal((ticketCard(ticketHtml).match(/sales-columns__slot/g) || []).length, 31);
+  vm.runInContext("adminState.salesTicketPeriod = 'week'", context);
+  const weekly = ticketCard(charts('revenue', withTickets));
+  assert.match(weekly, /Ticket médio por semana/);
+  // Semanas começam na segunda: 28/12 (1º a 3/1), 04/01, 11/01, 18/01, 25/01.
+  assert.deepEqual([...weekly.matchAll(/sales-columns__label"[^>]*>([^<]*)</g)].map((match) => match[1]), ['sem. 28/12', 'sem. 04/01', 'sem. 11/01', 'sem. 18/01', 'sem. 25/01']);
+  assert.match(weekly, /sem\. 04\/01: ticket R\$\s*25,00 · 4 pedidos/);
+  assert.match(weekly, /sem\. 11\/01: ticket R\$\s*10,00 · 2 pedidos/);
+  vm.runInContext("adminState.salesTicketPeriod = 'month'", context);
+  const monthly = ticketCard(charts('revenue', withTickets));
+  assert.match(monthly, /jan\/27: ticket R\$\s*20,00 · 6 pedidos/);
+  // Mais de 62 dias: "Dia" fica desligado e a escolha "dia" vira mês.
+  vm.runInContext("adminState.salesTicketPeriod = 'day'", context);
+  const year = ticketCard(charts('revenue', { ...withTickets, from: '2027-01-01', to: '2027-12-31' }));
+  assert.match(year, /Ticket médio por mês/);
+  assert.match(year, /data-ticket-period="day" aria-pressed="false" disabled/);
+  vm.runInContext("adminState.salesTicketPeriod = ''", context);
 });

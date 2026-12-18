@@ -394,6 +394,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     adminState.productSoldOutOnly = event.target.checked;
     renderProductList();
   });
+  admin$('#category-list').addEventListener('change', (event) => {
+    const box = event.target.closest?.('[data-category-needs-cake]');
+    if (!box) return;
+    saveCategoryNeedsCake(box).then((message) => showFeedback(message), (error) => showFeedback(error.message, true));
+  });
   admin$('#category-list').addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete-category]');
     if (!button || !window.confirm('Excluir esta categoria? Ela precisa estar sem produtos.')) return;

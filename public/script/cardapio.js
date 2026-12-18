@@ -119,6 +119,51 @@ function stockOf(key, unit = unidadeAtiva()) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
+/**
+ * Esgotou (ou o estoque baixou) com o item na sacola: tira o esgotado e reduz o que passou do estoque,
+ * sozinho (18/12). Devolve os avisos para o cliente ("… esgotou e saiu do seu pedido").
+ */
+function pruneSoldOutFromBag() {
+  const notices = [];
+  for (const [key, quantity] of Object.entries(state.sacola)) {
+    const stock = stockOf(key);
+    if (stock === null || quantity <= stock) continue;
+    const nome = bagEntry(key)?.nome || 'Um item';
+    if (stock === 0) {
+      delete state.sacola[key];
+      notices.push(`${nome} esgotou e saiu do seu pedido`);
+    } else {
+      state.sacola[key] = stock;
+      notices.push(`Só ${stock === 1 ? 'resta 1' : `restam ${stock}`} de ${nome}: ajustamos a quantidade`);
+    }
+  }
+  if (notices.length) saveBag();
+  return notices;
+}
+
+/* ---------- Coberturas: só junto com um bolo (0035) ---------- */
+// Categoria marcada no painel ("Só com um bolo na sacola"): os produtos dela só entram na sacola se
+// já houver um produto de categoria sem a marca. O Worker confere de novo ao registrar o pedido.
+function needsCake(productId) {
+  const product = bolos.find((bolo) => bolo.id === productId);
+  return Boolean(product && menuCategorias.find((category) => category.id === product.categoria)?.precisaBolo === true);
+}
+
+function bagHasCake() {
+  return Object.keys(state.sacola).some((key) => {
+    const productId = key.split('|')[0];
+    return bolos.some((bolo) => bolo.id === productId) && !needsCake(productId);
+  });
+}
+
+/** Itens da sacola que precisam de bolo, quando não há nenhum bolo nela. */
+function toppingsWithoutCake() {
+  if (bagHasCake()) return [];
+  return Object.keys(state.sacola).filter((key) => needsCake(key.split('|')[0]));
+}
+
+const CAKE_FIRST_TEXT = 'Coberturas vão junto com um bolo: escolha um bolo primeiro. 🍰';
+
 /** Esgotado: o item não pode ser pedido. */
 function soldOutBlocked(key) {
   return stockOf(key) === 0;
@@ -945,6 +990,37 @@ function resolveUnit() {
   return false;
 }
 
+/** Avisos da sacola guardados até a tela estar pronta (item esgotado que saiu ao abrir o cardápio). */
+const pendingBagNotices = [];
+
+function showBagNotices(notices) {
+  if (notices.length) showToast(`📦 ${notices.join(' · ')}.`);
+}
+
+/**
+ * Estoque ao vivo (18/12): a cada minuto (e ao voltar à aba) relê o estoque da loja no /api/menu
+ * (60 s de cache na borda). Mudou? Tira da sacola o que esgotou e redesenha os cards e a sacola.
+ */
+async function refreshStock() {
+  const apiUrl = window.LABOLARIA_API_URL?.trim().replace(/\/+$/, '');
+  const unit = unidadeAtiva();
+  if (!apiUrl || !unit) return;
+  try {
+    const response = await fetch(`${apiUrl}/api/menu`);
+    if (!response.ok) return;
+    const menu = await response.json();
+    const fresh = (Array.isArray(menu.units) ? menu.units : []).find((item) => item.id === unit.id);
+    if (!fresh || JSON.stringify(fresh.estoque || {}) === JSON.stringify(unit.estoque || {})) return;
+    unit.estoque = fresh.estoque || {};
+    const notices = pruneSoldOutFromBag();
+    renderGrid();
+    renderBag();
+    showBagNotices(notices);
+  } catch {
+    // Sem conexão: tenta de novo no próximo minuto.
+  }
+}
+
 /** Carrega o catálogo da API. Em falha, mostra o aviso sem apagar a sacola salva. */
 async function loadRemoteMenu() {
   const apiUrl = window.LABOLARIA_API_URL?.trim().replace(/\/+$/, '');
@@ -972,6 +1048,7 @@ async function loadRemoteMenu() {
       && isValidPrice(product.preco) && productInUnit(product, state.unidadeId));
     rebuildCategorias();
     state.sacola = loadBag();
+    pendingBagNotices.push(...pruneSoldOutFromBag());
     loadCoupon();
     saveBag();
     if (!bolos.length) showMenuStatus('O cardápio está sendo preparado. Volte em instantes!');
@@ -1586,6 +1663,7 @@ function renderBag() {
                 : formatCurrency(entry.preco)} cada</p>
               ${entry.promo ? `<p class="promo-mini"><i data-lucide="tag" class="h-3 w-3" aria-hidden="true"></i> ${escapeHtml(entry.promo.name)}</p>` : ''}
               ${bagStockNote(id, qtd)}
+              ${needsCake(b.id) && !bagHasCake() ? '<p class="stock-mini">🍰 Vai junto com um bolo: escolha um bolo</p>' : ''}
             </div>
             <div class="flex items-center gap-1 rounded-full bg-bolaria-creamWarm p-1">
               <button type="button" data-dec="${escapeHtml(id)}" class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-bolaria-oliveDark hover:bg-bolaria-oliveDark hover:text-white" aria-label="Diminuir ${escapeHtml(entry.nome)}">
@@ -1998,6 +2076,10 @@ function bindEvents() {
       scope.querySelector(`[data-sizes="${CSS.escape(productId)}"] [data-size="${CSS.escape(sizeButton.dataset.size)}"]`)?.focus();
     } else if (add) {
       const key = add.dataset.add;
+      if (needsCake(key.split('|')[0]) && !bagHasCake()) {
+        showToast(CAKE_FIRST_TEXT);
+        return;
+      }
       if (!canIncrease(key, 1)) return;
       setQty(key, 1);
       showToast(`${bagEntry(key)?.nome || 'Produto'} adicionado ao pedido 🍰`);
@@ -2087,6 +2169,7 @@ function collectOrderForm() {
   // Nenhum item passa do estoque (o Worker confere de novo).
   const [short] = overStockEntries();
   if (short) throw new Error(stockShortageText(short.entry.nome, short.stock));
+  if (toppingsWithoutCake().length) throw new Error(CAKE_FIRST_TEXT);
   if (!availability.openToday && state.quando !== 'scheduled') {
     throw new Error(availability.scheduleEnabled
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
@@ -2160,8 +2243,10 @@ function applyStockShortage(payload) {
   const unit = unidadeAtiva();
   if (payload?.stock !== 'short' || !unit || typeof payload.stockKey !== 'string' || !Number.isSafeInteger(payload.available)) return;
   unit.estoque = { ...(unit.estoque || {}), [payload.stockKey]: payload.available };
+  const notices = pruneSoldOutFromBag();
   updateCardAction(payload.stockKey.split('|')[0]);
   renderBag();
+  return notices;
 }
 
 async function submitOrder() {
@@ -2194,7 +2279,8 @@ async function submitOrder() {
       agendaState.key = null;
       updateWhenOptions();
     }
-    applyStockShortage(order);
+    const stockNotices = applyStockShortage(order) || [];
+    if (stockNotices.length) throw new Error(`${stockNotices.join('. ')}. Confira o pedido e envie de novo.`);
     if (!response.ok && order.coupon === 'invalid') {
       // Nunca envia sem o desconto prometido: tira o cupom e pede para conferir o novo total.
       removeCoupon();
@@ -2429,6 +2515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const everyMinute = () => {
     refreshClosedState();
     refreshPromotions();
+    refreshStock();
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) everyMinute(); });
   setInterval(everyMinute, 60 * 1000);
@@ -2441,6 +2528,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderChips();
   renderGrid();
   renderBag();
+  showBagNotices(pendingBagNotices.splice(0));
   bindEvents();
   setupAdminLaunch();
   captureCouponLink();

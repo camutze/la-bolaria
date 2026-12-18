@@ -1274,6 +1274,10 @@ html:has(.product-detail[open]) { overflow: hidden; }
 /* Botões − e + do estoque (I14): 44 px de toque no celular. */
 .stock-step { display: inline-flex; height: 2.1rem; width: 2.1rem; align-items: center; justify-content: center; border-radius: 999px; background: #fff; font-size: 1.15rem; font-weight: 800; line-height: 1; color: #3b4b26; box-shadow: 0 0 0 1px rgb(104 128 72 / 0.35); }
 .stock-step:hover { background: #e8eedf; }
+/* − e + desenhados em CSS (o sinal da fonte fica fora do centro do círculo); o texto fica só para leitores de tela. */
+.stock-step { position: relative; font-size: 0; }
+.stock-step::before, .stock-step--plus::after { content: ''; position: absolute; left: 50%; top: 50%; width: 0.8rem; height: 2px; border-radius: 2px; background: currentColor; transform: translate(-50%, -50%); }
+.stock-step--plus::after { width: 2px; height: 0.8rem; }
 .stock-step--plus { background: #688048; color: #fff; box-shadow: none; }
 .stock-step--plus:hover { background: #4b5e33; }
 .stock-step:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(104 128 72 / 0.35); }

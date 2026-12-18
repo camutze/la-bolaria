@@ -167,7 +167,7 @@ export function groupVariants(rows) {
 
 export async function getMenu(env, apiOrigin) {
   const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult, notice, stockResult] = await Promise.all([
-    env.DB.prepare('SELECT id, name, icon, color, description, position FROM categories ORDER BY position, name').all(),
+    env.DB.prepare('SELECT id, name, icon, color, description, position, requires_cake FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, review_url, link_order, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, product_id, name, price_cents, available, made_to_order, track_stock, position FROM product_variants ORDER BY position, name').all(),
@@ -186,6 +186,8 @@ export async function getMenu(env, apiOrigin) {
       icone: row.icon,
       cor: row.color,
       descricao: row.description,
+      // Complemento (0035): só pode ser pedido junto com um bolo (produto de categoria sem a marca).
+      precisaBolo: row.requires_cake === 1,
     })),
     products: (productResult.results || []).map((row) =>
       productForClient(row, apiOrigin, variantsByProduct.get(row.id), unitsByProduct.get(row.id))),
@@ -372,13 +374,14 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     }
     const id = crypto.randomUUID();
     await env.DB.prepare(
-      'INSERT INTO categories (id, name, icon, color, description, position) VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM categories))',
+      'INSERT INTO categories (id, name, icon, color, description, position, requires_cake) VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM categories), ?)',
     ).bind(
       id,
       body.nome.trim(),
       categoryIcon(body.icone),
       /^#[0-9a-f]{6}$/i.test(body.cor) ? body.cor : '#688048',
       String(body.descricao || '').slice(0, 300),
+      body.precisaBolo === true ? 1 : 0,
     ).run();
     await invalidateMenuCache(url.origin);
     return responseJson({ id }, 201, origin);
@@ -539,6 +542,16 @@ export async function handleCatalogAdmin(request, env, url, origin) {
   }
 
   const categoryMatch = url.pathname.match(/^\/api\/admin\/categories\/([a-z0-9-]+)$/i);
+  // "Só com um bolo na sacola" (0035): liga ou desliga sem mexer no resto da categoria.
+  if (categoryMatch && request.method === 'PATCH') {
+    const body = await readJson(request);
+    if (typeof body?.precisaBolo !== 'boolean') return responseJson({ error: 'Informe se a categoria precisa de um bolo.' }, 400, origin);
+    const result = await env.DB.prepare('UPDATE categories SET requires_cake = ? WHERE id = ?')
+      .bind(body.precisaBolo ? 1 : 0, categoryMatch[1]).run();
+    if (!result.meta?.changes) return responseJson({ error: 'Categoria não encontrada.' }, 404, origin);
+    await invalidateMenuCache(url.origin);
+    return responseJson({ ok: true, precisaBolo: body.precisaBolo }, 200, origin);
+  }
   if (categoryMatch && request.method === 'PUT') {
     const body = await readJson(request);
     if (!body || typeof body.nome !== 'string' || !body.nome.trim() || body.nome.length > 80) {

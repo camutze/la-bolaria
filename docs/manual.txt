@@ -374,7 +374,9 @@ mostra "Este pedido já foi concluído".
   tamanho e o ticket médio por dia (ou mês) e por loja.
 - TICKET MÉDIO = receita em produtos ÷ pedidos aprovados (sem
   frete e sem cupons). Conta os pedidos aprovados a partir de
-  18/12/2026; cancelar um aprovado desconta.
+  18/12/2026; cancelar um aprovado desconta. No gráfico do ticket,
+  escolha "Dia", "Semana" (de segunda a domingo) ou "Mês" ("Dia"
+  só até 62 dias). Trocar não recarrega nada.
 - "Medir os gráficos por": Receita ou Unidades. Passe o mouse (ou toque)
   numa barra para ver os números; "Ver em tabela" mostra a lista.
 - Conta os pedidos APROVADOS. Cancelar um pedido aprovado
@@ -415,6 +417,12 @@ mudança.
 --------------
 Em "Categorias", use "Adicionar categoria". Cada categoria tem
 um ícone e uma cor, usados nos produtos sem foto.
+"Só com bolo" (no formulário e em cada categoria da lista, salva
+na hora): os produtos dessa categoria só podem ser pedidos junto
+com um bolo. Use em "Coberturas no Bolo", "Adicionais" etc. No
+cardápio, o cliente que tenta pôr só a cobertura vê "Coberturas
+vão junto com um bolo: escolha um bolo primeiro". Conta como
+bolo qualquer produto de categoria SEM essa marca.
 Para trocar o ícone, clique no desenho ao lado do nome atual
 (começa em "Bolo"), digite em "Buscar ícone" e clique no desenho
 que preferir. A janela fecha na escolha; Esc ou "Cancelar" mantém
@@ -501,6 +509,10 @@ Como funciona:
 - Com 0, o item aparece "Esgotado": não dá para pedir nem
   agendar. Produto com tamanhos: só o tamanho zerado fica
   "Esgotado"; os outros continuam.
+- Esgotou com o item na sacola do cliente? Ele SAI DA SACOLA
+  sozinho (o cardápio confere o estoque a cada minuto e ao abrir)
+  e o cliente vê o aviso "… esgotou e saiu do seu pedido". Se só
+  baixou, a quantidade é ajustada ao que resta.
 - "Só os esgotados", acima da lista, mostra o que falta repor.
 
 ================================================================

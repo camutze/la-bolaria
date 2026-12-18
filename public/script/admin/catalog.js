@@ -482,6 +482,9 @@ function renderCategoryList() {
         <span class="h-3 w-3 shrink-0 rounded-full" style="background:${escapeAdminHtml(category.cor)}"></span>
         <span class="truncate">${escapeAdminHtml(category.nome)}</span>
       </span>
+      <label class="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-semibold" title="Os produtos desta categoria só podem ser pedidos junto com um bolo">
+        <input type="checkbox" data-category-needs-cake="${escapeAdminHtml(category.id)}" ${category.precisaBolo ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Só com bolo
+      </label>
       <button type="button" data-delete-category="${escapeAdminHtml(category.id)}" class="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">Excluir</button>
     </div>
   `).join('');
@@ -690,6 +693,29 @@ async function saveProduct(event) {
   showFeedback('Produto salvo. O cardápio público já pode exibir a alteração.');
 }
 
+/** "Só com bolo" na lista de categorias: grava na hora (PATCH) e desfaz a caixa se falhar. */
+async function saveCategoryNeedsCake(box) {
+  const id = box.dataset.categoryNeedsCake;
+  const category = adminState.categories.find((item) => item.id === id);
+  box.disabled = true;
+  try {
+    await adminRequest(`/api/admin/categories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ precisaBolo: box.checked }),
+    });
+    if (category) category.precisaBolo = box.checked;
+  } catch (error) {
+    box.checked = !box.checked;
+    throw error;
+  } finally {
+    box.disabled = false;
+  }
+  const name = category?.nome || 'Categoria';
+  return box.checked
+    ? `${name}: só pode ser pedida junto com um bolo.`
+    : `${name}: pode ser pedida sozinha.`;
+}
+
 async function addCategory(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -700,6 +726,7 @@ async function addCategory(event) {
       icone: adminFormValue(form, 'icone').trim() || 'cake',
       cor: adminFormValue(form, 'cor'),
       descricao: adminFormValue(form, 'descricao').trim(),
+      precisaBolo: form.elements.namedItem('precisaBolo')?.checked === true,
     }),
   });
   form.reset();

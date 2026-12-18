@@ -183,9 +183,14 @@ export function salesTickets(dailyRows, unitRows, from, to, unitName = new Map()
   const buckets = new Map(base.rows.map((row) => [row.key, { key: row.key, orders: 0, revenueCents: 0 }]));
   let orders = 0;
   let revenueCents = 0;
+  // Os dias com pedido (sem os zerados): o painel agrupa por dia, semana ou mês sem pedir de novo.
+  const days = [];
   for (const row of dailyRows) {
     const count = Number(row.orders) || 0;
     const revenue = Number(row.revenue_cents) || 0;
+    if (count > 0 && isValidDate(row.sale_date) && row.sale_date >= from && row.sale_date <= to) {
+      days.push({ date: row.sale_date, orders: count, revenueCents: revenue });
+    }
     const bucket = buckets.get(base.unit === 'month' ? String(row.sale_date).slice(0, 7) : row.sale_date);
     if (!bucket || count <= 0) continue;
     bucket.orders += count;
@@ -198,6 +203,7 @@ export function salesTickets(dailyRows, unitRows, from, to, unitName = new Map()
     revenueCents,
     unit: base.unit,
     rows: [...buckets.values()],
+    days: days.sort((left, right) => left.date.localeCompare(right.date)),
     byUnit: unitRows
       .map((row) => ({ unitId: row.unit_id, name: unitName.get(row.unit_id) || 'Loja apagada', orders: Number(row.orders) || 0, revenueCents: Number(row.revenue_cents) || 0 }))
       .filter((row) => row.orders > 0)
