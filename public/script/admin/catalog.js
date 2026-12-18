@@ -499,6 +499,9 @@ function renderCategoryList() {
       <label class="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-semibold" title="Os produtos desta categoria só podem ser pedidos junto com um bolo">
         <input type="checkbox" data-category-needs-cake="${escapeAdminHtml(category.id)}" ${category.precisaBolo ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Só com bolo
       </label>
+      <label class="flex shrink-0 items-center gap-1.5 text-xs font-semibold" title="Desmarque em pudim, broa etc.: uma cobertura não pode ir só com eles" ${category.precisaBolo ? 'hidden' : ''}>
+        <input type="checkbox" data-category-counts-cake="${escapeAdminHtml(category.id)}" ${category.contaComoBolo !== false ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Conta como bolo
+      </label>
       <button type="button" data-delete-category="${escapeAdminHtml(category.id)}" class="shrink-0 rounded-full px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">Excluir</button>
     </div>
   `).join('');
@@ -731,9 +734,33 @@ async function saveCategoryNeedsCake(box) {
     box.disabled = false;
   }
   const name = category?.nome || 'Categoria';
+  renderCategoryList(); // "Conta como bolo" só aparece nas categorias sem "Só com bolo"
   return box.checked
     ? `${name}: só pode ser pedida junto com um bolo.`
     : `${name}: pode ser pedida sozinha.`;
+}
+
+/** "Conta como bolo" (0037): desmarcado (pudim, broa…), uma cobertura não pode ir só com esta categoria. */
+async function saveCategoryCountsCake(box) {
+  const id = box.dataset.categoryCountsCake;
+  const category = adminState.categories.find((item) => item.id === id);
+  box.disabled = true;
+  try {
+    await adminRequest(`/api/admin/categories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ contaComoBolo: box.checked }),
+    });
+    if (category) category.contaComoBolo = box.checked;
+  } catch (error) {
+    box.checked = !box.checked;
+    throw error;
+  } finally {
+    box.disabled = false;
+  }
+  const name = category?.nome || 'Categoria';
+  return box.checked
+    ? `${name}: conta como bolo para as coberturas.`
+    : `${name}: não conta como bolo (cobertura não vai só com ela).`;
 }
 
 async function addCategory(event) {

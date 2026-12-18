@@ -957,6 +957,23 @@ html:has(.product-detail[open]) { overflow: hidden; }
     visibility: hidden;
     pointer-events: none;
   }
+  /* I26: no fim da página a busca de baixo some e o ↑ desce para o lugar dela, no meio; subindo, a busca
+     volta com a mesma animação de entrada. O carrinho redondo continua à esquerda. */
+  body[data-at-end="true"] .filters-bar[data-compact="true"] .filters-search {
+    animation: none;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(12px);
+    transition: opacity 0.25s ease, transform 0.3s ease, visibility 0s linear 0.3s;
+  }
+  .to-top[data-visible="true"] { transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), right 0.45s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }
+  body[data-at-end="true"] .to-top {
+    right: calc(50% - 1.375rem);
+    bottom: calc(1rem + 0.1875rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* Espaço embaixo do rodapé para a busca, o carrinho redondo e o ↑ não cobrirem "Área do franqueado". */
+  body:has(#to-top) .footer-brand { padding-bottom: 5.5rem; }
 }
 /* I17: no computador, no fim da página (cardapio.js: pageEndReached), a barra "itens no pedido" some e o ↑
    desliza do canto para o meio, no lugar dela. Subindo, os dois voltam. */

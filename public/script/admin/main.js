@@ -395,6 +395,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderProductList();
   });
   admin$('#category-list').addEventListener('change', (event) => {
+    const counts = event.target.closest?.('[data-category-counts-cake]');
+    if (counts) {
+      saveCategoryCountsCake(counts).then((message) => showFeedback(message), (error) => showFeedback(error.message, true));
+      return;
+    }
     const box = event.target.closest?.('[data-category-needs-cake]');
     if (!box) return;
     saveCategoryNeedsCake(box).then((message) => showFeedback(message), (error) => showFeedback(error.message, true));

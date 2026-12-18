@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0037`. **Próximo item:** `I28`. **Próxima versão do backup:** `17`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0038`. **Próximo item:** `I28`. **Próxima versão do backup:** `18`.
 
 ---
 
@@ -23,7 +23,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 - [ ] **Ticket médio e botões do pedido (18/12, migration 0034):** aprovar um pedido real e conferir o número "Ticket médio" e o gráfico na aba Vendas (só conta aprovados a partir de 18/12); no PC da loja, "✅ Aceitar e avisar cliente" abre o WhatsApp com a mensagem (se o navegador bloquear a aba, liberar pop-ups para `la.bolaria.workers.dev`) e "📵 Cliente não encontrado" mostra o motivo no `/p/`.
 - [ ] **Estoque e cancelamento (18/12):** no PC/celular da loja, clicar "+" várias vezes seguidas (inclusive enquanto salva) e conferir que o número final é o salvo; "Cancelar e avisar cliente" abre o WhatsApp com a mensagem. Se no celular o "+" do cardápio ainda demorar, anotar modelo do aparelho e navegador.
 - [ ] **Coberturas e esgotados (18/12, migration 0035):** no painel, marcar "Só com bolo" em "Coberturas no Bolo" (e "Adicionais"/"Coberturas no Pote", se a loja quiser) e conferir no cardápio que a cobertura sozinha não entra; com o cardápio aberto, zerar o estoque de um item que está na sacola e ver ele sair em até 1–2 min; no gráfico do ticket, trocar Dia/Semana/Mês.
-- [ ] **Caixinhas do Caixa, cor do perfil e WhatsApp (18/12, migration 0036):** em Lojas → Acesso do caixa, marcar "Criar e editar produtos" numa loja e, entrando como Caixa, criar um produto (deve aparecer só naquela loja), editar outro e conferir que "Excluir" só aparece nos exclusivos da loja; "Ver Mais vendidos desta loja" abre Vendas sem o seletor de loja. Conferir o topo verde-escuro com "👑 Super Admin" e claro com "🧾 Caixa". "Aceitar e avisar cliente" agora confirma numa janela do painel: a aba do WhatsApp não deve mais ser bloqueada. No "Lançar pedido", digitar um fixo e ver o aviso, e usar "🔎 Conferir no WhatsApp". Tela de descanso mostra agendados dos próximos dias.
+- [ ] **Caixinhas do Caixa, cor do perfil e WhatsApp (18/12, migration 0036):** em Lojas → Acesso do caixa, marcar "Criar e editar produtos" numa loja e, entrando como Caixa, criar um produto (deve aparecer só naquela loja), editar outro e conferir que "Excluir" só aparece nos exclusivos da loja; "Ver Mais vendidos desta loja" abre Vendas sem o seletor de loja. Conferir o topo verde-escuro com "👑 Super Admin" e claro com "🧾 Caixa". "Aceitar e avisar cliente" agora confirma numa janela do painel: a aba do WhatsApp não deve mais ser bloqueada. No "Lançar pedido", digitar um fixo e ver o aviso, e usar "🔎 Conferir no WhatsApp". Tela de descanso mostra agendados dos próximos dias. Em Cardápio → Categorias, desmarcar "Conta como bolo" em Pudins (e outras que não são bolo) e conferir que a cobertura não vai só com pudim (migration 0037). No celular, rolar o cardápio até o fim: a busca sai e o ↑ aparece no meio (I26).
 - [ ] **Banner do cardápio (I25):** no celular da pessoa que testou, abrir o cardápio e conferir que os bolos aparecem sem rolar (faixa verde baixa com logo pequeno e "Nosso Cardápio").
 - [ ] **Uso real geral:** (cardápio no celular confirmado em 18/12) tela de descanso `#standby` com os pedidos em letra grande (I22) em PC antigo e filtro "Mostrar" do Histórico; cupons, link `&cupom=` e descontos automáticos. *(Fotos e descrições são responsabilidade da loja.)*
 
@@ -31,9 +31,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 ## Implementar
 
-### I26. Voltar ao topo no fim do cardápio (P)
-- Teste com outra pessoa (18/12): no fim da página ainda aparecia a busca e não o "↑". Hoje o ↑ só aparece depois de 2 telas (`TO_TOP_SCREENS`) e, no celular, a busca compacta fica embaixo até o fim.
-- Fazer: ↑ depois de 1 tela ou sempre que o rodapé entrar na tela; no fim da página, no celular, esconder a busca compacta e pôr o ↑ no lugar (como o PC já faz com `body[data-at-end]`); subindo, a busca volta. Testes em `admin-ui.test.mjs`.
+*(Nada planejado agora: itens novos entram pelo [ideias.md](./ideias.md).)*
 
 ---
 

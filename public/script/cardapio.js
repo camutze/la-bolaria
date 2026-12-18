@@ -149,11 +149,15 @@ function needsCake(productId) {
   return Boolean(product && menuCategorias.find((category) => category.id === product.categoria)?.precisaBolo === true);
 }
 
+/** Conta como bolo (0037): categoria sem "Só com bolo" e sem "Conta como bolo" desmarcado (pudim, broa…). */
+function countsAsCake(productId) {
+  const product = bolos.find((bolo) => bolo.id === productId);
+  if (!product || needsCake(productId)) return false;
+  return menuCategorias.find((category) => category.id === product.categoria)?.contaComoBolo !== false;
+}
+
 function bagHasCake() {
-  return Object.keys(state.sacola).some((key) => {
-    const productId = key.split('|')[0];
-    return bolos.some((bolo) => bolo.id === productId) && !needsCake(productId);
-  });
+  return Object.keys(state.sacola).some((key) => countsAsCake(key.split('|')[0]));
 }
 
 /** Itens da sacola que precisam de bolo, quando não há nenhum bolo nela. */
@@ -1959,17 +1963,20 @@ function updateFiltersBar() {
 }
 
 /* ---------- Voltar ao topo ---------- */
-// Aparece depois de rolar 2 telas. No celular, só com a busca embaixo (acima do carrinho redondo);
-// sem ela, a barra "itens no pedido" ocupa o rodapé. Ver ".to-top" no style.css.
-const TO_TOP_SCREENS = 2;
+// Aparece depois de rolar 1 tela, ou antes disso se o rodapé já aparece (I26: no fim da página o ↑
+// tem de estar lá). No celular, só com a busca embaixo (acima do carrinho redondo); sem ela, a barra
+// "itens no pedido" ocupa o rodapé. Ver ".to-top" no style.css. Página curta (menos de meia tela rolada)
+// não mostra o ↑.
+const TO_TOP_SCREENS = 1;
 
-function toTopVisible(y, viewportHeight) {
-  return y > viewportHeight * TO_TOP_SCREENS;
+function toTopVisible(y, viewportHeight, footerTop = Infinity) {
+  if (y > viewportHeight * TO_TOP_SCREENS) return true;
+  return y > viewportHeight / 2 && footerTop <= viewportHeight - PAGE_END_FOOTER_PX;
 }
 
-// Fim da página (I17): o rodapé já aparece (ao menos 48 px dele) e o ↑ está à vista. No computador,
-// a barra "itens no pedido" some e o ↑ vai para o meio, no lugar dela (CSS: body[data-at-end]).
-// Sem o ↑ (página curta), a barra nunca some.
+// Fim da página (I17/I26): o rodapé já aparece (ao menos 48 px dele) e o ↑ está à vista. No computador,
+// a barra "itens no pedido" some e o ↑ vai para o meio, no lugar dela; no celular, a busca de baixo some
+// e o ↑ ocupa o lugar dela (CSS: body[data-at-end]). Subindo, tudo volta. Sem o ↑ (página curta), nada muda.
 const PAGE_END_FOOTER_PX = 48;
 
 function pageEndReached(footerTop, viewportHeight, toTop) {
@@ -1980,12 +1987,13 @@ function updateToTop() {
   const button = $('#to-top');
   if (!button?.dataset) return;
   const viewportHeight = window.innerHeight || 800;
-  const visible = toTopVisible(window.scrollY, viewportHeight);
+  const footer = document.querySelector('.footer-brand');
+  const footerTop = footer?.getBoundingClientRect ? footer.getBoundingClientRect().top : Infinity;
+  const visible = toTopVisible(window.scrollY, viewportHeight, footerTop);
   if (button.dataset.visible !== String(visible)) button.dataset.visible = String(visible);
   const body = document.body;
-  const footer = document.querySelector('.footer-brand');
   if (!body?.dataset || !footer?.getBoundingClientRect) return;
-  const atEnd = String(pageEndReached(footer.getBoundingClientRect().top, viewportHeight, visible));
+  const atEnd = String(pageEndReached(footerTop, viewportHeight, visible));
   if (body.dataset.atEnd !== atEnd) body.dataset.atEnd = atEnd;
 }
 

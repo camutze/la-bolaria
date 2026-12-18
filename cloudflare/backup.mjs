@@ -52,8 +52,8 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // tamanhos); antes, controlado só o item que tinha estoque. Em qualquer versão, o que estava indisponível (`available = 0`)
 // volta controlado e sem estoque ("Esgotado"), como na migration, e o estoque de item sem controle
 // ou somente agendado é descartado.
-const BACKUP_VERSION = 16;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+const BACKUP_VERSION = 17;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -153,7 +153,8 @@ function validBackupRows(backup) {
       || typeof category.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(category.color)
       || typeof category.description !== 'string' || category.description.length > 300
       || !Number.isSafeInteger(category.position) || category.position < 0
-      || (category.requires_cake !== undefined && category.requires_cake !== 0 && category.requires_cake !== 1)) {
+      || (category.requires_cake !== undefined && category.requires_cake !== 0 && category.requires_cake !== 1)
+      || (category.counts_as_cake !== undefined && category.counts_as_cake !== 0 && category.counts_as_cake !== 1)) {
       return 'Uma ou mais categorias do backup são inválidas.';
     }
     categoryIds.add(category.id);
@@ -493,7 +494,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
          review_url = excluded.review_url, link_order = excluded.link_order`,
     ).bind(unitsJson),
     env.DB.prepare(
-      'INSERT INTO categories (id, name, icon, color, description, position, requires_cake) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.requires_cake\'), 0) FROM json_each(?)',
+      'INSERT INTO categories (id, name, icon, color, description, position, requires_cake, counts_as_cake) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.requires_cake\'), 0), COALESCE(json_extract(value, \'$.counts_as_cake\'), 1) FROM json_each(?)',
     ).bind(JSON.stringify(categories)),
     env.DB.prepare(
       'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units, track_stock) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1), COALESCE(json_extract(value, \'$.track_stock\'), 0) FROM json_each(?)',

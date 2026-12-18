@@ -197,9 +197,9 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       ? env.DB.prepare(`SELECT product_id FROM product_units WHERE unit_id = ? AND product_id IN (${placeholders})`)
         .bind(unitId, ...ids).all()
       : { results: [] },
-    // Complementos (0035): produtos de categoria "só com um bolo na sacola".
+    // Complementos (0035) e o que conta como bolo (0037), pela categoria de cada produto.
     env.DB.prepare(
-      `SELECT p.id FROM products p JOIN categories c ON c.id = p.category_id WHERE c.requires_cake = 1 AND p.id IN (${placeholders})`,
+      `SELECT p.id, c.requires_cake, c.counts_as_cake FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id IN (${placeholders})`,
     ).bind(...ids).all(),
   ]);
   const products = new Map((result.results || []).map((product) => [product.id, product]));
@@ -212,10 +212,12 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     const outside = [...products.values()].find((product) => product.all_units === 0 && !inUnit.has(product.id));
     if (outside) return { error: `O produto "${outside.name}" não está no cardápio desta loja.` };
   }
-  // Cobertura (e outro complemento) só vai junto com um bolo: algum item de categoria sem a marca.
-  const needsCake = new Set((needsCakeResult.results || []).map((row) => row.id));
-  if (needsCake.size && ids.every((id) => needsCake.has(id))) {
-    return { error: `"${products.get(ids[0]).name}" só pode ser pedido junto com um bolo. Escolha um bolo também.` };
+  // Cobertura (e outro complemento) só vai junto com um bolo: algum item de categoria sem "Só com bolo"
+  // e com "Conta como bolo" (0037; pudim e broa podem ficar de fora).
+  const cakeRows = needsCakeResult.results || [];
+  const topping = cakeRows.find((row) => row.requires_cake === 1);
+  if (topping && !cakeRows.some((row) => row.requires_cake !== 1 && row.counts_as_cake !== 0)) {
+    return { error: `"${products.get(topping.id).name}" só pode ser pedido junto com um bolo. Escolha um bolo também.` };
   }
   const variantsByProduct = groupVariants(variantResult.results);
   const snapshots = [];

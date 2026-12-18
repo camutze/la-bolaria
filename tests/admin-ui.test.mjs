@@ -938,6 +938,12 @@ test('cardapio: o esgotado sai da sacola sozinho (ao abrir e a cada minuto) e co
   vm.runInContext("state.sacola = { cobertura: 1 }", context);
   assert.equal(context.bagHasCake(), false);
   assert.deepEqual([...context.toppingsWithoutCake()], ['cobertura']);
+  // 0037: categoria com "Conta como bolo" desmarcado (pudim, broa…) não libera a cobertura.
+  vm.runInContext("menuCategorias.find((category) => category.id === 'bolos').contaComoBolo = false; state.sacola = { broa: 1, cobertura: 1 }", context);
+  assert.equal(context.countsAsCake('broa'), false);
+  assert.equal(context.bagHasCake(), false);
+  assert.deepEqual([...context.toppingsWithoutCake()], ['cobertura']);
+  vm.runInContext("menuCategorias.find((category) => category.id === 'bolos').contaComoBolo = true", context);
 
   // A cada minuto: a broa esgotou com a página aberta e sai da sacola, com aviso.
   const toasts = [];
@@ -5040,8 +5046,10 @@ test('"voltar ao topo": shows after 2 screens, scrolls smoothly to the top and, 
       querySelector: (selector) => ({ '#to-top': button, '.site-header': header })[selector] || null,
     },
   });
-  assert.equal(context.toTopVisible(1600, 800), false);
-  assert.equal(context.toTopVisible(1601, 800), true);
+  assert.equal(context.toTopVisible(800, 800), false);
+  assert.equal(context.toTopVisible(801, 800), true, 'I26: depois de 1 tela');
+  assert.equal(context.toTopVisible(500, 800, 600), true, 'I26: rodapé à vista também mostra o ↑');
+  assert.equal(context.toTopVisible(300, 800, 600), false, 'página curta não mostra');
   win.scrollY = 2000;
   context.updateToTop();
   assert.equal(button.dataset.visible, 'true');
@@ -5099,6 +5107,9 @@ test('I17: on the computer, at the end of the page the "itens no pedido" bar hid
   const desktop = css.match(/@media \(min-width: 768px\) \{\s*\/\* I17[\s\S]*?\n\}/)?.[0] || '';
   assert.match(desktop, /body\[data-at-end="true"\] #bag-bar > button \{[^}]*visibility: hidden/);
   assert.match(desktop, /body\[data-at-end="true"\] \.to-top \{[^}]*right: calc\(50% - 1\.375rem\)/);
+  // I26: no celular, no fim, a busca de baixo some e o ↑ vai para o lugar dela.
+  assert.match(css, /body\[data-at-end="true"\] \.filters-bar\[data-compact="true"\] \.filters-search \{[^}]*animation: none;[^}]*visibility: hidden/);
+  assert.match(css, /@media \(max-width: 767px\) \{[\s\S]*?body\[data-at-end="true"\] \.to-top \{\s*right: calc\(50% - 1\.375rem\);\s*bottom: calc\(1rem/);
 });
 
 test('I12: the Google Sheets buttons of the Sales tab follow the connection, send what is on screen and open the sheet', async () => {
@@ -5428,4 +5439,42 @@ test('WhatsApp do cliente: avisa DDD inexistente, fixo e falta do 9; "Conferir n
   assert.equal(elements['customer-phone-issue'].hidden, true);
   assert.equal(elements['customer-phone-whatsapp'].hidden, false);
   assert.equal(elements['customer-phone-whatsapp'].href, 'https://api.whatsapp.com/send?phone=5541999991234');
+});
+
+test('categorias: "Só com bolo" e "Conta como bolo" gravam na hora e desfazem se falhar', async () => {
+  const list = { innerHTML: '' };
+  const submit = { disabled: false, classList: { toggle() {} } };
+  const form = { querySelector: () => submit };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => ({ '#category-list': list, '#category-form': form })[selector] || null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+  });
+  vm.runInContext(`adminState.categories = [
+    { id: 'bolos', nome: 'Bolos', cor: '#688048', precisaBolo: false, contaComoBolo: true },
+    { id: 'pudins', nome: 'Pudins', cor: '#688048', precisaBolo: false, contaComoBolo: false },
+    { id: 'coberturas', nome: 'Coberturas', cor: '#688048', precisaBolo: true, contaComoBolo: false },
+  ]`, context);
+  context.renderCategoryList();
+  assert.match(list.innerHTML, /data-category-counts-cake="bolos" checked/);
+  assert.match(list.innerHTML, /data-category-counts-cake="pudins"  class/);
+  assert.match(list.innerHTML, /title="Desmarque em pudim[^"]*" hidden>\s*<input type="checkbox" data-category-counts-cake="coberturas"/, 'cobertura não tem "Conta como bolo"');
+
+  const requests = [];
+  let fail = false;
+  context.adminRequest = async (path, options) => {
+    requests.push([path, JSON.parse(options.body)]);
+    if (fail) throw new Error('Sem conexão.');
+    return {};
+  };
+  const box = { checked: false, disabled: false, dataset: { categoryCountsCake: 'bolos' } };
+  assert.match(await context.saveCategoryCountsCake(box), /Bolos: não conta como bolo/);
+  assert.deepEqual(requests.at(-1), ['/api/admin/categories/bolos', { contaComoBolo: false }]);
+  assert.equal(vm.runInContext("adminState.categories[0].contaComoBolo", context), false);
+  fail = true;
+  const again = { checked: true, disabled: false, dataset: { categoryCountsCake: 'bolos' } };
+  await assert.rejects(context.saveCategoryCountsCake(again), /Sem conexão/);
+  assert.equal(again.checked, false, 'falhou: a caixa volta');
 });

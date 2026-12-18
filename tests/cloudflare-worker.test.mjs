@@ -78,9 +78,12 @@ class MockDatabase {
       },
       async all() {
         // Complementos (0035): produtos de categoria "só com um bolo na sacola".
-        if (query.startsWith('SELECT p.id FROM products p JOIN categories c')) {
-          const needs = new Set(database.categories.filter((category) => category.requires_cake === 1).map((category) => category.id));
-          return { results: database.products.filter((product) => values.includes(product.id) && needs.has(product.category_id)).map((product) => ({ id: product.id })) };
+        if (query.startsWith('SELECT p.id, c.requires_cake, c.counts_as_cake FROM products p JOIN categories c')) {
+          const categories = new Map(database.categories.map((category) => [category.id, category]));
+          return { results: database.products.filter((product) => values.includes(product.id)).map((product) => {
+            const category = categories.get(product.category_id) || {};
+            return { id: product.id, requires_cake: category.requires_cake ?? 0, counts_as_cake: category.counts_as_cake ?? 1 };
+          }) };
         }
         // Fechamento automático (register-closing.mjs): decididos, fora as encomendas de hoje em diante.
         if (query.startsWith('SELECT unit_id, COUNT(*) AS n FROM orders')) {
@@ -356,6 +359,11 @@ class MockDatabase {
       },
       async run() {
         database.lastBindings = values;
+        if (query === 'UPDATE categories SET counts_as_cake = ? WHERE id = ?') {
+          const category = database.categories.find((item) => item.id === values[1]);
+          if (category) category.counts_as_cake = values[0];
+          return { meta: { changes: category ? 1 : 0 } };
+        }
         if (query === 'UPDATE categories SET requires_cake = ? WHERE id = ?') {
           const category = database.categories.find((item) => item.id === values[1]);
           if (category) category.requires_cake = values[0];
@@ -1907,7 +1915,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 16);
+  assert.equal(exportedBackup.version, 17);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2078,6 +2086,10 @@ test('admin can export and replace validated database backups', async () => {
   assert.equal(withCake.status, 200);
   assert.equal(rows('categories')[0].requires_cake, 1);
   assert.match(statement('categories').query, /COALESCE\(json_extract\(value, '\$\.requires_cake'\), 0\)/);
+  // "Conta como bolo" (versão 17): 0 ou 1; sem o campo (backup antigo), vale 1.
+  const badCounts = await importBackup({ ...backup, tables: { ...backup.tables, categories: [{ ...backup.tables.categories[0], counts_as_cake: 'sim' }] } });
+  assert.equal(badCounts.status, 400);
+  assert.match(statement('categories').query, /COALESCE\(json_extract\(value, '\$\.counts_as_cake'\), 1\)/);
 
   // Ticket médio (versão 15): a loja precisa existir; pedidos e receita inteiros e não negativos.
   const ticket = { sale_date: '2027-01-16', unit_id: unitId, orders: 2, revenue_cents: 9000 };
@@ -2190,7 +2202,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 16);
+  assert.equal(exported.backup.version, 17);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2536,6 +2548,43 @@ test('coberturas: categoria "só com um bolo" recusa pedido sem bolo, aceita com
   assert.equal((await patch('coberturas', { precisaBolo: false })).status, 200);
   assert.equal(env.DB.categories[1].requires_cake, 0);
   assert.equal((await order([{ productId: 'brigadeiro', quantity: 1 }])).status, 201);
+});
+
+test('0037: categoria sem "Conta como bolo" (pudim) não libera cobertura; bolo de verdade libera', async () => {
+  const env = createEnv();
+  env.DB.units.push({ id: 'store-1', name: 'Loja', whatsapp: '5541999991234', schedule_config: OPEN_WEEKDAYS_CONFIG });
+  env.DB.categories.push(
+    { id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0, requires_cake: 0, counts_as_cake: 1 },
+    { id: 'pudins', name: 'Pudins', icon: 'cake', color: '#688048', description: '', position: 1, requires_cake: 0, counts_as_cake: 1 },
+    { id: 'coberturas', name: 'Coberturas no Bolo', icon: 'paintbrush', color: '#688048', description: '', position: 2, requires_cake: 1, counts_as_cake: 1 },
+  );
+  env.DB.products.push(
+    { id: 'cake-1', name: 'Bolo de Cenoura', price_cents: 2200, available: 1, category_id: 'bolos' },
+    { id: 'pudim', name: 'Pudim', price_cents: 1500, available: 1, category_id: 'pudins' },
+    { id: 'brigadeiro', name: 'Cobertura de Brigadeiro', price_cents: 800, available: 1, category_id: 'coberturas' },
+  );
+  const order = (items) => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unitId: 'store-1', customerName: 'Cliente', customerPhone: '41999991234', fulfillment: 'pickup', items }),
+  }), env);
+  // Padrão: toda categoria sem "Só com bolo" conta (como antes da 0037).
+  assert.equal((await order([{ productId: 'pudim', quantity: 1 }, { productId: 'brigadeiro', quantity: 1 }])).status, 201);
+  const token = await login(env);
+  const patch = (id, body) => worker.fetch(new Request(`https://api.example.workers.dev/api/admin/categories/${id}`, {
+    method: 'PATCH', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }), env);
+  const off = await patch('pudins', { contaComoBolo: false });
+  assert.equal(off.status, 200);
+  assert.deepEqual(await off.json(), { ok: true, contaComoBolo: false });
+  assert.equal(env.DB.categories[1].counts_as_cake, 0);
+  const withPudim = await order([{ productId: 'brigadeiro', quantity: 1 }, { productId: 'pudim', quantity: 1 }]);
+  assert.equal(withPudim.status, 409);
+  assert.match((await withPudim.json()).error, /"Cobertura de Brigadeiro" só pode ser pedido junto com um bolo/);
+  assert.equal((await order([{ productId: 'pudim', quantity: 1 }])).status, 201, 'pudim sozinho continua valendo');
+  assert.equal((await order([{ productId: 'pudim', quantity: 1 }, { productId: 'cake-1', quantity: 1 }, { productId: 'brigadeiro', quantity: 1 }])).status, 201);
+  const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu'), env)).json();
+  assert.deepEqual(menu.categories.map((category) => [category.id, category.contaComoBolo]), [['bolos', true], ['pudins', false], ['coberturas', false]]);
 });
 
 test('orders charge the chosen size and require a valid, available size', async () => {
@@ -3556,7 +3605,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 16);
+  assert.equal(backup.version, 17);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3852,7 +3901,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 16);
+  assert.equal(backup.version, 17);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -4007,7 +4056,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 16);
+  assert.equal(backup.version, 17);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4747,7 +4796,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 16);
+  assert.equal(exported.backup.version, 17);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4998,7 +5047,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 16);
+  assert.equal(exported.backup.version, 17);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),

@@ -428,7 +428,10 @@ na hora): os produtos dessa categoria só podem ser pedidos junto
 com um bolo. Use em "Coberturas no Bolo", "Adicionais" etc. No
 cardápio, o cliente que tenta pôr só a cobertura vê "Coberturas
 vão junto com um bolo: escolha um bolo primeiro". Conta como
-bolo qualquer produto de categoria SEM essa marca.
+bolo qualquer produto de categoria SEM essa marca e com
+"Conta como bolo" marcado (vem marcado). Desmarque "Conta como
+bolo" em Pudins, Broas etc. para que uma cobertura não possa ir
+só com eles; eles continuam podendo ser pedidos sozinhos.
 Para trocar o ícone, clique no desenho ao lado do nome atual
 (começa em "Bolo"), digite em "Buscar ícone" e clique no desenho
 que preferir. A janela fecha na escolha; Esc ou "Cancelar" mantém
