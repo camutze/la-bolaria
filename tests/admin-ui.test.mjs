@@ -5409,11 +5409,9 @@ test('0036: caixinhas do Caixa abrem abas, botões de produto e o cartão da loj
   assert.match(html, /name="canViewSales" type="checkbox" class="mt-1" checked/);
 });
 
-test('WhatsApp do cliente: avisa DDD inexistente, fixo e falta do 9; "Conferir no WhatsApp" só no Lançar pedido', () => {
-  const el = (extra = {}) => ({ hidden: true, textContent: '', href: '#', value: '', ...extra });
-  const elements = {
-    'customer-phone-check': el(), 'customer-phone-issue': el(), 'customer-phone-whatsapp': el(), 'customer-phone': el(),
-  };
+test('WhatsApp do cliente: avisa DDD inexistente, fixo e falta do 9 (sem botão de conferir)', () => {
+  const el = (extra = {}) => ({ hidden: true, textContent: '', value: '', ...extra });
+  const elements = { 'customer-phone-check': el(), 'customer-phone-issue': el(), 'customer-phone': el() };
   const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
     window: { location: { search: '' } },
@@ -5431,14 +5429,12 @@ test('WhatsApp do cliente: avisa DDD inexistente, fixo e falta do 9; "Conferir n
   context.renderPhoneCheck();
   assert.equal(elements['customer-phone-check'].hidden, false);
   assert.match(elements['customer-phone-issue'].textContent, /fixo/);
-  assert.equal(elements['customer-phone-whatsapp'].hidden, true, 'o cliente não vê o botão de conferir');
-
   vm.runInContext('adminLaunch.active = true', context);
   elements['customer-phone'].value = '(41) 99999-1234';
   context.renderPhoneCheck();
-  assert.equal(elements['customer-phone-issue'].hidden, true);
-  assert.equal(elements['customer-phone-whatsapp'].hidden, false);
-  assert.equal(elements['customer-phone-whatsapp'].href, 'https://api.whatsapp.com/send?phone=5541999991234');
+  assert.equal(elements['customer-phone-check'].hidden, true);
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /Conferir no WhatsApp/, 'botão tirado a pedido da loja');
 });
 
 test('categorias: "Só com bolo" e "Conta como bolo" gravam na hora e desfazem se falhar', async () => {

@@ -2353,21 +2353,18 @@ function phoneWhatsappIssue(text) {
   return '';
 }
 
-/** Aviso embaixo do WhatsApp (todos) e o botão "Conferir no WhatsApp" (só no "Lançar pedido"). */
+/**
+ * Aviso embaixo do WhatsApp (DDD, fixo, falta do 9). O botão "Conferir no WhatsApp" do "Lançar pedido"
+ * saiu em 18/12 a pedido da loja ("não faz sentido, ele buga").
+ */
 function renderPhoneCheck() {
   const box = $('#customer-phone-check');
   if (!box) return;
-  const value = $('#customer-phone')?.value || '';
-  const issue = phoneWhatsappIssue(value);
-  const digits = customerPhoneDigits(value);
+  const issue = phoneWhatsappIssue($('#customer-phone')?.value || '');
   const issueText = $('#customer-phone-issue');
   issueText.textContent = issue ? `⚠️ ${issue}` : '';
   issueText.hidden = !issue;
-  const link = $('#customer-phone-whatsapp');
-  const canCheck = adminLaunch.active && Boolean(digits) && digits.length <= 11;
-  link.hidden = !canCheck;
-  if (canCheck) link.href = `https://api.whatsapp.com/send?phone=55${digits}`;
-  box.hidden = !issue && !canCheck;
+  box.hidden = !issue;
 }
 
 /* ---------- Lançar pedido (conta do painel logada neste aparelho) ---------- */
@@ -2490,7 +2487,7 @@ async function launchOrder() {
   const { fulfillment, customerName, body } = collectOrderForm();
   if (fulfillment === 'delivery') body.deliveryFeeCents = adminLaunchFeeCents();
   const phoneIssue = phoneWhatsappIssue($('#customer-phone').value);
-  const phoneWarning = phoneIssue ? `\n\n⚠️ ${phoneIssue} Use "Conferir no WhatsApp" antes, se puder.` : '';
+  const phoneWarning = phoneIssue ? `\n\n⚠️ ${phoneIssue}` : '';
   if (!window.confirm(`Lançar o pedido de ${customerName} já aprovado? Ele vai direto para "Em andamento" no painel.${phoneWarning}`)) return;
   const button = $('#bag-launch');
   const label = $('#bag-launch-label');

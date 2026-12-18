@@ -24,7 +24,7 @@
 
   <script src="/script/icons.js?v=2"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=45" />
+  <link rel="stylesheet" href="../css/style.css?v=46" />
   <link rel="stylesheet" href="../css/tailwind.css?v=9" />
 </head>
 
@@ -364,12 +364,10 @@
           <input id="customer-phone" type="tel" maxlength="15" autocomplete="tel-national" inputmode="numeric" required placeholder="(41) 99999-9999" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal" />
         </label>
       </div>
-      <!-- Conferência do número (cardapio.js: phoneWhatsappIssue/renderPhoneCheck). Sem API paga não dá para
-           perguntar ao WhatsApp se o número tem conta: no "Lançar pedido", o botão abre a conversa e o
-           próprio WhatsApp avisa quando o número não está nele. -->
+      <!-- Conferência do número (cardapio.js: phoneWhatsappIssue/renderPhoneCheck): DDD, fixo e falta do 9.
+           Sem API paga não dá para saber se o número tem WhatsApp. -->
       <div id="customer-phone-check" class="phone-check" hidden>
         <p id="customer-phone-issue" class="phone-check__issue" role="status" hidden></p>
-        <a id="customer-phone-whatsapp" class="phone-check__link" href="#" target="_blank" rel="noopener noreferrer" hidden>🔎 Conferir no WhatsApp</a>
       </div>
       <!-- Dados do último pedido, guardados só neste aparelho (cardapio.js: fillSavedCustomer). -->
       <p id="customer-saved" class="hidden -mt-1 text-xs text-bolaria-forest/70">Seus dados ficam guardados neste aparelho para o próximo pedido. <button type="button" id="customer-forget" class="font-semibold text-bolaria-olive underline underline-offset-2 hover:text-bolaria-oliveDark">Não é você? Limpar</button></p>
@@ -433,6 +431,6 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/aviso.js?v=2"></script>
-  <script src="../script/cardapio.js?v=59"></script>
+  <script src="../script/cardapio.js?v=60"></script>
 </body>
 </html>

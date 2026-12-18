@@ -1785,14 +1785,3 @@ html[data-role="admin"] .admin-header button.rounded-full:hover {
   color: #916e2a;
   font-weight: 600;
 }
-.phone-check__link {
-  border-radius: 9999px;
-  background: #e6ede2;
-  padding: 0.3rem 0.75rem;
-  color: #3b4b26;
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1px #96b08a;
-}
-.phone-check__link:hover {
-  background: #d8e3d2;
-}
