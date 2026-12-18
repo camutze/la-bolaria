@@ -600,17 +600,6 @@ function renderUnitDetails() {
   footerLink.querySelector('[data-whatsapp-label]').textContent = number
     ? formatPhone(number)
     : 'WhatsApp não cadastrado';
-  $('#unit-whatsapp-status').textContent = number
-    ? ''
-    : `O WhatsApp da unidade ${unit.nome} ainda não foi cadastrado. Entre em contato com a La Bolaria por outro canal.`;
-  $('#unit-whatsapp-status').classList.toggle('hidden', Boolean(number));
-  const sendButton = $('#bag-send');
-  sendButton.disabled = !number;
-  sendButton.classList.toggle('cursor-not-allowed', !number);
-  sendButton.classList.toggle('opacity-60', !number);
-  $('#bag-send-label').textContent = number
-    ? 'Enviar pedido pelo WhatsApp'
-    : 'WhatsApp da unidade não cadastrado';
 }
 
 function selectedFulfillment() {
@@ -1574,7 +1563,7 @@ function renderBag() {
       <div class="flex flex-col items-center gap-3 py-12 text-center text-bolaria-forest/70">
         <span class="flex h-16 w-16 items-center justify-center rounded-full bg-bolaria-creamWarm text-bolaria-goldDark"><i data-lucide="shopping-bag" class="h-7 w-7"></i></span>
         <p class="font-serif text-lg text-bolaria-oliveDark">Seu pedido está vazio</p>
-        <p class="max-w-[16rem] text-sm">Adicione os sabores que quiser e envie tudo de uma vez pelo WhatsApp.</p>
+        <p class="max-w-[16rem] text-sm">Adicione os sabores que quiser e envie tudo de uma vez. A loja confirma pelo WhatsApp.</p>
       </div>`;
   } else {
     list.innerHTML = ids
@@ -1624,14 +1613,6 @@ function renderBag() {
   refreshIcons();
 }
 
-/** Link "Vendedor, clique para aprovar": curto (/a/<código>) ou, sem código, o endereço do painel. */
-function orderApprovalUrl(order) {
-  if (order.publicCode) return new URL(`/a/${order.publicCode}`, window.location.origin).href;
-  const url = new URL('/pages/admin', window.location.origin);
-  url.searchParams.set('aprovar', order.id);
-  return url.href;
-}
-
 /** Página de acompanhamento do cliente (/p/<código>). */
 function orderTrackingUrl(order) {
   return order.publicCode ? new URL(`/p/${order.publicCode}`, window.location.origin).href : '';
@@ -1658,7 +1639,7 @@ function writeSavedOrders(list) {
   try {
     localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list.slice(0, 10)));
   } catch {
-    // Sem armazenamento: o link continua na mensagem do WhatsApp.
+    // Sem armazenamento: o cliente vai direto para a página do pedido, que tem o link.
   }
 }
 
@@ -1697,64 +1678,6 @@ function dismissTrackingBanner() {
   const order = trackingBannerOrder();
   if (order) writeSavedOrders(loadSavedOrders().map((item) => (item.code === order.code ? { ...item, dismissed: true } : item)));
   renderTrackingBanner();
-}
-
-function buildWhatsAppUrl(order) {
-  const unit = unidadeAtiva();
-  const isDelivery = order.fulfillment === 'delivery';
-  const msg = [
-    `🧁 *Novo pedido · La Bolaria ${unit.nome}*`,
-    `🧾 Pedido *${order.number || order.id.slice(0, 8)}*`,
-    ...(order.scheduledLabel ? [`📅 *Agendado para:* ${order.scheduledLabel}`] : []),
-    '',
-    `👤 *Cliente:* ${order.customerName}`,
-    ...(order.customerPhone ? [`📱 *WhatsApp:* ${formatPhone(order.customerPhone)}`] : []),
-    '',
-    '🛒 *Itens*',
-    ...order.items.map((item) => (item.listPriceCents
-      // ~texto~ é riscado no WhatsApp: "de R$ 25,00 por R$ 20,00".
-      ? `• ${item.quantity}x ${item.name} — ~${formatCurrency(item.listPriceCents / 100)}~ ${formatCurrency(item.unitPriceCents / 100)} cada 🏷️ ${item.promotion}`
-      : `• ${item.quantity}x ${item.name} — ${formatCurrency(item.unitPriceCents / 100)} cada`)),
-    '',
-    `💰 *Subtotal:* ${formatCurrency(order.subtotalCents / 100)}`,
-    ...(order.promotionSavingsCents
-      ? [`🏷️ *Economia nas promoções:* ${formatCurrency(order.promotionSavingsCents / 100)}`]
-      : []),
-    ...(order.discountCents
-      ? [
-        `🎟️ *Cupom ${order.couponCode}:* −${formatCurrency(order.discountCents / 100)}`,
-        `💵 *Total dos produtos:* ${formatCurrency((order.subtotalCents - order.discountCents) / 100)}`,
-      ]
-      : []),
-    ...(isDelivery
-      ? [
-        '🛵 *Entrega*',
-        `📍 ${order.deliveryAddress}`,
-        ...(Number.isSafeInteger(order.deliveryFeeCents)
-          ? [
-            `🚚 *Frete:* ${deliveryFeeLabel(order.deliveryFeeCents)}${order.freeShippingPromotion ? ` (${order.freeShippingPromotion})` : ''}`,
-            `💵 *Total com frete:* ${formatCurrency((order.subtotalCents - (order.discountCents || 0) + order.deliveryFeeCents) / 100)}`,
-          ]
-          : ['🚚 Frete: a combinar com a loja.']),
-        `🗺️ Rota: ${order.routeUrl}`,
-        '⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.',
-      ]
-      : ['🏪 *Retirada na loja*']),
-    ...(order.notes ? ['', `📝 *Observações:* ${order.notes}`] : []),
-    '',
-    `💚 *La Bolaria ${unit.nome} agradece!*`,
-    '',
-    ...(orderTrackingUrl(order) ? [`📦 *Acompanhe o pedido:* ${orderTrackingUrl(order)}`, ''] : []),
-    '──────────',
-    '✅ *Vendedor, clique para aprovar:*',
-    orderApprovalUrl(order),
-    // Última linha, a que fica visível ao lado do botão de enviar no WhatsApp: lembra o cliente de enviar.
-    '',
-    '',
-    'Clique em enviar ——>',
-  ].join('\n');
-  // api.whatsapp.com direto: o redirecionamento do wa.me corrompe emojis fora do BMP (viram �).
-  return `https://api.whatsapp.com/send?phone=${unit.whatsapp}&text=${encodeURIComponent(msg)}`;
 }
 
 /* ---------- Dados do cliente guardados no aparelho ---------- */
@@ -2242,17 +2165,15 @@ function applyStockShortage(payload) {
 }
 
 async function submitOrder() {
-  if (orderSubmitting || !bagCount() || !unidadeAtiva().whatsapp) return;
+  if (orderSubmitting || !bagCount()) return;
   const { fulfillment, customerName, customerPhone, body } = collectOrderForm();
   const schedule = body.agendamento ? state.agendamento : null;
-  const popup = window.open('about:blank', '_blank');
-  if (!popup) throw new Error('Permita a abertura de uma nova guia para continuar no WhatsApp.');
   const button = $('#bag-send');
   const originalLabel = $('#bag-send-label').textContent;
-  let orderSaved = false;
+  let leaving = false;
   orderSubmitting = true;
   button.disabled = true;
-  $('#bag-send-label').textContent = 'Registrando pedido…';
+  $('#bag-send-label').textContent = 'Enviando pedido…';
   try {
     const apiUrl = window.LABOLARIA_API_URL?.trim().replace(/\/+$/, '');
     if (!apiUrl) throw new Error('O endereço do serviço de pedidos não está configurado.');
@@ -2280,7 +2201,6 @@ async function submitOrder() {
       throw new Error(`${order.error} O cupom foi removido; confira o total e envie de novo.`);
     }
     if (!response.ok) throw new Error(order.error || 'Não foi possível registrar o pedido.');
-    orderSaved = true;
     rememberOrder(order);
     renderTrackingBanner();
     saveCustomer({
@@ -2288,24 +2208,23 @@ async function submitOrder() {
       phone: formatPhoneInput(customerPhone),
       address: fulfillment === 'delivery' ? $('#delivery-address').value.trim() : '',
     });
-    // Uma promoção pode ter começado ou acabado neste minuto: vale o valor do Worker, que vai na mensagem.
-    const priceChanged = order.subtotalCents !== bagSubtotalCents();
     resetBagAfterOrder();
-    if (popup.closed) {
-      throw new Error(`Pedido ${order.number || order.id.slice(0, 8)} registrado, mas a guia do WhatsApp foi fechada. Entre em contato com a loja para confirmar.`);
+    // A loja aprova (ou recusa) no painel e avisa o cliente pelo WhatsApp; enquanto isso, o
+    // cliente acompanha na página do pedido, que mostra o valor final calculado pelo Worker.
+    const tracking = orderTrackingUrl(order);
+    if (tracking) {
+      leaving = true;
+      window.location.href = tracking;
+      return;
     }
-    popup.opener = null;
-    popup.location.href = buildWhatsAppUrl(order);
-    showToast(priceChanged
-      ? 'Pedido registrado. Uma promoção mudou agora há pouco: confira o valor na mensagem do WhatsApp.'
-      : 'Pedido registrado. Revise e envie a mensagem no WhatsApp.');
-  } catch (error) {
-    if (!orderSaved) popup.close();
-    throw error;
+    showToast(`Pedido ${order.number || order.id.slice(0, 8)} enviado! A loja vai confirmar pelo WhatsApp.`);
   } finally {
-    orderSubmitting = false;
-    button.disabled = false;
-    $('#bag-send-label').textContent = originalLabel;
+    // Indo para a página do pedido, o botão fica travado: evita um segundo envio no caminho.
+    if (!leaving) {
+      orderSubmitting = false;
+      button.disabled = false;
+      $('#bag-send-label').textContent = originalLabel;
+    }
   }
 }
 
@@ -2355,11 +2274,9 @@ function renderAdminLaunch() {
   const active = adminLaunch.active;
   const button = $('#bag-launch');
   if (button) button.hidden = !active;
-  // Lado a lado no celular, o rótulo longo quebraria em três linhas: o ícone já diz "WhatsApp".
+  // Lado a lado com "Lançar pedido" no celular, o rótulo curto cabe numa linha.
   const sendLabel = $('#bag-send-label');
-  if (!orderSubmitting && sendLabel && unidadeAtiva().whatsapp) {
-    sendLabel.textContent = active ? 'Enviar' : 'Enviar pedido pelo WhatsApp';
-  }
+  if (!orderSubmitting && sendLabel) sendLabel.textContent = active ? 'Enviar' : 'Enviar pedido';
   $('#admin-launch-note')?.classList.toggle('hidden', !active);
   updateAdminFeeField();
   const feeInput = $('#admin-delivery-fee');

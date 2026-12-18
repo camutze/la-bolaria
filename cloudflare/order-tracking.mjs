@@ -118,6 +118,7 @@ export function publicOrderView(order, { scheduledLabel = '' } = {}) {
     progressAuto: order.status === 'approved' && Boolean(order.progress_auto),
     progressUpdatedAt: order.status === 'approved' ? order.progress_updated_at ?? null : null,
     statusUpdatedAt: order.status_updated_at,
+    rejectionReason: order.status === 'rejected' ? order.rejection_reason ?? null : null,
     createdAt: order.created_at,
     fulfillment: order.fulfillment,
     scheduledLabel,

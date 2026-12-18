@@ -188,6 +188,8 @@ export function scenes({ base, token, info }) {
         })()`);
         await page.sleep(500);
         ctx.messages.aprovacao = await page.evaluate(`document.querySelector('[data-order-details="${orders.pendingDelivery.id}"] [data-order-message]').value`);
+        // Exemplo da mensagem de recusa com o mesmo pedido (só o texto; o pedido continua aprovado).
+        ctx.messages.recusa = await page.evaluate(`buildOrderRejectionMessage({ ...adminState.orders.find((order) => order.id === '${orders.pendingDelivery.id}'), rejectionReason: 'Fora da área de entrega' })`);
       },
       clip: `[data-order-details="${orders.pendingDelivery.id}"]`,
       pad: 8,
@@ -729,17 +731,6 @@ export function scenes({ base, token, info }) {
         { n: 3, selector: '#sales-sheets-swap' },
       ],
     },
-
-    {
-      // Não é captura: gera o texto real da mensagem do cliente com a função do cardápio.
-      name: null,
-      device: PHONE,
-      async setup(page, ctx) {
-        await page.goto(`${base}/pages/cardapio?unidade=${unitId}`, { settle: 800 });
-        const url = await page.evaluate(`buildWhatsAppUrl(${JSON.stringify(ctx.customerOrder)})`);
-        ctx.messages['pedido-cliente'] = new URL(url).searchParams.get('text');
-      },
-    },
   ];
 }
 
@@ -766,7 +757,7 @@ function publicText(text, base) {
 export async function capture({ base, token, info, only = [] }) {
   rmSync(DRAFT, { recursive: true, force: true });
   mkdirSync(DRAFT, { recursive: true });
-  const ctx = { messages: {}, customerOrder: info.customerOrder };
+  const ctx = { messages: {} };
   const results = {};
   const browser = await launchBrowser();
   const { page } = browser;

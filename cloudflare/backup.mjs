@@ -8,7 +8,7 @@ import { groupVariants, invalidateMenuCache, validCategoryId } from './catalog.m
 import {
   IMAGE_SIGNATURES, isHttpsUrl, NO_STORE, readJson, readLimitedBody, responseJson,
 } from './http.mjs';
-import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS } from './orders.mjs';
+import { MAX_ORDER_ITEM_NAME, MAX_ORDER_ITEMS, normalizeRejectionReason } from './orders.mjs';
 import { isValidDate, MAX_LEAD_TIME_HOURS, parseSlotId } from './schedule.mjs';
 import { validateCustomLinks, validLinkOrder, validUnitSlug } from './units.mjs';
 import { normalizeCouponCode } from './coupons.mjs';
@@ -52,8 +52,8 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // tamanhos); antes, controlado só o item que tinha estoque. Em qualquer versão, o que estava indisponível (`available = 0`)
 // volta controlado e sem estoque ("Esgotado"), como na migration, e o estoque de item sem controle
 // ou somente agendado é descartado.
-const BACKUP_VERSION = 13;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+const BACKUP_VERSION = 14;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -295,7 +295,8 @@ function validBackupRows(backup) {
     if (hasDate !== hasSlot
       || (hasDate && (typeof order.scheduled_date !== 'string' || !isValidDate(order.scheduled_date)))
       || (hasSlot && (typeof order.scheduled_slot !== 'string' || !parseSlotId(order.scheduled_slot)))
-      || !optionalText(order.calendar_event_id) || !optionalText(order.calendar_sync_error)) {
+      || !optionalText(order.calendar_event_id) || !optionalText(order.calendar_sync_error)
+      || normalizeRejectionReason(order.rejection_reason) === undefined) {
       return 'O agendamento de um ou mais pedidos do backup é inválido.';
     }
     if (items.some((item) => !item || typeof item.productId !== 'string'
@@ -495,7 +496,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
     env.DB.prepare(
-      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0), json_extract(value, \'$.progress\'), json_extract(value, \'$.progress_updated_at\'), COALESCE(json_extract(value, \'$.progress_auto\'), 0), json_extract(value, \'$.public_code\'), COALESCE(json_extract(value, \'$.source\'), \'site\') FROM json_each(?)',
+      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0), json_extract(value, \'$.progress\'), json_extract(value, \'$.progress_updated_at\'), COALESCE(json_extract(value, \'$.progress_auto\'), 0), json_extract(value, \'$.public_code\'), COALESCE(json_extract(value, \'$.source\'), \'site\'), json_extract(value, \'$.rejection_reason\') FROM json_each(?)',
     ).bind(JSON.stringify(orders)),
     env.DB.prepare(
       'INSERT INTO coupons (id, code, description, discount_type, discount_value, min_subtotal_cents, max_uses, expires_at, unit_id, active, used_count, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.code\'), COALESCE(json_extract(value, \'$.description\'), \'\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0), json_extract(value, \'$.max_uses\'), json_extract(value, \'$.expires_at\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.active\'), COALESCE(json_extract(value, \'$.used_count\'), 0), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',

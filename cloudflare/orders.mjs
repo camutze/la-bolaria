@@ -60,6 +60,17 @@ const MAX_ORDER_BODY_BYTES = 16 * 1024;
 export const MAX_ORDER_ITEMS = 50;
 
 export const MAX_ORDER_ITEM_NAME = 170;
+/** Motivo da recusa (opcional): o cliente o vê na página do pedido. */
+export const MAX_REJECTION_REASON = 200;
+
+/** Motivo da recusa em uma linha, sem caracteres de controle; vazio vira null. */
+export function normalizeRejectionReason(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return undefined;
+  const reason = value.replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (reason.length > MAX_REJECTION_REASON) return undefined;
+  return reason || null;
+}
 
 const ORDER_RECEIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -407,9 +418,7 @@ async function prepareOrder(env, body, { panel = false } = {}) {
     'SELECT id, name, whatsapp, delivery_origin_address, delivery_fee_cents, schedule_config FROM units WHERE id = ?',
   ).bind(body.unitId).first();
   if (!unit) return orderError('Loja não encontrada.', 404);
-  if (!unit.whatsapp) {
-    return orderError('Esta loja ainda não cadastrou um WhatsApp para receber pedidos.', 409);
-  }
+  // Desde o I23 o pedido chega pelo painel (não pelo WhatsApp da loja): loja sem WhatsApp também recebe.
 
   const catalog = await getOrderProducts(env, body.items, { unitId: unit.id });
   if (catalog.error) return orderError(catalog.error, 409);
@@ -767,6 +776,11 @@ function orderForAdmin(order) {
     progressUpdatedAt: order.progress_updated_at ?? null,
     progressAuto: Boolean(order.progress_auto),
     source: order.source || 'site',
+    rejectionReason: order.status === 'rejected' ? order.rejection_reason ?? null : null,
+    // Rota até o endereço (antes ia na mensagem do WhatsApp para a loja; agora o painel mostra).
+    routeUrl: order.fulfillment === 'delivery' && order.delivery_address
+      ? createDirectionsUrl(typeof order.unit_delivery_origin === 'string' ? order.unit_delivery_origin.trim() : '', order.delivery_address)
+      : '',
   };
 }
 
@@ -793,7 +807,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
   if (url.pathname === '/api/admin/orders' && request.method === 'GET') {
     const view = url.searchParams.get('view') || 'pending';
     await completeStaleProgress(env, Date.now(), cashierUnitId);
-    const select = `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config
+    const select = `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config,
+             units.delivery_origin_address AS unit_delivery_origin
            FROM orders JOIN units ON units.id = orders.unit_id`;
     let statement;
     if (view === 'pending') {
@@ -991,10 +1006,15 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
       if (current.status !== 'pending') {
         return responseJson({ error: 'Somente pedidos pendentes podem ser rejeitados.' }, 409, origin);
       }
+      const body = await readJson(request);
+      const reason = normalizeRejectionReason(body?.reason);
+      if (reason === undefined) {
+        return responseJson({ error: `O motivo da recusa deve ter até ${MAX_REJECTION_REASON} caracteres.` }, 400, origin);
+      }
       result = await env.DB.prepare(
-        `UPDATE orders SET status = 'rejected', status_updated_at = ?
+        `UPDATE orders SET status = 'rejected', status_updated_at = ?, rejection_reason = ?
          WHERE id = ? AND status = 'pending'${ownOrder}`,
-      ).bind(updatedAt, orderId, ...unitBindings).run();
+      ).bind(updatedAt, reason, orderId, ...unitBindings).run();
     } else {
       if (!['pending', 'approved'].includes(current.status)) {
         return responseJson({ error: 'Somente pedidos pendentes ou aprovados podem ser cancelados.' }, 409, origin);

@@ -2,11 +2,13 @@
  * La Bolaria · Acompanhamento do pedido (/p/<código>).
  *
  * Consulta /api/orders/by-code/<código> e desenha a linha do tempo. A API nunca devolve endereço,
- * telefone nem nome completo. Atualiza a cada 60 s com a aba visível e ao voltar para a aba;
+ * telefone nem nome completo. Atualiza a cada 60 s (20 s enquanto espera a aprovação) com a aba visível e ao voltar para a aba;
  * para de consultar quando o pedido termina (entregue, retirado, rejeitado ou cancelado).
  */
 (() => {
   const REFRESH_MS = 60 * 1000;
+  // Logo depois de enviar, o cliente fica olhando a tela à espera da loja: consulta mais vezes.
+  const PENDING_REFRESH_MS = 20 * 1000;
   const ORDERS_STORAGE_KEY = 'labolaria-pedidos';
   const $ = (id) => document.getElementById(id);
   const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -70,7 +72,7 @@
 
   function headline(order) {
     const delivery = order.fulfillment === 'delivery';
-    if (order.status === 'pending') return 'Recebemos o seu pedido! A loja vai conferir e confirmar em breve.';
+    if (order.status === 'pending') return 'Recebemos o seu pedido! Agora é só esperar a loja aprovar.';
     if (order.status === 'rejected') return 'A loja não pôde aceitar este pedido.';
     if (order.status === 'cancelled') return 'Este pedido foi cancelado.';
     return {
@@ -81,6 +83,20 @@
     }[order.progress] || (order.scheduledLabel
       ? 'Seu pedido foi aprovado e está agendado.'
       : 'Seu pedido foi aprovado! Logo ele entra em preparo.');
+  }
+
+  /** Intervalo até a próxima consulta: menor enquanto o pedido espera a loja. */
+  function refreshDelay(order) {
+    return order?.status === 'pending' ? PENDING_REFRESH_MS : REFRESH_MS;
+  }
+
+  /** Texto do quadro vermelho de pedido recusado ou cancelado (o motivo é só texto, via textContent). */
+  function finalMessage(order) {
+    if (order.status === 'cancelled') return 'Se tiver alguma dúvida, fale com a loja pelo WhatsApp.';
+    const reason = typeof order.rejectionReason === 'string' ? order.rejectionReason.trim() : '';
+    return reason
+      ? `Motivo: ${reason}. Se quiser, fale com a loja ou faça um novo pedido.`
+      : 'Fale com a loja para entender o motivo ou para fazer um novo pedido.';
   }
 
   function isFinished(order) {
@@ -165,11 +181,10 @@
     $('order-schedule').textContent = order.scheduledLabel ? `📅 ${order.scheduledLabel}` : '';
     renderTimeline(order);
 
+    $('order-waiting').hidden = order.status !== 'pending';
     const final = $('order-final');
     final.hidden = order.status !== 'rejected' && order.status !== 'cancelled';
-    final.textContent = order.status === 'rejected'
-      ? 'Fale com a loja para entender o motivo ou para fazer um novo pedido.'
-      : 'Se tiver alguma dúvida, fale com a loja pelo WhatsApp.';
+    final.textContent = finalMessage(order);
 
     const auto = $('order-auto');
     auto.hidden = !(order.progress === 'delivered' && order.progressAuto);
@@ -236,7 +251,7 @@
     timer = setTimeout(async () => {
       if (document.visibilityState === 'hidden') return; // volta a consultar quando a aba aparecer
       if (await refresh(code)) schedule(code);
-    }, REFRESH_MS);
+    }, refreshDelay(lastOrder));
   }
 
   async function start() {
@@ -254,7 +269,9 @@
   }
 
   // Exposto para os testes (tests/admin-ui.test.mjs).
-  window.LaBolariaPedido = { codeFromPath, currentStepIndex, headline, isFinished, reviewUrl, timelineSteps, whatsappUrl };
+  window.LaBolariaPedido = {
+    codeFromPath, currentStepIndex, finalMessage, headline, isFinished, refreshDelay, reviewUrl, timelineSteps, whatsappUrl,
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

@@ -420,6 +420,153 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.match(context.feedback, /aprovado, mas o PDF não foi gerado \(falha no servidor\)/);
 });
 
+test('I23: rejecting asks an optional reason, sends it and opens the rejection message for WhatsApp', async () => {
+  const listeners = {};
+  const input = { value: 'texto antigo', focus() { this.focused = true; } };
+  const orderLabel = { textContent: '' };
+  const dialog = {
+    dataset: {},
+    returnValue: '',
+    addEventListener(name, handler) { (listeners[name] ||= []).push(handler); },
+    showModal() { this.open = true; },
+    close(value) { this.returnValue = value; for (const handler of listeners.close.splice(0)) handler(); },
+  };
+  const elements = { '#reject-dialog': dialog, '#reject-reason': input, '#reject-dialog-order': orderLabel };
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev', confirm: () => { throw new Error('sem confirm'); } },
+    document: { addEventListener() {}, querySelector: (selector) => elements[selector] ?? null },
+    URL,
+  });
+  const order = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', number: '1812153045', publicCode: 'aB3dE5gH9k', status: 'pending',
+    customerName: 'Ana', unitName: 'Hauer', customerPhone: '5541999991234', items: [], fulfillment: 'pickup', subtotalCents: 5000,
+  };
+  vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
+  const requests = [];
+  context.adminRequest = async (...args) => { requests.push(args); return {}; };
+  context.refreshOrders = async (view) => { context.refreshedView = view; };
+  context.highlightOrder = (id) => { context.highlighted = id; };
+  context.showFeedback = (text) => { context.feedback = text; };
+  const button = { dataset: { orderId: order.id, orderAction: 'reject' }, disabled: false };
+
+  // Desistir ("Voltar" ou Esc) não envia nada.
+  let pending = context.performOrderAction(button);
+  assert.equal(dialog.open, true);
+  assert.equal(input.value, '');
+  assert.equal(orderLabel.textContent, 'Pedido 1812153045 · Ana');
+  dialog.close('cancel');
+  await pending;
+  assert.equal(requests.length, 0);
+
+  // A sugestão preenche o motivo; espaços extras somem.
+  pending = context.performOrderAction(button);
+  listeners.click[0]({ target: { closest: () => ({ dataset: { rejectSuggestion: 'Fora da área de entrega' } }) } });
+  assert.equal(input.value, 'Fora da área de entrega');
+  input.value = '  Fora  da área   de entrega ';
+  dialog.close('confirm');
+  await pending;
+  assert.equal(requests[0][0], `/api/admin/orders/${order.id}/reject`);
+  assert.deepEqual(JSON.parse(requests[0][1].body), { reason: 'Fora da área de entrega' });
+  assert.equal(context.refreshedView, 'history');
+  assert.equal(context.highlighted, order.id);
+  assert.equal(vm.runInContext(`adminState.openOrderMessages.has('${order.id}')`, context), true);
+  assert.match(context.feedback, /Revisar no WhatsApp/);
+  assert.equal(listeners.click.length, 1, 'as sugestões são ligadas uma vez só');
+
+  // Sem motivo, vai vazio (o Worker grava NULL).
+  pending = context.performOrderAction(button);
+  dialog.close('confirm');
+  await pending;
+  assert.deepEqual(JSON.parse(requests[1][1].body), { reason: '' });
+
+  const message = context.buildOrderRejectionMessage({ ...order, status: 'rejected', rejectionReason: 'Esgotado' });
+  assert.match(message, /^Olá, Ana! 🧁\n\nRecebemos o seu pedido \*1812153045\* na \*La Bolaria Hauer\*, mas infelizmente/);
+  assert.match(message, /\n\nMotivo: Esgotado\.\n\n📦 Detalhes do pedido: https:\/\/la\.bolaria\.workers\.dev\/p\/aB3dE5gH9k\n/);
+  assert.doesNotMatch(context.buildOrderRejectionMessage({ ...order, rejectionReason: null }), /Motivo/);
+
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<dialog id="reject-dialog"[\s\S]*?<input id="reject-reason" type="text" maxlength="200"/);
+  for (const suggestion of ['Esgotado', 'Fora da área de entrega', 'Loja fechada']) {
+    assert.match(html, new RegExp(`data-reject-suggestion="${suggestion}"`));
+  }
+});
+
+test('I23: order cards show the route for deliveries and the rejection reason and message', () => {
+  const list = { innerHTML: '' };
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev' },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => (selector === '#orders-list' ? list : null),
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+    URL,
+  });
+  context.updateOrderStatusFilter = () => {};
+  const base = {
+    id: 'o1', number: '1', status: 'pending', customerName: 'Ana', unitName: 'Hauer', customerPhone: '5541999991234',
+    items: [], fulfillment: 'delivery', deliveryAddress: 'Rua A, 1', subtotalCents: 1000, createdAt: Date.now(), statusUpdatedAt: Date.now(),
+    routeUrl: 'https://www.google.com/maps/dir/?api=1&origin=Loja&destination=Rua%20A',
+  };
+  vm.runInContext(`adminState.orderView = 'pending'; adminState.orders = [${JSON.stringify(base)}]`, context);
+  context.renderOrders();
+  assert.match(list.innerHTML, /href="https:\/\/www\.google\.com\/maps\/dir\/\?api=1&#38;origin=Loja&#38;destination=Rua%20A"[^>]*>🗺️ Ver rota<\/a> Acima de 7 km/);
+
+  vm.runInContext(`adminState.orders = [${JSON.stringify({ ...base, routeUrl: 'javascript:alert(1)' })}]`, context);
+  context.renderOrders();
+  assert.doesNotMatch(list.innerHTML, /Ver rota|javascript:/);
+
+  vm.runInContext(`adminState.orderView = 'history'; adminState.orderStatusFilter = 'all'; adminState.orders = [${JSON.stringify({ ...base, status: 'rejected', rejectionReason: 'Loja <fechada>' })}]`, context);
+  context.renderOrders();
+  assert.match(list.innerHTML, /Motivo da recusa:<\/span> Loja &#60;fechada&#62;/);
+  assert.match(list.innerHTML, /Mensagem de recusa para WhatsApp/);
+  assert.match(list.innerHTML, /api\.whatsapp\.com\/send\?phone=5541999991234/);
+  assert.doesNotMatch(list.innerHTML, /Ver rota/, 'pedido recusado não precisa de rota');
+});
+
+test('I23: new pending orders ring, flash the title and wake the standby screen', async () => {
+  const intervals = [];
+  const doc = { title: 'Painel · La Bolaria', visibilityState: 'visible', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
+  const notes = [];
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev', addEventListener() {} },
+    document: doc,
+    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; },
+    clearInterval() {},
+    URL,
+  });
+  let pendingOrders = [{ id: 'a', customerName: 'Ana', unitName: 'Hauer' }];
+  context.adminRequest = async (path) => { assert.equal(path, '/api/admin/orders?view=pending'); return { orders: pendingOrders }; };
+  context.showFeedback = (text) => notes.push(text);
+  context.hideStandby = () => { context.woke = true; };
+  context.renderOrders = () => { context.rendered = (context.rendered || 0) + 1; };
+  let rings = 0;
+  context.playOrderAlertSound = () => { rings += 1; };
+  vm.runInContext("adminState.token = 't'; adminState.orderView = 'pending'", context);
+
+  assert.deepEqual([...context.newPendingIds(null, pendingOrders)], []);
+  context.startOrderAlerts();
+  await flush();
+  assert.equal(intervals.at(-1).ms, 20000);
+  assert.equal(rings, 0, 'a primeira consulta só registra o que já existia');
+
+  pendingOrders = [...pendingOrders, { id: 'b', customerName: 'Bia', unitName: 'Hauer' }];
+  await context.pollPendingOrders();
+  assert.equal(rings, 1);
+  assert.equal(context.woke, true);
+  assert.equal(doc.title, '🔔 (1) Pedido novo!');
+  assert.match(notes.at(-1), /Pedido novo de Bia · Hauer/);
+  assert.equal(vm.runInContext('adminState.orders.length', context), 2, 'a lista de pendentes já mostra o pedido novo');
+
+  await context.pollPendingOrders();
+  assert.equal(rings, 1, 'o mesmo pedido não toca de novo');
+
+  context.handleOrderAlertInteraction();
+  assert.equal(doc.title, 'Painel · La Bolaria');
+  context.stopOrderAlerts();
+  assert.equal(vm.runInContext('orderAlerts.knownIds', context), null);
+});
+
 test('PDF receipt links are validated and added to the approval message', async () => {
   const context = loadAdminScripts( {
     window: { LABOLARIA_API_URL: 'https://cleia.example' },
@@ -482,10 +629,9 @@ test('cardapio requires an address for delivery, keeps phone optional and explai
   assert.match(html, /Frete a combinar com a loja/);
   assert.doesNotMatch(html, /maps\.js|delivery-place-id|12 km|Maps API/i);
   assert.match(script, /address\.required = deliverySelected/);
-  assert.match(script, /order\.routeUrl/);
-  assert.match(script, /Frete: a combinar com a loja/);
   assert.match(script, /\/api\/orders/);
-  assert.match(script, /Revise e envie a mensagem no WhatsApp/);
+  // I23: a rota e o frete a combinar ficam no painel (a loja confere ao aprovar).
+  assert.doesNotMatch(script, /order\.routeUrl|Revise e envie a mensagem no WhatsApp/);
 });
 
 test('delivery address becomes required only when delivery is selected', () => {
@@ -715,41 +861,7 @@ test('admin size rows are validated and the product list shows the starting pric
   assert.match(context.productPriceSummary({ preco: 15, tamanhos: [] }).replace(/\s/g, ' '), /^R\$ 15,00$/);
 });
 
-test('WhatsApp order message includes manual freight note and route without requiring a phone', () => {
-  const context = loadScript('../public/script/cardapio.js', {
-    URLSearchParams,
-    URL,
-    window: { location: { search: '', origin: 'https://cleia.example' } },
-  });
-  vm.runInContext(
-    "unidades = [{ id: 'store-1', nome: 'Loja', whatsapp: '5541999991234' }]; state.unidadeId = 'store-1'",
-    context,
-  );
-  const routeUrl = 'https://www.google.com/maps/dir/?api=1&origin=Origem&destination=Destino&travelmode=driving';
-  const whatsappUrl = new URL(context.buildWhatsAppUrl({
-    id: '12345678-abcd',
-    customerName: 'Cliente',
-    customerPhone: '',
-    items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 1500 }],
-    fulfillment: 'delivery',
-    deliveryAddress: 'Rua de destino, 123',
-    routeUrl,
-    subtotalCents: 1500,
-    notes: '',
-  }));
-  const message = whatsappUrl.searchParams.get('text');
-  assert.match(message, /Frete: a combinar com a loja/);
-  assert.match(message, /acima de 7 km/);
-  assert.match(message, /Rua de destino, 123/);
-  assert.ok(message.includes(routeUrl));
-  assert.doesNotMatch(message, /WhatsApp:|12 km|Distância pela rota/);
-  assert.match(message, /^🧁 \*Novo pedido · La Bolaria Loja\*\n🧾 Pedido \*12345678\*/);
-  assert.match(message, /🛒 \*Itens\*\n• 1x Bolo — R\$\s*15,00 cada/);
-  assert.match(message, /🛵 \*Entrega\*\n📍 Rua de destino, 123/);
-  assert.ok(message.endsWith('✅ *Vendedor, clique para aprovar:*\nhttps://cleia.example/pages/admin?aprovar=12345678-abcd\n\n\nClique em enviar ——>'));
-});
-
-test('fixed delivery fee: shows only after an address with a number, and goes into the WhatsApp message', () => {
+test('fixed delivery fee: shows only after an address with a number', () => {
   const context = loadScript('../public/script/cardapio.js', {
     URLSearchParams,
     URL,
@@ -764,27 +876,6 @@ test('fixed delivery fee: shows only after an address with a number, and goes in
   assert.equal(context.deliveryAddressReady('Rua das Flores, 10'), true);
   assert.equal(context.deliveryFeeLabel(0), 'Frete grátis');
   assert.match(context.deliveryFeeLabel(800), /^R\$\s*8,00$/);
-  const message = new URL(context.buildWhatsAppUrl({
-    id: '12345678-abcd',
-    customerName: 'Cliente',
-    customerPhone: '41999991234',
-    items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 1500 }],
-    fulfillment: 'delivery',
-    deliveryAddress: 'Rua de destino, 123',
-    routeUrl: 'https://www.google.com/maps/dir/?api=1&destination=x',
-    subtotalCents: 1500,
-    discountCents: 300,
-    couponCode: 'BOLO',
-    deliveryFeeCents: 800,
-    notes: '',
-  })).searchParams.get('text');
-  assert.match(message, /🚚 \*Frete:\* R\$\s*8,00\n💵 \*Total com frete:\* R\$\s*20,00/);
-  assert.doesNotMatch(message, /a combinar/);
-  const free = new URL(context.buildWhatsAppUrl({
-    id: '12345678-abcd', customerName: 'Cliente', customerPhone: '', items: [], fulfillment: 'delivery',
-    deliveryAddress: 'Rua de destino, 123', routeUrl: 'https://x.example', subtotalCents: 1500, deliveryFeeCents: 0, notes: '',
-  })).searchParams.get('text');
-  assert.match(free, /🚚 \*Frete:\* Frete grátis/);
 });
 
 test('WhatsApp field accepts only digits and formats them as a Brazilian phone', () => {
@@ -2150,12 +2241,6 @@ test('admin links the public menu of each store with its id', () => {
   assert.match(container.innerHTML, /Cadastre uma loja/);
 });
 
-test('customer order message ends with the store thanks before the approval link', () => {
-  const source = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
-  assert.match(source, /`💚 \*La Bolaria \$\{unit\.nome\} agradece!\*`,/);
-  assert.doesNotMatch(source, /Aguardo a confirmação do pedido/);
-});
-
 test('admin feedback floats over the page and hides itself', () => {
   const classes = new Set();
   const attributes = {};
@@ -2578,7 +2663,7 @@ test('the customer name, WhatsApp and address are remembered on the device and c
   assert.doesNotThrow(() => context.saveCustomer({ name: 'Ana', phone: '(41) 99999-1234', address: '' }));
 });
 
-test('an order without WhatsApp is not sent, and a registered order remembers the customer', async () => {
+test('an order without the customer WhatsApp is not sent, and a registered order remembers the customer', async () => {
   const { context, elements, requests } = loadScheduleScript({
     products: [{ id: 'bolo', nome: 'Bolo', categoria: 'x', preco: 50 }],
     fetch: agendaFetch(),
@@ -2590,7 +2675,6 @@ test('an order without WhatsApp is not sent, and a registered order remembers th
   });
   elements['customer-phone'].reportValidity = function reportValidity() { this.reported = true; };
   elements['customer-phone'].focus = function focus() { this.focused = true; };
-  context.window.open = () => { throw new Error('não deveria abrir o WhatsApp'); };
   vm.runInContext("state.sacola = { bolo: 1 }", context);
 
   await assert.rejects(context.submitOrder(), /Informe seu WhatsApp com DDD/);
@@ -2602,10 +2686,10 @@ test('an order without WhatsApp is not sent, and a registered order remembers th
 
   // Os dados só são guardados depois que o Worker registrou o pedido.
   const source = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
-  assert.match(source, /orderSaved = true;\n\s+rememberOrder\(order\);\n\s+renderTrackingBanner\(\);\n\s+saveCustomer\(\{/);
+  assert.match(source, /if \(!response\.ok\) throw new Error\(order\.error \|\| 'Não foi possível registrar o pedido\.'\);\n\s+rememberOrder\(order\);\n\s+renderTrackingBanner\(\);\n\s+saveCustomer\(\{/);
 });
 
-test('T18: the order carries the schedule, the message shows it and a sold-out slot clears the choice', async () => {
+test('T18: the order carries the schedule and a sold-out slot clears the choice', async () => {
   const products = [{ id: 'bolo', nome: 'Bolo', categoria: 'x', preco: 50, sobEncomenda: false }];
   let orderResponse;
   const fetch = async (url) => (url.includes('/agenda') ? agendaFetch()() : orderResponse());
@@ -2619,8 +2703,6 @@ test('T18: the order carries the schedule, the message shows it and a sold-out s
     'bag-fulfillment': { querySelector: () => ({ value: 'pickup' }) },
   };
   Object.assign(elements, inputs);
-  const popup = { closed: false, close() { this.closed = true; }, location: {} };
-  context.window.open = () => popup;
   vm.runInContext("state.sacola = { bolo: 1 }", context);
   context.setupWhenOption();
   elements['bag-when'].choose('scheduled');
@@ -2639,12 +2721,37 @@ test('T18: the order carries the schedule, the message shows it and a sold-out s
   await flush();
   assert.equal(requests.filter((request) => request.url.includes('/agenda')).length, 2);
 
-  const message = new URL(context.buildWhatsAppUrl({
-    id: '12345678-abcd', number: '1912090000', customerName: 'Ana', customerPhone: '41999991234',
-    items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 5000 }], fulfillment: 'pickup', subtotalCents: 5000,
-    notes: '', scheduledLabel: 'sáb 19/12 · 15h–18h',
-  })).searchParams.get('text');
-  assert.match(message, /🧾 Pedido \*1912090000\*\n📅 \*Agendado para:\* sáb 19\/12 · 15h–18h\n/);
+});
+
+test('I23: a sent order goes to the order page without opening WhatsApp, even when the store has no number', async () => {
+  const { context, elements, requests } = loadScheduleScript({
+    products: [{ id: 'bolo', nome: 'Bolo', categoria: 'x', preco: 50 }],
+    fetch: async () => ({ ok: true, status: 201, json: async () => ({ id: 'order-1', publicCode: 'aB3dE5gH9k', number: '1812120000', subtotalCents: 5000 }) }),
+  });
+  Object.assign(elements, {
+    'customer-name': { value: 'Ana', reportValidity() {} },
+    'delivery-address': { value: '' },
+    'bag-notes': { value: '' },
+    'bag-send': { disabled: false },
+    'bag-send-label': { textContent: 'Enviar pedido' },
+    'bag-fulfillment': { querySelector: () => ({ value: 'pickup' }) },
+  });
+  elements['customer-phone'].value = '(41) 99999-1234';
+  context.window.open = () => { throw new Error('não deveria abrir o WhatsApp'); };
+  vm.runInContext("unidades[0].whatsapp = ''; state.sacola = { bolo: 1 }; renderBag = () => {}; renderGrid = () => {}", context);
+
+  await context.submitOrder();
+  assert.equal(requests.filter((request) => request.url.endsWith('/api/orders')).length, 1);
+  assert.equal(context.window.location.href, 'https://cleia.example/p/aB3dE5gH9k');
+  assert.deepEqual({ ...vm.runInContext('state.sacola', context) }, {});
+  // A caminho da página do pedido, o botão fica travado para não enviar duas vezes.
+  assert.equal(elements['bag-send'].disabled, true);
+  assert.equal(elements['bag-send-label'].textContent, 'Enviando pedido…');
+
+  const source = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /buildWhatsAppUrl|orderApprovalUrl|window\.open/);
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  assert.match(html, /<span id="bag-send-label">Enviar pedido<\/span>/);
 });
 
 test('T19: product form sends made-to-order and lead time, and editing fills both', async () => {
@@ -3321,20 +3428,6 @@ test('the bag uses the promoted price and counts the savings', () => {
   assert.match(context.priceHtml(vm.runInContext("bolos[0]", context)), /<s class="promo-old"[^>]*>R\$\s30,00<\/s>[\s\S]*R\$\s27,00/);
 });
 
-test('the WhatsApp message strikes the list price of promoted items', () => {
-  const { context } = loadMenuWithPromotions();
-  vm.runInContext("unidades = [{ id: 'store-1', nome: 'Hauer', whatsapp: '5541999991234' }]", context);
-  context.window.location.origin = 'https://cleia.example';
-  const url = context.buildWhatsAppUrl({
-    id: '00000000-0000-4000-8000-000000000001', number: '1512120000', fulfillment: 'pickup', customerName: 'Ana',
-    items: [{ name: 'Cenoura', quantity: 2, unitPriceCents: 2200, listPriceCents: 3000, promotion: 'Semana do Cenoura' }],
-    subtotalCents: 4400, promotionSavingsCents: 1600, discountCents: 0,
-  });
-  const text = decodeURIComponent(url.split('&text=')[1]);
-  assert.match(text, /2x Cenoura — ~R\$\s30,00~ R\$\s22,00 cada 🏷️ Semana do Cenoura/);
-  assert.match(text, /Economia nas promoções:\* R\$\s16,00/);
-});
-
 test('a coupon link (?cupom=) is kept until the bag has items, then applied once', async () => {
   const { context, replaced, storage } = loadMenuWithPromotions({ search: '?unidade=store-1&cupom=natal10' });
   const calls = [];
@@ -3727,6 +3820,25 @@ test('the short PDF link is accepted, even for an order scheduled weeks ahead', 
 
 // ---------- Acompanhamento do pedido: cliente (página /p/ e cardápio) ----------
 
+test('I23: the tracking page highlights the wait for approval, polls faster and shows the rejection reason', () => {
+  const html = readFileSync(new URL('../public/pages/pedido.html', import.meta.url), 'utf8');
+  assert.match(html, /<p id="order-waiting" class="waiting" role="status" hidden>\s*<b>⏳ Esperando aprovação da loja<\/b>/);
+  const context = loadScript('../public/script/pedido.js', {
+    Intl,
+    window: { location: { pathname: '/p/aB3dE5gH9k' } },
+    document: { readyState: 'loading', addEventListener() {} },
+  });
+  const page = context.window.LaBolariaPedido;
+  assert.equal(page.refreshDelay({ status: 'pending' }), 20000);
+  assert.equal(page.refreshDelay({ status: 'approved' }), 60000);
+  assert.equal(page.refreshDelay(null), 60000);
+  assert.equal(page.finalMessage({ status: 'rejected', rejectionReason: 'Esgotado' }),
+    'Motivo: Esgotado. Se quiser, fale com a loja ou faça um novo pedido.');
+  assert.match(page.finalMessage({ status: 'rejected', rejectionReason: null }), /entender o motivo/);
+  assert.match(page.finalMessage({ status: 'cancelled', rejectionReason: 'x' }), /dúvida/);
+  assert.match(page.headline({ status: 'pending' }), /esperar a loja aprovar/);
+});
+
 test('the tracking page reads the code from /p/<code> and follows the steps of each kind of order', () => {
   const html = readFileSync(new URL('../public/pages/pedido.html', import.meta.url), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex, nofollow" \/>/);
@@ -3777,7 +3889,7 @@ test('the tracking page reads the code from /p/<code> and follows the steps of e
   assert.equal(page.whatsappUrl('<script>', '1'), '');
 });
 
-test('the menu message carries the short approval and tracking links, and the device remembers the order', () => {
+test('the device remembers the order for the tracking banner', () => {
   const stored = {};
   const elements = {
     'order-tracking-banner': { classList: fakeClassList() },
@@ -3801,13 +3913,8 @@ test('the menu message carries the short approval and tracking links, and the de
     items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 5000 }], fulfillment: 'pickup', subtotalCents: 5000, notes: '',
     createdAt: Date.now(),
   };
-  const message = new URL(context.buildWhatsAppUrl(order)).searchParams.get('text');
-  assert.match(message, /📦 \*Acompanhe o pedido:\* https:\/\/la\.bolaria\.workers\.dev\/p\/aB3dE5gH9k\n/);
-  assert.match(message, /Vendedor, clique para aprovar:\*\nhttps:\/\/la\.bolaria\.workers\.dev\/a\/aB3dE5gH9k\n/);
-  // Pedido sem código (Worker antigo): o link longo de antes, sem acompanhamento.
-  const old = new URL(context.buildWhatsAppUrl({ ...order, publicCode: undefined })).searchParams.get('text');
-  assert.match(old, /\/pages\/admin\?aprovar=12345678-abcd/);
-  assert.doesNotMatch(old, /Acompanhe/);
+  assert.equal(context.orderTrackingUrl(order), 'https://la.bolaria.workers.dev/p/aB3dE5gH9k');
+  assert.equal(context.orderTrackingUrl({ ...order, publicCode: undefined }), '');
 
   // Faixa "Acompanhe seu pedido": o pedido mais recente desta loja, das últimas 12 h.
   context.renderTrackingBanner();
@@ -4082,12 +4189,6 @@ test('free shipping promotion in the menu: free fee from the minimum, the missin
 
   context.renderPromoStrip();
   assert.match(element('#promo-strip-list').innerHTML, /promo-card--shipping[\s\S]*Frete grátis na entrega, em pedidos a partir de R\$\s*50/);
-  const message = new URL(context.buildWhatsAppUrl({
-    id: '12345678-abcd', customerName: 'Cliente', customerPhone: '', items: [], fulfillment: 'delivery',
-    deliveryAddress: 'Rua de destino, 123', routeUrl: 'https://x.example', subtotalCents: 6000, deliveryFeeCents: 0,
-    freeShippingPromotion: 'Entrega grátis', notes: '',
-  })).searchParams.get('text');
-  assert.match(message, /🚚 \*Frete:\* Frete grátis \(Entrega grátis\)/);
 });
 
 test('I8: free shipping by product in the menu — one of the products in the bag is enough, the minimum counts the whole order', () => {

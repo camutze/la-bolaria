@@ -215,6 +215,7 @@ async function loadSessionPanel(session) {
     if (adminTabFromHash(window.location.hash) === 'vendas') loadSalesReport().catch((error) => showFeedback(error.message, true));
   }
   await refreshOrders();
+  startOrderAlerts();
   await handleApprovalLink();
 }
 
@@ -239,6 +240,7 @@ function clearAdminSession() {
   if (localStorage.getItem('labolaria-admin-token') === adminState.token) localStorage.removeItem('labolaria-admin-token');
   adminState.token = '';
   adminState.session = null;
+  stopOrderAlerts();
   cashierScreenLock?.release().catch(() => {});
   cashierScreenLock = null;
 }

@@ -107,10 +107,6 @@ async function main() {
     console.log('3/4 Dados fictícios…');
     const info = await seed(base, token);
     spreadOrderTimes(info);
-    // Mensagem do cliente: o pedido como o cardápio o recebeu, com o número já no novo horário.
-    const pending = await fetch(`${base}/api/admin/orders?view=pending`, { headers: { Authorization: `Bearer ${token}` } }).then((response) => response.json());
-    const listed = pending.orders.find((order) => order.id === info.orders.pendingDelivery.id);
-    info.customerOrder = { ...info.orders.pendingDelivery, number: listed.number };
     writeFileSync(new URL(`../../${state}/seed.json`, import.meta.url), JSON.stringify(info, null, 2));
 
     if (args.includes('--serve')) {

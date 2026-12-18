@@ -18,20 +18,20 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 - [ ] **Pós-auditoria de segurança ([SEGURANCA.md](./SEGURANCA.md)):** login e conexão Google já confirmados com CSP (17/12); falta testar "Sair" derrubando outra aba e upload de foto nova.
 - [ ] **Estoque (I13/I14, migration 0031):** todos os itens estão controlados e "Esgotado" até lançar quantidade. Conferir lançamento (`Enter`, `−`/`+`), limite no cardápio, baixa na aprovação (inclusive encomenda — confirmar regra com a loja), devolução no cancelamento, "Sem controle", "Somente agendado", "Desativado", "Todos os tamanhos" e "Só os esgotados".
 - [ ] **Fechar a loja hoje (I15), Painel (I16) e Fim do cardápio no PC (I17):** conferir fechar/reabrir hoje e reabertura automática no dia seguinte; edição linha a linha do Linktree, "➕ Nova loja", faixa de aviso desligada e letra maior no PC; rodapé do cardápio em tela 1366×768.
+- [ ] **Pedido sem WhatsApp (I23):** no PC da loja, conferir o sinal sonoro e o título piscando com o painel em segundo plano por mais de 5 min (o navegador pode espaçar a consulta para 1 por minuto); cliente no celular indo para `/p/` com "⏳ Esperando aprovação da loja"; recusa com motivo aparecendo no `/p/`.
 - [ ] **Uso real geral:** tela de descanso `#standby` em PC antigo e filtro "Mostrar" do Histórico; busca/grade 2 colunas/`↑` no celular; cupons, link `&cupom=` e descontos automáticos. *(Fotos e descrições são responsabilidade da loja.)*
 
 ---
 
 ## Ordem e regras do ciclo atual (18/12/2026)
 
-O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 a I23** seguem a ordem abaixo:
+O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 e I22** seguem a ordem abaixo:
 
 | Ordem | Item | Tam. | Depende de | Motivo da ordem |
 |---|---|---|---|---|
 | 1 | **I21** Fechamento por loja + automático no Cron/Drive + saída do caixa | M | — | O motor `.xlsx` (`public/script/xlsx.mjs`) já roda no Worker. |
-| 2 | **I22** Tela de descanso em 5 min com pedidos/agendados em letra grande | M | — | Introduz atualização periódica usada no I23. |
-| 3 | **I23** Pedido sem WhatsApp obrigatório + "Esperando aprovação" (pronto p/ PIX) | M | I22 | Sem o aviso do painel (I22), a loja não vê pedidos novos. |
-| — | **1** Pagamento PIX online + reembolso no pedido negado | G | I23 | **Sonho** (contrato de banco/API já nasce pronto no I23). |
+| 2 | **I22** Tela de descanso em 5 min com pedidos/agendados em letra grande | M | — | Pode reaproveitar a consulta de pendentes a cada 20 s do aviso de pedido novo (`orderAlerts` em `orders.js`). |
+| — | **1** Pagamento PIX online + reembolso no pedido negado | G | — | **Sonho**. |
 
 **Restrições transversais do ciclo (além de [AGENTS.md](../AGENTS.md) e [SEGURANCA.md](./SEGURANCA.md)):**
 - **"O que eu não digitei não precisa de mudança":** não altere layout, textos, regras ou rotas fora do escopo do item.
@@ -41,8 +41,6 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 a I23** s
 **Decisões em aberto antes do plano final de cada item** *(proposta entre parênteses)*:
 1. **I21** — Horário do fechamento automático *(3h, no mesmo Cron do backup)*; falha no Drive *(não apagar nada e avisar no painel)*; Super Admin com várias lojas *(escolhe 1 loja ou todas)*.
 2. **I22** — Dados no standby (monitor à vista de clientes): *(primeiro nome, itens, horário e loja — sem telefone nem endereço)*.
-3. **I22/I23** — Aviso de pedido novo *(som + título da aba piscando + polling a cada 20 s)*.
-4. **I23** — WhatsApp do cliente sem confirmação pelo envio *(aceitável com limite por IP?)*; pagamento na entrega/retirada pergunta dinheiro/cartão? *(não por enquanto)*; motivo da recusa *(opcional com sugestões: esgotado, fora da área, fechado)*.
 
 **Ciclo de execução por item:** (1) fechar perguntas acima → (2) implementar num branch com TDD (`npm test` verde) → (3) revisar diff contra AGENTS/SEGURANCA → (4) backup D1 antes de migration remota → (5) commit + push + deploy → (6) conferir em produção e **apagar o item daqui**, atualizando `AGENTS.md`, `SEGURANCA.md`, Ajuda e `manual.txt`.
 
@@ -61,21 +59,8 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 a I23** s
 - **Ativo em Super Admin e Caixa:**
   - **Super Admin:** mostra agendados do dia nas lojas (com nome da loja) e pendentes;
   - **Caixa:** aparece normalmente após 5 min, aumentando em **letra grande** os pedidos daquela loja (pendentes e agendados do dia, sem misturar outra loja).
-- **Atualização e usabilidade:** atualiza periodicamente enquanto visível (reaproveitado no polling do I23); mantém despertar com movimento/toque/tecla + `guardStandbyClick`; no Caixa, combinado com `Wake Lock` (I19), o monitor fica aceso exibindo os pedidos em letra grande.
+- **Atualização e usabilidade:** atualiza periodicamente enquanto visível (pode usar os pendentes que `pollPendingOrders` já busca a cada 20 s); mantém despertar com movimento/toque/tecla + `guardStandbyClick`; no Caixa, combinado com `Wake Lock` (I19), o monitor fica aceso exibindo os pedidos em letra grande.
 - **Testes:** `STANDBY_IDLE_MS`, renderização por perfil com escape seguro (`escapeAdminHtml`/`textContent`), sem vazar dados sensíveis nem outra loja.
-
-### I23. Pedido sem WhatsApp obrigatório + "Esperando aprovação" (pronto para PIX) (M)
-- **Contrato de pagamento (preparado para PIX, operando na entrega/retirada):**
-  - Migration `0033`: `orders.payment_method` (`'on_delivery' | 'on_pickup' | 'pix'`, padrão `'on_delivery'`), `payment_provider`, `payment_external_id`, `payment_refund_status` (`NULL | 'pending' | 'refunded' | 'failed'`), `paid_at`, `refunded_at`, `rejection_reason`. Subir `BACKUP_VERSION` para `14` mantendo importação de versões `1–13`.
-  - Hoje (sem PIX online ativo): entrega → `'on_delivery'` (*Pagamento na entrega*); retirada → `'on_pickup'` (*Pagamento na retirada*). Quando PIX online for ativado no futuro (Sonho 1), intercepta `'pix'` antes da tela de espera e aciona `refundOrderPayment` na rejeição.
-- **Cliente (`cardapio.html`, `cardapio.js`, `pedido.html`, `pedido.js`):**
-  - WhatsApp do cliente continua obrigatório no formulário (para a loja contatar depois), mas finalizar o pedido **não abre mais `api.whatsapp.com/send`** nem exige WhatsApp da loja para enviar;
-  - Após `POST /api/orders` + `rememberOrder`, redireciona direto para `/p/<publicCode>` em destaque **"⏳ Esperando aprovação da loja"**, com forma de pagamento, indicador de atualização automática, motivo da recusa/status de reembolso quando aplicável, botão opcional "Falar com a loja" e linha do tempo completa (mantendo `publicOrderView` sem endereço/telefone/observações).
-- **Painel (`orders.js`, `orders.mjs`):**
-  - **Aviso de pedido novo:** polling leve (20–30 s quando visível) na aba Pedidos e no `#standby` com alerta visual/sonoro discreto ao entrar pendente novo (mantendo "Atualizar pedidos" e `/a/<código>`);
-  - **Aprovar:** mantém estoque, cupom, vendas, frete e Agenda; destaca botão de WhatsApp ao cliente com confirmação completa + **link `/p/<código>`** (e PDF `/r/` quando aplicável);
-  - **Negar (rejeitar):** campo opcional de motivo (`rejectionReason`); se pedido tiver PIX pago (`payment_method === 'pix' && payment_status === 'paid'`), aciona gancho de reembolso; exibe sempre o **botão de enviar WhatsApp para explicar** (com motivo e aviso de reembolso, se houver).
-- **Testes:** submit sem abrir WhatsApp, redirecionamento `/p/`, privacidade de `publicOrderView`, aprovação/rejeição com motivo e botão WhatsApp, gancho de reembolso PIX simulado e retrocompatibilidade de backup v1–v13.
 
 ---
 
@@ -85,7 +70,7 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 a I23** s
 - Tabela `daily_order_stats` (por dia e loja) para manter Entrega vs. Retirada, forma de pagamento e ticket médio real depois que o fechamento apaga `orders`, alimentando novos gráficos na aba Vendas.
 
 ### 2. Integração com o WhatsApp Business: só a confirmação do pedido (M, gratuita dentro da janela de 24 h)
-- **Escopo (16/12/2026):** só a confirmação (aprovação) ao cliente, enquanto gratuita (template de utilidade dentro da janela de 24 h aberta pela mensagem do cliente; fora dela, volta ao envio manual). *Atenção:* com o I23 (cliente sem enviar mensagem pelo WhatsApp), conferir se a janela de 24 h ainda se aplica ou se cada disparo passaria a ser cobrado pela Meta antes de avançar.
+- **Escopo (16/12/2026):** só a confirmação (aprovação) ao cliente, enquanto gratuita (template de utilidade dentro da janela de 24 h aberta pela mensagem do cliente; fora dela, volta ao envio manual). *Atenção:* desde o I23 (18/12/2026) o cliente não manda mais mensagem pelo WhatsApp ao enviar o pedido; conferir se a janela de 24 h ainda se aplica ou se cada disparo passaria a ser cobrado pela Meta antes de avançar.
 - **Pré-requisitos (usuário):** portfólio/app Meta com WhatsApp, coexistência no número da loja, template `pedido_aprovado_cliente` (`pt_BR`, utilidade), token permanente e webhook para registrar janela de 24 h. *(Meta pode exigir cartão mesmo no uso gratuito — só com aval do usuário.)*
 - **Plano resumido:** secrets `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` e var `WHATSAPP_PHONE_NUMBER_ID` (sem elas, tudo segue igual); colunas `orders.whatsapp_opt_in`, `whatsapp_status`, `whatsapp_error`; `cloudflare/whatsapp.mjs` via `ctx.waitUntil`; opt-in no cardápio; etiqueta/reenvio no painel; webhook validando `X-Hub-Signature-256`.
 - **Defina com o usuário:** número por loja ou central; quais mensagens valem o custo após o I23.
@@ -116,8 +101,8 @@ O site está em **modo desenvolvedor** para este ciclo. Os itens **I21 a I23** s
 
 ## Sonho
 
-### 1. Pagamento por Pix online + reembolso no pedido negado (G, depende do I23)
-- **Estado:** classificado como **Sonho** em 18/12/2026. O I23 já prepara o contrato de dados (`payment_method`, `payment_status`, `payment_refund_status`, `payment_provider`, `payment_external_id`) e os pontos de encaixe, enquanto a loja opera hoje com pagamento na entrega/retirada.
+### 1. Pagamento por Pix online + reembolso no pedido negado (G)
+- **Estado:** classificado como **Sonho** em 18/12/2026. O I23 entregou só o fluxo novo (pedido sem WhatsApp, página "Esperando aprovação" e `orders.rejection_reason`); as colunas de pagamento (`payment_method`, `payment_status`, `payment_refund_status`, `payment_provider`, `payment_external_id`, `paid_at`) ficam para a migration deste item. `closingWorkbookSheets` já lê esses campos se existirem.
 - **Fluxo desejado:** se o cliente escolher PIX no cardápio, paga o QR Code / Copia e Cola **antes** de cair na tela *"Esperando aprovação da loja"* (`/p/`). Se não pagar no prazo (ex.: 15 min), o pedido expira liberando estoque/cupom. Se a loja **aprovar**, segue pago. Se a loja **negar**, dispara **reembolso (devolução) do PIX** (atualizando `payment_refund_status` e `payment_status = 'refunded'`), mantendo o botão de WhatsApp para explicar e exibindo o status do reembolso no `/p/`.
 - **Caminhos estudados (conta PJ no Itaú confirmada em 16/12):**
   - **(a) Pix "copia e cola" BR Code sem API (P, grátis):** sem confirmação nem devolução automática (loja confere no extrato).

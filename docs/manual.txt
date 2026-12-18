@@ -104,10 +104,19 @@ loja e pode alterar estoque ou fechar/reabrir hoje se autorizado.
 
 3.1 Como o pedido chega
 -----------------------
-1. O cliente monta a sacola no cardápio e clica para enviar.
-2. O pedido é registrado no sistema como PENDENTE.
-3. O WhatsApp do cliente abre com a mensagem do pedido para a
-   loja. Nessa mensagem vem o link "Para a loja aprovar".
+1. O cliente monta a sacola no cardápio e clica em
+   "🧁 Enviar pedido".
+2. O pedido é registrado no sistema como PENDENTE e o cliente vai
+   para a página do pedido, com "⏳ Esperando aprovação da loja".
+   O cliente NÃO manda mensagem para a loja.
+3. Com o painel aberto, o pedido aparece sozinho em Pendentes
+   (o painel confere a cada 20 segundos): toca um sinal, o título
+   da aba pisca "🔔 Pedido novo!" e a tela de descanso se apaga.
+4. A loja aprova ou recusa e responde o cliente pelo WhatsApp,
+   com a mensagem que o painel deixa pronta.
+
+O sinal só toca depois do primeiro clique ou toque no painel
+(regra do navegador). Deixe o painel aberto e o volume ligado.
 
 O WhatsApp do cliente é obrigatório em todo pedido.
 
@@ -120,21 +129,20 @@ O WhatsApp do cliente é obrigatório em todo pedido.
 - HISTÓRICO: todos os pedidos já decididos. O seletor "Mostrar"
   filtra por Aprovados, Cancelados ou Rejeitados.
 
-Use "Atualizar pedidos" para buscar os pedidos novos.
+Os pedidos novos aparecem sozinhos; "Atualizar pedidos" busca
+na hora.
 
 3.3 Aprovar um pedido
 ---------------------
-Há dois jeitos:
-a) Clicar no link "Para a loja aprovar" que veio na mensagem do
-   cliente (precisa estar logada no painel); ou
-b) Abrir a lista Pendentes no painel.
+Abra a lista Pendentes no painel.
 
 - RETIRADA: clique em "Aprovar".
 - ENTREGA: informe o valor do frete e clique em "Aprovar", ou use
   "🚚 Aprovar com frete grátis". Se a loja tem frete fixo, o valor
   já vem no pedido e é só clicar em "Aprovar".
 
-A distância de referência de 7 km é só uma orientação para a
+Na entrega, "🗺️ Ver rota" abre o caminho no Google Maps. A
+distância de referência de 7 km é só uma orientação para a
 loja conferir. O sistema não calcula distância nem recusa
 pedidos sozinho.
 
@@ -168,6 +176,11 @@ acompanhamento. Nada do cliente fica guardado no aparelho.
 3.4 Rejeitar ou cancelar
 ------------------------
 - "Rejeitar": para pedidos pendentes que a loja não vai atender.
+  Abre a janela "Recusar pedido", com o motivo (opcional, até 200
+  letras) e as sugestões "Esgotado", "Fora da área de entrega" e
+  "Loja fechada". O cliente vê o motivo na página do pedido. O
+  pedido vai para o Histórico com a "Mensagem de recusa para
+  WhatsApp" aberta: use "Revisar no WhatsApp" para enviar.
 - "Cancelar pedido": para um pedido que já foi aprovado.
 
 As duas decisões NÃO podem ser desfeitas. O sistema pede
@@ -535,7 +548,7 @@ Clique em "➕ Nova loja" para abrir o formulário ("Cancelar" fecha):
 
 11.2 Dados de cada loja
 -----------------------
-- WhatsApp da loja (para onde vão os pedidos).
+- WhatsApp da loja (o número com que o cliente fala com a loja).
 - "Botões do Linktree": uma caixa só, com todos os botões
   (cardápio, localização, iFood, avaliação, personalizados...) na
   ordem em que o cliente vê. Cada linha tem o link do botão e as
@@ -678,8 +691,9 @@ endereço). Guarde em lugar seguro e não compartilhe.
   antes" ou "Agendar".
 - Depois do primeiro pedido, o aparelho dele lembra nome,
   WhatsApp e endereço. "Não é você? Limpar" apaga esses dados.
-- A página de acompanhamento ( /p/... ), com as etapas do
-  pedido, os itens, o total e o botão "Falar com a loja". Ela
+- Depois de enviar, a página de acompanhamento ( /p/... ), com
+  "⏳ Esperando aprovação da loja" até a loja decidir, as etapas
+  do pedido, o motivo da recusa (se houver), os itens, o total e o botão "Falar com a loja". Ela
   não mostra endereço, telefone nem sobrenome.
 - No cardápio, a faixa "📦 Acompanhe seu pedido" com o último
   pedido feito nas últimas 12 horas.
@@ -694,14 +708,21 @@ endereço). Guarde em lugar seguro e não compartilhe.
 
 "O pedido do cliente não aparece."
   Clique em "Atualizar pedidos". Se não aparecer, o cliente
-  pode não ter concluído o envio: peça para tentar de novo.
+  pode não ter concluído o envio (depois de enviar, ele vê
+  "⏳ Esperando aprovação da loja"): peça para tentar de novo.
+
+"Não ouvi o sinal do pedido novo."
+  Clique uma vez em qualquer lugar do painel depois de abri-lo
+  e confira o volume do computador. O título da aba pisca
+  mesmo sem som.
 
 "O cliente diz que o total mudou."
   Uma promoção pode ter começado ou acabado naquele minuto. Vale
   o valor registrado no pedido.
 
 "O link de aprovação pede login."
-  Entre com a conta Google da loja e o pedido abre em seguida.
+  (Só em mensagens antigas.) Entre no painel e o pedido abre em
+  seguida.
 
 "O link do PDF não abre."
   Ele vence 7 dias depois da aprovação, ou o pedido foi

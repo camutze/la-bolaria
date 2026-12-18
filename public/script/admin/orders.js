@@ -185,6 +185,29 @@ function buildOrderApprovalMessage(order) {
   return lines.join('\n');
 }
 
+/** Sugestões da janela de recusa (o motivo é opcional; vai para o cliente na mensagem e em /p/). */
+const REJECTION_SUGGESTIONS = ['Esgotado', 'Fora da área de entrega', 'Loja fechada'];
+
+/** Mensagem de recusa para o cliente (rascunho no WhatsApp; nada é enviado sozinho). */
+function buildOrderRejectionMessage(order) {
+  const tracking = orderTrackingUrl(order);
+  return [
+    `Olá, ${order.customerName}! 🧁`,
+    '',
+    `Recebemos o seu pedido *${orderNumberLabel(order)}* na *La Bolaria ${order.unitName}*, mas infelizmente não vamos conseguir atendê-lo desta vez. 😔`,
+    ...(order.rejectionReason ? ['', `Motivo: ${order.rejectionReason}.`] : []),
+    ...(tracking ? ['', `📦 Detalhes do pedido: ${tracking}`] : []),
+    '',
+    'Se quiser, responda esta mensagem que a gente ajuda a montar um novo pedido. 💚',
+  ].join('\n');
+}
+
+/** Rota no Google Maps calculada pelo Worker (só aceita o endereço do Google, para não virar link qualquer). */
+function safeRouteUrl(order) {
+  const url = String(order.routeUrl || '');
+  return order.fulfillment === 'delivery' && url.startsWith('https://www.google.com/maps/dir/') ? url : '';
+}
+
 const HISTORY_STATUS_FILTERS = {
   all: { label: 'Todos', empty: 'Ainda não há pedidos no histórico.' },
   approved: { label: 'Aprovados', empty: 'Nenhum pedido aprovado no histórico.' },
@@ -300,7 +323,8 @@ function renderOrders() {
       : '';
     currentDay = day;
     const time = new Date(order.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const message = order.status === 'approved' ? buildOrderApprovalMessage(order) : '';
+    const message = order.status === 'approved' ? buildOrderApprovalMessage(order)
+      : order.status === 'rejected' ? buildOrderRejectionMessage(order) : '';
     const receiptLink = adminState.receiptLinks[order.id];
     const whatsappUrl = customerWhatsAppUrl(order, message);
     const itemRows = order.items.map((item) => `
@@ -345,6 +369,17 @@ function renderOrders() {
            <p class="mt-2 text-xs text-bolaria-forest/70">A mensagem abre como rascunho. Revise e envie manualmente; nada é enviado automaticamente.</p>
          </details>`
       : '';
+    const rejectionMessage = order.status === 'rejected'
+      ? `<details data-order-details="${escapeAdminHtml(order.id)}" ${adminState.openOrderMessages.has(order.id) ? 'open' : ''} class="rounded-xl bg-red-50/70 p-3">
+           <summary class="cursor-pointer text-sm font-semibold">Mensagem de recusa para WhatsApp</summary>
+           <textarea data-order-message readonly rows="7" aria-label="Mensagem de recusa para ${escapeAdminHtml(order.customerName)}" class="mt-3 w-full rounded-lg border border-bolaria-sage/30 bg-white p-3 text-sm">${escapeAdminHtml(message)}</textarea>
+           <div class="mt-2 flex flex-wrap items-center gap-2">
+             <button type="button" data-copy-order-message class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-white">Copiar mensagem</button>
+             ${whatsappUrl ? `<a href="${escapeAdminHtml(whatsappUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Revisar no WhatsApp</a>` : '<span class="text-xs text-bolaria-forest/70">O cliente não informou telefone; copie a mensagem para enviá-la por outro meio.</span>'}
+           </div>
+           <p class="mt-2 text-xs text-bolaria-forest/70">A mensagem abre como rascunho. Revise e envie manualmente; nada é enviado automaticamente.</p>
+         </details>`
+      : '';
     // Etapas: os botões ficam em "Em andamento"; as outras listas mostram só o selo.
     const nextSteps = order.status === 'approved' && adminState.orderView === 'active' ? remainingProgressSteps(order) : [];
     const progressMessage = order.status === 'approved' ? buildProgressMessage(order) : '';
@@ -367,9 +402,15 @@ function renderOrders() {
       : calendarUrl
       ? `${order.calendarSyncError ? `<button type="button" data-calendar-retry="${escapeAdminHtml(order.id)}" title="${escapeAdminHtml(order.calendarSyncError)}" class="inline-flex rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-100">⚠️ Agenda falhou · tentar de novo</button>` : ''}<a href="${escapeAdminHtml(calendarUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">📅 Adicionar ao Google Agenda</a>`
       : '';
+    const routeUrl = order.status === 'pending' || order.status === 'approved' ? safeRouteUrl(order) : '';
     const delivery = order.fulfillment === 'delivery'
-      ? `<p><span class="font-semibold">Entrega:</span> ${escapeAdminHtml(order.deliveryAddress)}</p>`
+      ? `<p><span class="font-semibold">Entrega:</span> ${escapeAdminHtml(order.deliveryAddress)}</p>${routeUrl
+        ? `<p class="flex flex-wrap items-center gap-2 text-xs text-bolaria-forest/70"><a href="${escapeAdminHtml(routeUrl)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" class="inline-flex rounded-full border border-bolaria-sage px-3 py-1 text-sm font-semibold text-bolaria-forest hover:bg-bolaria-sageLight">🗺️ Ver rota</a> Acima de 7 km, confirme se dá para entregar.</p>`
+        : ''}`
       : '<p><span class="font-semibold">Modalidade:</span> Retirada</p>';
+    const rejectionReason = order.status === 'rejected' && order.rejectionReason
+      ? `<p><span class="font-semibold">Motivo da recusa:</span> ${escapeAdminHtml(order.rejectionReason)}</p>`
+      : '';
     const fee = order.fulfillment === 'delivery' && order.deliveryFeeCents != null
       ? `<p><span class="font-semibold">Frete:</span> ${order.deliveryFeeCents === 0 ? 'grátis' : formatAdminCurrency(order.deliveryFeeCents)}</p>`
       : '';
@@ -399,6 +440,7 @@ function renderOrders() {
             ${discount}${fee}${total}${delivery}
             <p><span class="font-semibold">WhatsApp:</span> ${order.customerPhone ? escapeAdminHtml(order.customerPhone) : 'não informado'}</p>
             ${order.notes ? `<p><span class="font-semibold">Observações:</span> ${escapeAdminHtml(order.notes)}</p>` : ''}
+            ${rejectionReason}
             <p class="text-xs text-bolaria-forest/60">Status atualizado em ${new Date(order.statusUpdatedAt).toLocaleString('pt-BR')}</p>
           </div>
           ${order.status === 'pending'
@@ -406,7 +448,7 @@ function renderOrders() {
             : decisionButtons || calendarLink ? `<div class="flex flex-wrap content-start items-start gap-2">${calendarLink}${decisionButtons}</div>` : ''}
         </div>
         ${progressPanel}
-        ${approvalMessage ? `<div class="mt-4">${approvalMessage}</div>` : ''}
+        ${approvalMessage || rejectionMessage ? `<div class="mt-4">${approvalMessage || rejectionMessage}</div>` : ''}
       </article>
     `;
   }).join('');
@@ -521,7 +563,9 @@ async function performOrderAction(button) {
       : '';
     if (!window.confirm(`Aprovar este pedido?${feeConfirmation}`)) return;
   } else if (action === 'reject') {
-    if (!window.confirm('Rejeitar este pedido? Essa decisão não poderá ser desfeita.')) return;
+    const reason = await askRejectionReason(order);
+    if (reason === null) return;
+    body = { reason };
   } else if (action === 'cancel') {
     if (!window.confirm('Cancelar este pedido aprovado? Essa decisão não poderá ser desfeita.')) return;
   } else {
@@ -543,8 +587,20 @@ async function performOrderAction(button) {
       } catch (error) {
         showFeedback(`Pedido aprovado, mas não foi possível atualizar o histórico: ${error.message}`, true);
       }
+    } else if (action === 'reject') {
+      // Abre o pedido no Histórico com a mensagem de recusa pronta para o WhatsApp.
+      adminState.openOrderMessages.add(orderId);
+      try {
+        await refreshOrders('history');
+        highlightOrder(orderId);
+        showFeedback(order.customerPhone
+          ? 'Pedido recusado. A mensagem para o cliente está no pedido: toque em “Revisar no WhatsApp”.'
+          : 'Pedido recusado. O cliente não informou telefone: copie a mensagem do pedido.');
+      } catch (error) {
+        showFeedback(`Pedido recusado, mas não foi possível atualizar a lista: ${error.message}`, true);
+      }
     } else {
-      showFeedback(action === 'reject' ? 'Pedido rejeitado.' : 'Pedido cancelado.');
+      showFeedback('Pedido cancelado.');
       try {
         await refreshOrders();
       } catch (error) {
@@ -554,6 +610,174 @@ async function performOrderAction(button) {
   } finally {
     button.disabled = false;
   }
+}
+
+/**
+ * Janela "Recusar pedido" (#reject-dialog): motivo opcional (até 200 caracteres) com sugestões.
+ * Devolve o motivo ('' sem motivo) ou null se a pessoa desistiu.
+ */
+function askRejectionReason(order) {
+  const dialog = admin$('#reject-dialog');
+  if (typeof dialog?.showModal !== 'function') {
+    return Promise.resolve(window.confirm('Recusar este pedido? Essa decisão não poderá ser desfeita.') ? '' : null);
+  }
+  const input = admin$('#reject-reason');
+  if (!dialog.dataset.ready) {
+    dialog.dataset.ready = 'true';
+    dialog.addEventListener('click', (event) => {
+      const chip = event.target.closest?.('[data-reject-suggestion]');
+      if (!chip) return;
+      input.value = chip.dataset.rejectSuggestion;
+      input.focus();
+    });
+  }
+  input.value = '';
+  admin$('#reject-dialog-order').textContent = `Pedido ${orderNumberLabel(order)} · ${order.customerName}`;
+  dialog.returnValue = '';
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      resolve(dialog.returnValue === 'confirm' ? input.value.replace(/\s+/g, ' ').trim().slice(0, 200) : null);
+    }, { once: true });
+    dialog.showModal();
+    input.focus();
+  });
+}
+
+/* ---------- Aviso de pedido novo (som + título piscando) ---------- */
+// Com o painel aberto, consulta os pendentes a cada 20 s. Um pedido que não estava na última
+// consulta toca um sinal curto, faz o título da aba piscar "(n) Pedido novo!" até alguém mexer
+// no painel e acorda a tela de descanso. Nada é aprovado sozinho: a decisão continua humana.
+const ORDER_ALERT_MS = 20 * 1000;
+const orderAlerts = {
+  timer: null, knownIds: null, polling: false, audio: null, titleTimer: null, baseTitle: '', unseen: 0, listening: false,
+};
+
+/** Ids novos em relação aos já vistos (null na primeira consulta, que só registra o que já existe). */
+function newPendingIds(known, orders) {
+  if (!known) return [];
+  return orders.map((order) => order.id).filter((id) => !known.has(id));
+}
+
+function unlockOrderAlertSound() {
+  if (orderAlerts.audio) {
+    orderAlerts.audio.resume?.().catch?.(() => {});
+    return;
+  }
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    orderAlerts.audio = new AudioContextClass();
+  } catch {
+    orderAlerts.audio = null;
+  }
+}
+
+/** Duas notas curtas (o navegador só toca depois do primeiro toque ou tecla no painel). */
+function playOrderAlertSound() {
+  const audio = orderAlerts.audio;
+  if (!audio || audio.state === 'closed') return;
+  try {
+    audio.resume?.().catch?.(() => {});
+    const start = audio.currentTime + 0.02;
+    [[880, 0], [1318.5, 0.18]].forEach(([frequency, offset]) => {
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, start + offset);
+      gain.gain.exponentialRampToValueAtTime(0.35, start + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.32);
+      oscillator.connect(gain).connect(audio.destination);
+      oscillator.start(start + offset);
+      oscillator.stop(start + offset + 0.35);
+    });
+  } catch {
+    // Sem som disponível: o título piscando e o aviso continuam.
+  }
+}
+
+function flashOrderTitle(count) {
+  orderAlerts.unseen += count;
+  if (!orderAlerts.baseTitle) orderAlerts.baseTitle = document.title;
+  const alertTitle = `🔔 (${orderAlerts.unseen}) Pedido novo!`;
+  document.title = alertTitle;
+  if (orderAlerts.titleTimer || typeof setInterval !== 'function') return;
+  orderAlerts.titleTimer = setInterval(() => {
+    document.title = document.title === orderAlerts.baseTitle ? `🔔 (${orderAlerts.unseen}) Pedido novo!` : orderAlerts.baseTitle;
+  }, 1000);
+}
+
+function stopOrderTitleFlash() {
+  if (orderAlerts.titleTimer) clearInterval(orderAlerts.titleTimer);
+  orderAlerts.titleTimer = null;
+  if (orderAlerts.baseTitle) document.title = orderAlerts.baseTitle;
+  orderAlerts.baseTitle = '';
+  orderAlerts.unseen = 0;
+}
+
+/** Qualquer toque ou tecla no painel: libera o som (regra do navegador) e para o título piscando. */
+function handleOrderAlertInteraction() {
+  unlockOrderAlertSound();
+  if (orderAlerts.titleTimer && document.visibilityState !== 'hidden') stopOrderTitleFlash();
+}
+
+/** Mantém os fretes digitados nos pendentes quando a lista se redesenha sozinha. */
+function renderOrdersKeepingInputs() {
+  const typed = {};
+  for (const input of document.querySelectorAll?.('[data-order-row] [data-delivery-fee]') || []) {
+    const id = input.closest('[data-order-row]')?.dataset.orderRow;
+    if (id && input.value) typed[id] = input.value;
+  }
+  renderOrders();
+  for (const row of document.querySelectorAll?.('[data-order-row]') || []) {
+    const input = typed[row.dataset.orderRow] ? row.querySelector('[data-delivery-fee]') : null;
+    if (input) input.value = typed[row.dataset.orderRow];
+  }
+}
+
+async function pollPendingOrders() {
+  if (!adminState.token || orderAlerts.polling) return;
+  orderAlerts.polling = true;
+  try {
+    const result = await adminRequest('/api/admin/orders?view=pending');
+    if (!Array.isArray(result.orders)) return;
+    const fresh = newPendingIds(orderAlerts.knownIds, result.orders);
+    const changed = !orderAlerts.knownIds || orderAlerts.knownIds.size !== result.orders.length || fresh.length > 0;
+    orderAlerts.knownIds = new Set(result.orders.map((order) => order.id));
+    if (changed && adminState.orderView === 'pending') {
+      adminState.orders = result.orders;
+      renderOrdersKeepingInputs();
+    }
+    if (!fresh.length) return;
+    playOrderAlertSound();
+    flashOrderTitle(fresh.length);
+    hideStandby();
+    const first = result.orders.find((order) => order.id === fresh[0]);
+    showFeedback(fresh.length === 1
+      ? `🔔 Pedido novo de ${first?.customerName || 'cliente'}${first?.unitName ? ` · ${first.unitName}` : ''}. Veja em Pendentes.`
+      : `🔔 ${fresh.length} pedidos novos. Veja em Pendentes.`);
+  } catch {
+    // Sem conexão ou sessão vencida: tenta de novo na próxima volta (o resto do painel avisa o erro).
+  } finally {
+    orderAlerts.polling = false;
+  }
+}
+
+function startOrderAlerts() {
+  stopOrderAlerts();
+  if (!orderAlerts.listening && typeof window.addEventListener === 'function') {
+    orderAlerts.listening = true;
+    for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, handleOrderAlertInteraction, { capture: true, passive: true });
+  }
+  pollPendingOrders();
+  if (typeof setInterval === 'function') orderAlerts.timer = setInterval(pollPendingOrders, ORDER_ALERT_MS);
+}
+
+function stopOrderAlerts() {
+  if (orderAlerts.timer) clearInterval(orderAlerts.timer);
+  orderAlerts.timer = null;
+  orderAlerts.knownIds = null;
+  stopOrderTitleFlash();
 }
 
 /** Leva o pedido aprovado para a etapa do botão. Entregue/retirado sai de "Em andamento". */

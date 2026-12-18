@@ -531,7 +531,8 @@ class MockDatabase {
         if (query.startsWith('UPDATE orders SET status =')) {
           const isApproval = query.includes("status = 'approved'");
           const isRejection = query.includes("status = 'rejected'");
-          const orderId = isApproval ? values[2] : values[1];
+          // Aprovar: (frete, horário, id); rejeitar: (horário, motivo, id); cancelar: (horário, id).
+          const orderId = isApproval || isRejection ? values[2] : values[1];
           const order = database.orders.find((item) => item.id === orderId);
           const allowed = isApproval || isRejection
             ? order?.status === 'pending'
@@ -540,6 +541,7 @@ class MockDatabase {
           order.status = isApproval ? 'approved' : isRejection ? 'rejected' : 'cancelled';
           order.status_updated_at = isApproval ? values[1] : values[0];
           if (isApproval) order.delivery_fee_cents = values[0];
+          if (isRejection) order.rejection_reason = values[1];
           return { meta: { changes: 1 } };
         }
         if (query.startsWith('UPDATE coupons SET used_count')) {
@@ -1751,7 +1753,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 13);
+  assert.equal(exportedBackup.version, 14);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2012,7 +2014,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 13);
+  assert.equal(exported.backup.version, 14);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -3342,7 +3344,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 13);
+  assert.equal(backup.version, 14);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3356,7 +3358,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   const ordersInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO orders'));
-  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source\) SELECT/);
+  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason\) SELECT/);
   assert.match(ordersInsert.query, /COALESCE\(json_extract\(value, '\$\.source'\), 'site'\)/);
   assert.equal((await importBackup(withOrder({ source: 'whatsapp' }))).status, 400);
   assert.equal((await importBackup(withOrder({ source: 'painel' }))).status, 200);
@@ -3638,7 +3640,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 13);
+  assert.equal(backup.version, 14);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -3793,7 +3795,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 13);
+  assert.equal(backup.version, 14);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4533,7 +4535,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 13);
+  assert.equal(exported.backup.version, 14);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4551,7 +4553,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   assert.equal((await apply(withOrders([{ ...row, progress_auto: 2 }]))).status, 400);
   assert.equal((await apply(exported.backup)).status, 200);
   const sql = env.DB.batchQueries.find((query) => query.startsWith('INSERT INTO orders'));
-  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source\) SELECT/);
+  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source, rejection_reason\) SELECT/);
 });
 
 /* ---------- Lançar pedido pelo painel ---------- */
@@ -4784,7 +4786,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 13);
+  assert.equal(exported.backup.version, 14);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -5546,4 +5548,32 @@ test('I20: o motor .xlsx compartilhado roda no Worker (fflate nível 0), sem fó
   // Mais vendidos também monta no Worker.
   const report = { from: '2026-12-01', to: '2026-12-01', unitId: '', ranking: [], idle: [], totalQuantity: 0, totalRevenueCents: 0 };
   assert.equal(readXlsx(buildXlsx(salesWorkbookSheets(report, { now: Date.UTC(2026, 11, 2) }), { zip: zipSync, level: 0 }))[0].name, 'Resumo');
+});
+
+test('I23: pedido sem WhatsApp da loja, recusa com motivo e o motivo na página do cliente', async () => {
+  const env = trackingEnv();
+  env.DB.units[0].whatsapp = ''; // o pedido chega pelo painel: a loja não precisa de WhatsApp para recebê-lo
+  const order = await trackedOrder(env, { fulfillment: 'delivery', address: 'Rua das Flores, 123' });
+  const token = await login(env);
+  const reject = (id, body) => trackingFetch(env, `/api/admin/orders/${id}/reject`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  // O painel mostra a rota do endereço (antes ia na mensagem do WhatsApp para a loja).
+  const pending = await (await trackingFetch(env, '/api/admin/orders?view=pending', { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert.match(pending.orders[0].routeUrl, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=Rua\+das\+Flores/);
+  assert.equal(pending.orders[0].rejectionReason, null);
+
+  assert.equal((await reject(order.id, { reason: 'x'.repeat(201) })).status, 400);
+  assert.equal((await reject(order.id, { reason: 42 })).status, 400);
+  assert.equal((await reject(order.id, { reason: '  Fora da\n área   de entrega ' })).status, 200);
+  assert.equal(env.DB.orders[0].rejection_reason, 'Fora da área de entrega');
+  const view = await (await trackingFetch(env, `/api/orders/by-code/${order.publicCode}`)).json();
+  assert.equal(view.status, 'rejected');
+  assert.equal(view.rejectionReason, 'Fora da área de entrega');
+  assert.equal('customerPhone' in view || 'deliveryAddress' in view, false);
+
+  // Sem motivo (ou só espaços) também rejeita, e o motivo fica vazio.
+  const other = await trackedOrder(env);
+  assert.equal((await reject(other.id, { reason: '   ' })).status, 200);
+  assert.equal(env.DB.orders[1].rejection_reason, null);
 });

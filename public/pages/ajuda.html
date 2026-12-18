@@ -377,21 +377,22 @@
       <details class="item" id="pedido-nao-aparece" data-topic="pedidos" data-keywords="nao aparece sumiu novo chegou atualizar lista pendente">
         <summary><span class="icon" aria-hidden="true">🔄</span><span class="q">O cliente diz que fez o pedido, mas ele não aparece.</span></summary>
         <div class="body">
-          <p>Clique em <span class="btn">Atualizar pedidos</span>, na aba Pedidos. Os pedidos novos ficam em <b>Pendentes</b>.</p>
-          <p>Se ainda não aparecer, o cliente pode não ter concluído o envio no cardápio. Peça para ele tentar de novo.</p>
+          <p>Com o painel aberto, os pedidos novos aparecem sozinhos em <b>Pendentes</b> (o painel confere a cada 20 segundos, toca um sinal e o título da aba pisca <b>🔔 Pedido novo!</b>). Se quiser conferir na hora, clique em <span class="btn">Atualizar pedidos</span>.</p>
+          <p>Se ainda não aparecer, o cliente pode não ter concluído o envio no cardápio: depois de enviar, ele vai para a página do pedido, com <b>⏳ Esperando aprovação da loja</b>. Peça para ele tentar de novo.</p>
+          <p class="note">O sinal só toca depois do primeiro clique ou toque no painel (regra do navegador). Deixe o painel aberto numa aba e o volume do computador ligado.</p>
         </div>
       </details>
 
-      <details class="item" id="aprovar" data-topic="pedidos" data-keywords="aprovar aceitar confirmar link para a loja aprovar decisao">
+      <details class="item" id="aprovar" data-topic="pedidos" data-keywords="aprovar aceitar confirmar recusar rejeitar motivo decisao">
         <summary><span class="icon" aria-hidden="true">✅</span><span class="q">Como aprovo um pedido?</span></summary>
         <div class="body">
-          <p>Pelo link <b>"Para a loja aprovar"</b>, que vem na mensagem do cliente no WhatsApp, ou pela lista <b>Pendentes</b> no painel.</p>
+          <p>Pela lista <b>Pendentes</b>, na aba Pedidos. O cliente não manda mais mensagem: o pedido chega direto no painel, e quem fala com ele pelo WhatsApp é a loja.</p>
           <ul>
             <li><b>Retirada:</b> clique em <span class="btn">Aprovar</span>.</li>
             <li><b>Entrega:</b> informe o frete e clique em <span class="btn">Aprovar</span>, ou use <span class="btn">🚚 Aprovar com frete grátis</span>. Se a loja tem <a href="#frete">frete fixo</a>, o valor já vem no pedido: é só aprovar.</li>
           </ul>
           <p>Depois, mande ao cliente a mensagem de aprovação com <span class="btn">Revisar no WhatsApp</span>. Ela já leva o link para ele acompanhar o pedido.</p>
-          <p class="note">O link de aprovação pede o login da conta Google da loja. Depois de entrar, o pedido abre ali mesmo.</p>
+          <p><b>Não dá para atender?</b> Clique em <span class="btn">Rejeitar</span>. Escreva o motivo (opcional) ou toque numa sugestão: <b>Esgotado</b>, <b>Fora da área de entrega</b> ou <b>Loja fechada</b>. O cliente vê o motivo na página do pedido, e o painel abre a mensagem de recusa pronta para você enviar com <span class="btn">Revisar no WhatsApp</span>.</p>
         </div>
       </details>
 
@@ -548,7 +549,7 @@
                 <p class="note">A planilha só recebe: mudar alguma coisa nela não muda nada no sistema. Guarde só uma de histórico (a anterior); para guardar outra, faça uma cópia no Google Planilhas (Arquivo › Fazer uma cópia).</p>
               </div>
               <figure class="shot shot--wide">
-                <div class="frame"><div class="screen"><img src="/ajuda/vendas-google.webp?v=2" width="1174" height="220" alt="Aba Vendas com os botões Sincronizar com o Google Planilhas, Abrir a planilha e Voltar à anterior" loading="lazy" decoding="async" /><span class="pin" data-shot="vendas-google" data-pin="1" style="left: 3.0%; top: 76.9%" aria-hidden="true">1</span><span class="pin" data-shot="vendas-google" data-pin="2" style="left: 30.6%; top: 76.9%" aria-hidden="true">2</span><span class="pin" data-shot="vendas-google" data-pin="3" style="left: 45.1%; top: 76.9%" aria-hidden="true">3</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/vendas-google.webp?v=2" width="1174" height="220" alt="Aba Vendas com os botões Sincronizar com o Google Planilhas, Abrir a planilha e Voltar à anterior" loading="lazy" decoding="async" /><span class="pin" data-shot="vendas-google" data-pin="1" style="left: 3.0%; top: 76.7%" aria-hidden="true">1</span><span class="pin" data-shot="vendas-google" data-pin="2" style="left: 30.6%; top: 76.7%" aria-hidden="true">2</span><span class="pin" data-shot="vendas-google" data-pin="3" style="left: 45.1%; top: 76.7%" aria-hidden="true">3</span></div></div>
               </figure>
             </li>
           </ol>
@@ -796,12 +797,12 @@
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span>WhatsApp com DDD.</span></li>
                   <li><span class="n" aria-hidden="true">2</span><span><b>Tem um cupom de desconto?</b> abre o campo do cupom.</span></li>
-                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">Enviar pedido pelo WhatsApp</span> registra o pedido e abre a conversa com a loja, com a mensagem pronta.</span></li>
+                  <li><span class="n" aria-hidden="true">3</span><span><span class="btn">🧁 Enviar pedido</span> registra o pedido e leva o cliente para a página do pedido, com <b>⏳ Esperando aprovação da loja</b>.</span></li>
                 </ol>
-                <p class="note">💡 O pedido só chega à loja quando o cliente toca em enviar no WhatsApp. Ele já aparece em <b>Pendentes</b> no painel.</p>
+                <p class="note">💡 O pedido chega na hora em <b>Pendentes</b> no painel, com um sinal sonoro. A loja aprova (ou recusa) e responde o cliente pelo WhatsApp.</p>
               </div>
               <figure class="shot shot--phone">
-                <div class="frame"><div class="screen"><img src="/ajuda/cliente-enviar.webp?v=2" width="390" height="844" alt="Fim da sacola no celular, com nome, WhatsApp, cupom, subtotal e o botão Enviar pedido pelo WhatsApp" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-enviar" data-pin="1" style="left: 4.6%; top: 57.0%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-enviar" data-pin="2" style="left: 4.6%; top: 62.2%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-enviar" data-pin="3" style="left: 4.6%; top: 97.0%" aria-hidden="true">3</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-enviar.webp?v=2" width="390" height="844" alt="Fim da sacola no celular, com nome, WhatsApp, cupom, subtotal e o botão Enviar pedido" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-enviar" data-pin="1" style="left: 4.6%; top: 57.0%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-enviar" data-pin="2" style="left: 4.6%; top: 62.2%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-enviar" data-pin="3" style="left: 4.6%; top: 97.0%" aria-hidden="true">3</span></div></div>
               </figure>
             </li>
             <li>
@@ -827,28 +828,28 @@
           <ol class="guide">
             <li>
               <div class="step-text">
-                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O pedido chega pelo WhatsApp</h3>
-                <p>O cliente monta a sacola no cardápio e envia. O pedido fica em <b>Pendentes</b> no painel, e a mensagem dele chega no WhatsApp da loja.</p>
-                <p>No fim da mensagem está o link <b>"Vendedor, clique para aprovar"</b>: ele abre o pedido direto no painel (com a conta Google da loja).</p>
+                <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>O pedido chega no painel</h3>
+                <p>O cliente monta a sacola no cardápio e toca em <span class="btn">🧁 Enviar pedido</span>. O pedido aparece sozinho em <b>Pendentes</b>: o painel toca um sinal, o título da aba pisca <b>🔔 Pedido novo!</b> e a tela de descanso se apaga.</p>
+                <p>Enquanto isso, o cliente fica na página do pedido, com <b>⏳ Esperando aprovação da loja</b>. Ela muda sozinha quando você decide.</p>
               </div>
-                <div class="chat">
-                  <p class="chat-who">Mensagem do cliente para a loja</p>
-                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1712232013</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/fdxndrOdXC</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/fdxndrOdXC</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
-                </div>
             </li>
             <li>
               <div class="step-text">
                 <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Confira e aprove</h3>
-                <p>Confira os itens, o endereço e a rota. Na <b>entrega</b>, informe o frete antes de aprovar. Na <b>retirada</b>, é só aprovar.</p>
+                <p>Confira os itens, o endereço e a rota (<span class="btn">🗺️ Ver rota</span>; acima de 7 km, veja se dá para entregar). Na <b>entrega</b>, informe o frete antes de aprovar. Na <b>retirada</b>, é só aprovar.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span>Valor do frete (em reais).</span></li>
                   <li><span class="n" aria-hidden="true">2</span><span><span class="btn">Aprovar</span> com o frete informado.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span><span class="btn">🚚 Aprovar com frete grátis</span>.</span></li>
-                  <li><span class="n" aria-hidden="true">4</span><span><span class="btn">Rejeitar</span>, se a loja não puder atender. Não tem volta.</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><span class="btn">Rejeitar</span>, se a loja não puder atender, com um motivo opcional. Não tem volta. A mensagem de recusa fica pronta no pedido, no Histórico.</span></li>
                 </ol>
+                <div class="chat">
+                  <p class="chat-who">Mensagem de recusa da loja para o cliente</p>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="recusa">Olá, Ana Exemplo! 🧁<br><br>Recebemos o seu pedido <b>1812145116</b> na <b>La Bolaria Exemplo</b>, mas infelizmente não vamos conseguir atendê-lo desta vez. 😔<br><br>Motivo: Fora da área de entrega.<br><br>📦 Detalhes do pedido: <u>https://la.bolaria.workers.dev/p/dy7bV1EjSa</u><br><br>Se quiser, responda esta mensagem que a gente ajuda a montar um novo pedido. 💚</div><span class="bubble-time">agora</span></div>
+                </div>
               </div>
               <figure class="shot shot--crop">
-                <div class="frame"><div class="screen"><img src="/ajuda/pedido-pendente.webp?v=3" width="338" height="660" alt="Cartão de um pedido pendente de entrega, com o campo do frete e os botões" loading="lazy" decoding="async" /><span class="pin" data-shot="pedido-pendente" data-pin="1" style="left: 7.4%; top: 77.6%" aria-hidden="true">1</span><span class="pin" data-shot="pedido-pendente" data-pin="2" style="left: 7.4%; top: 93.1%" aria-hidden="true">2</span><span class="pin" data-shot="pedido-pendente" data-pin="3" style="left: 7.4%; top: 85.4%" aria-hidden="true">3</span><span class="pin" data-shot="pedido-pendente" data-pin="4" style="left: 35.1%; top: 93.1%" aria-hidden="true">4</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/pedido-pendente.webp?v=3" width="338" height="722" alt="Cartão de um pedido pendente de entrega, com o campo do frete e os botões" loading="lazy" decoding="async" /><span class="pin" data-shot="pedido-pendente" data-pin="1" style="left: 7.4%; top: 79.6%" aria-hidden="true">1</span><span class="pin" data-shot="pedido-pendente" data-pin="2" style="left: 7.4%; top: 93.7%" aria-hidden="true">2</span><span class="pin" data-shot="pedido-pendente" data-pin="3" style="left: 7.4%; top: 86.6%" aria-hidden="true">3</span><span class="pin" data-shot="pedido-pendente" data-pin="4" style="left: 35.1%; top: 93.7%" aria-hidden="true">4</span></div></div>
               </figure>
             </li>
             <li>
@@ -862,7 +863,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Mensagem da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1712232013</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/fdxndrOdXC</u><br><br>📄 PDF do pedido (link válido até 24/12/2026, 23:24:32):<br><u>https://la.bolaria.workers.dev/r/fdxndrOdXC.rSRlyNnb5tLmnH11</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1812145116</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/dy7bV1EjSa</u><br><br>📄 PDF do pedido (link válido até 25/12/2026, 14:55:33):<br><u>https://la.bolaria.workers.dev/r/dy7bV1EjSa.GHhIwAxrA7m7K9Hb</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -893,7 +894,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Aviso da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1712214913</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/2TWYJc4v7f</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1812132016</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/eUgckV1oV5</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -932,7 +933,7 @@
                 </ol>
               </div>
               <figure class="shot shot--crop">
-                <div class="frame"><div class="screen"><img src="/ajuda/cliente-agendar.webp?v=2" width="374" height="304" alt="Escolha do dia e da faixa de horário na sacola do cardápio" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-agendar" data-pin="1" style="left: 50.5%; top: 19.7%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-agendar" data-pin="2" style="left: 28.6%; top: 51.0%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-agendar" data-pin="3" style="left: 5.9%; top: 76.6%" aria-hidden="true">3</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/cliente-agendar.webp?v=2" width="374" height="304" alt="Escolha do dia e da faixa de horário na sacola do cardápio" loading="lazy" decoding="async" /><span class="pin" data-shot="cliente-agendar" data-pin="1" style="left: 50.5%; top: 19.7%" aria-hidden="true">1</span><span class="pin" data-shot="cliente-agendar" data-pin="2" style="left: 31.1%; top: 51.0%" aria-hidden="true">2</span><span class="pin" data-shot="cliente-agendar" data-pin="3" style="left: 5.9%; top: 76.6%" aria-hidden="true">3</span></div></div>
               </figure>
             </li>
             <li>
@@ -1127,7 +1128,7 @@
             <li>
               <div class="step-text">
                 <h3 class="step-title"><span class="step-num" aria-hidden="true"></span>Os botões do Linktree</h3>
-                <p>A loja ganha um cartão com os botões dela. Preencha o WhatsApp (para onde vão os pedidos) e, na caixa <b>Botões do Linktree</b>, os links, já na ordem em que o cliente vê. Botão sem link fica marcado como "oculto: sem link" e não aparece para o cliente.</p>
+                <p>A loja ganha um cartão com os botões dela. Preencha o WhatsApp (o número com que o cliente fala com a loja) e, na caixa <b>Botões do Linktree</b>, os links, já na ordem em que o cliente vê. Botão sem link fica marcado como "oculto: sem link" e não aparece para o cliente.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Salvar alterações</span>. Ao lado, <span class="btn">Ver cardápio</span> abre o cardápio da loja.</span></li>
                   <li><span class="n" aria-hidden="true">2</span><span>O WhatsApp da loja, com DDD.</span></li>
