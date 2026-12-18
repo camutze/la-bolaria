@@ -222,9 +222,10 @@ function setAuthenticated(authenticated) {
   else markActivity();
 }
 
-// Tela de descanso (#standby): só com sessão. Aparece ao abrir o painel e depois de 10 min sem uso;
-// some com qualquer movimento. O clique que a dispensa não chega ao que estava embaixo.
-const STANDBY_IDLE_MS = 10 * 60 * 1000;
+// Tela de descanso (#standby): só com sessão. Aparece ao abrir o painel e depois de 5 min sem uso;
+// some com qualquer movimento. O clique que a dispensa não chega ao que estava embaixo. Mostra em
+// letra grande os pendentes e os agendados de hoje (orders.js: refreshStandbyBoard, I22).
+const STANDBY_IDLE_MS = 5 * 60 * 1000;
 const STANDBY_CHECK_MS = 30 * 1000;
 // Sem isso, o mousemove que o navegador dispara quando a tela aparece sob o cursor a fecharia na hora.
 const STANDBY_MOVE_GRACE_MS = 1000;
@@ -244,6 +245,7 @@ function showStandby(now = Date.now()) {
   if (picker?.open) picker.close();
   overlay.classList.remove('hidden');
   standbyState.shownAt = now;
+  if (typeof refreshStandbyBoard === 'function') refreshStandbyBoard();
   return true;
 }
 
@@ -259,7 +261,7 @@ function markActivity(now = Date.now()) {
   standbyState.lastActivity = now;
 }
 
-/** Atividade do usuário: fecha a tela de descanso ou só reinicia a contagem dos 10 min. */
+/** Atividade do usuário: fecha a tela de descanso ou só reinicia a contagem dos 5 min. */
 function handleStandbyActivity(event, now = Date.now()) {
   if (!isStandbyVisible()) {
     markActivity(now);

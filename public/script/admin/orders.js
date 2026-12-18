@@ -646,7 +646,7 @@ function askRejectionReason(order) {
 /* ---------- Aviso de pedido novo (som + título piscando) ---------- */
 // Com o painel aberto, consulta os pendentes a cada 20 s. Um pedido que não estava na última
 // consulta toca um sinal curto, faz o título da aba piscar "(n) Pedido novo!" até alguém mexer
-// no painel e acorda a tela de descanso. Nada é aprovado sozinho: a decisão continua humana.
+// no painel e aparece destacado no quadro da tela de descanso. Nada é aprovado sozinho.
 const ORDER_ALERT_MS = 20 * 1000;
 const orderAlerts = {
   timer: null, knownIds: null, polling: false, audio: null, titleTimer: null, baseTitle: '', unseen: 0, listening: false,
@@ -718,6 +718,7 @@ function stopOrderTitleFlash() {
 /** Qualquer toque ou tecla no painel: libera o som (regra do navegador) e para o título piscando. */
 function handleOrderAlertInteraction() {
   unlockOrderAlertSound();
+  standbyBoard.fresh.clear();
   if (orderAlerts.titleTimer && document.visibilityState !== 'hidden') stopOrderTitleFlash();
 }
 
@@ -748,10 +749,13 @@ async function pollPendingOrders() {
       adminState.orders = result.orders;
       renderOrdersKeepingInputs();
     }
+    standbyBoard.pending = result.orders;
+    for (const id of fresh) standbyBoard.fresh.add(id);
+    // Com a tela de descanso à vista, o quadro dela se atualiza (e busca os agendados de hoje).
+    if (isStandbyVisible()) refreshStandbyBoard({ pending: false });
     if (!fresh.length) return;
     playOrderAlertSound();
     flashOrderTitle(fresh.length);
-    hideStandby();
     const first = result.orders.find((order) => order.id === fresh[0]);
     showFeedback(fresh.length === 1
       ? `🔔 Pedido novo de ${first?.customerName || 'cliente'}${first?.unitName ? ` · ${first.unitName}` : ''}. Veja em Pendentes.`
@@ -778,6 +782,86 @@ function stopOrderAlerts() {
   orderAlerts.timer = null;
   orderAlerts.knownIds = null;
   stopOrderTitleFlash();
+  // Sem sessão a tela de descanso some; os pedidos guardados para ela também.
+  Object.assign(standbyBoard, { pending: [], scheduled: [], fresh: new Set() });
+}
+
+/* ---------- Pedidos na tela de descanso (I22) ---------- */
+// O monitor pode estar à vista dos clientes: só primeiro nome, itens, horário e loja (nunca
+// telefone, endereço, observações nem sobrenome). O Caixa só recebe os pedidos da própria loja.
+const STANDBY_BOARD_MAX = 8;
+const standbyBoard = { pending: [], scheduled: [], fresh: new Set(), loading: false };
+
+function standbyFirstName(name) {
+  return String(name || '').trim().split(/\s+/)[0] || 'Cliente';
+}
+
+/** Hora da fila: a faixa do agendamento ("15h–18h") ou a hora em que o pedido chegou. */
+function standbyTimeLabel(order) {
+  const slot = String(order.scheduledLabel || '').split(' · ').pop();
+  if (order.scheduledLabel && slot) return slot;
+  return new Date(order.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+}
+
+/** Agendados de hoje já aprovados e ainda não entregues (os pendentes ficam na outra coluna). */
+function standbyScheduledToday(orders, today = brasiliaDateKey()) {
+  return orders.filter((order) => order.status === 'approved' && order.scheduledDate === today && order.progress !== 'delivered');
+}
+
+function standbyRowsHtml(orders, { showUnit, kind }) {
+  const rows = orders.slice(0, STANDBY_BOARD_MAX).map((order) => {
+    const items = (order.items || []).map((item) => `${item.quantity}× ${item.name}`).join(' · ');
+    const extra = kind === 'pending' && order.scheduledLabel ? `📅 ${order.scheduledLabel}` : kind === 'scheduled' ? orderProgressLabel(order) : '';
+    return `<li class="standby__row${standbyBoard.fresh.has(order.id) ? ' standby__row--new' : ''}">
+        <span class="standby__time">${escapeAdminHtml(standbyTimeLabel(order))}</span>
+        <span class="standby__who"><b>${escapeAdminHtml(standbyFirstName(order.customerName))}</b>${showUnit ? ` <span class="standby__unit">${escapeAdminHtml(order.unitName)}</span>` : ''}${order.fulfillment === 'delivery' ? ' <span class="standby__unit">🛵 entrega</span>' : ''}
+          <span class="standby__items">${escapeAdminHtml(items)}</span>
+          ${extra ? `<span class="standby__unit">${escapeAdminHtml(extra)}</span>` : ''}</span>
+      </li>`;
+  });
+  const more = orders.length - STANDBY_BOARD_MAX;
+  if (more > 0) rows.push(`<li class="standby__more">+ ${more} ${more === 1 ? 'pedido' : 'pedidos'}</li>`);
+  return rows.join('');
+}
+
+function renderStandbyBoard() {
+  const board = admin$('#standby-board');
+  if (!board) return;
+  const { pending, scheduled } = standbyBoard;
+  // Super Admin com mais de uma loja vê o nome da loja em cada pedido.
+  const showUnit = !isCashier() && (adminState.units?.length || 0) > 1;
+  const columns = [['pending', pending], ['scheduled', scheduled]];
+  for (const [kind, orders] of columns) {
+    const column = admin$(`#standby-${kind}`);
+    if (!column) continue;
+    const section = column.closest?.('section');
+    if (section) section.hidden = !orders.length;
+    column.innerHTML = standbyRowsHtml(orders, { showUnit, kind });
+    const count = admin$(`[data-standby-count="${kind}"]`);
+    if (count) count.textContent = String(orders.length);
+  }
+  const hasOrders = pending.length + scheduled.length > 0;
+  board.hidden = !hasOrders;
+  admin$('#standby')?.classList.toggle('standby--board', hasOrders);
+}
+
+/** Busca os pendentes (opcional) e os agendados de hoje para o quadro da tela de descanso. */
+async function refreshStandbyBoard({ pending = true } = {}) {
+  if (!adminState.token || standbyBoard.loading) return;
+  standbyBoard.loading = true;
+  try {
+    const [pendingResult, scheduledResult] = await Promise.all([
+      pending ? adminRequest('/api/admin/orders?view=pending') : null,
+      adminRequest('/api/admin/orders?view=scheduled'),
+    ]);
+    if (Array.isArray(pendingResult?.orders)) standbyBoard.pending = pendingResult.orders;
+    if (Array.isArray(scheduledResult?.orders)) standbyBoard.scheduled = standbyScheduledToday(scheduledResult.orders);
+  } catch {
+    // Sem conexão: o quadro fica como estava e tenta de novo na próxima consulta.
+  } finally {
+    standbyBoard.loading = false;
+  }
+  renderStandbyBoard();
 }
 
 /** Leva o pedido aprovado para a etapa do botão. Entregue/retirado sai de "Em andamento". */

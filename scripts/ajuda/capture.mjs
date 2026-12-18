@@ -123,14 +123,16 @@ export function scenes({ base, token, info }) {
       pins: [],
     },
     {
+      // No monitor da loja: os pedidos em letra grande (I22).
       name: 'tela-de-espera',
-      device: PHONE,
+      device: DESKTOP,
       async setup(page) {
         await page.goto(`${base}/pages/privacidade`, { settle: 100 });
         await page.evaluate(`localStorage.setItem('labolaria-admin-token', ${JSON.stringify(token)}); true`);
         await page.goto(`${base}/pages/admin`);
         await page.waitFor('#standby:not(.hidden)');
-        await page.sleep(600);
+        await page.waitFor('#standby-board:not([hidden])');
+        await page.sleep(800);
       },
       clip: 'viewport',
       pins: [],

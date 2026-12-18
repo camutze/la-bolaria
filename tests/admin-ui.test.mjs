@@ -538,7 +538,7 @@ test('I23: new pending orders ring, flash the title and wake the standby screen'
   let pendingOrders = [{ id: 'a', customerName: 'Ana', unitName: 'Hauer' }];
   context.adminRequest = async (path) => { assert.equal(path, '/api/admin/orders?view=pending'); return { orders: pendingOrders }; };
   context.showFeedback = (text) => notes.push(text);
-  context.hideStandby = () => { context.woke = true; };
+  context.isStandbyVisible = () => false;
   context.renderOrders = () => { context.rendered = (context.rendered || 0) + 1; };
   let rings = 0;
   context.playOrderAlertSound = () => { rings += 1; };
@@ -553,7 +553,7 @@ test('I23: new pending orders ring, flash the title and wake the standby screen'
   pendingOrders = [...pendingOrders, { id: 'b', customerName: 'Bia', unitName: 'Hauer' }];
   await context.pollPendingOrders();
   assert.equal(rings, 1);
-  assert.equal(context.woke, true);
+  assert.equal(vm.runInContext("standbyBoard.fresh.has('b')", context), true, 'destacado no quadro da tela de descanso');
   assert.equal(doc.title, '🔔 (1) Pedido novo!');
   assert.match(notes.at(-1), /Pedido novo de Bia · Hauer/);
   assert.equal(vm.runInContext('adminState.orders.length', context), 2, 'a lista de pendentes já mostra o pedido novo');
@@ -563,6 +563,7 @@ test('I23: new pending orders ring, flash the title and wake the standby screen'
 
   context.handleOrderAlertInteraction();
   assert.equal(doc.title, 'Painel · La Bolaria');
+  assert.equal(vm.runInContext('standbyBoard.fresh.size', context), 0);
   context.stopOrderAlerts();
   assert.equal(vm.runInContext('orderAlerts.knownIds', context), null);
 });
@@ -982,7 +983,7 @@ test('without a session the panel shows the login card with "La Bolaria" and the
   assert.equal(context.readCachedStoreLabel(), 'CURITIBA', 'cópia estranha não é usada');
 });
 
-test('the panel standby screen shows after 10 idle minutes, only with a session, and wakes on movement', () => {
+test('the panel standby screen shows after 5 idle minutes, only with a session, and wakes on movement', () => {
   const nodes = {};
   const node = (id) => (nodes[id] ||= { id, textContent: '', classList: fakeClassList() });
   const store = {};
@@ -997,19 +998,19 @@ test('the panel standby screen shows after 10 idle minutes, only with a session,
   // Sem sessão, nunca aparece.
   vm.runInContext("adminState.token = ''", context);
   context.markActivity(t0);
-  assert.equal(context.checkStandbyIdle(t0 + 11 * 60_000), false);
+  assert.equal(context.checkStandbyIdle(t0 + 6 * 60_000), false);
   assert.equal(visible(), false);
 
   vm.runInContext("adminState.token = 'token'", context);
   context.markActivity(t0);
-  assert.equal(context.checkStandbyIdle(t0 + 9 * 60_000), false, 'antes dos 10 min');
-  context.handleStandbyActivity({ type: 'mousemove' }, t0 + 9 * 60_000);
-  assert.equal(context.checkStandbyIdle(t0 + 11 * 60_000), false, 'o uso reinicia a contagem');
-  assert.equal(context.checkStandbyIdle(t0 + 19 * 60_000), true, '10 min depois do último uso');
+  assert.equal(context.checkStandbyIdle(t0 + 4 * 60_000), false, 'antes dos 5 min');
+  context.handleStandbyActivity({ type: 'mousemove' }, t0 + 4 * 60_000);
+  assert.equal(context.checkStandbyIdle(t0 + 6 * 60_000), false, 'o uso reinicia a contagem');
+  assert.equal(context.checkStandbyIdle(t0 + 9 * 60_000), true, '5 min depois do último uso');
   assert.equal(visible(), true);
 
   // O mousemove logo depois de aparecer não fecha; o seguinte fecha.
-  const shown = t0 + 19 * 60_000;
+  const shown = t0 + 9 * 60_000;
   context.handleStandbyActivity({ type: 'mousemove' }, shown + 200);
   assert.equal(visible(), true);
   context.handleStandbyActivity({ type: 'mousemove' }, shown + 1500);
@@ -1035,6 +1036,78 @@ test('the panel standby screen shows after 10 idle minutes, only with a session,
   assert.equal(visible(), false);
 });
 
+test('I22: the standby screen lists pending and today scheduled orders in large type, without private data', async () => {
+  const fakeList = () => ({ innerHTML: '', closest() { return this.section; }, section: { hidden: true } });
+  const nodes = {
+    '#standby': { classList: fakeClassList() },
+    '#standby-board': { hidden: true },
+    '#standby-pending': fakeList(),
+    '#standby-scheduled': fakeList(),
+    '[data-standby-count="pending"]': { textContent: '' },
+    '[data-standby-count="scheduled"]': { textContent: '' },
+  };
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev' },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => nodes[selector] ?? null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+    URL,
+  });
+  const today = context.brasiliaDateKey();
+  const order = (fields) => ({
+    id: 'p1', status: 'pending', customerName: 'Ana Maria Souza', customerPhone: '5541999991234', unitName: 'Hauer',
+    fulfillment: 'delivery', deliveryAddress: 'Rua Secreta, 99', notes: 'apto 12',
+    items: [{ quantity: 2, name: 'Bolo <Cenoura>' }], createdAt: Date.parse('2026-12-18T17:05:00Z'), ...fields,
+  });
+  const pending = [order({}), ...Array.from({ length: 9 }, (_, index) => order({ id: `x${index}`, customerName: `Cliente${index}` }))];
+  const scheduled = [
+    order({ id: 's1', status: 'approved', scheduledDate: today, scheduledLabel: 'sex 18/12 · 15h–18h', customerName: 'Bia', fulfillment: 'pickup', progress: 'preparing' }),
+    order({ id: 's2', status: 'approved', scheduledDate: '2099-01-01', scheduledLabel: 'qui 01/01 · 9h–12h', customerName: 'Futuro' }),
+    order({ id: 's3', status: 'pending', scheduledDate: today, scheduledLabel: 'sex 18/12 · 9h–12h', customerName: 'Pendente' }),
+    order({ id: 's4', status: 'approved', scheduledDate: today, scheduledLabel: 'sex 18/12 · 9h–12h', customerName: 'Entregue', progress: 'delivered' }),
+  ];
+  const requests = [];
+  context.adminRequest = async (path) => {
+    requests.push(path);
+    return { orders: path.endsWith('pending') ? pending : scheduled };
+  };
+  vm.runInContext("adminState.token = 't'; adminState.session = { role: 'admin' }; adminState.units = [{ id: 'a' }, { id: 'b' }]", context);
+  await context.refreshStandbyBoard();
+  assert.deepEqual(requests, ['/api/admin/orders?view=pending', '/api/admin/orders?view=scheduled']);
+
+  const pendingHtml = nodes['#standby-pending'].innerHTML;
+  assert.match(pendingHtml, /standby__time">14:05<\/span>/, 'hora de Brasília');
+  assert.match(pendingHtml, /<b>Ana<\/b> <span class="standby__unit">Hauer<\/span>/);
+  assert.match(pendingHtml, /2× Bolo &#60;Cenoura&#62;/);
+  assert.doesNotMatch(pendingHtml, /Maria|Souza|99999|Secreta|apto/, 'sem sobrenome, telefone, endereço nem observações');
+  assert.equal((pendingHtml.match(/class="standby__row/g) || []).length, 8);
+  assert.match(pendingHtml, /\+ 2 pedidos/);
+  assert.equal(nodes['[data-standby-count="pending"]'].textContent, '10');
+
+  const scheduledHtml = nodes['#standby-scheduled'].innerHTML;
+  assert.match(scheduledHtml, /15h–18h<\/span>[\s\S]*<b>Bia<\/b>[\s\S]*Em preparo/);
+  assert.doesNotMatch(scheduledHtml, /Futuro|Pendente|Entregue/, 'só os aprovados de hoje, ainda não entregues');
+  assert.equal(nodes['#standby-board'].hidden, false);
+  assert.equal(nodes['#standby'].classList.contains('standby--board'), true);
+
+  // Caixa: só a própria loja chega do Worker, e o nome da loja não aparece.
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'a' }", context);
+  context.renderStandbyBoard();
+  assert.doesNotMatch(nodes['#standby-pending'].innerHTML, /Hauer/);
+
+  // Sem pedidos, só o nome da marca.
+  context.adminRequest = async () => ({ orders: [] });
+  await context.refreshStandbyBoard();
+  assert.equal(nodes['#standby-board'].hidden, true);
+  assert.equal(nodes['#standby-pending'].section.hidden, true);
+  assert.equal(nodes['#standby'].classList.contains('standby--board'), false);
+
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<div id="standby-board" class="standby__board" aria-live="polite" hidden>/);
+});
+
 test('admin page starts with the login card hidden (no flash) and has the standby screen', () => {
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
   assert.match(html, /<section id="login-panel" class="hidden /);
@@ -1046,8 +1119,8 @@ test('admin page starts with the login card hidden (no flash) and has the standb
   const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.standby__aurora \{[^}]*conic-gradient[^}]*animation: standby-spin/);
   assert.match(css, /@keyframes standby-spin \{ to \{ transform: rotate\(1turn\); \} \}/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.standby, \.standby__hint, \.standby__aurora, \.login-glow \{ animation: none; \}/);
-  assert.match(readFileSync(new URL('../public/script/admin/core.js', import.meta.url), 'utf8'), /const STANDBY_IDLE_MS = 10 \* 60 \* 1000;/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.standby, \.standby__hint, \.standby__aurora, \.login-glow, \.standby__row--new \{ animation: none; \}/);
+  assert.match(readFileSync(new URL('../public/script/admin/core.js', import.meta.url), 'utf8'), /const STANDBY_IDLE_MS = 5 \* 60 \* 1000;/);
   const main = readFileSync(new URL('../public/script/admin/main.js', import.meta.url), 'utf8');
   assert.match(main, /if \(adminState\.token && !adminState\.approvalLinkOrderId && !\/\[\?&\]google=\/\.test\(window\.location\.search \|\| ''\)\) showStandby\(\);/);
 });

@@ -89,9 +89,13 @@ Importante:
 
 - "Trocar perfil" encerra a sessão atual e volta à entrada.
   "Sair", no topo, encerra a sessão naquele navegador.
-- Depois de 10 minutos sem mexer, o painel mostra a tela de
-  descanso ("La Bolaria" sobre cores que giram devagar). Mexa o
-  mouse ou toque na tela para continuar. Nada é perdido.
+- Depois de 5 minutos sem mexer, o painel mostra a tela de
+  descanso ("La Bolaria" sobre cores que giram devagar) com, em
+  letra grande, os pedidos esperando aprovação e os agendados
+  para hoje. Ela se atualiza sozinha e destaca o pedido novo.
+  Mostra só primeiro nome, itens, horário e loja (nunca telefone,
+  endereço nem observações). No Caixa, só os pedidos da loja.
+  Mexa o mouse ou toque na tela para continuar. Nada é perdido.
 
 O Super Admin tem acesso a Pedidos, Cardápio, Cupons, Vendas e
 Lojas e backup. O Caixa só opera pedidos e fechamento da própria
@@ -111,7 +115,8 @@ loja e pode alterar estoque ou fechar/reabrir hoje se autorizado.
    O cliente NÃO manda mensagem para a loja.
 3. Com o painel aberto, o pedido aparece sozinho em Pendentes
    (o painel confere a cada 20 segundos): toca um sinal, o título
-   da aba pisca "🔔 Pedido novo!" e a tela de descanso se apaga.
+   da aba pisca "🔔 Pedido novo!" e, na tela de descanso, o
+   pedido aparece destacado.
 4. A loja aprova ou recusa e responde o cliente pelo WhatsApp,
    com a mensagem que o painel deixa pronta.
 
