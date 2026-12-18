@@ -367,6 +367,19 @@ export function scenes({ base, token, info }) {
       pins: [{ n: 1, selector: '#close-register' }],
     },
 
+    // "Fechar a loja hoje" (I15), na aba Pedidos.
+    {
+      name: 'loja-fechar-hoje',
+      device: DESKTOP,
+      async setup(page) {
+        await openPanel(page);
+        await page.waitFor('#store-today [data-close-today]');
+      },
+      clip: '#store-today > div',
+      pad: 8,
+      pins: [],
+    },
+
     // ── Cardápio ─────────────────────────────────────────────────────
     {
       name: 'produto-lista',

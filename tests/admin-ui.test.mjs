@@ -1011,6 +1011,59 @@ test('I14: "Desativado" in the list and the form, "Todos os tamanhos" with every
   assert.equal(input.value, 0, 'enquanto grava, os botões não mexem');
 });
 
+test('I15: "Fechar a loja hoje" in the store card and in the orders tab: states, confirmation and only the badges redrawn', async () => {
+  const slots = [{ innerHTML: '' }, { innerHTML: '' }];
+  const container = { innerHTML: '', classList: fakeClassList() };
+  let confirmAnswer = false;
+  const context = loadAdminScripts({
+    CSS: { escape: (value) => value },
+    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://admin.example.test' }, confirm: () => confirmAnswer },
+    document: {
+      addEventListener() {},
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); } }),
+      querySelector: (selector) => (selector === '#store-today' ? container : null),
+      querySelectorAll: (selector) => (selector === '[data-today-slot="hauer"]' ? slots : []),
+    },
+  });
+  // 17/12/2026 é quinta (4).
+  const today = '2026-12-17';
+  const unit = (agenda) => ({ id: 'hauer', nome: 'Hauer', agenda });
+  assert.equal(context.unitTodayStatus(unit({ closedWeekdays: [4], blockedDates: [] }), today), 'day-off');
+  assert.equal(context.unitTodayStatus(unit({ closedWeekdays: [], blockedDates: [today] }), today), 'closed');
+  assert.equal(context.unitTodayStatus(unit({}), today), 'open', 'loja sem agenda salva abre todos os dias');
+  assert.match(context.storeTodayHtml(unit({}), today), /data-close-today="hauer" data-closed="true"[^>]*>🔒 Fechar a loja hoje/);
+  const closedHtml = context.storeTodayHtml(unit({ blockedDates: [today] }), today);
+  assert.match(closedHtml, /🔒 Fechada hoje/);
+  assert.match(closedHtml, /data-closed="false"[^>]*>🔓 Reabrir hoje/);
+  const dayOff = context.storeTodayHtml(unit({ closedWeekdays: [4] }), today);
+  assert.match(dayOff, /Hoje é dia de folga/);
+  assert.doesNotMatch(dayOff, /data-close-today/, 'dia de folga não tem botão');
+
+  // Aba Pedidos: uma linha por loja.
+  vm.runInContext("adminState.units = [{ id: 'hauer', nome: 'Hauer', agenda: { closedWeekdays: [], blockedDates: [] } }]", context);
+  context.renderStoreToday();
+  assert.match(container.innerHTML, /Hauer<\/span><span data-today-slot="hauer"/);
+  assert.equal(container.classList.contains('hidden'), false);
+
+  // Fechar pede confirmação; sem ela, nada é enviado.
+  const calls = [];
+  context.adminRequest = async (path, options) => {
+    calls.push([path, JSON.parse(options.body)]);
+    const closed = JSON.parse(options.body).closed;
+    return { ok: true, today, status: closed ? 'closed' : 'open', agenda: { closedWeekdays: [], blockedDates: closed ? [today] : [] } };
+  };
+  assert.equal(await context.setUnitClosedToday('hauer', true), '');
+  assert.equal(calls.length, 0);
+  confirmAnswer = true;
+  assert.match(await context.setUnitClosedToday('hauer', true), /Hauer fechada hoje\. .*amanhã ela abre sozinha/);
+  assert.deepEqual(calls.at(-1), ['/api/admin/units/hauer/closed-today', { closed: true }]);
+  assert.ok(slots.every((slot) => /Fechada hoje/.test(slot.innerHTML)), 'o cartão e a aba Pedidos mudam juntos');
+  confirmAnswer = false;
+  assert.match(await context.setUnitClosedToday('hauer', false), /Hauer reaberta/, 'reabrir não pede confirmação');
+  assert.deepEqual(calls.at(-1), ['/api/admin/units/hauer/closed-today', { closed: false }]);
+  assert.ok(slots.every((slot) => /Fechar a loja hoje/.test(slot.innerHTML)));
+});
+
 test('Linktree keeps its first actions visible on a compact mobile screen', () => {
   const html = readFileSync(new URL('../public/linktree.html', import.meta.url), 'utf8');
 

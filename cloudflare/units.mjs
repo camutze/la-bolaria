@@ -1,7 +1,9 @@
 // Lojas: slugs, links personalizados e origem de entrega.
 import { invalidateMenuCache } from './catalog.mjs';
 import { isHttpsUrl, readJson, responseJson } from './http.mjs';
-import { normalizeScheduleConfig, validateScheduleConfig } from './schedule.mjs';
+import {
+  brasiliaToday, normalizeScheduleConfig, todayStatus, validateScheduleConfig, withClosedToday,
+} from './schedule.mjs';
 
 export const RESERVED_UNIT_SLUGS = new Set([
   'api', 'assets', 'cardapio', 'css', 'favicon', 'index', 'linktree', 'media', 'pages', 'privacidade', 'ajuda', 'script', 'src',
@@ -100,6 +102,34 @@ export async function handleUnitsAdmin(request, env, url, origin) {
     if (!result.meta?.changes) return responseJson({ error: 'Unidade não encontrada.' }, 404, origin);
     await invalidateMenuCache(url.origin);
     return responseJson({ ok: true, agenda: config }, 200, origin);
+  }
+
+  // "Fechar a loja hoje" (I15): bloqueia hoje (Brasília) nas datas da agenda; amanhã a loja abre
+  // sozinha. Pedidos já feitos continuam; encomendas para outros dias também. { closed: false } reabre.
+  // O UPDATE só vale se a agenda não mudou desde a leitura (sem perder um "Salvar agenda" ao mesmo tempo).
+  const closedTodayMatch = url.pathname.match(/^\/api\/admin\/units\/([a-z0-9-]+)\/closed-today$/i);
+  if (closedTodayMatch && request.method === 'POST') {
+    const body = await readJson(request);
+    if (typeof body?.closed !== 'boolean') {
+      return responseJson({ error: 'Diga se a loja fecha (true) ou reabre (false) hoje.' }, 400, origin);
+    }
+    const unit = await env.DB.prepare('SELECT id, schedule_config FROM units WHERE id = ?').bind(closedTodayMatch[1]).first();
+    if (!unit) return responseJson({ error: 'Unidade não encontrada.' }, 404, origin);
+    const today = brasiliaToday().date;
+    const current = normalizeScheduleConfig(unit.schedule_config);
+    if (todayStatus(current, today) === 'day-off') {
+      return responseJson({ error: 'Hoje já é dia de folga desta loja: ela não abre hoje.' }, 409, origin);
+    }
+    const { config, error } = validateScheduleConfig(withClosedToday(current, today, body.closed));
+    if (error) return responseJson({ error: 'A agenda desta loja tem datas bloqueadas demais. Tire algumas em "Funcionamento e agenda".' }, 409, origin);
+    const before = typeof unit.schedule_config === 'string' ? unit.schedule_config : '';
+    const result = await env.DB.prepare("UPDATE units SET schedule_config = ? WHERE id = ? AND COALESCE(schedule_config, '') = ?")
+      .bind(JSON.stringify(config), unit.id, before).run();
+    if (!result.meta?.changes) {
+      return responseJson({ error: 'A agenda desta loja mudou agora há pouco. Atualize a página e tente de novo.' }, 409, origin);
+    }
+    await invalidateMenuCache(url.origin);
+    return responseJson({ ok: true, today, status: todayStatus(config, today), agenda: config }, 200, origin);
   }
 
   const unitMatch = url.pathname.match(/^\/api\/admin\/units\/([a-z0-9-]+)$/i);

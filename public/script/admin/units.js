@@ -93,6 +93,7 @@ function renderPublicMenuLinks() {
 
 function renderUnitList() {
   renderPublicMenuLinks();
+  renderStoreToday();
   admin$('#unit-list').innerHTML = adminState.units.map((unit) => { return `
     <div class="rounded-2xl bg-bolaria-cream p-4">
     <form data-unit-form="${escapeAdminHtml(unit.id)}">
@@ -101,6 +102,7 @@ function renderUnitList() {
           <h3 class="font-semibold">${escapeAdminHtml(unit.nome)}</h3>
           <a href="/${encodeURIComponent(unit.slug)}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-bolaria-olive underline">${escapeAdminHtml(window.location.origin)}/${escapeAdminHtml(unit.slug)}</a>
           <a href="${escapeAdminHtml(publicMenuUrl(unit))}" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs font-semibold text-bolaria-olive underline">Ver cardápio</a>
+          <div data-today-slot="${escapeAdminHtml(unit.id)}" class="mt-2 flex flex-wrap items-center gap-2">${storeTodayHtml(unit)}</div>
         </div>
         <button type="submit" class="shrink-0 rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Salvar alterações</button>
       </div>
@@ -191,6 +193,62 @@ async function saveUnit(event) {
   });
   await refreshMenu();
   showFeedback(`Configurações da unidade ${adminState.units.find((unit) => unit.id === unitId)?.nome || ''} atualizadas.`);
+}
+
+/* ---------- Fechar a loja hoje (I15; Worker: POST /api/admin/units/<id>/closed-today) ---------- */
+
+/** Situação da loja hoje (Brasília), pela agenda do /api/menu: 'day-off', 'closed' ou 'open'. */
+function unitTodayStatus(unit, today = brasiliaDateKey()) {
+  const agenda = unit?.agenda || {};
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  if ((agenda.closedWeekdays || []).includes(weekday)) return 'day-off';
+  return (agenda.blockedDates || []).includes(today) ? 'closed' : 'open';
+}
+
+/** Selo e botão da loja hoje: "Fechar a loja hoje", ou "Fechada hoje" com "Reabrir hoje", ou dia de folga. */
+function storeTodayHtml(unit, today = brasiliaDateKey()) {
+  const id = escapeAdminHtml(unit.id);
+  const name = escapeAdminHtml(unit.nome);
+  const status = unitTodayStatus(unit, today);
+  if (status === 'day-off') {
+    return '<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold text-bolaria-forest">😴 Hoje é dia de folga</span>';
+  }
+  if (status === 'closed') {
+    return `<span class="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">🔒 Fechada hoje</span>
+      <button type="button" data-close-today="${id}" data-closed="false" aria-label="Reabrir a loja ${name} hoje" class="rounded-full border border-bolaria-sage px-3 py-1 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">🔓 Reabrir hoje</button>`;
+  }
+  return `<button type="button" data-close-today="${id}" data-closed="true" aria-label="Fechar a loja ${name} hoje" class="rounded-full border border-red-200 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-50">🔒 Fechar a loja hoje</button>`;
+}
+
+/** Na aba Pedidos: uma linha por loja com o mesmo selo e botão do cartão da loja. */
+function renderStoreToday() {
+  const container = admin$('#store-today');
+  if (!container) return;
+  container.innerHTML = adminState.units.map((unit) => `
+    <div class="flex flex-wrap items-center gap-2"><span class="text-sm font-semibold">${escapeAdminHtml(unit.nome)}</span><span data-today-slot="${escapeAdminHtml(unit.id)}" class="flex flex-wrap items-center gap-2">${storeTodayHtml(unit)}</span></div>`).join('');
+  container.classList.toggle('hidden', !adminState.units.length);
+}
+
+/** Fecha (ou reabre) a loja hoje. Só redesenha os selos: não perde o que está sendo editado nos cartões. */
+async function setUnitClosedToday(unitId, closed) {
+  const unit = adminState.units.find((item) => item.id === unitId);
+  if (!unit) return '';
+  if (closed && !window.confirm(`Fechar a ${unit.nome} hoje?\n\nO cardápio passa a mostrar "Hoje não abrimos" e não aceita pedidos para hoje (pode levar até 1 minuto em todos os aparelhos). Os pedidos já feitos continuam valendo, e as encomendas para outros dias continuam abertas.\n\nAmanhã a loja abre sozinha.`)) return '';
+  const result = await adminRequest(`/api/admin/units/${encodeURIComponent(unitId)}/closed-today`, {
+    method: 'POST',
+    body: JSON.stringify({ closed }),
+  });
+  unit.agenda = { ...(unit.agenda || {}), blockedDates: result.agenda.blockedDates, closedWeekdays: result.agenda.closedWeekdays };
+  document.querySelectorAll?.(`[data-today-slot="${CSS.escape(unitId)}"]`).forEach((slot) => { slot.innerHTML = storeTodayHtml(unit, result.today); });
+  // A agenda aberta no cartão mostra as datas bloqueadas: carrega de novo.
+  const details = document.querySelector?.(`[data-unit-agenda="${CSS.escape(unitId)}"]`);
+  if (details?.open) {
+    details.dataset.loaded = 'false';
+    await loadUnitAgenda(details);
+  }
+  return closed
+    ? `${unit.nome} fechada hoje. O cardápio já mostra "Hoje não abrimos"; amanhã ela abre sozinha.`
+    : `${unit.nome} reaberta: já aceita pedidos hoje.`;
 }
 
 /* ---------- Agenda de encomendas da loja ---------- */

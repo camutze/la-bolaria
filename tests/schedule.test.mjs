@@ -10,6 +10,8 @@ import {
   isOpenDay,
   normalizeScheduleConfig,
   publicScheduleConfig,
+  todayStatus,
+  withClosedToday,
   requiredLeadHours,
   scheduledLabel,
   slotLabelFromId,
@@ -151,4 +153,17 @@ test('scheduled label keeps working when the slot is removed from the config', (
   assert.equal(scheduledLabel(config, '2026-12-19', '15-18'), 'sáb 19/12 · 15h–18h');
   assert.equal(scheduledLabel(null, '2026-12-19', '15-18'), 'sáb 19/12 · 15h–18h');
   assert.equal(scheduledLabel(config, '', '09-12'), '');
+});
+
+test('I15: closing today blocks only today, drops past dates and keeps the future ones', () => {
+  const config = { ...DEFAULT_SCHEDULE, closedWeekdays: [0], blockedDates: ['2026-12-10', '2026-12-25'] };
+  const closed = withClosedToday(config, '2026-12-17', true);
+  assert.deepEqual(closed.blockedDates, ['2026-12-17', '2026-12-25']);
+  assert.equal(isOpenDay(closed, '2026-12-17'), false);
+  assert.equal(isOpenDay(closed, '2026-12-18'), true, 'amanhã abre sozinha');
+  assert.equal(todayStatus(closed, '2026-12-17'), 'closed');
+  assert.deepEqual(withClosedToday(closed, '2026-12-17', false).blockedDates, ['2026-12-25']);
+  assert.equal(todayStatus(withClosedToday(closed, '2026-12-17', false), '2026-12-17'), 'open');
+  assert.equal(todayStatus(config, '2026-12-20'), 'day-off', 'domingo fechado');
+  assert.deepEqual(config.blockedDates, ['2026-12-10', '2026-12-25'], 'não muda a config recebida');
 });

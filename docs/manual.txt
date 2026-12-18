@@ -538,6 +538,15 @@ Em cada loja, abra "📅 Funcionamento e agenda de encomendas":
 Remover uma faixa ou bloquear uma data NÃO cancela encomendas já
 marcadas. Confira a lista "Agendados" e fale com o cliente.
 
+FECHAR A LOJA AGORA (só hoje): na aba Pedidos, ou no topo do
+cartão da loja, clique em "🔒 Fechar a loja hoje" e confirme. O
+cardápio passa a mostrar "Hoje não abrimos" e não aceita pedidos
+para hoje (em até 1 minuto em todos os aparelhos). Os pedidos já
+feitos continuam valendo, e as encomendas para outros dias
+continuam abertas (com a agenda ligada). Amanhã a loja abre
+sozinha. "🔓 Reabrir hoje" desfaz. Em dia de folga aparece "Hoje é
+dia de folga", sem botão.
+
 11.4 Apagar uma loja
 --------------------
 "Apagar loja" apaga a loja, TODOS os pedidos dela e os cupons e
@@ -650,9 +659,10 @@ endereço). Guarde em lugar seguro e não compartilhe.
   Se o caixa já foi fechado, o pedido foi apagado e a página
   mostra "Este pedido já foi concluído". É o esperado.
 
-"Hoje a loja não abre."
-  Desmarque o dia em "Dias de funcionamento" ou bloqueie a data
-  (seção 11.3).
+"Hoje a loja não abre" ou "preciso fechar agora."
+  Clique em "🔒 Fechar a loja hoje" na aba Pedidos (amanhã abre
+  sozinha). Para dias já sabidos, desmarque o dia em "Dias de
+  funcionamento" ou bloqueie a data (seção 11.3).
 
 "Agenda falhou."
   Clique em "Agenda falhou · tentar de novo". Se continuar,

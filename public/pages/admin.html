@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=37" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=3" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=4" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
   <header class="border-b border-bolaria-sage/20 bg-white">
@@ -78,6 +78,8 @@
             <button id="close-register" type="button" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Fechar caixa</button>
           </div>
         </div>
+        <!-- Fechar a loja hoje (units.js: renderStoreToday, setUnitClosedToday). -->
+        <div id="store-today" class="mt-4 hidden flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-bolaria-cream px-4 py-2.5" aria-label="A loja hoje"></div>
         <div id="order-filters" class="mt-4 flex flex-wrap gap-2" aria-label="Filtrar pedidos">
           <button type="button" data-order-view="pending" aria-pressed="true" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white">Pendentes</button>
           <!-- Aprovados de hoje ainda não entregues nem retirados: onde ficam os botões de etapa. -->
@@ -593,7 +595,7 @@
   <script src="../script/admin/core.js?v=27"></script>
   <script src="../script/admin/sheets.js?v=3"></script>
   <script src="../script/admin/catalog.js?v=12"></script>
-  <script src="../script/admin/units.js?v=17"></script>
+  <script src="../script/admin/units.js?v=18"></script>
   <script src="../script/admin/orders.js?v=18"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
@@ -601,6 +603,6 @@
   <script src="../script/admin/google.js?v=3"></script>
   <script src="../script/admin/sales.js?v=2"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=27"></script>
+  <script src="../script/admin/main.js?v=28"></script>
 </body>
 </html>

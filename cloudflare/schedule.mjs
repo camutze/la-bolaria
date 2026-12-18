@@ -198,6 +198,21 @@ export function requiredLeadHours(config, itemLeadTimes = []) {
   return Math.max(config.leadTimeHours, ...itemLeadTimes.filter((hours) => Number.isSafeInteger(hours) && hours >= 0));
 }
 
+/**
+ * "Fechar a loja hoje" (I15): hoje entra nas datas bloqueadas (closed = true) ou sai delas. As datas
+ * que já passaram saem junto, para não gastar o limite de MAX_BLOCKED_DATES. O resto não muda.
+ */
+export function withClosedToday(config, today, closed) {
+  const future = config.blockedDates.filter((date) => date > today);
+  return { ...config, blockedDates: (closed ? [today, ...future] : future).sort() };
+}
+
+/** Situação de hoje para o painel: 'day-off' (dia da semana fechado), 'closed' (bloqueado) ou 'open'. */
+export function todayStatus(config, today) {
+  if (config.closedWeekdays.includes(weekdayOf(today))) return 'day-off';
+  return config.blockedDates.includes(today) ? 'closed' : 'open';
+}
+
 /** A loja funciona nessa data? Dia da semana aberto e data não bloqueada. */
 export function isOpenDay(config, date) {
   return !config.closedWeekdays.includes(weekdayOf(date)) && !config.blockedDates.includes(date);

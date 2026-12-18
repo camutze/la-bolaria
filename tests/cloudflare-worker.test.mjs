@@ -400,6 +400,8 @@ class MockDatabase {
         if (query.startsWith('UPDATE units SET schedule_config = ? WHERE id = ?')) {
           const unit = database.units.find((item) => item.id === values[1]);
           if (!unit) return { meta: { changes: 0 } };
+          // "Fechar a loja hoje": só se a agenda não mudou desde a leitura.
+          if (query.includes('COALESCE(schedule_config') && (unit.schedule_config ?? '') !== values[2]) return { meta: { changes: 0 } };
           unit.schedule_config = values[0];
           return { meta: { changes: 1 } };
         }
@@ -4647,6 +4649,71 @@ test('panel orders respect closed days and full agenda slots', async () => {
   assert.equal((await first.json()).scheduledDate, target);
   // A faixa tem 1 vaga: o segundo lançamento é recusado.
   assert.equal((await create({ agendamento: { data: target, faixa: '09-12' } })).status, 409);
+});
+
+test('I15: "Fechar a loja hoje" blocks today only: immediate orders are refused, other days still take orders, reopening undoes it', async () => {
+  const env = couponEnv();
+  const today = brasiliaTodayDate().date;
+  const tomorrow = addScheduleDays(today, 1);
+  const yesterday = addScheduleDays(today, -1);
+  const later = addScheduleDays(today, 10);
+  const slot = { id: '09-12', label: 'Manhã', capacity: 5 };
+  env.DB.units[0].schedule_config = JSON.stringify({
+    enabled: true, closedWeekdays: [], blockedDates: [yesterday, later], leadTimeHours: 0, maxDaysAhead: 30, slots: [slot],
+  });
+  const token = await login(env);
+  const close = (body, id = 'store-1', bearer = token) => worker.fetch(new Request(`https://api.example.workers.dev/api/admin/units/${id}/closed-today`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+    body: JSON.stringify(body),
+  }), env);
+  const order = (body = {}) => worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': TEST_CLIENT_IP },
+    body: JSON.stringify({
+      unitId: 'store-1', customerName: 'Ana', customerPhone: '41999990001', fulfillment: 'pickup',
+      items: [{ productId: 'cake-1', quantity: 1 }], ...body,
+    }),
+  }), env);
+
+  assert.equal((await close({ closed: true }, 'store-1', '')).status, 401);
+  assert.equal((await close({ closed: 'sim' })).status, 400);
+  assert.equal((await close({ closed: true }, 'nao-existe')).status, 404);
+
+  // Fechar: hoje entra nas datas bloqueadas e a de ontem sai; a futura fica.
+  const closed = await close({ closed: true });
+  assert.equal(closed.status, 200);
+  const closedBody = await closed.json();
+  assert.equal(closedBody.status, 'closed');
+  assert.equal(closedBody.today, today);
+  assert.deepEqual(JSON.parse(env.DB.units[0].schedule_config).blockedDates, [today, later]);
+  assert.equal(JSON.parse(env.DB.units[0].schedule_config).enabled, true, 'o resto da agenda não muda');
+  const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu'), env)).json();
+  assert.ok(menu.units[0].agenda.blockedDates.includes(today), 'o cardápio vê hoje fechado');
+
+  // Pedido para agora: recusado. Encomenda para amanhã: aceita.
+  assert.equal((await order()).status, 409);
+  assert.equal((await order({ agendamento: { data: tomorrow, faixa: '09-12' } })).status, 201);
+
+  // Reabrir: hoje sai das datas bloqueadas e o pedido para agora volta a passar.
+  const reopened = await close({ closed: false });
+  assert.equal(reopened.status, 200);
+  assert.equal((await reopened.json()).status, 'open');
+  assert.deepEqual(JSON.parse(env.DB.units[0].schedule_config).blockedDates, [later]);
+  assert.equal((await order()).status, 201);
+
+  // Loja que nunca salvou a agenda: recebe o padrão (desligada) com hoje bloqueado.
+  env.DB.units[0].schedule_config = null;
+  assert.equal((await close({ closed: true })).status, 200);
+  const saved = JSON.parse(env.DB.units[0].schedule_config);
+  assert.deepEqual([saved.enabled, saved.blockedDates], [false, [today]]);
+
+  // Dia de folga (dia da semana fechado): não há o que fechar.
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  env.DB.units[0].schedule_config = JSON.stringify({ enabled: false, closedWeekdays: [weekday], blockedDates: [], leadTimeHours: 0, maxDaysAhead: 30, slots: [slot] });
+  const dayOff = await close({ closed: true });
+  assert.equal(dayOff.status, 409);
+  assert.match((await dayOff.json()).error, /dia de folga/);
 });
 
 /* ---------- Faixa de aviso no topo (notice.mjs) ---------- */
