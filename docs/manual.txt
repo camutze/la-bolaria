@@ -72,8 +72,8 @@ Importante:
 ================================================================
 
 1. Abra https://la.bolaria.workers.dev/pages/admin
-2. Aparece o cartão "La Bolaria", com o nome da loja embaixo
-   (ex.: "HAUER · CURITIBA"; com várias lojas, só "CURITIBA").
+2. Aparece o cartão "La Bolaria", com o nome das lojas embaixo
+   (ex.: "HAUER · ÁGUA VERDE · CURITIBA").
 3. Clique no botão do Google e entre com a conta Google da loja
    (a mesma que foi vinculada ao painel). Nenhuma outra conta
    consegue entrar.

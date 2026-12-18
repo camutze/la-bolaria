@@ -736,7 +736,7 @@ test('without a session the panel shows the login card with "La Bolaria" and the
 
   // Uma loja: o nome dela, em maiúsculas; várias ou nenhuma: só CURITIBA.
   assert.equal(context.storeLabelText([{ nome: 'Hauer' }]), 'HAUER · CURITIBA');
-  assert.equal(context.storeLabelText([{ nome: 'Hauer' }, { nome: 'Batel' }]), 'CURITIBA');
+  assert.equal(context.storeLabelText([{ nome: 'Hauer' }, { nome: 'Água Verde' }]), 'HAUER · ÁGUA VERDE · CURITIBA', 'cada loja antes de Curitiba');
   assert.equal(context.storeLabelText([]), 'CURITIBA');
   assert.equal(context.storeLabelText(undefined), 'CURITIBA');
   store['labolaria-welcome'] = '{"managerGreeting":"Olá,"}';

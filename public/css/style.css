@@ -580,6 +580,8 @@ body {
 /* "<LOJA> · CURITIBA": o mesmo selo do Linktree (cartão de login e tela de descanso). */
 .store-label {
   display: inline-block;
+  max-width: 100%;
+  text-align: center;
   border-radius: 9999px;
   background: rgba(245, 234, 200, 0.9);
   padding: 0.35rem 1.1rem;

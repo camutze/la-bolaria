@@ -272,13 +272,14 @@ function startStandbyWatch() {
   setInterval(() => checkStandbyIdle(), STANDBY_CHECK_MS);
 }
 
-// "<LOJA> · CURITIBA" no cartão de login e na tela de descanso (como o selo do Linktree): com uma
-// loja só, o nome dela; com várias (ou nenhuma), só "CURITIBA". Sem saudação nem nome de pessoa.
+// "<LOJA> · CURITIBA" no cartão de login e na tela de descanso (como o selo do Linktree): o nome de
+// cada loja, na ordem do cadastro ("HAUER · ÁGUA VERDE · CURITIBA"); sem loja, só "CURITIBA". Sem
+// saudação nem nome de pessoa.
 const STORE_LABEL_KEY = 'labolaria-store-label';
 
 function storeLabelText(units = []) {
   const names = (Array.isArray(units) ? units : []).map((unit) => String(unit?.nome || '').trim()).filter(Boolean);
-  return names.length === 1 ? `${names[0].toUpperCase()} · CURITIBA` : 'CURITIBA';
+  return [...names.map((name) => name.toUpperCase()), 'CURITIBA'].join(' · ');
 }
 
 /** Escreve o selo (só textContent) e guarda uma cópia para a próxima abertura já vir certa. */
@@ -297,7 +298,7 @@ function applyStoreLabel(units) {
 function readCachedStoreLabel() {
   try {
     const cached = localStorage.getItem(STORE_LABEL_KEY);
-    return typeof cached === 'string' && cached.endsWith('CURITIBA') && cached.length <= 80 ? cached : 'CURITIBA';
+    return typeof cached === 'string' && cached.endsWith('CURITIBA') && cached.length <= 300 ? cached : 'CURITIBA';
   } catch {
     return 'CURITIBA';
   }
