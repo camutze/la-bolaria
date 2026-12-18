@@ -236,9 +236,9 @@ class MockDatabase {
           const product = database.products.find((item) => item.id === values[0]);
           return product ? { image_key: product.image_key ?? null, track_stock: product.track_stock ?? 0 } : null;
         }
-        if (query.startsWith('SELECT id, made_to_order, track_stock FROM products WHERE id = ?')) {
+        if (query.startsWith('SELECT id, made_to_order, track_stock, available FROM products WHERE id = ?')) {
           const product = database.products.find((item) => item.id === values[0]);
-          return product ? { id: product.id, made_to_order: product.made_to_order ?? 0, track_stock: product.track_stock ?? 0 } : null;
+          return product ? { id: product.id, made_to_order: product.made_to_order ?? 0, track_stock: product.track_stock ?? 0, available: product.available ?? 1 } : null;
         }
         if (query.includes('FROM orders WHERE id = ?')) {
           const order = database.orders.find((item) => item.id === values[0]);
@@ -315,16 +315,16 @@ class MockDatabase {
           return { meta: { changes: 1 } };
         }
         // Caixas "Sem controle" e "Somente agendado" (I13) e a limpeza do estoque de quem não é controlado.
-        if (query.startsWith('UPDATE products SET track_stock = ?, made_to_order = ? WHERE id = ?')) {
-          const product = database.products.find((item) => item.id === values[2]);
+        if (query.startsWith('UPDATE products SET track_stock = ?, made_to_order = ?, available = ? WHERE id = ?')) {
+          const product = database.products.find((item) => item.id === values[3]);
           if (!product) return { meta: { changes: 0 } };
-          [product.track_stock, product.made_to_order] = values;
+          [product.track_stock, product.made_to_order, product.available] = values;
           return { meta: { changes: 1 } };
         }
-        if (query.startsWith('UPDATE product_variants SET track_stock = ?, made_to_order = ? WHERE id = ? AND product_id = ?')) {
-          const variant = database.variants.find((item) => item.id === values[2] && item.product_id === values[3]);
+        if (query.startsWith('UPDATE product_variants SET track_stock = ?, made_to_order = ?, available = ? WHERE id = ? AND product_id = ?')) {
+          const variant = database.variants.find((item) => item.id === values[3] && item.product_id === values[4]);
           if (!variant) return { meta: { changes: 0 } };
-          [variant.track_stock, variant.made_to_order] = values;
+          [variant.track_stock, variant.made_to_order, variant.available] = values;
           return { meta: { changes: 1 } };
         }
         if (query.startsWith('DELETE FROM product_stock WHERE product_id = ?')) {
@@ -2231,7 +2231,13 @@ test('I13: "Sem controle" and "Somente agendado" are saved per product or size, 
   // Grande "Somente agendado": o estoque dele some (nas duas lojas); o do Médio fica.
   const scheduled = await request(productId, { variantId: sizeG, sobEncomenda: true }, token);
   assert.equal(scheduled.status, 200);
-  assert.deepEqual(await scheduled.json(), { ok: true, controlaEstoque: true, sobEncomenda: true });
+  assert.deepEqual(await scheduled.json(), {
+    ok: true, controlaEstoque: true, sobEncomenda: true, desativado: false,
+    tamanhos: [
+      { id: sizeM, controlaEstoque: true, sobEncomenda: false, desativado: false },
+      { id: sizeG, controlaEstoque: true, sobEncomenda: true, desativado: false },
+    ],
+  });
   assert.equal(env.DB.variants[1].made_to_order, 1);
   assert.deepEqual(env.DB.productStock.map((row) => [row.product_id, row.variant_id]), [[productId, sizeM], [broaId, '']]);
 
@@ -2265,6 +2271,78 @@ test('I13: "Sem controle" and "Somente agendado" are saved per product or size, 
   }), env);
   assert.equal(sheet.status, 404);
 });
+test('I14: "Desativado" per product or size, and "todos os tamanhos" changes every size at once, keeping the stock', async () => {
+  const env = createEnv();
+  const productId = '00000000-0000-4000-8000-000000000001';
+  const sizeM = '00000000-0000-4000-8000-0000000000a1';
+  const sizeG = '00000000-0000-4000-8000-0000000000a2';
+  const broaId = '00000000-0000-4000-8000-000000000002';
+  env.DB.units.push({ id: 'hauer', name: 'Hauer', whatsapp: '5541999999999' });
+  env.DB.products.push(
+    { id: productId, name: 'Bolo de Cenoura', available: 1, made_to_order: 0, track_stock: 1 },
+    { id: broaId, name: 'Broa', available: 1, made_to_order: 0, track_stock: 1 },
+  );
+  env.DB.variants.push(
+    { id: sizeM, product_id: productId, name: 'Médio', price_cents: 3000, available: 1, made_to_order: 0, track_stock: 1, position: 0 },
+    { id: sizeG, product_id: productId, name: 'Grande', price_cents: 4000, available: 1, made_to_order: 0, track_stock: 1, position: 1 },
+  );
+  env.DB.productStock.push(
+    { unit_id: 'hauer', product_id: productId, variant_id: sizeM, quantity: 3, counted_at: 1 },
+    { unit_id: 'hauer', product_id: broaId, variant_id: '', quantity: 5, counted_at: 1 },
+  );
+  const token = await login(env);
+  const request = (id, body) => worker.fetch(new Request(`https://api.example.workers.dev/api/admin/products/${id}/stock-flags`, {
+    method: 'PATCH',
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }), env);
+
+  // Pedidos inválidos: "todos os tamanhos" não vem com um tamanho nem com "Somente agendado".
+  assert.equal((await request(productId, { desativado: 'sim' })).status, 400);
+  assert.equal((await request(productId, { todosTamanhos: true, variantId: sizeM, desativado: true })).status, 400);
+  assert.equal((await request(productId, { todosTamanhos: true, sobEncomenda: true })).status, 400);
+  assert.equal((await request(productId, { todosTamanhos: 'sim', desativado: true })).status, 400);
+  assert.equal((await request(broaId, { todosTamanhos: true, desativado: true })).status, 409, 'Broa não tem tamanhos');
+
+  // Produto sem tamanhos desativado: some do cardápio, mas o estoque fica guardado.
+  const broaOff = await request(broaId, { desativado: true });
+  assert.equal(broaOff.status, 200);
+  assert.deepEqual(await broaOff.json(), { ok: true, controlaEstoque: true, sobEncomenda: false, desativado: true });
+  assert.equal(env.DB.products[1].available, 0);
+  assert.equal(env.DB.productStock.find((row) => row.product_id === broaId).quantity, 5);
+
+  // Um tamanho desativado; depois todos sem controle (o estoque do Médio sai) e todos desativados.
+  assert.equal((await request(productId, { variantId: sizeG, desativado: true })).status, 200);
+  assert.deepEqual(env.DB.variants.map((variant) => variant.available), [1, 0]);
+  const untracked = await request(productId, { todosTamanhos: true, controlaEstoque: false });
+  assert.equal(untracked.status, 200);
+  assert.deepEqual((await untracked.json()).tamanhos.map((size) => size.controlaEstoque), [false, false]);
+  assert.deepEqual(env.DB.variants.map((variant) => variant.track_stock), [0, 0]);
+  assert.deepEqual(env.DB.productStock.map((row) => row.product_id), [broaId]);
+  assert.equal((await request(productId, { todosTamanhos: true, desativado: true })).status, 200);
+  assert.deepEqual(env.DB.variants.map((variant) => variant.available), [0, 0]);
+  assert.equal(env.DB.products[0].available, 1, 'com tamanhos, quem desativa são os tamanhos');
+
+  // O pedido de um item desativado é recusado.
+  const order = await worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': TEST_CLIENT_IP },
+    body: JSON.stringify({
+      unitId: 'hauer', customerName: 'Ana', customerPhone: '41999999999', fulfillment: 'pickup',
+      items: [{ productId: broaId, quantity: 1 }],
+    }),
+  }), env);
+  const refusal = await order.json();
+  assert.match(refusal.error, /"Broa" está indisponível/, JSON.stringify(refusal));
+  assert.ok(order.status >= 400 && order.status < 500);
+
+  // Reativar tudo: o estoque da Broa continua o mesmo.
+  assert.equal((await request(broaId, { desativado: false })).status, 200);
+  assert.equal((await request(productId, { todosTamanhos: true, desativado: false })).status, 200);
+  assert.deepEqual([env.DB.products[1].available, ...env.DB.variants.map((variant) => variant.available)], [1, 1, 1]);
+  assert.equal(env.DB.productStock.find((row) => row.product_id === broaId).quantity, 5);
+});
+
 test('authenticated image uploads are stored in R2 and return a public URL', async () => {
   const storedKeys = [];
   const env = createEnv({
@@ -4631,6 +4709,32 @@ test('the notice migration moves the Hauer opening notice into the panel setting
   assert.deepEqual({ ...notice }, {
     text: '🎉 Inauguração da La Bolaria Hauer em 16 de janeiro! Venha nos visitar.', enabled: true, until: '2027-01-16', unitId: 'h1',
   });
+});
+
+test('I14: migration 0031 makes every product and size tracked, keeping the stock and "Somente agendado"', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  const dir = new URL('../cloudflare/migrations/', import.meta.url);
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
+    if (file.startsWith('0031')) {
+      db.exec(`INSERT INTO categories (id, name, icon, color, description, position) VALUES ('c', 'Bolos', 'cake', '#688048', '', 0);
+        INSERT INTO products (id, category_id, name, description, tags, price_cents, available, made_to_order, track_stock, position)
+          VALUES ('broa', 'c', 'Broa', '', '[]', 1000, 1, 0, 0, 0), ('torta', 'c', 'Torta', '', '[]', 5000, 1, 1, 0, 1),
+                 ('bolo', 'c', 'Bolo', '', '[]', 3000, 1, 0, 0, 2);
+        INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, track_stock, position)
+          VALUES ('m', 'bolo', 'Médio', 3000, 1, 0, 0, 0), ('g', 'bolo', 'Grande', 4000, 1, 1, 1, 1);`);
+    }
+    db.exec(readFileSync(new URL(file, dir), 'utf8'));
+  }
+  assert.deepEqual(db.prepare('SELECT id, track_stock, made_to_order FROM products ORDER BY position').all().map((row) => ({ ...row })), [
+    { id: 'broa', track_stock: 1, made_to_order: 0 },
+    { id: 'torta', track_stock: 1, made_to_order: 1 },
+    { id: 'bolo', track_stock: 1, made_to_order: 0 },
+  ]);
+  assert.deepEqual(db.prepare('SELECT id, track_stock, made_to_order FROM product_variants ORDER BY position').all().map((row) => ({ ...row })), [
+    { id: 'm', track_stock: 1, made_to_order: 0 },
+    { id: 'g', track_stock: 1, made_to_order: 1 },
+  ]);
 });
 
 test('S4/S5: "Sair" revokes the session on the server; sessions without an id or a numeric expiry are refused', async () => {

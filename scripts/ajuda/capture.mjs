@@ -399,6 +399,7 @@ export function scenes({ base, token, info }) {
         { n: 3, selector: '#product-list [data-product-row]:nth-child(1) .stock-out' },
         { n: 4, selector: '#product-list [data-product-row]:nth-child(1) .stock-line:not(.stock-line--whole) [data-stock-flag="untracked"]' },
         { n: 5, selector: '#product-list [data-product-row]:nth-child(1) .stock-line--whole [data-stock-flag="scheduled"]' },
+        { n: 6, selector: '#product-list [data-product-row]:nth-child(1) .stock-line--whole [data-stock-flag="off"]' },
       ],
     },
     {

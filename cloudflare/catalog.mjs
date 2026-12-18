@@ -415,36 +415,56 @@ export async function handleCatalogAdmin(request, env, url, origin) {
     return responseJson({ id }, 201, origin);
   }
 
-  // Caixas "Sem controle" e "Somente agendado" da lista de produtos (I13), do produto ou de um tamanho.
-  // Body: { variantId?, controlaEstoque?, sobEncomenda? }. Deixar de controlar apaga o estoque do item.
+  // Caixas "Sem controle", "Somente agendado" (I13) e "Desativado" (I14) da lista de produtos, do produto
+  // ou de um tamanho. Body: { variantId?, todosTamanhos?, controlaEstoque?, sobEncomenda?, desativado? }.
+  // `todosTamanhos: true` muda "Sem controle" ou "Desativado" em todos os tamanhos de uma vez.
+  // Deixar de controlar apaga o estoque do item; desativar não (reativar volta com a mesma quantidade).
   const stockFlagsMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)\/stock-flags$/i);
   if (stockFlagsMatch && request.method === 'PATCH') {
     const body = await readJson(request);
-    const hasTrack = typeof body?.controlaEstoque === 'boolean';
-    const hasMadeToOrder = typeof body?.sobEncomenda === 'boolean';
-    if (!body || (!hasTrack && !hasMadeToOrder)
-      || (body.controlaEstoque !== undefined && !hasTrack) || (body.sobEncomenda !== undefined && !hasMadeToOrder)
+    const flags = ['controlaEstoque', 'sobEncomenda', 'desativado'];
+    const given = flags.filter((flag) => body?.[flag] !== undefined);
+    const allSizes = body?.todosTamanhos === true;
+    if (!body || !given.length || given.some((flag) => typeof body[flag] !== 'boolean')
+      || (body.todosTamanhos !== undefined && !allSizes)
+      || (allSizes && (body.variantId !== undefined || body.sobEncomenda !== undefined))
       || (body.variantId !== undefined && (typeof body.variantId !== 'string' || !UUID_PATTERN.test(body.variantId)))) {
-      return responseJson({ error: 'Marque ou desmarque "Sem controle" ou "Somente agendado".' }, 400, origin);
+      return responseJson({ error: 'Marque ou desmarque "Sem controle", "Somente agendado" ou "Desativado".' }, 400, origin);
     }
     const productId = stockFlagsMatch[1];
     const [product, variantResult] = await Promise.all([
-      env.DB.prepare('SELECT id, made_to_order, track_stock FROM products WHERE id = ?').bind(productId).first(),
-      env.DB.prepare('SELECT id, made_to_order, track_stock FROM product_variants WHERE product_id = ?').bind(productId).all(),
+      env.DB.prepare('SELECT id, made_to_order, track_stock, available FROM products WHERE id = ?').bind(productId).first(),
+      env.DB.prepare('SELECT id, made_to_order, track_stock, available FROM product_variants WHERE product_id = ? ORDER BY position, name').bind(productId).all(),
     ]);
     if (!product) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
     const variants = (variantResult.results || []).map((variant) => ({ ...variant }));
-    const target = body.variantId === undefined ? product : variants.find((variant) => variant.id === body.variantId);
-    if (!target) return responseJson({ error: 'Este tamanho não existe mais. Atualize a página.' }, 409, origin);
-    if (hasTrack) target.track_stock = body.controlaEstoque ? 1 : 0;
-    if (hasMadeToOrder) target.made_to_order = body.sobEncomenda ? 1 : 0;
-    const update = body.variantId === undefined
-      ? env.DB.prepare('UPDATE products SET track_stock = ?, made_to_order = ? WHERE id = ?').bind(target.track_stock, target.made_to_order, productId)
-      : env.DB.prepare('UPDATE product_variants SET track_stock = ?, made_to_order = ? WHERE id = ? AND product_id = ?')
-        .bind(target.track_stock, target.made_to_order, body.variantId, productId);
-    await env.DB.batch([update, keepStockStatement(env, productId, trackedKeys(product, variants))]);
+    let targets;
+    if (allSizes) {
+      if (!variants.length) return responseJson({ error: 'Este produto não tem tamanhos. Atualize a página.' }, 409, origin);
+      targets = variants;
+    } else {
+      const target = body.variantId === undefined ? product : variants.find((variant) => variant.id === body.variantId);
+      if (!target) return responseJson({ error: 'Este tamanho não existe mais. Atualize a página.' }, 409, origin);
+      targets = [target];
+    }
+    for (const target of targets) {
+      if (body.controlaEstoque !== undefined) target.track_stock = body.controlaEstoque ? 1 : 0;
+      if (body.sobEncomenda !== undefined) target.made_to_order = body.sobEncomenda ? 1 : 0;
+      if (body.desativado !== undefined) target.available = body.desativado ? 0 : 1;
+    }
+    const updates = targets.map((target) => (target === product
+      ? env.DB.prepare('UPDATE products SET track_stock = ?, made_to_order = ?, available = ? WHERE id = ?')
+        .bind(target.track_stock, target.made_to_order, target.available, productId)
+      : env.DB.prepare('UPDATE product_variants SET track_stock = ?, made_to_order = ?, available = ? WHERE id = ? AND product_id = ?')
+        .bind(target.track_stock, target.made_to_order, target.available, target.id, productId)));
+    await env.DB.batch([...updates, keepStockStatement(env, productId, trackedKeys(product, variants))]);
     await invalidateMenuCache(url.origin);
-    return responseJson({ ok: true, controlaEstoque: target.track_stock === 1, sobEncomenda: target.made_to_order === 1 }, 200, origin);
+    const flagsOf = (row) => ({ controlaEstoque: row.track_stock === 1, sobEncomenda: row.made_to_order === 1, desativado: row.available === 0 });
+    return responseJson({
+      ok: true,
+      ...flagsOf(allSizes ? product : targets[0]),
+      ...(variants.length ? { tamanhos: variants.map((variant) => ({ id: variant.id, ...flagsOf(variant) })) } : {}),
+    }, 200, origin);
   }
 
   const productMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)$/i);

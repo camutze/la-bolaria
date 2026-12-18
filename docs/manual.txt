@@ -26,7 +26,7 @@ SUMÁRIO
  5. Encomendas (pedidos agendados)
  6. Fechar caixa e mais vendidos
  7. Cardápio: produtos, tamanhos, fotos e categorias
- 8. Estoque (Esgotado, Sem controle, Somente agendado)
+ 8. Estoque (Esgotado, Sem controle, Somente agendado, Desativado)
  9. Cupons de desconto
 10. Descontos automáticos (promoções)
 11. Lojas: links, botões, funcionamento e agenda
@@ -333,9 +333,10 @@ um ícone e uma cor, usados nos produtos sem foto.
    da lista, mostram só os produtos daquela loja.
 3. Foto (opcional): JPG, PNG ou WebP de até 5 MB. O painel
    converte sozinho. "Remover foto" tira a foto.
-4. Em "Estoque", marque "Sem controle" (sem limite de quantidade)
-   ou "Somente agendado" (o cliente precisa escolher data e
-   horário), se for o caso (seção 8). Sem as duas, o produto novo
+4. Em "Estoque", marque "Sem controle" (sem limite de quantidade),
+   "Somente agendado" (o cliente precisa escolher data e
+   horário) ou "Desativado" (some do cardápio), se for o caso
+   (seção 8). Sem as duas primeiras, o produto novo
    começa com 0 (Esgotado) até você lançar o estoque na lista. Com
    "Somente agendado" (no produto ou num tamanho), dá para informar
    uma antecedência própria do produto (em branco, usa a da loja).
@@ -344,8 +345,8 @@ um ícone e uma cor, usados nos produtos sem foto.
 7.3 Tamanhos
 ------------
 - "+ Adicionar tamanho" cria tamanhos com preço e as caixas
-  "Sem controle" e "Somente agendado" próprios (até 10 por
-  produto). Exemplo: Grande "Somente agendado".
+  "Sem controle", "Somente agendado" e "Desativado" próprios (até
+  10 por produto). Exemplo: Grande "Somente agendado".
 - "Usar Baby, Médio e Grande" cria os três de uma vez.
 - No cardápio, o tamanho "Médio" já vem marcado quando está
   disponível.
@@ -354,8 +355,10 @@ um ícone e uma cor, usados nos produtos sem foto.
 7.4 Tirar um produto do cardápio
 --------------------------------
 Acabou? Ponha 0 no estoque dele, na lista (seção 8): o cardápio
-mostra "Esgotado" e ninguém consegue pedir. Para o cliente só
-poder encomendar, marque "Somente agendado".
+mostra "Esgotado" e ninguém consegue pedir. Para esconder o
+produto do cardápio, marque "Desativado" (o estoque fica
+guardado). Para o cliente só poder encomendar, marque "Somente
+agendado".
 
 7.5 Buscar
 ----------
@@ -364,7 +367,7 @@ produto rapidamente.
 
 
 ================================================================
-8. ESTOQUE (ESGOTADO, SEM CONTROLE, SOMENTE AGENDADO)
+8. ESTOQUE (ESGOTADO, SEM CONTROLE, SOMENTE AGENDADO, DESATIVADO)
 ================================================================
 
 O estoque fica na própria lista de produtos da aba Cardápio. Cada
@@ -374,12 +377,18 @@ produto (ou cada tamanho) tem:
 - a caixa "Sem controle": sem limite de quantidade, sem estoque;
 - a caixa "Somente agendado": o cliente precisa escolher data e
   horário; também sem estoque. Em "Todos os tamanhos", vale para
-  o produto inteiro.
-As duas caixas valem para TODAS as lojas e salvam na hora.
+  o produto inteiro;
+- a caixa "Desativado": some do cardápio (de todas as lojas). O
+  estoque fica guardado para quando você desmarcar.
+As caixas valem para TODAS as lojas e salvam na hora. Com
+tamanhos, a linha "Todos os tamanhos" muda "Sem controle" e
+"Desativado" de todos de uma vez (com só alguns marcados, a caixa
+aparece com um traço).
 
 Lançar o estoque: digite a quantidade e aperte Enter (ou saia do
-campo). Salva na hora; o cardápio mostra em até 1 minuto. Vazio
-vale 0. Produto novo começa com 0 (Esgotado).
+campo), ou use "-" e "+" para tirar ou somar 1 (salva sozinho
+logo depois do último clique). O cardápio mostra em até 1 minuto.
+Vazio vale 0. Produto novo começa com 0 (Esgotado).
 
 Como funciona:
 - Pedido aprovado (ou lançado no painel) DESCONTA do estoque,

@@ -551,13 +551,13 @@ test('admin size rows are validated and the product list shows the starting pric
     JSON.parse(JSON.stringify(context.collectProductSizes([
       { id: 'v-1', nome: ' Baby ', preco: '22', controlaEstoque: true },
       { id: '', nome: 'Grande', preco: '36.5', controlaEstoque: false },
-      { id: '', nome: 'Festa', preco: '90', controlaEstoque: true, sobEncomenda: true },
+      { id: '', nome: 'Festa', preco: '90', controlaEstoque: true, sobEncomenda: true, disponivel: false },
       { id: '', nome: '', preco: '' },
     ]))),
     [
-      { id: 'v-1', nome: 'Baby', preco: 22, controlaEstoque: true, sobEncomenda: false },
-      { nome: 'Grande', preco: 36.5, controlaEstoque: false, sobEncomenda: false },
-      { nome: 'Festa', preco: 90, controlaEstoque: true, sobEncomenda: true },
+      { id: 'v-1', nome: 'Baby', preco: 22, controlaEstoque: true, sobEncomenda: false, disponivel: true },
+      { nome: 'Grande', preco: 36.5, controlaEstoque: false, sobEncomenda: false, disponivel: true },
+      { nome: 'Festa', preco: 90, controlaEstoque: true, sobEncomenda: true, disponivel: false },
     ],
   );
   assert.equal(context.collectProductSizes([{ nome: 'Pote', preco: '0.29' }])[0].preco, 0.29);
@@ -863,12 +863,13 @@ test('I13: the product list shows the stock of the chosen store, "Esgotado" at 0
   assert.equal(hint.hidden, true);
   const html = list.innerHTML;
   // Broa: controlada, 0 na Hauer = Esgotado.
-  assert.match(html, /data-stock-input="broa" data-stock-product="broa" type="number"[^>]*value="0"[^>]*\/><span class="stock-out">Esgotado<\/span>/);
+  assert.match(html, /data-stock-input="broa" data-stock-product="broa" type="number"[^>]*value="0"[^>]*\/><button type="button" data-stock-step="1"[^>]*>\+<\/button><span class="stock-out">Esgotado<\/span>/);
+  assert.match(html, /data-stock-step="-1" aria-label="Tirar 1 de Broa"/);
   // Médio: 3; Grande somente agendado (sem campo, sem controle desabilitado); Baby sem controle.
   assert.match(html, /data-stock-input="bolo\|m"[^>]*value="3"/);
   assert.match(html, /data-stock-line="bolo\|g">[\s\S]*?sob encomenda[\s\S]*?data-stock-flag="untracked"[^>]*disabled/);
   assert.match(html, /data-stock-line="bolo\|b">[\s\S]*?sem limite[\s\S]*?data-stock-flag="untracked" data-stock-product="bolo" data-stock-size="b" checked/);
-  assert.match(html, /Todos os tamanhos[\s\S]*?data-stock-flag="scheduled" data-stock-product="bolo"  class/);
+  assert.match(html, /Todos os tamanhos[\s\S]*?data-stock-flag="scheduled" data-stock-product="bolo"\s+class/);
   assert.match(html, /data-stock-line="pudim">[\s\S]*?sem limite/);
   assert.doesNotMatch(html, /data-product-sale|Pronta entrega|Fora do cardápio/);
 
@@ -893,10 +894,10 @@ test('I13: the stock field and the boxes of the list save at once, and go back i
     }
     return { ok: true };
   };
-  const field = (key, value, product, size) => ({
+  const field = (key, value, product, size) => { const input = {
     value, disabled: false, dataset: { stockInput: key, stockProduct: product, ...(size ? { stockSize: size } : {}) },
-    parentElement: { querySelector: () => null }, insertAdjacentHTML() { this.badge = true; },
-  });
+    parentElement: { querySelector: () => null, insertAdjacentHTML() { input.badge = true; } },
+  }; return input; };
 
   const medio = field('bolo|m', '5', 'bolo', 'm');
   assert.match(await context.saveListStock(medio), /Bolo · Médio: 5 na Hauer\./);
@@ -925,7 +926,9 @@ test('I13: the stock field and the boxes of the list save at once, and go back i
   context.adminRequest = async (path, options) => {
     const body = JSON.parse(options.body);
     requests.push([path, options.method, body]);
-    return { ok: true, controlaEstoque: body.controlaEstoque ?? true, sobEncomenda: body.sobEncomenda ?? false };
+    // Como o Worker: com tamanho, a lista dos tamanhos com as caixas de cada um.
+    const flags = { controlaEstoque: body.controlaEstoque ?? true, sobEncomenda: body.sobEncomenda ?? false, desativado: body.desativado ?? false };
+    return { ok: true, ...flags, ...(body.variantId ? { tamanhos: [{ id: body.variantId, ...flags }] } : {}) };
   };
   const box = (flag, checked, product, size) => ({ checked, disabled: false, dataset: { stockFlag: flag, stockProduct: product, ...(size ? { stockSize: size } : {}) } });
   assert.match(await context.saveStockFlag(box('untracked', true, 'bolo', 'm')), /Bolo · Médio: sem controle de estoque\./);
@@ -935,6 +938,77 @@ test('I13: the stock field and the boxes of the list save at once, and go back i
   assert.match(await context.saveStockFlag(box('scheduled', true, 'broa')), /Broa: somente agendado\./);
   assert.deepEqual(requests.at(-1), ['/api/admin/products/broa/stock-flags', 'PATCH', { sobEncomenda: true }]);
   assert.equal(vm.runInContext("adminState.products[0].sobEncomenda", context), true);
+});
+
+test('I14: "Desativado" in the list and the form, "Todos os tamanhos" with every box (mixed state), and the − and + buttons', async () => {
+  const { context, list } = loadProductList();
+  vm.runInContext(`adminState.productUnitFilter = 'hauer';
+  adminState.products[0].disponivel = false;
+  adminState.products[1].tamanhos[2].disponivel = false;`, context);
+  context.renderProductList();
+  const html = list.innerHTML;
+  // Broa desativada: selo no nome e na linha, sem "Esgotado" (está fora do cardápio, não esgotada).
+  assert.match(html, /Broa <span class="stock-off">Desativado<\/span>/);
+  assert.match(html, /stock-line stock-line--off" data-stock-line="broa"[\s\S]*?data-stock-flag="off" data-stock-product="broa" checked/);
+  assert.doesNotMatch(html.split('data-stock-line="broa"')[1].split('</div>')[0], /stock-out/);
+  // "Todos os tamanhos" do Bolo: Sem controle e Desativado mistos (só o Baby), com data-stock-all.
+  const whole = html.split('Todos os tamanhos')[1].split('</div>')[0];
+  assert.match(whole, /data-stock-flag="untracked" data-stock-product="bolo" data-stock-all\s+data-mixed/);
+  assert.match(whole, /data-stock-flag="off" data-stock-product="bolo" data-stock-all\s+data-mixed/);
+  assert.match(whole, /data-stock-flag="scheduled" data-stock-product="bolo"\s+class/);
+  // O Bolo ainda tem tamanhos ativos: sem o selo no nome.
+  assert.doesNotMatch(html, /Bolo <span class="stock-off">/);
+  // Desativado não conta como esgotado.
+  vm.runInContext('adminState.productSoldOutOnly = true', context);
+  context.renderProductList();
+  assert.doesNotMatch(list.innerHTML, /data-product-row="broa"/);
+
+  const requests = [];
+  context.adminRequest = async (path, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    return { ok: true, controlaEstoque: true, sobEncomenda: false, desativado: false, tamanhos: [
+      { id: 'm', controlaEstoque: true, sobEncomenda: false, desativado: true },
+      { id: 'g', controlaEstoque: true, sobEncomenda: true, desativado: true },
+      { id: 'b', controlaEstoque: false, sobEncomenda: false, desativado: true },
+    ] };
+  };
+  const box = (flag, checked, dataset) => ({ checked, disabled: false, dataset: { stockFlag: flag, stockProduct: 'bolo', ...dataset } });
+  assert.match(await context.saveStockFlag(box('off', true, { stockAll: '' })), /Bolo · todos os tamanhos: desativado \(some do cardápio\)\./);
+  assert.deepEqual(requests.at(-1), { todosTamanhos: true, desativado: true });
+  assert.deepEqual([...vm.runInContext('adminState.products[1].tamanhos.map((size) => size.disponivel)', context)], [false, false, false]);
+  assert.equal(vm.runInContext('productOff(adminState.products[1])', context), true);
+  await context.saveStockFlag(box('untracked', false, { stockAll: '' }));
+  assert.deepEqual(requests.at(-1), { todosTamanhos: true, controlaEstoque: true });
+  await context.saveStockFlag(box('off', false, { stockSize: 'm' }));
+  assert.deepEqual(requests.at(-1), { variantId: 'm', desativado: false });
+
+  // − e +: o campo muda na hora; grava uma vez só, depois da pausa.
+  const timers = [];
+  context.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  context.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = null; };
+  const saved = [];
+  context.saveListStock = async (input) => { saved.push(input.value); return 'ok'; };
+  const input = { value: '3', disabled: false };
+  const holder = { querySelector: () => input };
+  const button = (step) => ({ dataset: { stockStep: String(step) }, parentElement: holder });
+  const messages = [];
+  context.stepListStock(button(1), (message) => messages.push(message));
+  context.stepListStock(button(1), (message) => messages.push(message));
+  context.stepListStock(button(-1), (message) => messages.push(message));
+  assert.equal(input.value, 4);
+  assert.equal(timers.filter((timer) => timer.fn).length, 1, 'só o último clique fica valendo');
+  assert.equal(timers.at(-1).ms, 700);
+  timers.at(-1).fn();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(saved, [4]);
+  assert.deepEqual(messages, ['ok']);
+  input.value = '0';
+  context.stepListStock(button(-1), () => {});
+  assert.equal(input.value, 0, 'nunca abaixo de 0');
+  input.disabled = true;
+  context.stepListStock(button(1), () => {});
+  assert.equal(input.value, 0, 'enquanto grava, os botões não mexem');
 });
 
 test('Linktree keeps its first actions visible on a compact mobile screen', () => {
@@ -2202,7 +2276,7 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   const fields = {
     nome: { value: 'Bolo de festa' }, categoria: { value: 'bolos' }, descricao: { value: '' }, preco: { value: '120' },
     tags: { value: '' }, image: { value: '', files: [] },
-    semControle: { checked: false }, sobEncomenda: { checked: true }, antecedenciaHoras: { value: '48' },
+    semControle: { checked: false }, sobEncomenda: { checked: true }, desativado: { checked: false }, antecedenciaHoras: { value: '48' },
   };
   // "Aparece em": rádios Todas/Só nestas e as caixas das lojas.
   const unitRadios = { todas: { checked: true }, algumas: { checked: false } };
@@ -2253,7 +2327,12 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   assert.equal(plain.sobEncomenda, false);
   assert.equal(plain.controlaEstoque, false, '"Sem controle" marcado');
   assert.equal(plain.antecedenciaHoras, null);
-  assert.equal('disponivel' in plain, false, 'não há mais "Fora do cardápio"');
+  assert.equal(plain.disponivel, true, '"Desativado" desmarcado');
+  fields.desativado.checked = true;
+  await context.saveProduct({ preventDefault() {}, currentTarget: form });
+  assert.equal(JSON.parse(calls.at(-1)[1].body).disponivel, false, '"Desativado" marcado: some do cardápio');
+  calls.pop();
+  fields.desativado.checked = false;
   fields.semControle.checked = false;
   await context.saveProduct({ preventDefault() {}, currentTarget: form });
   assert.equal(JSON.parse(calls[3][1].body).controlaEstoque, true);
@@ -2262,8 +2341,11 @@ test('T19: product form sends made-to-order and lead time, and editing fills bot
   context.editProduct({ id: 'p1', nome: 'Bolo', categoria: 'bolos', preco: 10, sobEncomenda: true, controlaEstoque: false, antecedenciaHoras: 24 });
   assert.equal(fields.sobEncomenda.checked, true);
   assert.equal(fields.semControle.checked, true);
+  assert.equal(fields.desativado.checked, false);
   assert.equal(fields.antecedenciaHoras.value, 24);
   assert.equal(leadField.classList.contains('hidden'), false);
+  context.editProduct({ id: 'p3', nome: 'Pudim', categoria: 'bolos', preco: 10, disponivel: false });
+  assert.equal(fields.desativado.checked, true);
   context.editProduct({ id: 'p2', nome: 'Torta', categoria: 'bolos', preco: 10, sobEncomenda: false, controlaEstoque: true, antecedenciaHoras: null });
   assert.equal(fields.sobEncomenda.checked, false);
   assert.equal(fields.semControle.checked, false);
@@ -3733,6 +3815,20 @@ test('launch order from the menu: only with a valid panel session, approved thro
   element('#admin-delivery-fee').value = '12';
   await context.launchOrder();
   assert.equal(JSON.parse(calls.at(-1).options.body).deliveryFeeCents, 1200);
+
+  // Frete grátis no ar: o campo do frete some e o lançamento manda 0, mesmo com um valor digitado.
+  context.renderAdminLaunch();
+  assert.equal(element('#admin-fee-field').classList.hidden, false);
+  vm.runInContext(`promocoes = [{ id: 'fg', name: 'Frete grátis', discountType: 'free_shipping', discountValue: 0, minSubtotalCents: 0,
+    productIds: [], unitId: null, startsAt: null, endsAt: null, weekdays: [] }]; state.sacola = { 'cake-1': 1 }`, context);
+  context.renderAdminLaunch();
+  assert.equal(element('#admin-fee-field').classList.hidden, true, 'com frete grátis não há frete para digitar');
+  element('#customer-name').value = 'Bia';
+  element('#customer-phone').value = '(41) 98888-7777';
+  element('#delivery-address').value = 'Rua B, 20';
+  element('#admin-delivery-fee').value = '12';
+  await context.launchOrder();
+  assert.equal(JSON.parse(calls.at(-1).options.body).deliveryFeeCents, 0);
 });
 
 test('panel: free shipping in the promotion form, and "Lançar pedido" opens the store menu', () => {

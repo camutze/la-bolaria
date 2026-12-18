@@ -357,7 +357,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       showFeedback(error.message, true);
     }
   });
-  // Estoque e caixas "Sem controle" / "Somente agendado" de cada item da lista: gravam na hora.
+  // Estoque e caixas "Sem controle" / "Somente agendado" / "Desativado" de cada item da lista: gravam na hora.
   admin$('#product-list').addEventListener('change', async (event) => {
     const input = event.target.closest?.('[data-stock-input]');
     const box = event.target.closest?.('[data-stock-flag]');
@@ -368,6 +368,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (box) box.checked = !box.checked;
       showFeedback(error.message, true);
     }
+  });
+  // Botões − e + do estoque: o campo muda na hora e grava depois de uma pausa sem cliques.
+  admin$('#product-list').addEventListener('click', (event) => {
+    const step = event.target.closest?.('[data-stock-step]');
+    if (!step) return;
+    stepListStock(step, (message, error) => showFeedback(error ? error.message : message, Boolean(error)));
   });
   // Enter no campo do estoque grava e passa para o próximo.
   admin$('#product-list').addEventListener('keydown', (event) => {

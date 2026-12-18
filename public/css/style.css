@@ -1135,14 +1135,27 @@ html:has(.product-detail[open]) { overflow: hidden; }
 @media (max-width: 639px) { .stock-lines { margin-left: 0; } }
 .stock-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; border-radius: 0.75rem; background: rgb(232 238 223 / 0.45); padding: 0.35rem 0.6rem; font-size: 0.8rem; }
 .stock-line--whole { background: transparent; padding-top: 0; padding-bottom: 0; }
+/* "Todos os tamanhos": as caixas alinhadas com as dos tamanhos, depois da coluna do estoque. */
+@media (min-width: 640px) { .stock-line--whole .stock-line__name { min-width: calc(4.5rem + 0.9rem + 14.25rem); } }
 .stock-line__name { min-width: 4.5rem; font-weight: 700; }
-.stock-line__field { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 10.75rem; }
+/* As três caixas andam juntas: quebram de linha inteiras, nunca uma só. */
+.stock-line__flags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; }
+.stock-line__field { display: inline-flex; align-items: center; gap: 0.3rem; min-width: 14.25rem; }
 .stock-line__hint { color: rgb(47 62 40 / 0.55); font-style: italic; }
 .stock-input { width: 4.75rem; border-radius: 0.6rem; border: 1px solid rgb(104 128 72 / 0.4); background: #fff; padding: 0.3rem 0.5rem; text-align: right; font-variant-numeric: tabular-nums; }
 .stock-input:focus { outline: none; border-color: #688048; box-shadow: 0 0 0 3px rgb(104 128 72 / 0.2); }
 .stock-out { border-radius: 999px; background: #8a3414; padding: 0.1rem 0.5rem; font-size: 0.68rem; font-weight: 800; color: #fff; }
 .stock-flag { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 .stock-flag:has(input:disabled) { opacity: 0.5; }
+/* Botões − e + do estoque (I14): 44 px de toque no celular. */
+.stock-step { display: inline-flex; height: 1.9rem; width: 1.9rem; align-items: center; justify-content: center; border-radius: 999px; background: #fff; font-size: 1.05rem; font-weight: 800; line-height: 1; color: #3b4b26; box-shadow: 0 0 0 1px rgb(104 128 72 / 0.35); }
+.stock-step:hover { background: #e8eedf; }
+.stock-step:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(104 128 72 / 0.35); }
+@media (pointer: coarse) { .stock-step { height: 2.75rem; width: 2.75rem; } }
+/* "Desativado" (I14): fora do cardápio; a linha fica apagada, mas dá para mexer. */
+.stock-line--off { background: rgb(0 0 0 / 0.04); }
+.stock-line--off .stock-line__name, .stock-line--off .stock-line__field { opacity: 0.55; }
+.stock-off { border-radius: 999px; background: #5b5b55; padding: 0.1rem 0.5rem; font-size: 0.68rem; font-weight: 800; color: #fff; white-space: nowrap; vertical-align: middle; }
 
 /* Estoque (cardapio.js: stockLabel, productStockBadge, bagStockNote). Esgotado: foto apagada. */
 .stock-badge { background: #fbe7c6; color: #7a3d10; }

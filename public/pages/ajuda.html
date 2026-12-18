@@ -556,27 +556,30 @@
         </div>
       </details>
 
-      <details class="item" id="acabou-produto" data-topic="cardapio" data-keywords="acabou esgotou esgotado indisponivel tirar produto ocultar sem controle somente agendado encomenda zerar">
+      <details class="item" id="acabou-produto" data-topic="cardapio" data-keywords="acabou esgotou esgotado indisponivel tirar produto ocultar esconder desativar desativado sem controle somente agendado encomenda zerar">
         <summary><span class="icon" aria-hidden="true">🚫</span><span class="q">Acabou um produto. Como tiro do cardápio?</span></summary>
         <div class="body">
-          <p>Na aba <b>Cardápio</b>, na lista de produtos, ponha <b>0</b> no estoque dele (escolha a loja nos botões acima da lista, se houver mais de uma). O cardápio daquela loja mostra <b>Esgotado</b> e o cliente não consegue pedir nem agendar. Quando voltar a ter, digite a quantidade.</p>
+          <p>Na aba <b>Cardápio</b>, na lista de produtos, ponha <b>0</b> no estoque dele (escolha a loja nos botões acima da lista, se houver mais de uma), ou use o <b>−</b>. O cardápio daquela loja mostra <b>Esgotado</b> e o cliente não consegue pedir nem agendar. Quando voltar a ter, digite a quantidade ou use o <b>+</b>.</p>
+          <p>Para <b>esconder</b> o produto do cardápio (de todas as lojas), marque <b>Desativado</b>. O estoque fica guardado: ao desmarcar, ele volta com a mesma quantidade.</p>
           <figure class="shot shot--wide">
-            <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=3" width="656" height="246" alt="Produto na lista do cardápio, com o estoque de cada tamanho e as caixas Sem controle e Somente agendado" loading="lazy" decoding="async" /></div></div>
+            <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=4" width="656" height="345" alt="Produto na lista do cardápio, com o estoque de cada tamanho e as caixas Sem controle, Somente agendado e Desativado" loading="lazy" decoding="async" /></div></div>
           </figure>
           <p>Produto marcado como <b>Sem controle</b> não tem estoque: para ele esgotar, desmarque a caixa (ele fica com 0, Esgotado). Cada tamanho tem as suas caixas: dá para esgotar só o Grande.</p>
           <p>Para o cliente só poder encomendar (com data), marque <b>Somente agendado</b>.</p>
         </div>
       </details>
 
-      <details class="item" id="estoque" data-topic="cardapio pedidos" data-keywords="estoque quantidade unidades prontas acabou esgotado ultimas sem controle somente agendado encomenda contar zerar baixar devolver">
+      <details class="item" id="estoque" data-topic="cardapio pedidos" data-keywords="estoque quantidade unidades prontas acabou esgotado ultimas sem controle somente agendado desativado desativar esconder mais menos somar encomenda contar zerar baixar devolver">
         <summary><span class="icon" aria-hidden="true">📦</span><span class="q">Como funciona o estoque?</span></summary>
         <div class="body">
-          <p>Na aba <b>Cardápio</b>, cada produto (ou cada tamanho) da lista tem o campo do estoque da loja escolhida e duas caixas, que valem para todas as lojas:</p>
+          <p>Na aba <b>Cardápio</b>, cada produto (ou cada tamanho) da lista tem o campo do estoque da loja escolhida e três caixas, que valem para todas as lojas:</p>
           <ul>
             <li><b>Sem controle</b>: sem limite de quantidade, sem estoque.</li>
             <li><b>Somente agendado</b>: o cliente precisa escolher data e horário; também sem estoque.</li>
+            <li><b>Desativado</b>: some do cardápio. O estoque fica guardado para quando você reativar.</li>
           </ul>
-          <p>Sem nenhuma das duas, o item tem estoque <b>por loja</b>. Digite a quantidade e aperte <b>Enter</b> (ou saia do campo): salva na hora. Produto novo começa com <b>0</b>.</p>
+          <p>Sem "Sem controle" nem "Somente agendado", o item tem estoque <b>por loja</b>. Digite a quantidade e aperte <b>Enter</b> (ou saia do campo), ou use <b>−</b> e <b>+</b> para tirar ou somar 1: salva sozinho logo depois. Produto novo começa com <b>0</b>.</p>
+          <p>Com tamanhos, a linha <b>Todos os tamanhos</b> muda as caixas de todos de uma vez. Quando só alguns estão marcados, a caixa aparece com um traço.</p>
           <ul>
             <li>Pedido aprovado, ou lançado no painel, <b>desconta</b>. Cancelar um aprovado <b>devolve</b> (a não ser que você tenha mudado o estoque depois).</li>
             <li>Pedido pendente ou rejeitado não mexe no estoque.</li>
@@ -813,7 +816,7 @@
               </div>
                 <div class="chat">
                   <p class="chat-who">Mensagem do cliente para a loja</p>
-                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1712210811</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/glyPnelCZP</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/glyPnelCZP</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble"><div class="bubble-text" data-message="pedido-cliente">🧁 <b>Novo pedido · La Bolaria Exemplo</b><br>🧾 Pedido <b>1712221540</b><br><br>👤 <b>Cliente:</b> Ana Exemplo<br>📱 <b>WhatsApp:</b> +55 (41) 90000-0001<br><br>🛒 <b>Itens</b><br>• 1x Bolo de Cenoura · Médio — <s>R$ 26,00</s> R$ 22,10 cada 🏷️ Quarta do Bolo<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 36,00 cada<br><br>💰 <b>Subtotal:</b> R$ 94,10<br>🏷️ <b>Economia nas promoções:</b> R$ 3,90<br>🎟️ <b>Cupom BOLO10:</b> −R$ 9,41<br>💵 <b>Total dos produtos:</b> R$ 84,69<br>🛵 <b>Entrega</b><br>📍 Rua das Palmeiras, 123 - Hauer, Curitiba<br>🚚 Frete: a combinar com a loja.<br>🗺️ Rota: <u>https://www.google.com/maps/dir/?api=1&amp;origin=Rua+Exemplo%2C+100+-+Curitiba%2FPR&amp;destination=Rua+das+Palmeiras%2C+123+-+Hauer%2C+Curitiba&amp;travelmode=driving</u><br>⚠️ Loja: confira a rota; acima de 7 km, confirme se dá para entregar. O pedido não é recusado automaticamente.<br><br>📝 <b>Observações:</b> Tocar o interfone 12<br><br>💚 <b>La Bolaria Exemplo agradece!</b><br><br>📦 <b>Acompanhe o pedido:</b> <u>https://la.bolaria.workers.dev/p/MjtliaOiq9</u><br><br>──────────<br>✅ <b>Vendedor, clique para aprovar:</b><br><u>https://la.bolaria.workers.dev/a/MjtliaOiq9</u><br><br><br>Clique em enviar ——&gt;</div><span class="bubble-time">agora</span></div>
                 </div>
             </li>
             <li>
@@ -842,7 +845,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Mensagem da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1712210811</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/glyPnelCZP</u><br><br>📄 PDF do pedido (link válido até 24/12/2026, 21:12:25):<br><u>https://la.bolaria.workers.dev/r/glyPnelCZP.RWArTg37PgoBokS1</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="aprovacao">Olá, Ana Exemplo! 🧁<br><br>✅ Seu pedido <b>1712221540</b> da <b>La Bolaria Exemplo</b> foi <b>aprovado</b>!<br><br>🛒 <b>Resumo do pedido</b><br>• 1x Bolo de Cenoura · Médio — R$ 22,10<br>• 2x Broa Mineira (Milho, Coco e Queijo) · Médio — R$ 72,00<br><br>💰 Subtotal: R$ 94,10<br>🎟️ Cupom BOLO10: −R$ 9,41<br>🚚 Frete combinado: R$ 8,00<br>💵 <b>Total: R$ 92,69</b><br><br>📍 Endereço de entrega: Rua das Palmeiras, 123 - Hauer, Curitiba<br><br>📦 Acompanhe o seu pedido: <u>https://la.bolaria.workers.dev/p/MjtliaOiq9</u><br><br>📄 PDF do pedido (link válido até 24/12/2026, 22:19:56):<br><u>https://la.bolaria.workers.dev/r/MjtliaOiq9.cBGutws-2uxFBcKr</u><br><br>Obrigado pela preferência! 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -873,7 +876,7 @@
                 </ol>
                 <div class="chat">
                   <p class="chat-who">Aviso da loja para o cliente</p>
-                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1712193711</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/ozR5v0bZkk</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
+                  <div class="bubble bubble--out"><div class="bubble-text" data-message="etapa">Olá, Daniela Exemplo! 🧁<br><br>🛵 Seu pedido <b>1712204440</b> saiu para entrega! Logo chega aí.<br><br>📦 Acompanhe aqui: <u>https://la.bolaria.workers.dev/p/MOF4qOvVJ1</u><br><br>La Bolaria Exemplo 💚</div><span class="bubble-time">agora</span></div>
                 </div>
               </div>
               <figure class="shot shot--crop">
@@ -978,14 +981,15 @@
                 <p>Na aba <b>Cardápio</b> ficam todos os produtos. Com duas lojas ou mais, os botões com o nome de cada loja mostram só os produtos dela e o estoque daquela loja. Para um produto novo, clique em <span class="btn">Adicionar produto</span>.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span><span class="btn">Editar</span> abre o produto no formulário.</span></li>
-                  <li><span class="n" aria-hidden="true">2</span><span>O <b>estoque</b> da loja: digite e aperte Enter, salva na hora.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>O <b>estoque</b> da loja: digite e aperte Enter, ou use <b>−</b> e <b>+</b>. Salva sozinho.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span>Com <b>0</b>, aparece <b>Esgotado</b>: o cliente não consegue pedir.</span></li>
                   <li><span class="n" aria-hidden="true">4</span><span><b>Sem controle</b>: sem limite de quantidade.</span></li>
                   <li><span class="n" aria-hidden="true">5</span><span><b>Somente agendado</b>: o cliente precisa escolher data e horário. Em "Todos os tamanhos", vale para o produto inteiro.</span></li>
+                  <li><span class="n" aria-hidden="true">6</span><span><b>Desativado</b>: some do cardápio. Em "Todos os tamanhos", as caixas mudam todos os tamanhos de uma vez.</span></li>
                 </ol>
               </div>
               <figure class="shot shot--wide">
-                <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=3" width="656" height="246" alt="Produto na lista do cardápio, com Editar, o estoque de cada tamanho e as caixas Sem controle e Somente agendado" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-lista" data-pin="1" style="left: 78.0%; top: 18.7%" aria-hidden="true">1</span><span class="pin" data-shot="produto-lista" data-pin="2" style="left: 25.6%; top: 65.3%" aria-hidden="true">2</span><span class="pin" data-shot="produto-lista" data-pin="3" style="left: 38.2%; top: 83.9%" aria-hidden="true">3</span><span class="pin" data-shot="produto-lista" data-pin="4" style="left: 54.0%; top: 48.9%" aria-hidden="true">4</span><span class="pin" data-shot="produto-lista" data-pin="5" style="left: 32.8%; top: 37.2%" aria-hidden="true">5</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/produto-lista.webp?v=4" width="656" height="345" alt="Produto na lista do cardápio, com Editar, o estoque de cada tamanho e as caixas Sem controle, Somente agendado e Desativado" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-lista" data-pin="1" style="left: 78.0%; top: 13.3%" aria-hidden="true">1</span><span class="pin" data-shot="produto-lista" data-pin="2" style="left: 31.0%; top: 60.9%" aria-hidden="true">2</span><span class="pin" data-shot="produto-lista" data-pin="3" style="left: 48.7%; top: 81.4%" aria-hidden="true">3</span><span class="pin" data-shot="produto-lista" data-pin="4" style="left: 12.4%; top: 49.3%" aria-hidden="true">4</span><span class="pin" data-shot="produto-lista" data-pin="5" style="left: 30.4%; top: 33.7%" aria-hidden="true">5</span><span class="pin" data-shot="produto-lista" data-pin="6" style="left: 54.5%; top: 33.7%" aria-hidden="true">6</span></div></div>
               </figure>
             </li>
             <li>
@@ -994,14 +998,14 @@
                 <p>Preencha nome, categoria, descrição e preço. Se a categoria não existir, crie em <span class="btn">Adicionar categoria</span>, mais abaixo. Em <b>Aparece em</b>, deixe <b>Todas as lojas</b> ou escolha <b>Só nestas lojas</b> e marque as lojas. O preço, os tamanhos e a foto são os mesmos em todas.</p>
                 <ol class="legend" aria-label="O que cada número mostra">
                   <li><span class="n" aria-hidden="true">1</span><span>O nome que o cliente vê.</span></li>
-                  <li><span class="n" aria-hidden="true">2</span><span>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço e as caixas <b>Sem controle</b> e <b>Somente agendado</b>) ou <span class="btn">Usar Baby, Médio e Grande</span>. Com tamanhos, o campo Preço deixa de ser usado. Exemplo: Grande somente agendado.</span></li>
+                  <li><span class="n" aria-hidden="true">2</span><span>Tamanhos: <span class="btn">+ Adicionar tamanho</span> (até 10, cada um com preço e as caixas <b>Sem controle</b>, <b>Somente agendado</b> e <b>Desativado</b>) ou <span class="btn">Usar Baby, Médio e Grande</span>. Com tamanhos, o campo Preço deixa de ser usado. Exemplo: Grande somente agendado.</span></li>
                   <li><span class="n" aria-hidden="true">3</span><span>A foto: JPG, PNG ou WebP de até 5 MB.</span></li>
-                  <li><span class="n" aria-hidden="true">4</span><span><b>Estoque</b> do produto inteiro: <b>Sem controle</b> (sem limite) e <b>Somente agendado</b> (o cliente precisa escolher data e horário). Sem as duas, a quantidade de cada loja fica na lista; produto novo começa com 0 (Esgotado).</span></li>
+                  <li><span class="n" aria-hidden="true">4</span><span><b>Estoque</b> do produto inteiro: <b>Sem controle</b> (sem limite), <b>Somente agendado</b> (o cliente precisa escolher data e horário) e <b>Desativado</b> (some do cardápio). Sem as duas primeiras, a quantidade de cada loja fica na lista; produto novo começa com 0 (Esgotado).</span></li>
                   <li><span class="n" aria-hidden="true">5</span><span><span class="btn">Salvar produto</span>. Em até 1 minuto ele aparece no cardápio das lojas escolhidas.</span></li>
                 </ol>
               </div>
               <figure class="shot shot--narrow">
-                <div class="frame"><div class="screen"><img src="/ajuda/produto-form.webp?v=3" width="372" height="1700" alt="Formulário do produto Bolo de Cenoura, com tamanhos, foto e o botão Salvar produto" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-form" data-pin="1" style="left: 5.8%; top: 6.6%" aria-hidden="true">1</span><span class="pin" data-shot="produto-form" data-pin="2" style="left: 9.3%; top: 47.4%" aria-hidden="true">2</span><span class="pin" data-shot="produto-form" data-pin="3" style="left: 5.8%; top: 65.6%" aria-hidden="true">3</span><span class="pin" data-shot="produto-form" data-pin="4" style="left: 9.3%; top: 82.3%" aria-hidden="true">4</span><span class="pin" data-shot="produto-form" data-pin="5" style="left: 5.8%; top: 97.0%" aria-hidden="true">5</span></div></div>
+                <div class="frame"><div class="screen"><img src="/ajuda/produto-form.webp?v=4" width="372" height="1796" alt="Formulário do produto Bolo de Cenoura, com tamanhos, foto e o botão Salvar produto" loading="lazy" decoding="async" /><span class="pin" data-shot="produto-form" data-pin="1" style="left: 5.8%; top: 6.3%" aria-hidden="true">1</span><span class="pin" data-shot="produto-form" data-pin="2" style="left: 9.3%; top: 47.6%" aria-hidden="true">2</span><span class="pin" data-shot="produto-form" data-pin="3" style="left: 5.8%; top: 67.5%" aria-hidden="true">3</span><span class="pin" data-shot="produto-form" data-pin="4" style="left: 9.3%; top: 83.2%" aria-hidden="true">4</span><span class="pin" data-shot="produto-form" data-pin="5" style="left: 5.8%; top: 97.0%" aria-hidden="true">5</span></div></div>
               </figure>
             </li>
           </ol>

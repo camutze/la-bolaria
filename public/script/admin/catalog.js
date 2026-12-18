@@ -103,9 +103,13 @@ function readProductUnits(form) {
 
 /* ---------- Estoque na lista de produtos (I13) ---------- */
 // Cada item (produto sem tamanhos, ou cada tamanho) tem o estoque da loja escolhida e as caixas
-// "Sem controle" e "Somente agendado" (para todas as lojas). Controlado e sem estoque = "Esgotado".
-// Tudo salva na hora: PUT /api/admin/stock e PATCH /api/admin/products/<id>/stock-flags.
+// "Sem controle", "Somente agendado" e "Desativado" (para todas as lojas). Controlado e sem estoque =
+// "Esgotado"; desativado = some do cardápio (o estoque fica guardado). Com tamanhos, a linha "Todos os
+// tamanhos" muda todos de uma vez. Tudo salva na hora: PUT /api/admin/stock e
+// PATCH /api/admin/products/<id>/stock-flags.
 const STOCK_MAX = 99999;
+// Botões − e +: grava depois desta pausa sem cliques (vários cliques = um pedido só).
+const STOCK_STEP_DELAY_MS = 700;
 
 /** Loja do estoque na lista: a escolhida nos botões de loja; com uma loja só, ela. */
 function stockUnitId() {
@@ -117,6 +121,17 @@ function stockUnitId() {
 function itemTracksStock(product, size = null) {
   if (product.sobEncomenda === true) return false;
   return size ? size.controlaEstoque === true && size.sobEncomenda !== true : product.controlaEstoque === true;
+}
+
+/** "Desativado": some do cardápio. Com tamanhos, cada tamanho; sem, o produto. */
+function itemOff(product, size = null) {
+  return size ? size.disponivel === false : product.disponivel === false;
+}
+
+/** Produto inteiro fora do cardápio (desativado, ou todos os tamanhos desativados). */
+function productOff(product) {
+  const sizes = product.tamanhos || [];
+  return product.disponivel === false || (sizes.length > 0 && sizes.every((size) => size.disponivel === false));
 }
 
 /** Quantidade do item na loja; null = sem controle. Controlado sem lançamento vale 0. */
@@ -132,10 +147,15 @@ function productStockItems(product) {
   return sizes.length ? sizes.map((size) => ({ size, label: size.nome })) : [{ size: null, label: '' }];
 }
 
-/** Esgotado (alguma loja, ou a escolhida): algum item controlado com 0. */
+/** Esgotado (alguma loja, ou a escolhida): algum item ativo e controlado com 0. */
 function productSoldOut(product, unitId = stockUnitId()) {
+  if (product.disponivel === false) return false;
   const units = unitId ? [unitId] : adminState.units.filter((unit) => productInUnit(product, unit.id)).map((unit) => unit.id);
-  return productStockItems(product).some(({ size }) => units.some((id) => itemStock(product, size, id) === 0));
+  return productStockItems(product).some(({ size }) => !itemOff(product, size) && units.some((id) => itemStock(product, size, id) === 0));
+}
+
+function stockFlagBox(flag, scope, label, { checked = false, disabled = false, mixed = false } = {}) {
+  return `<label class="stock-flag"><input type="checkbox" data-stock-flag="${flag}" ${scope} ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} ${mixed ? 'data-mixed' : ''} class="h-4 w-4 accent-bolaria-olive" /> ${label}</label>`;
 }
 
 function stockLineHtml(product, { size, label }, unitId) {
@@ -144,6 +164,7 @@ function stockLineHtml(product, { size, label }, unitId) {
   const whole = product.sobEncomenda === true;
   const untracked = size ? size.controlaEstoque !== true : product.controlaEstoque !== true;
   const madeToOrder = whole || size?.sobEncomenda === true;
+  const off = itemOff(product, size);
   const quantity = unitId ? itemStock(product, size, unitId) : null;
   const name = `${product.nome}${label ? ` · ${label}` : ''}`;
   let field;
@@ -151,26 +172,46 @@ function stockLineHtml(product, { size, label }, unitId) {
   else if (untracked) field = '<span class="stock-line__hint">sem limite</span>';
   else if (!unitId) field = '<span class="stock-line__hint">escolha a loja</span>';
   else {
-    field = `<input data-stock-input="${escapeAdminHtml(key)}" ${scope} type="number" inputmode="numeric" min="0" max="${STOCK_MAX}" step="1" value="${quantity}" aria-label="Estoque de ${escapeAdminHtml(name)}" class="stock-input" />${quantity === 0 ? '<span class="stock-out">Esgotado</span>' : ''}`;
+    field = `<button type="button" data-stock-step="-1" aria-label="Tirar 1 de ${escapeAdminHtml(name)}" class="stock-step">−</button><input data-stock-input="${escapeAdminHtml(key)}" ${scope} type="number" inputmode="numeric" min="0" max="${STOCK_MAX}" step="1" value="${quantity}" aria-label="Estoque de ${escapeAdminHtml(name)}" class="stock-input" /><button type="button" data-stock-step="1" aria-label="Somar 1 em ${escapeAdminHtml(name)}" class="stock-step">+</button>${quantity === 0 && !off ? '<span class="stock-out">Esgotado</span>' : ''}`;
   }
   return `
-    <div class="stock-line" data-stock-line="${escapeAdminHtml(key)}">
+    <div class="stock-line${off ? ' stock-line--off' : ''}" data-stock-line="${escapeAdminHtml(key)}">
       ${label ? `<span class="stock-line__name">${escapeAdminHtml(label)}</span>` : ''}
       <span class="stock-line__field">${field}</span>
-      <label class="stock-flag"><input type="checkbox" data-stock-flag="untracked" ${scope} ${untracked ? 'checked' : ''} ${madeToOrder ? 'disabled' : ''} class="h-4 w-4 accent-bolaria-olive" /> Sem controle</label>
-      <label class="stock-flag"><input type="checkbox" data-stock-flag="scheduled" ${scope} ${madeToOrder ? 'checked' : ''} ${whole && size ? 'disabled' : ''} class="h-4 w-4 accent-bolaria-olive" /> Somente agendado</label>
+      <span class="stock-line__flags">
+        ${stockFlagBox('untracked', scope, 'Sem controle', { checked: untracked, disabled: madeToOrder })}
+        ${stockFlagBox('scheduled', scope, 'Somente agendado', { checked: madeToOrder, disabled: whole && Boolean(size) })}
+        ${stockFlagBox('off', scope, 'Desativado', { checked: off })}
+        ${off ? '<span class="stock-off">Fora do cardápio</span>' : ''}
+      </span>
     </div>`;
+}
+
+/** Estado de uma caixa para todos os tamanhos: marcada (todos), desmarcada (nenhum) ou misto. */
+function allSizesFlag(sizes, test) {
+  const count = sizes.filter(test).length;
+  return { checked: count === sizes.length, mixed: count > 0 && count < sizes.length };
 }
 
 function productStockHtml(product, unitId) {
   const sizes = product.tamanhos || [];
-  // Com tamanhos, "Somente agendado" do produto inteiro fica acima dos tamanhos.
+  // Com tamanhos, a linha "Todos os tamanhos" muda as caixas de todos de uma vez.
+  const scope = `data-stock-product="${escapeAdminHtml(product.id)}" data-stock-all`;
   const whole = sizes.length ? `
     <div class="stock-line stock-line--whole">
       <span class="stock-line__name">Todos os tamanhos</span>
-      <label class="stock-flag"><input type="checkbox" data-stock-flag="scheduled" data-stock-product="${escapeAdminHtml(product.id)}" ${product.sobEncomenda ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Somente agendado</label>
+      <span class="stock-line__flags">
+        ${stockFlagBox('untracked', scope, 'Sem controle', { ...allSizesFlag(sizes, (size) => size.controlaEstoque !== true), disabled: product.sobEncomenda === true })}
+        ${stockFlagBox('scheduled', `data-stock-product="${escapeAdminHtml(product.id)}"`, 'Somente agendado', { checked: product.sobEncomenda === true })}
+        ${stockFlagBox('off', scope, 'Desativado', allSizesFlag(sizes, (size) => size.disponivel === false))}
+      </span>
     </div>` : '';
   return `<div class="stock-lines">${whole}${productStockItems(product).map((item) => stockLineHtml(product, item, unitId)).join('')}</div>`;
+}
+
+/** Caixas no estado misto (alguns tamanhos marcados): o HTML não tem atributo para isso. */
+function markMixedStockFlags(root) {
+  root?.querySelectorAll?.('[data-stock-flag][data-mixed]').forEach((box) => { box.indeterminate = true; });
 }
 
 function renderProductList() {
@@ -203,7 +244,7 @@ function renderProductList() {
           ${product.imagem ? `<img src="${escapeAdminHtml(product.imagem)}" alt="" class="h-full w-full object-cover" loading="lazy" />` : ''}
         </div>
         <div class="min-w-0 flex-1">
-          <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}</p>
+          <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}${productOff(product) ? ' <span class="stock-off">Desativado</span>' : ''}</p>
           <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
         </div>
         <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
@@ -214,6 +255,7 @@ function renderProductList() {
       ${productStockHtml(product, unitId)}
     </article>
   `).join('');
+  markMixedStockFlags(list);
 }
 
 /** Texto do campo do estoque → quantidade (vazio = 0). Lança erro com o nome do item. */
@@ -258,41 +300,69 @@ async function saveListStock(input) {
   // Sem redesenhar a lista (o Enter já levou o foco ao próximo campo): só o selo "Esgotado".
   input.value = quantity;
   input.parentElement.querySelector('.stock-out')?.remove();
-  if (quantity === 0) input.insertAdjacentHTML('afterend', '<span class="stock-out">Esgotado</span>');
+  if (quantity === 0 && !itemOff(product, size)) input.parentElement.insertAdjacentHTML('beforeend', '<span class="stock-out">Esgotado</span>');
   if (adminState.productSoldOutOnly) renderProductList();
   return `${name}: ${quantity === 0 ? 'esgotado' : quantity} na ${unit.nome}.`;
 }
 
-/** Caixas "Sem controle" e "Somente agendado" da lista: gravam na hora (valem em todas as lojas). */
+/** Botões − e + do estoque: mudam o campo na hora e gravam depois da pausa (STOCK_STEP_DELAY_MS). */
+function stepListStock(button, onSaved) {
+  const input = button.parentElement?.querySelector('[data-stock-input]');
+  if (!input || input.disabled) return;
+  const current = Number.parseInt(input.value, 10);
+  const next = Math.min(STOCK_MAX, Math.max(0, (Number.isSafeInteger(current) ? current : 0) + Number(button.dataset.stockStep)));
+  input.value = next;
+  clearTimeout(input.stockStepTimer);
+  input.stockStepTimer = setTimeout(() => {
+    input.stockStepTimer = null;
+    saveListStock(input).then(onSaved, (error) => onSaved(null, error));
+  }, STOCK_STEP_DELAY_MS);
+}
+
+/** Caixas da lista ("Sem controle", "Somente agendado", "Desativado"): gravam na hora (valem em todas as lojas). */
 async function saveStockFlag(box) {
   const product = adminState.products.find((item) => item.id === box.dataset.stockProduct);
   if (!product) return;
-  const size = box.dataset.stockSize ? (product.tamanhos || []).find((item) => item.id === box.dataset.stockSize) : null;
-  const target = size || product;
-  const body = box.dataset.stockFlag === 'untracked' ? { controlaEstoque: !box.checked } : { sobEncomenda: box.checked };
+  const allSizes = box.dataset.stockAll !== undefined;
+  const size = !allSizes && box.dataset.stockSize ? (product.tamanhos || []).find((item) => item.id === box.dataset.stockSize) : null;
+  const flag = box.dataset.stockFlag;
+  const body = flag === 'untracked' ? { controlaEstoque: !box.checked }
+    : flag === 'off' ? { desativado: box.checked }
+      : { sobEncomenda: box.checked };
   box.disabled = true;
   try {
     const result = await adminRequest(`/api/admin/products/${encodeURIComponent(product.id)}/stock-flags`, {
       method: 'PATCH',
-      body: JSON.stringify({ ...(size ? { variantId: size.id } : {}), ...body }),
+      body: JSON.stringify({ ...(allSizes ? { todosTamanhos: true } : {}), ...(size ? { variantId: size.id } : {}), ...body }),
     });
-    target.controlaEstoque = result.controlaEstoque;
-    target.sobEncomenda = result.sobEncomenda;
-    // O Worker apaga o estoque de quem deixou de ser controlado: a lista acompanha.
-    if (!itemTracksStock(product, size) || (!size && product.sobEncomenda)) {
-      const keys = size ? [`${product.id}|${size.id}`] : [product.id, ...(product.tamanhos || []).filter(() => product.sobEncomenda).map((item) => `${product.id}|${item.id}`)];
-      for (const unit of adminState.units) {
-        if (!unit.estoque) continue;
-        unit.estoque = Object.fromEntries(Object.entries(unit.estoque).filter(([key]) => !keys.includes(key)));
+    const apply = (target, flags) => {
+      target.controlaEstoque = flags.controlaEstoque;
+      target.sobEncomenda = flags.sobEncomenda;
+      target.disponivel = !flags.desativado;
+    };
+    if (allSizes || size) {
+      for (const flags of result.tamanhos || []) {
+        const item = (product.tamanhos || []).find((candidate) => candidate.id === flags.id);
+        if (item) apply(item, flags);
       }
+    } else {
+      apply(product, result);
+    }
+    // O Worker apaga o estoque de quem deixou de ser controlado: a lista acompanha.
+    const dropped = productStockItems(product).filter(({ size: item }) => !itemTracksStock(product, item))
+      .map(({ size: item }) => (item ? `${product.id}|${item.id}` : product.id));
+    for (const unit of adminState.units) {
+      if (!unit.estoque) continue;
+      unit.estoque = Object.fromEntries(Object.entries(unit.estoque).filter(([key]) => !dropped.includes(key)));
     }
   } finally {
     box.disabled = false;
   }
   renderProductList();
   if (adminState.editingProductId === product.id) editProduct(product, { scroll: false });
-  const name = `${product.nome}${size ? ` · ${size.nome}` : ''}`;
+  const name = `${product.nome}${size ? ` · ${size.nome}` : allSizes ? ' · todos os tamanhos' : ''}`;
   if (body.sobEncomenda !== undefined) return `${name}: ${body.sobEncomenda ? 'somente agendado' : 'volta para pronta entrega'}.`;
+  if (body.desativado !== undefined) return `${name}: ${body.desativado ? 'desativado (some do cardápio)' : 'ativado (volta ao cardápio)'}.`;
   return `${name}: ${body.controlaEstoque ? 'com controle de estoque (sem lançamento = esgotado)' : 'sem controle de estoque'}.`;
 }
 
@@ -323,7 +393,7 @@ function collectProductSizes(rows) {
       || Math.abs(preco * 100 - Math.round(preco * 100)) > 1e-6) {
       throw new Error(`Informe o preço do tamanho "${nome}" entre R$ 0,00 e R$ 100.000,00.`);
     }
-    return { ...(row.id ? { id: row.id } : {}), nome, preco, controlaEstoque: row.controlaEstoque !== false, sobEncomenda: row.sobEncomenda === true };
+    return { ...(row.id ? { id: row.id } : {}), nome, preco, controlaEstoque: row.controlaEstoque !== false, sobEncomenda: row.sobEncomenda === true, disponivel: row.disponivel !== false };
   });
 }
 
@@ -334,6 +404,7 @@ function sizeRowHtml(size = {}) {
       <input data-size-price aria-label="Preço do tamanho em reais" type="number" min="0" max="100000" step="0.01" placeholder="R$" value="${size.preco ?? ''}" class="w-24 rounded-lg border border-bolaria-sage/40 px-2.5 py-2 text-sm" />
       <label class="stock-flag"><input type="checkbox" data-size-untracked ${size.id && size.controlaEstoque !== true ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Sem controle</label>
       <label class="stock-flag"><input type="checkbox" data-size-scheduled ${size.sobEncomenda === true ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Somente agendado</label>
+      <label class="stock-flag"><input type="checkbox" data-size-off ${size.disponivel === false ? 'checked' : ''} class="h-4 w-4 accent-bolaria-olive" /> Desativado</label>
       <button type="button" data-remove-size class="rounded-full px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50" aria-label="Remover tamanho">Remover</button>
     </div>`;
 }
@@ -345,6 +416,7 @@ function readSizeRows() {
     preco: row.querySelector('[data-size-price]').value,
     controlaEstoque: !row.querySelector('[data-size-untracked]').checked,
     sobEncomenda: row.querySelector('[data-size-scheduled]').checked,
+    disponivel: !row.querySelector('[data-size-off]')?.checked,
   }));
 }
 
@@ -356,6 +428,7 @@ function updatePriceFieldForSizes() {
   admin$('#add-default-sizes').classList.toggle('hidden', hasSizes);
   // Com tamanhos, "Sem controle" vale em cada tamanho.
   admin$('#product-untracked-field')?.classList.toggle('hidden', hasSizes);
+  admin$('#product-off-field')?.classList.toggle('hidden', hasSizes);
 }
 
 function renderSizeRows(sizes = []) {
@@ -458,6 +531,7 @@ function editProduct(product, { scroll = true } = {}) {
   form.elements.namedItem('tags').value = (product.tags || []).join(', ');
   form.elements.namedItem('semControle').checked = product.controlaEstoque !== true;
   form.elements.namedItem('sobEncomenda').checked = product.sobEncomenda === true;
+  form.elements.namedItem('desativado').checked = product.disponivel === false;
   form.elements.namedItem('antecedenciaHoras').value = product.antecedenciaHoras ?? '';
   form.elements.namedItem('image').value = '';
   renderSizeRows(product.tamanhos || []);
@@ -557,6 +631,8 @@ async function saveProduct(event) {
     imageKey: adminState.imageKey,
     controlaEstoque: !form.elements.namedItem('semControle').checked,
     sobEncomenda: form.elements.namedItem('sobEncomenda').checked,
+    // Com tamanhos, quem desativa são os tamanhos ("Desativado" em cada linha).
+    disponivel: tamanhos.length ? true : !form.elements.namedItem('desativado').checked,
     antecedenciaHoras,
     lojas,
   };

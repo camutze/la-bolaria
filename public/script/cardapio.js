@@ -1463,6 +1463,7 @@ function renderCoupon() {
     $('#bag-total-label').textContent = fee === null ? 'Total dos produtos' : 'Total';
     $('#bag-total').textContent = formatCurrency((subtotal - discount + (fee || 0)) / 100);
   }
+  updateAdminFeeField();
   const feeNote = $('#delivery-fee-note');
   if (feeNote) {
     const fixed = Number.isSafeInteger(unidadeAtiva()?.deliveryFeeCents);
@@ -2340,12 +2341,21 @@ function renderAdminLaunch() {
   const sendLabel = $('#bag-send-label');
   if (active && sendLabel && unidadeAtiva()?.whatsapp) sendLabel.textContent = 'Enviar';
   $('#admin-launch-note')?.classList.toggle('hidden', !active);
-  $('#admin-fee-field')?.classList.toggle('hidden', !active);
+  updateAdminFeeField();
   const feeInput = $('#admin-delivery-fee');
   if (feeInput) {
     const fixed = unidadeAtiva()?.deliveryFeeCents;
     feeInput.placeholder = Number.isSafeInteger(fixed) ? `${formatCurrency(fixed / 100)} (fixo)` : 'Ex.: 8,00';
   }
+}
+
+/**
+ * "🔐 Frete deste pedido" só ao lançar pelo painel e sem frete grátis: com a promoção no ar, o Worker
+ * grava 0 de qualquer jeito, então não há o que digitar (a nota da entrega já diz "Frete grátis").
+ */
+function updateAdminFeeField() {
+  const free = Boolean(freeShippingFor(bagSubtotalCents()));
+  $('#admin-fee-field')?.classList.toggle('hidden', !adminLaunch.active || free);
 }
 
 /** "8", "7,50" ou "R$ 7,50" → centavos; vazio = undefined; inválido = null. */
@@ -2356,12 +2366,13 @@ function parseAdminFee(text) {
   return Math.round(Number(raw) * 100);
 }
 
-/** Frete do lançamento: o digitado; vazio = o da sacola (frete grátis ou frete fixo da loja). */
+/** Frete do lançamento: grátis com a promoção no ar; senão, o digitado ou, vazio, o frete fixo da loja. */
 function adminLaunchFeeCents() {
+  // Frete grátis no ar: vale sempre (o campo nem aparece), como no Worker.
+  if (freeShippingFor(bagSubtotalCents())) return 0;
   const typed = parseAdminFee($('#admin-delivery-fee')?.value);
   if (typed === null) throw new Error('Frete inválido: use só números, como 8 ou 7,50 (0 = grátis).');
   if (typed !== undefined) return typed;
-  if (freeShippingFor(bagSubtotalCents())) return 0;
   const fixed = unidadeAtiva()?.deliveryFeeCents;
   if (Number.isSafeInteger(fixed) && fixed >= 0) return fixed;
   throw new Error('Esta loja não tem frete fixo: informe o frete deste pedido (0 = grátis).');
