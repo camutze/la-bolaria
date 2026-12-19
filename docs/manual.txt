@@ -456,7 +456,11 @@ o ícone anterior.
    começa com 0 (Esgotado) até você lançar o estoque na lista. Com
    "Somente agendado" (no produto ou num tamanho), dá para informar
    uma antecedência própria do produto (em branco, usa a da loja).
-5. Clique em "Salvar produto".
+5. Em "Validade" (só Super Admin), deixe "Sem validade" marcado ou
+   desmarque e escolha a data em "Mostrar até" para produtos sazonais
+   (ex.: bolo natalino): depois desse dia, o produto some do cardápio
+   e se apaga sozinho na madrugada.
+6. Clique em "Salvar produto".
 
 7.3 Tamanhos
 ------------

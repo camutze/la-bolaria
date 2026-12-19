@@ -416,6 +416,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   admin$('#product-form').elements.namedItem('sobEncomenda').addEventListener('change', updateLeadTimeField);
+  admin$('#product-form').elements.namedItem('semValidade')?.addEventListener('change', () => updateExpiryField());
   admin$('#size-rows').addEventListener('change', (event) => {
     if (event.target.closest?.('[data-size-scheduled]')) updateLeadTimeField();
   });

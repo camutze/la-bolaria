@@ -15,6 +15,12 @@ function productUnitsLabel(product) {
   return names.length ? `Só em ${names.join(', ')}` : '⚠️ Não aparece em nenhuma loja';
 }
 
+/** "Some em 31/12" (ou vazio quando o produto não tem data de validade, I28). */
+function productExpiryLabel(product) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(product?.validoAte || '');
+  return match ? `Some em ${match[3]}/${match[2]}` : '';
+}
+
 /** Produtos que contêm todas as palavras pesquisadas (nome, descrição, etiquetas, categoria, tamanhos). */
 function filterProducts(products, query, categoryId, unitId = '') {
   const words = normalizeText(query).split(/\s+/).filter(Boolean);
@@ -265,7 +271,7 @@ function renderProductList() {
         </div>
         <div class="min-w-0 flex-1">
           <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}${productOff(product) ? ' <span class="stock-off">Desativado</span>' : ''}</p>
-          <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}</p>
+          <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}${productExpiryLabel(product) ? ` · <span class="font-semibold text-bolaria-oliveDark">${escapeAdminHtml(productExpiryLabel(product))}</span>` : ''}</p>
         </div>
         ${productActionsHtml(product)}
       </div>
@@ -581,6 +587,9 @@ function resetProductForm() {
   admin$('#image-preview img').removeAttribute('src');
   renderSizeRows();
   setProductUnitsMode(null);
+  const semValidade = form.elements.namedItem('semValidade');
+  if (semValidade) semValidade.checked = true;
+  updateExpiryField(form);
   updateLeadTimeField();
   admin$('#product-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -600,6 +609,11 @@ function editProduct(product, { scroll = true } = {}) {
   form.elements.namedItem('desativado').checked = product.disponivel === false;
   form.elements.namedItem('antecedenciaHoras').value = product.antecedenciaHoras ?? '';
   form.elements.namedItem('image').value = '';
+  const semValidade = form.elements.namedItem('semValidade');
+  const validoAte = form.elements.namedItem('validoAte');
+  if (semValidade) semValidade.checked = !product.validoAte;
+  if (validoAte) validoAte.value = product.validoAte || '';
+  updateExpiryField(form);
   renderSizeRows(product.tamanhos || []);
   updateLeadTimeField();
   setProductUnitsMode(product.lojas);
@@ -651,6 +665,32 @@ function updateLeadTimeField() {
   admin$('#lead-time-field').classList.toggle('hidden', !productNeedsLeadTime());
 }
 
+/** Campo "Mostrar até" só aparece quando "Sem validade" está desmarcada (I28). */
+function updateExpiryField(form = admin$('#product-form')) {
+  const box = form?.elements?.namedItem?.('semValidade');
+  const field = admin$('#product-expiry-field');
+  if (!box || !field) return;
+  const noExpiry = box.checked !== false;
+  field.classList.toggle('hidden', noExpiry);
+  const input = form.elements.namedItem('validoAte');
+  if (input) {
+    input.disabled = noExpiry;
+    input.required = !noExpiry;
+  }
+}
+
+/** null = sem validade; "AAAA-MM-DD" = último dia. O Caixa não envia o campo. */
+function readProductExpiry(form) {
+  if (isCashier()) return undefined;
+  const box = form?.elements?.namedItem?.('semValidade');
+  if (!box || box.checked) return null;
+  const value = String(form.elements.namedItem('validoAte')?.value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error('Escolha a data em "Mostrar até" ou marque "Sem validade".');
+  }
+  return value;
+}
+
 /** Antecedência em horas inteiras (0 a 720); em branco ou fora de encomenda, null (usa a da loja). */
 function readLeadTimeHours(form) {
   if (!productNeedsLeadTime(form)) return null;
@@ -668,8 +708,9 @@ async function saveProduct(event) {
   const form = event.currentTarget;
   const tamanhos = collectProductSizes(readSizeRows());
   const antecedenciaHoras = readLeadTimeHours(form);
-  // O Caixa não escolhe lojas: produto novo dele nasce só na loja dele (o Worker garante).
+  // O Caixa não escolhe lojas nem validade: o Worker garante dos dois lados.
   const lojas = isCashier() ? undefined : readProductUnits(form);
+  const validoAte = readProductExpiry(form);
   if (Array.isArray(lojas) && !lojas.length
     && !window.confirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?')) return;
   const rawPrice = adminFormValue(form, 'preco').trim();
@@ -702,6 +743,7 @@ async function saveProduct(event) {
     disponivel: tamanhos.length ? true : !form.elements.namedItem('desativado').checked,
     antecedenciaHoras,
     lojas,
+    ...(validoAte !== undefined ? { validoAte } : {}),
   };
   if (adminState.editingProductId) {
     await adminRequest(`/api/admin/products/${encodeURIComponent(adminState.editingProductId)}`, {

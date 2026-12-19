@@ -217,6 +217,16 @@ class MockDatabase {
               !query.includes('product_id IN') || values.includes(variant.product_id)),
           };
         }
+        if (query.startsWith('SELECT id, image_key FROM products WHERE expires_on IS NOT NULL AND expires_on < ?')) {
+          const [today, limit] = values;
+          return {
+            results: database.products
+              .filter((product) => typeof product.expires_on === 'string' && product.expires_on < today)
+              .sort((left, right) => left.expires_on.localeCompare(right.expires_on) || left.id.localeCompare(right.id))
+              .slice(0, limit)
+              .map(({ id, image_key = null }) => ({ id, image_key })),
+          };
+        }
         if (query.includes('FROM products WHERE id IN')) {
           return { results: database.products.filter((product) => values.includes(product.id)) };
         }
@@ -300,6 +310,16 @@ class MockDatabase {
         if (query.includes('FROM orders WHERE public_code = ?')) {
           const order = database.orders.find((item) => item.public_code && item.public_code === values[0]);
           return order ? { id: order.id } : null;
+        }
+        if (query.startsWith('SELECT p.all_units AS allUnits,')) {
+          const [unitId, , productId] = values;
+          const product = database.products.find((item) => item.id === productId);
+          if (!product) return null;
+          return {
+            allUnits: product.all_units ?? 1,
+            mine: database.productUnits.some((row) => row.product_id === productId && row.unit_id === unitId) ? 1 : 0,
+            others: database.productUnits.some((row) => row.product_id === productId && row.unit_id !== unitId) ? 1 : 0,
+          };
         }
         if (query.startsWith('SELECT image_key FROM products WHERE id = ?')
           || query.startsWith('SELECT image_key, track_stock FROM products WHERE id = ?')) {
@@ -394,6 +414,12 @@ class MockDatabase {
           if (row) Object.assign(row, { quantity, counted_at });
           else database.productStock.push({ unit_id, product_id, variant_id, quantity, counted_at });
           return { meta: { changes: 1 } };
+        }
+        if (query.startsWith('DELETE FROM products WHERE id IN (SELECT value FROM json_each(?))')) {
+          const ids = new Set(JSON.parse(values[0]));
+          const before = database.products.length;
+          database.products = database.products.filter((item) => !ids.has(item.id));
+          return { meta: { changes: before - database.products.length } };
         }
         // Caixas "Sem controle" e "Somente agendado" (I13) e a limpeza do estoque de quem não é controlado.
         if (query.startsWith('UPDATE products SET track_stock = ?, made_to_order = ?, available = ? WHERE id = ?')) {
@@ -759,6 +785,10 @@ class MockDatabase {
       if (query.startsWith('UPDATE products SET all_units = ?')) {
         const product = this.products.find((item) => item.id === values[1]);
         if (product) product.all_units = values[0];
+      }
+      if (query.startsWith('UPDATE products SET expires_on = ? WHERE id = ?')) {
+        const product = this.products.find((item) => item.id === values[1]);
+        if (product) product.expires_on = values[0];
       }
       if (query === 'DELETE FROM product_sales') this.productSales = [];
       if (query === 'DELETE FROM sales_orders') this.salesOrders = [];
@@ -1915,7 +1945,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 17);
+  assert.equal(exportedBackup.version, 18);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2024,7 +2054,7 @@ test('admin can export and replace validated database backups', async () => {
   const rows = (table) => JSON.parse(statement(table).boundValues[0]);
   assert.equal(rows('units')[0].slug, 'nova-loja');
   assert.equal(rows('products')[0].name, 'Bolo de Cenoura');
-  assert.match(statement('products').query, /all_units, track_stock\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\), COALESCE\(json_extract\(value, '\$\.track_stock'\), 0\)/);
+  assert.match(statement('products').query, /all_units, track_stock, expires_on\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\), COALESCE\(json_extract\(value, '\$\.track_stock'\), 0\), json_extract\(value, '\$\.expires_on'\)/);
   assert.deepEqual(rows('product_variants'), []);
   assert.ok(statement('product_units'));
   assert.ok(statement('product_sales'));
@@ -2202,7 +2232,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 17);
+  assert.equal(exported.backup.version, 18);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -3605,7 +3635,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 17);
+  assert.equal(backup.version, 18);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3901,7 +3931,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 17);
+  assert.equal(backup.version, 18);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -4056,7 +4086,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 17);
+  assert.equal(backup.version, 18);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4796,7 +4826,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 17);
+  assert.equal(exported.backup.version, 18);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -5047,7 +5077,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 17);
+  assert.equal(exported.backup.version, 18);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -6001,4 +6031,113 @@ test('I21: the automatic closing workbook stays light for the 10 ms CPU limit', 
   assert.ok(bytes.length > 0);
   // Folga para máquinas lentas: no Worker a meta é bem abaixo de 10 ms.
   assert.ok(elapsed < 40, `${elapsed.toFixed(1)} ms`);
+});
+
+test('I28: product expiry hides expired items from menu and orders, blocks Cashier from changing it, and deletes on cron', async () => {
+  const { deleteExpiredProducts, isExpiryDate, MAX_EXPIRED_PER_RUN, productExpired, validateExpiry } = await import('../cloudflare/product-expiry.mjs');
+  assert.equal(isExpiryDate('2026-12-31'), true);
+  assert.equal(isExpiryDate('2026-02-30'), false);
+  assert.equal(isExpiryDate('31/12/2026'), false);
+  const dec18 = Date.UTC(2026, 11, 18, 15, 0); // 12:00 Brasília, 2026-12-18
+  assert.equal(productExpired({ expires_on: null }, dec18), false);
+  assert.equal(productExpired({ expires_on: '2026-12-18' }, dec18), false, 'último dia ainda vale');
+  assert.equal(productExpired({ expires_on: '2026-12-17' }, dec18), true);
+  assert.equal(validateExpiry(undefined, dec18), '');
+  assert.equal(validateExpiry(null, dec18), '');
+  assert.equal(validateExpiry('2026-12-18', dec18), '');
+  assert.match(validateExpiry('2026-12-17', dec18), /já passou/);
+  assert.match(validateExpiry('2026-02-30', dec18), /inválida/);
+
+  const deletedImages = [];
+  const env = createEnv({
+    IMAGES: {
+      async get() { return null; },
+      async put() {},
+      async delete(keys) { deletedImages.push(keys); },
+    },
+  });
+  env.DB.units.push({ id: 'store-1', name: 'Hauer', slug: 'hauer', whatsapp: '5541999990001' });
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0, requires_cake: 0, counts_as_cake: 1 });
+  const activeId = '11111111-1111-4111-8111-111111111111';
+  const expiredId = '22222222-2222-4222-8222-222222222222';
+  env.DB.products.push(
+    { id: activeId, category_id: 'bolos', name: 'Bolo Natalino', description: '', tags: '[]', price_cents: 4500, image_key: 'products/ok.webp', available: 1, made_to_order: 0, track_stock: 0, all_units: 1, position: 0, expires_on: '2099-12-31' },
+    { id: expiredId, category_id: 'bolos', name: 'Bolo Passado', description: '', tags: '[]', price_cents: 4500, image_key: 'products/old.webp', available: 1, made_to_order: 0, track_stock: 0, all_units: 1, position: 1, expires_on: '2020-01-01' },
+  );
+
+  // Menu esconde o vencido e envia validoAte no vigente.
+  const menu = await (await worker.fetch(new Request('https://api.example.workers.dev/api/menu'), env, { waitUntil() {} })).json();
+  assert.deepEqual(menu.products.map((item) => ({ id: item.id, validoAte: item.validoAte })), [{ id: activeId, validoAte: '2099-12-31' }]);
+
+  // Pedido público recusa produto vencido.
+  const orderResponse = await worker.fetch(new Request('https://api.example.workers.dev/api/orders', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      unitId: 'store-1',
+      customerName: 'Maria',
+      customerPhone: '41999991234',
+      fulfillment: 'pickup',
+      items: [{ productId: expiredId, quantity: 1 }],
+    }),
+  }), env, { waitUntil() {} });
+  assert.equal(orderResponse.status, 409);
+
+  // Super Admin consegue gravar, rejeitar data passada e limpar validade.
+  const adminToken = await login(env);
+  const badExpiry = await worker.fetch(new Request(`https://api.example.workers.dev/api/admin/products/${activeId}`, {
+    method: 'PUT',
+    headers: { Origin: origin, Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome: 'Bolo Natalino', categoria: 'bolos', descricao: '', preco: 45, validoAte: '2020-01-01' }),
+  }), env, { waitUntil() {} });
+  assert.equal(badExpiry.status, 400);
+
+  const clearExpiry = await worker.fetch(new Request(`https://api.example.workers.dev/api/admin/products/${activeId}`, {
+    method: 'PUT',
+    headers: { Origin: origin, Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome: 'Bolo Natalino', categoria: 'bolos', descricao: '', preco: 45, validoAte: null }),
+  }), env, { waitUntil() {} });
+  assert.equal(clearExpiry.status, 200);
+  assert.equal(env.DB.products.find((item) => item.id === activeId).expires_on, null);
+
+  // Caixa com canEditProducts NÃO consegue definir nem limpar validade (o Worker ignora validoAte).
+  env.DB.products.find((item) => item.id === activeId).expires_on = '2099-12-25';
+  const { handleCatalogAdmin } = await import('../cloudflare/catalog.mjs');
+  const cashierUrl = new URL(`https://api.example.workers.dev/api/admin/products/${activeId}`);
+  const cashierPut = await handleCatalogAdmin(new Request(cashierUrl, {
+    method: 'PUT',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome: 'Bolo Natalino', categoria: 'bolos', descricao: '', preco: 45, validoAte: null }),
+  }), env, cashierUrl, origin, { cashierUnitId: 'store-1' });
+  assert.equal(cashierPut.status, 200);
+  assert.equal(env.DB.products.find((item) => item.id === activeId).expires_on, '2099-12-25', 'Caixa não altera validade');
+
+  // Cron apaga no máximo MAX_EXPIRED_PER_RUN por execução + fotos no R2 numa chamada só.
+  deletedImages.length = 0;
+  for (let i = 0; i < MAX_EXPIRED_PER_RUN + 1; i += 1) {
+    env.DB.products.push({ id: `exp-${i}`, category_id: 'bolos', name: `Vencido ${i}`, image_key: `products/exp-${i}.webp`, expires_on: '2020-01-02' });
+  }
+  const removed = await deleteExpiredProducts(env, dec18);
+  assert.equal(removed, MAX_EXPIRED_PER_RUN);
+  assert.equal(deletedImages.length, 1);
+  assert.equal(deletedImages[0].length, MAX_EXPIRED_PER_RUN);
+  assert.equal(env.DB.products.some((item) => item.id === activeId), true, 'vigente continua');
+
+  // Backup v18 rejeita expires_on inválido.
+  const badBackup = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      backup: {
+        format: 'la-bolaria-d1-backup', version: 18,
+        tables: {
+          units: [], categories: [{ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0 }],
+          products: [{ id: activeId, category_id: 'bolos', name: 'Bolo', description: '', tags: '[]', price_cents: 1000, image_key: null, available: 1, position: 0, expires_on: '2026-02-30' }],
+          admin_settings: [], orders: [], product_variants: [],
+        },
+      },
+      images: {},
+    }),
+  }), env, { waitUntil() {} });
+  assert.equal(badBackup.status, 400);
 });

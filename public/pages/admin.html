@@ -590,6 +590,15 @@
                   <p class="mt-1 text-xs text-bolaria-forest/60">Ex.: 48 para pedir com 2 dias de antecedência. Vale a maior entre a do produto e a da loja.</p>
                 </div>
               </div>
+              <div data-super-admin class="rounded-2xl border border-bolaria-sage/30 p-3">
+                <p class="text-sm font-semibold">Validade</p>
+                <label class="mt-1 flex items-center gap-2 text-sm"><input name="semValidade" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Sem validade <span class="text-xs text-bolaria-forest/60">(fica no cardápio até você apagar)</span></label>
+                <div id="product-expiry-field" class="mt-2 hidden">
+                  <label class="block text-sm font-semibold">Mostrar até <span class="font-normal text-bolaria-forest/60">(último dia no cardápio; depois some e se apaga sozinho)</span>
+                    <input name="validoAte" type="date" disabled class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-normal" />
+                  </label>
+                </div>
+              </div>
               <div class="flex gap-2 pt-1">
                 <button class="flex-1 rounded-full bg-bolaria-olive px-4 py-3 font-semibold text-white hover:bg-bolaria-oliveDark">Salvar produto</button>
                 <button id="cancel-product-edit" type="button" class="hidden rounded-full border border-bolaria-sage px-4 py-3 font-semibold">Cancelar</button>
@@ -719,7 +728,7 @@
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
-  <script src="../script/admin/catalog.js?v=19"></script>
+  <script src="../script/admin/catalog.js?v=20"></script>
   <script src="../script/admin/units.js?v=22"></script>
   <script src="../script/admin/orders.js?v=26"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
@@ -729,7 +738,7 @@
   <script src="../script/admin/sales-charts.js?v=3"></script>
   <script src="../script/admin/sales.js?v=5"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=37"></script>
+  <script src="../script/admin/main.js?v=38"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
   <script type="module" src="../script/xlsx.mjs?v=1"></script>
 </body>

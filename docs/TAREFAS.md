@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0039` (0038 em andamento no I28). **Próximo item:** `I29`. **Próxima versão do backup:** `19` (18 em andamento no I28).
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0039`. **Próximo item:** `I29`. **Próxima versão do backup:** `19`.
 
 ---
 
@@ -25,15 +25,14 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 - [ ] **Coberturas e esgotados (18/12, migration 0035):** no painel, marcar "Só com bolo" em "Coberturas no Bolo" (e "Adicionais"/"Coberturas no Pote", se a loja quiser) e conferir no cardápio que a cobertura sozinha não entra; com o cardápio aberto, zerar o estoque de um item que está na sacola e ver ele sair em até 1–2 min; no gráfico do ticket, trocar Dia/Semana/Mês.
 - [ ] **Caixinhas do Caixa, cor do perfil e WhatsApp (18/12, migration 0036):** em Lojas → Acesso do caixa, marcar "Criar e editar produtos" numa loja e, entrando como Caixa, criar um produto (deve aparecer só naquela loja), editar outro e conferir que "Excluir" só aparece nos exclusivos da loja; "Ver Mais vendidos desta loja" abre Vendas sem o seletor de loja. Conferir o topo verde-escuro com "👑 Super Admin" e claro com "🧾 Caixa". "Aceitar e avisar cliente" agora confirma numa janela do painel: a aba do WhatsApp não deve mais ser bloqueada. No "Lançar pedido", digitar um fixo e ver o aviso. Tela de descanso mostra agendados dos próximos dias. Em Cardápio → Categorias, desmarcar "Conta como bolo" em Pudins (e outras que não são bolo) e conferir que a cobertura não vai só com pudim (migration 0037). No celular, rolar o cardápio até o fim: a busca sai e o ↑ aparece no meio (I26).
 - [ ] **Banner do cardápio (I25):** no celular da pessoa que testou, abrir o cardápio e conferir que os bolos aparecem sem rolar (faixa verde baixa com logo pequeno e "Nosso Cardápio").
+- [ ] **Validade do produto (I28, migration 0038):** no Super Admin, editar/criar um produto sazonais desmarcando "Sem validade" e escolhendo "Mostrar até"; conferir o rótulo "Some em dd/mm" na lista, que o Caixa não vê o campo e que no dia seguinte o produto some do cardápio e é apagado pelo cron da madrugada.
 - [ ] **Uso real geral:** (cardápio no celular confirmado em 18/12) tela de descanso `#standby` com os pedidos em letra grande (I22) em PC antigo e filtro "Mostrar" do Histórico; cupons, link `&cupom=` e descontos automáticos. *(Fotos e descrições são responsabilidade da loja.)*
 
 ---
 
 ## Implementar
 
-### I28. Validade do produto (P) — EM ANDAMENTO na branch `i28-validade-produto`
-- Produto com data de validade some do cardápio e se apaga sozinho (ex.: bolo natalino); os já cadastrados ficam "Sem validade"; só o Super Admin edita, no formulário do produto.
-- **O código está só na branch `i28-validade-produto`** (a `main` não tem nada dele e pode ser publicada normalmente). Lá, a mesma seção do TAREFAS.md diz o que está feito, o que falta e a ordem para publicar (migration **0038** antes do deploy).
+*(Sem itens pendentes no momento; novas ideias entram em [ideias.md](./ideias.md).)*
 
 ---
 

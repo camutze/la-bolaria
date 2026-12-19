@@ -5474,3 +5474,53 @@ test('categorias: "Só com bolo" e "Conta como bolo" gravam na hora e desfazem s
   await assert.rejects(context.saveCategoryCountsCake(again), /Sem conexão/);
   assert.equal(again.checked, false, 'falhou: a caixa volta');
 });
+
+test('I28: product expiry field in panel (Super Admin only), list label and readProductExpiry', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /data-super-admin class="[^"]*">\s*<p[^>]*>Validade<\/p>/, 'bloco de validade só para Super Admin');
+  assert.match(html, /name="semValidade" type="checkbox" checked/, '"Sem validade" marcada por padrão');
+  assert.match(html, /name="validoAte" type="date"/);
+
+  const list = { innerHTML: '' };
+  const hiddenState = { expiry: true };
+  const expiryField = { classList: { toggle(_cls, state) { hiddenState.expiry = state; } } };
+  const semValidade = { checked: true };
+  const validoAte = { value: '', disabled: true, required: false };
+  const form = {
+    elements: {
+      namedItem: (name) => ({ semValidade, validoAte })[name] || null,
+    },
+  };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => ({ '#product-list': list, '#product-form': form, '#product-expiry-field': expiryField })[selector] || null,
+      createElement: () => ({ set textContent(value) { this.innerHTML = String(value).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`); } }),
+    },
+  });
+  assert.equal(context.productExpiryLabel({ validoAte: '2026-12-31' }), 'Some em 31/12');
+  assert.equal(context.productExpiryLabel({}), '');
+
+  vm.runInContext(`adminState.session = { role: 'admin' }; adminState.units = [{ id: 'u1', nome: 'Hauer', estoque: {} }]; adminState.categories = [{ id: 'bolos', nome: 'Bolos' }]; adminState.products = [
+    { id: 'p1', nome: 'Bolo Natalino', categoria: 'bolos', preco: 50, controlaEstoque: false, disponivel: true, validoAte: '2026-12-31' },
+    { id: 'p2', nome: 'Bolo de Cenoura', categoria: 'bolos', preco: 30, controlaEstoque: false, disponivel: true },
+  ];`, context);
+  context.renderProductList();
+  assert.match(list.innerHTML, /Some em 31\/12/);
+  assert.doesNotMatch(list.innerHTML.split('Bolo de Cenoura')[1], /Some em/);
+
+  // Super Admin: marcada = null; desmarcada sem data = erro; desmarcada com data = data.
+  assert.equal(context.readProductExpiry(form), null);
+  semValidade.checked = false;
+  context.updateExpiryField(form);
+  assert.equal(hiddenState.expiry, false);
+  assert.equal(validoAte.disabled, false);
+  assert.equal(validoAte.required, true);
+  assert.throws(() => context.readProductExpiry(form), /Mostrar até/);
+  validoAte.value = '2026-12-31';
+  assert.equal(context.readProductExpiry(form), '2026-12-31');
+
+  // Caixa: nunca envia validoAte.
+  vm.runInContext(`adminState.session = { role: 'cashier', unitId: 'u1', permissions: { canEditProducts: true } }`, context);
+  assert.equal(context.readProductExpiry(form), undefined);
+});
