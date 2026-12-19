@@ -15,7 +15,6 @@ import { handleCouponsAdmin } from './coupons.mjs';
 import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
 import { handleClosingDriveAdmin } from './drive-closing.mjs';
 import { AUTO_CLOSING_CRON, handleClosingStatusAdmin, runAutoClosing } from './register-closing.mjs';
-import { deleteExpiredProducts } from './product-expiry.mjs';
 import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
 import { handleSheetsAdmin } from './google-sheets.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
@@ -150,10 +149,7 @@ export default {
   // AUTO_CLOSING_CRON (3h05 a 3h55): fechamento de caixa automático, uma loja por execução (I21).
   async scheduled(controller, env, ctx) {
     if (controller.cron === AUTO_CLOSING_CRON) {
-      // Produtos vencidos (0038) primeiro: poucas subrequisições, e o que sobrar vai na execução seguinte.
-      ctx.waitUntil(deleteExpiredProducts(env, controller.scheduledTime)
-        .catch((error) => console.error('Expired products cleanup failed', error))
-        .then(() => runAutoClosing(env, controller.scheduledTime))
+      ctx.waitUntil(runAutoClosing(env, controller.scheduledTime)
         .catch((error) => console.error('Automatic register closing failed', error)));
       return;
     }

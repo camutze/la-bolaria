@@ -1,6 +1,5 @@
 // Pedidos públicos, decisões administrativas e PDF com link assinado.
 import { recordManualClosing } from './register-closing-state.mjs';
-import { productExpired } from './product-expiry.mjs';
 import { clientIp, isLocalDevelopment, MISSING_CLIENT_IP_ERROR, sessionSecret, signature } from './auth.mjs';
 import { groupVariants, invalidateMenuCache } from './catalog.mjs';
 import {
@@ -188,7 +187,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   const placeholders = ids.map(() => '?').join(', ');
   const [result, variantResult, promotions, unitProductResult, needsCakeResult] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, name, price_cents, available, made_to_order, track_stock, lead_time_hours, all_units, expires_on FROM products WHERE id IN (${placeholders})`,
+      `SELECT id, name, price_cents, available, made_to_order, track_stock, lead_time_hours, all_units FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
     env.DB.prepare(
       `SELECT id, product_id, name, price_cents, available, made_to_order, track_stock FROM product_variants WHERE product_id IN (${placeholders})`,
@@ -203,8 +202,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       `SELECT p.id, c.requires_cake, c.counts_as_cake FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id IN (${placeholders})`,
     ).bind(...ids).all(),
   ]);
-  // Vencido (0038) conta como fora do cardápio, mesmo antes do Cron apagá-lo.
-  const products = new Map((result.results || []).filter((product) => !productExpired(product, now)).map((product) => [product.id, product]));
+  const products = new Map((result.results || []).map((product) => [product.id, product]));
   if (products.size !== ids.length) {
     return { error: 'Um ou mais produtos não estão mais disponíveis no cardápio.' };
   }

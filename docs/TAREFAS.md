@@ -31,10 +31,9 @@ Backlog único e plano de implementação, atualizado em 18/12/2026. Regras de t
 
 ## Implementar
 
-### I28. Validade do produto (P) — EM ANDAMENTO (18/12, não publicado)
-- Pedido do usuário: produto com data de validade some e **se apaga sozinho** (ex.: bolo natalino). Os já cadastrados ficam com a caixinha **"Sem validade"** (NULL). **Só o Super Admin** edita, no formulário do produto (Caixa nunca: Worker apaga `validoAte` do body do Caixa).
-- **Feito (sem testar):** migration `0038_product_expires_on.sql` (`products.expires_on`, último dia no cardápio); `cloudflare/product-expiry.mjs` (`productExpired`, `validateExpiry`, `isExpiryDate`, `deleteExpiredProducts` até 5 por execução, foto no R2 numa chamada); `catalog.mjs` (`validoAte` no `/api/menu`, vencido some do menu, POST/PUT gravam via `expiryStatement`); `orders.mjs` (vencido = fora do cardápio); `worker.mjs` (apaga no cron `AUTO_CLOSING_CRON` antes do fechamento); `backup.mjs` versão **18** (valida e restaura `expires_on`).
-- **Falta:** rodar `npm test` (corrigir mocks: `SELECT … expires_on FROM products`, `UPDATE products SET expires_on`, `SELECT id, image_key FROM products WHERE expires_on`, testes `version, 17` → 18); testes novos (Worker: menu esconde vencido, pedido 409/400, Caixa não grava, cron apaga; backup); painel `catalog.js`: caixinha "Sem validade" (marcada por padrão) + data "Mostrar até" no `#product-form` com `data-super-admin`, preencher ao Editar, enviar `validoAte` (null quando marcada) só se `!isCashier()`, e rótulo "Some em dd/mm" na lista; `?v=` de catalog.js/admin.html; AGENTS.md (0038, próxima 0039, backup 18), manual/ajuda + `npm run ajuda:capture`; commit, push, backup D1, `db:migrate:remote` **antes** do deploy, deploy e conferir.
+### I28. Validade do produto (P) — EM ANDAMENTO na branch `i28-validade-produto`
+- Produto com data de validade some do cardápio e se apaga sozinho (ex.: bolo natalino); os já cadastrados ficam "Sem validade"; só o Super Admin edita, no formulário do produto.
+- **O código está só na branch `i28-validade-produto`** (a `main` não tem nada dele e pode ser publicada normalmente). Lá, a mesma seção do TAREFAS.md diz o que está feito, o que falta e a ordem para publicar (migration **0038** antes do deploy).
 
 ---
 
