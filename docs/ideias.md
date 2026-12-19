@@ -9,7 +9,6 @@ Caixa de entrada: anote aqui as ideias novas, do jeito que vierem. Na próxima o
 **Conversa com a loja Hauer (18/12/2026, 19h44–20h25):**
 - **Cobertura vendida à parte (19h44):** a loja disse "vende cobertura à parte sim". Isso contradiz a regra "Só com bolo" (0035), hoje ligada em "Coberturas no Bolo" e "Coberturas no Pote". Decidir com o dono: desmarcar "Só com bolo" nessas categorias (é só o painel, sem programar) ou manter a regra.
 - **"Leve uma cobertura junto" (19h46):** ao pôr um bolo na sacola, sugerir uma cobertura (upsell). Ex.: faixa na sacola "Que tal uma cobertura? 🍫" com as coberturas da loja e botão "+".
-- **Tempo de entrega (19h49):** mostrar ao cliente uma mensagem de tempo de entrega, ex.: "Entrega em cerca de 1h". Texto configurável por loja (no cartão da loja), exibido na sacola ao escolher Entrega e no `/p/` depois de aprovado.
 - **Agendar entrega (20h10):** "precisa de mais discussão". *(Nota: "não estou conseguindo agendar" (20h11) é porque a agenda está desligada nas duas lojas: Lojas → "📅 Funcionamento e agenda de encomendas" → "Aceitar pedidos agendados pelo cardápio". Ligar quando decidirem.)*
 - **Botão "Conferir no WhatsApp" (20h11):** "não faz sentido, ele buga". Tirado do "Lançar pedido" em 18/12; ficam só os avisos de DDD, fixo e falta do 9.
 - **Validade do produto (20h15):** data em que o produto sai sozinho do cardápio (e, opcionalmente, data em que entra). Ex.: bolo natalino cadastrado em dezembro que some em janeiro. Campo "Mostrar até" (e "a partir de") no produto, conferido com `brasiliaToday`.

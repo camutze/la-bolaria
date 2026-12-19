@@ -5,6 +5,7 @@ import { loadCurrentPromotions, publicPromotion } from './promotions.mjs';
 import { MAX_LEAD_TIME_HOURS, normalizeScheduleConfig, publicScheduleConfig } from './schedule.mjs';
 import { parseLinkOrder } from './units.mjs';
 import { groupStockByUnit, keepStockStatement, trackedKeys } from './stock.mjs';
+import { productExpired, validateExpiry } from './product-expiry.mjs';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -117,6 +118,8 @@ function productForClient(row, apiOrigin, variants = [], unitIds = []) {
     // Produto sem tamanhos com estoque controlado (com tamanhos, vale o de cada tamanho).
     controlaEstoque: row.track_stock === 1,
     antecedenciaHoras: row.lead_time_hours ?? null,
+    // Validade (0038): último dia no cardápio; sem o campo, não vence.
+    ...(row.expires_on ? { validoAte: row.expires_on } : {}),
     // Só nos produtos restritos a algumas lojas; sem o campo, o produto aparece em todas.
     ...(row.all_units === 0 ? { lojas: unitIds } : {}),
   };
@@ -142,6 +145,11 @@ function validateProductUnits(value) {
     return 'Escolha as lojas em que o produto aparece.';
   }
   return null;
+}
+
+/** Validade (0038): null = sem validade. */
+function expiryStatement(env, productId, value) {
+  return env.DB.prepare('UPDATE products SET expires_on = ? WHERE id = ?').bind(value || null, productId);
 }
 
 /** Grava "Aparece em": all_units e a lista de lojas (só lojas que existem). */
@@ -191,7 +199,8 @@ export async function getMenu(env, apiOrigin) {
       // 0037: sem "Só com bolo", a categoria vale como bolo para os complementos, salvo se desmarcada.
       contaComoBolo: row.requires_cake !== 1 && row.counts_as_cake !== 0,
     })),
-    products: (productResult.results || []).map((row) =>
+    // Vencido (0038) some na hora, mesmo antes do Cron da madrugada apagá-lo.
+    products: (productResult.results || []).filter((row) => !productExpired(row)).map((row) =>
       productForClient(row, apiOrigin, variantsByProduct.get(row.id), unitsByProduct.get(row.id))),
     units: (unitResult.results || []).map((row) => {
       let customLinks = [];
@@ -421,8 +430,11 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
 
   if (url.pathname === '/api/admin/products' && request.method === 'POST') {
     const body = await readJson(request);
-    if (cashierUnitId && body && typeof body === 'object') body.lojas = [cashierUnitId];
-    const error = validateProduct(body);
+    if (cashierUnitId && body && typeof body === 'object') {
+      body.lojas = [cashierUnitId];
+      delete body.validoAte; // validade: só o Super Admin
+    }
+    const error = validateProduct(body) || validateExpiry(body?.validoAte);
     if (error) return responseJson({ error }, 400, origin);
     const id = crypto.randomUUID();
     const { variants, priceCents } = productVariantRows(body);
@@ -446,6 +458,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       ),
       ...insertVariantStatements(env, id, variants),
       ...(body.lojas !== undefined ? productUnitStatements(env, id, body.lojas) : []),
+      ...(body.validoAte ? [expiryStatement(env, id, body.validoAte)] : []),
     ]);
     await invalidateMenuCache(url.origin);
     return responseJson({ id }, 201, origin);
@@ -506,8 +519,11 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
   const productMatch = url.pathname.match(/^\/api\/admin\/products\/([a-f0-9-]+)$/i);
   if (productMatch && request.method === 'PUT') {
     const body = await readJson(request);
-    if (cashierUnitId && body && typeof body === 'object') delete body.lojas;
-    const error = validateProduct(body);
+    if (cashierUnitId && body && typeof body === 'object') {
+      delete body.lojas;
+      delete body.validoAte; // validade: só o Super Admin
+    }
+    const error = validateProduct(body) || validateExpiry(body?.validoAte);
     if (error) return responseJson({ error }, 400, origin);
     const current = await env.DB.prepare('SELECT image_key, track_stock FROM products WHERE id = ?').bind(productMatch[1]).first();
     if (!current) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
@@ -540,6 +556,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       // Estoque só de itens controlados: tamanho removido, "Sem controle" ou "Somente agendado" perdem o dele.
       keepStockStatement(env, productMatch[1], productStockKeys(productMatch[1], body.sobEncomenda ? 1 : 0, trackStock, variants)),
       ...(body.lojas !== undefined ? productUnitStatements(env, productMatch[1], body.lojas) : []),
+      ...(body.validoAte !== undefined ? [expiryStatement(env, productMatch[1], body.validoAte)] : []),
     ]);
     if (current.image_key && current.image_key !== body.imageKey) await env.IMAGES.delete(current.image_key);
     await invalidateMenuCache(url.origin);
