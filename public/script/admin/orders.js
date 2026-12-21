@@ -555,6 +555,41 @@ async function handleApprovalLink() {
 let ordersRequestSeq = 0;
 const inFlightOrders = new Set();
 
+const ORDER_VIEW_LABELS = {
+  pending: 'Pendentes',
+  active: 'Em andamento',
+  deliveries: '🛵 Entregas',
+  scheduled: 'Agendados',
+  history: 'Histórico',
+};
+
+function renderOrderViewCounts(counts = adminState.orderCounts) {
+  if (counts && typeof counts === 'object') {
+    adminState.orderCounts = {
+      pending: Number(counts.pending || 0),
+      active: Number(counts.active || 0),
+      deliveries: Number(counts.deliveries || 0),
+      scheduled: Number(counts.scheduled || 0),
+    };
+  }
+  const filters = typeof document.querySelector === 'function' ? admin$('#order-filters') : null;
+  if (!filters) return;
+  for (const button of filters.querySelectorAll('[data-order-view]')) {
+    const view = button.dataset.orderView;
+    const base = ORDER_VIEW_LABELS[view];
+    if (!base) continue;
+    const count = view in adminState.orderCounts ? adminState.orderCounts[view] : 0;
+    button.textContent = count > 0 ? `${base} (${count})` : base;
+    const selected = view === adminState.orderView;
+    const highlightPending = view === 'pending' && count > 0 && !selected;
+    button.className = selected
+      ? 'rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white'
+      : highlightPending
+        ? 'rounded-full border border-bolaria-gold bg-bolaria-creamWarm px-4 py-2 text-sm font-bold text-bolaria-oliveDark ring-2 ring-bolaria-gold/60 hover:bg-bolaria-gold/40'
+        : 'rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight';
+  }
+}
+
 async function refreshOrders(view = adminState.orderView) {
   const reqId = ++ordersRequestSeq;
   const apiView = view === 'deliveries' ? 'active' : view;
@@ -571,10 +606,8 @@ async function refreshOrders(view = adminState.orderView) {
   for (const button of admin$('#order-filters').querySelectorAll('[data-order-view]')) {
     const selected = button.dataset.orderView === view;
     button.setAttribute('aria-pressed', String(selected));
-    button.className = selected
-      ? 'rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white'
-      : 'rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight';
   }
+  renderOrderViewCounts(result.counts);
   const deliveriesPanel = admin$('#deliveries-panel');
   const ordersList = admin$('#orders-list');
   if (view === 'deliveries') {
@@ -820,13 +853,14 @@ function askRejectionReason(order) {
   });
 }
 
-/* ---------- Aviso de pedido novo (som + título piscando) ---------- */
-// Com o painel aberto, consulta os pendentes a cada 20 s. Um pedido que não estava na última
-// consulta toca um sinal curto, faz o título da aba piscar "(n) Pedido novo!" até alguém mexer
-// no painel e aparece destacado no quadro da tela de descanso. Nada é aprovado sozinho.
-const ORDER_ALERT_MS = 20 * 1000;
+/* ---------- Aviso de pedido novo (som + título piscando + recarga rápida, I35) ---------- */
+// Com o painel aberto e visível, consulta a cada 10 s (30 s em segundo plano) e recarrega na hora
+// ao voltar para a aba. Atualiza badges das sub-abas e mantém Em andamento / Entregas atualizados.
+const ORDER_ALERT_MS = 10 * 1000;
+const ORDER_ALERT_HIDDEN_MS = 30 * 1000;
 const orderAlerts = {
   timer: null, knownIds: null, polling: false, audio: null, titleTimer: null, baseTitle: '', unseen: 0, listening: false,
+  wakeListening: false, lastWakeAt: 0, active: false,
 };
 
 /** Ids novos em relação aos já vistos (null na primeira consulta, que só registra o que já existe). */
@@ -917,14 +951,22 @@ async function pollPendingOrders() {
   if (!adminState.token || orderAlerts.polling) return;
   orderAlerts.polling = true;
   try {
+    const prevCounts = { ...adminState.orderCounts };
     const result = await adminRequest('/api/admin/orders?view=pending');
     if (!Array.isArray(result.orders)) return;
     const fresh = newPendingIds(orderAlerts.knownIds, result.orders);
     const changed = !orderAlerts.knownIds || orderAlerts.knownIds.size !== result.orders.length || fresh.length > 0;
     orderAlerts.knownIds = new Set(result.orders.map((order) => order.id));
+    if (result.counts) renderOrderViewCounts(result.counts);
+    else renderOrderViewCounts({ ...adminState.orderCounts, pending: result.orders.length });
+
     if (changed && adminState.orderView === 'pending') {
       adminState.orders = result.orders;
       renderOrdersKeepingInputs();
+    } else if (result.counts && document.visibilityState !== 'hidden'
+      && ['active', 'deliveries', 'scheduled'].includes(adminState.orderView)
+      && prevCounts[adminState.orderView] !== adminState.orderCounts[adminState.orderView]) {
+      refreshOrders(adminState.orderView).catch(() => {});
     }
     standbyBoard.pending = result.orders;
     for (const id of fresh) standbyBoard.fresh.add(id);
@@ -944,18 +986,46 @@ async function pollPendingOrders() {
   }
 }
 
+function scheduleNextOrderPoll() {
+  if (!orderAlerts.active || typeof setTimeout !== 'function') return;
+  if (orderAlerts.timer) clearTimeout(orderAlerts.timer);
+  const delay = document.visibilityState === 'hidden' ? ORDER_ALERT_HIDDEN_MS : ORDER_ALERT_MS;
+  orderAlerts.timer = setTimeout(async () => {
+    await pollPendingOrders();
+    scheduleNextOrderPoll();
+  }, delay);
+}
+
+/** Ao voltar para a aba (ex.: depois de lançar pedido no cardápio ou voltar do WhatsApp), atualiza na hora. */
+function handleOrderAlertWake() {
+  if (!adminState.token || document.visibilityState === 'hidden') return;
+  const now = Date.now();
+  if (now - orderAlerts.lastWakeAt < 1500) return;
+  orderAlerts.lastWakeAt = now;
+  pollPendingOrders().finally(() => scheduleNextOrderPoll());
+  if (['active', 'deliveries', 'scheduled'].includes(adminState.orderView)) {
+    refreshOrders(adminState.orderView).catch(() => {});
+  }
+}
+
 function startOrderAlerts() {
   stopOrderAlerts();
+  orderAlerts.active = true;
   if (!orderAlerts.listening && typeof window.addEventListener === 'function') {
     orderAlerts.listening = true;
     for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, handleOrderAlertInteraction, { capture: true, passive: true });
   }
-  pollPendingOrders();
-  if (typeof setInterval === 'function') orderAlerts.timer = setInterval(pollPendingOrders, ORDER_ALERT_MS);
+  if (!orderAlerts.wakeListening && typeof window.addEventListener === 'function') {
+    orderAlerts.wakeListening = true;
+    window.addEventListener('focus', handleOrderAlertWake);
+    document.addEventListener?.('visibilitychange', handleOrderAlertWake);
+  }
+  pollPendingOrders().finally(() => scheduleNextOrderPoll());
 }
 
 function stopOrderAlerts() {
-  if (orderAlerts.timer) clearInterval(orderAlerts.timer);
+  orderAlerts.active = false;
+  if (orderAlerts.timer) clearTimeout(orderAlerts.timer);
   orderAlerts.timer = null;
   orderAlerts.knownIds = null;
   stopOrderTitleFlash();

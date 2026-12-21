@@ -647,14 +647,16 @@ test('I23: order cards show the route for deliveries and the rejection reason an
 });
 
 test('I23: new pending orders ring, flash the title and wake the standby screen', async () => {
-  const intervals = [];
+  const timers = [];
   const doc = { title: 'Painel · La Bolaria', visibilityState: 'visible', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
   const notes = [];
   const context = loadAdminScripts({
     window: { LABOLARIA_API_URL: 'https://la.bolaria.workers.dev', addEventListener() {} },
     document: doc,
-    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; },
+    setInterval: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearInterval() {},
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout() {},
     URL,
   });
   let pendingOrders = [{ id: 'a', customerName: 'Ana', unitName: 'Hauer' }];
@@ -669,7 +671,7 @@ test('I23: new pending orders ring, flash the title and wake the standby screen'
   assert.deepEqual([...context.newPendingIds(null, pendingOrders)], []);
   context.startOrderAlerts();
   await flush();
-  assert.equal(intervals.at(-1).ms, 20000);
+  assert.equal(timers.at(-1).ms, 10000);
   assert.equal(rings, 0, 'a primeira consulta só registra o que já existia');
 
   pendingOrders = [...pendingOrders, { id: 'b', customerName: 'Bia', unitName: 'Hauer' }];
@@ -5768,4 +5770,39 @@ test('cardapio: floating "Acompanhar pedido" button tracks saved order and launc
   assert.match(js, /floating\.hidden = !order/);
   assert.match(js, /#launch-result'\)\?\.classList\.add\('hidden'\)/);
   assert.match(js, /response\.status === 401 \|\| response\.status === 403/);
+});
+
+test('I35: sub-tab count badges update, pending highlights from another tab, and returning to tab refreshes active view immediately', async () => {
+  const buttons = ['pending', 'active', 'deliveries', 'scheduled', 'history'].map((view) => ({
+    dataset: { orderView: view },
+    textContent: '',
+    className: '',
+    setAttribute() {},
+  }));
+  const refreshed = [];
+  let polled = 0;
+  const context = loadAdminScripts({
+    document: {
+      visibilityState: 'visible',
+      addEventListener() {},
+      querySelector: (sel) => (sel === '#order-filters' ? { querySelectorAll: () => buttons } : null),
+      querySelectorAll: () => [],
+    },
+  });
+  vm.runInContext(`adminState.token = 'tok'; adminState.orderView = 'deliveries';`, context);
+  context.renderOrderViewCounts({ pending: 2, active: 5, deliveries: 3, scheduled: 1 });
+  assert.equal(buttons[0].textContent, 'Pendentes (2)');
+  assert.match(buttons[0].className, /ring-bolaria-gold/);
+  assert.equal(buttons[1].textContent, 'Em andamento (5)');
+  assert.equal(buttons[2].textContent, '🛵 Entregas (3)');
+  assert.equal(buttons[3].textContent, 'Agendados (1)');
+  assert.equal(buttons[4].textContent, 'Histórico');
+
+  // Voltar para a aba atualiza pendentes + a sub-aba aberta ("deliveries") imediatamente.
+  context.pollPendingOrders = async () => { polled += 1; };
+  context.refreshOrders = async (view) => { refreshed.push(view); };
+  context.handleOrderAlertWake();
+  assert.equal(polled, 1);
+  assert.deepEqual(refreshed, ['deliveries']);
+  assert.equal(vm.runInContext('ORDER_ALERT_MS', context), 10000);
 });

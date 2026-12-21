@@ -33,12 +33,7 @@ Backlog único e plano de implementação, atualizado em 21/12/2026. Regras de t
 
 Plano organizado em ordem de implementação (21/12/2026). Siga o ciclo do [AGENTS.md](../AGENTS.md): TDD (`npm test` verde), `git diff --check`, `?v=N` nos arquivos alterados, commit sem coautoria + push, deploy e conferência em produção. Apague cada item ao concluir.
 
-### 1º · I35. Atualização automática rápida dos pedidos e contadores nas sub-abas (P)
-- **Recarga imediata ao voltar para a aba:** ouvir `visibilitychange` e `window.focus` em `public/script/admin/orders.js` para atualizar na hora (< 1 s) a sub-aba aberta (`Pendentes`, `Em andamento`, `🛵 Entregas`, `Agendados`), inclusive quando o operador volta do cardápio após lançar um pedido ou do WhatsApp.
-- **Polling mais ágil:** reduzir `ORDER_ALERT_MS` para **8–10 s** com a aba visível (mantendo `30 s` em segundo plano) e atualizar também `Em andamento` / `🛵 Entregas` sem perder checkboxes marcados nem fretes digitados.
-- **Contadores vivos nas sub-abas:** exibir badges com quantidade em `Pendentes (N)`, `Em andamento (N)`, `🛵 Entregas (N)` e `Agendados (N)`, destacando `Pendentes` quando chegar pedido novo estando em outra sub-aba.
-
-### 2º · I36. Reorganização de IHC da aba Pedidos — botões e leitura rápida no balcão (M)
+### 1º · I36. Reorganização de IHC da aba Pedidos — botões e leitura rápida no balcão (M)
 - **Pendentes (1 ação principal + 1 secundária + menu `⋯`):** botão principal grande **`✅ Aceitar e avisar`**, botão secundário **`❌ Recusar`** (com **`📵 Cliente não encontrado`** como 1º chip de 1 clique na janela de motivo, ao lado de *Esgotado* e *Fora da área*), e menu discreto **`⋯ Mais`** com *"Só aprovar (sem abrir WhatsApp)"* e *"Aceitar com frete grátis"*.
 - **Em andamento (1 próximo passo por vez):** destacar apenas o próximo botão lógico (`👩‍🍳 Iniciar preparo` → `🛵 Saiu para entrega`/`🛍️ Pronto para retirar` → `✅ Entregue`/`✅ Retirado`); alinhar **`📄 PDF`** e **`📲 Avisar cliente`**; mover **`❌ Cancelar`** e pular etapa para o menu **`⋯`** para evitar cliques acidentais.
 - **Topo enxuto:** remover parágrafos explicativos longos da aba Pedidos; manter **`➕ Lançar pedido`**, **`💰 Fechar caixa`** e indicador discreto **`↻ Atualizado agora`** (clicável).

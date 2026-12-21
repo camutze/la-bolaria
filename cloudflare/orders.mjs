@@ -838,6 +838,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
     const select = `SELECT orders.*, units.name AS unit_name, units.schedule_config AS unit_schedule_config,
              units.delivery_origin_address AS unit_delivery_origin
            FROM orders JOIN units ON units.id = orders.unit_id`;
+    const today = brasiliaToday().date;
     let statement;
     if (view === 'pending') {
       statement = env.DB.prepare(`${select}
@@ -852,7 +853,7 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
       statement = env.DB.prepare(`${select}
            WHERE orders.status IN ('pending', 'approved') AND orders.scheduled_date >= ?${ownOrder}
            ORDER BY orders.scheduled_date, orders.scheduled_slot, orders.created_at LIMIT 200`)
-        .bind(brasiliaToday().date, ...unitBindings);
+        .bind(today, ...unitBindings);
     } else if (view === 'active') {
       // Em andamento: aprovados de hoje (ou sem data) ainda não entregues nem retirados.
       statement = env.DB.prepare(`${select}
@@ -860,13 +861,32 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
              AND (orders.progress IS NULL OR orders.progress <> 'delivered')
              AND (orders.scheduled_date IS NULL OR orders.scheduled_date <= ?)${ownOrder}
            ORDER BY orders.created_at, orders.id LIMIT 200`)
-        .bind(brasiliaToday().date, ...unitBindings);
+        .bind(today, ...unitBindings);
     } else {
       return responseJson({ error: 'Selecione a lista de pedidos pendentes, em andamento, agendados ou do histórico.' }, 400, origin);
     }
-    const result = await statement.all();
+    const countsQuery = env.DB.prepare(
+      `SELECT
+         SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+         SUM(CASE WHEN status = 'approved' AND closed_at IS NULL
+           AND (progress IS NULL OR progress <> 'delivered')
+           AND (scheduled_date IS NULL OR scheduled_date <= ?) THEN 1 ELSE 0 END) AS active,
+         SUM(CASE WHEN status = 'approved' AND closed_at IS NULL AND fulfillment = 'delivery'
+           AND (progress IS NULL OR progress <> 'delivered')
+           AND (scheduled_date IS NULL OR scheduled_date <= ?) THEN 1 ELSE 0 END) AS deliveries,
+         SUM(CASE WHEN status IN ('pending', 'approved') AND scheduled_date >= ? THEN 1 ELSE 0 END) AS scheduled
+       FROM orders
+       WHERE 1 = 1${ownOrder}`,
+    ).bind(today, today, today, ...unitBindings);
+    const [result, countsRow] = await Promise.all([statement.all(), countsQuery.first()]);
     return responseJson({
       orders: (result.results || []).map(orderForAdmin),
+      counts: {
+        pending: Number(countsRow?.pending || 0),
+        active: Number(countsRow?.active || 0),
+        deliveries: Number(countsRow?.deliveries || 0),
+        scheduled: Number(countsRow?.scheduled || 0),
+      },
       autoCompleteMs: DELIVERY_AUTO_COMPLETE_MS,
     }, 200, origin);
   }

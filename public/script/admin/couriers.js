@@ -152,6 +152,8 @@ async function deleteCourier(id) {
 function renderDeliveriesPanel() {
   const panel = admin$('#deliveries-panel');
   if (!panel) return;
+  const checkedIds = new Set([...(panel.querySelectorAll?.('[data-delivery-pick]:checked') || [])].map((el) => el.dataset.deliveryPick));
+  const selectedCourier = panel.querySelector?.('#delivery-assign-courier')?.value || '';
   const unitId = currentDeliveryUnitId();
   const unit = adminState.units.find((u) => u.id === unitId);
   const storeCouriers = adminState.couriers.filter((c) => !unitId || c.unitId === unitId);
@@ -268,6 +270,15 @@ function renderDeliveriesPanel() {
       ${couriersHtml}
     </section>
   `;
+  if (checkedIds.size && typeof panel.querySelectorAll === 'function') {
+    for (const input of panel.querySelectorAll('[data-delivery-pick]')) {
+      if (checkedIds.has(input.dataset.deliveryPick)) input.checked = true;
+    }
+  }
+  const courierSelect = typeof panel.querySelector === 'function' ? panel.querySelector('#delivery-assign-courier') : null;
+  if (courierSelect && selectedCourier && activeCouriers.some((c) => c.id === selectedCourier)) {
+    courierSelect.value = selectedCourier;
+  }
 }
 
 function escapeAdminCurrencySafe(cents) {
