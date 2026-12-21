@@ -379,13 +379,13 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.match(context.confirmation, /frete combinado será R\$\s*8,75/);
   assert.equal(requests[0][0], `/api/admin/orders/${order.id}/approve`);
   assert.deepEqual(JSON.parse(requests[0][1].body), { deliveryFeeCents: 875 });
-  // Aprovar já gera o PDF e abre o pedido em "Em andamento", com a mensagem aberta.
+  // Aprovar já gera o PDF, permanece em "Pendentes" (sem rolar lá para baixo) e mostra o botão no topo.
   assert.equal(requests[1][0], `/api/admin/orders/${order.id}/receipt-link`);
-  assert.equal(context.refreshedView, 'active');
-  assert.equal(context.highlighted, order.id);
+  assert.equal(context.refreshedView, 'pending');
+  assert.equal(context.highlighted, undefined);
   assert.equal(vm.runInContext(`adminState.openOrderMessages.has('${order.id}')`, context), true);
   assert.match(context.buildOrderApprovalMessage(order), /PDF do pedido .*:\n.*order-receipts/);
-  assert.match(context.feedback, /PDF gerado.*mensagem de aprovação está no pedido/);
+  assert.match(context.feedback, /PDF gerado.*Mandar mensagem para o cliente/);
   assert.equal(button.disabled, false);
 
   vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'pending', deliveryFeeCents: null })}]`, context);

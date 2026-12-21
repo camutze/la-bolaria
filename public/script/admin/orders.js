@@ -668,16 +668,21 @@ async function performOrderAction(button) {
       throw error;
     }
     if (action === 'approve') {
+      const approvedOrder = {
+        ...order,
+        status: 'approved',
+        ...(body.deliveryFeeCents !== undefined ? { deliveryFeeCents: body.deliveryFeeCents } : {}),
+      };
       let receiptError = null;
       try {
-        receiptError = await showApprovedOrder(orderId);
+        receiptError = await showApprovedOrder(orderId, approvedOrder);
         showFeedback(receiptError
           ? `Pedido aprovado, mas o PDF não foi gerado (${receiptError.message}). Use “Gerar PDF” no pedido.`
-          : 'Pedido aprovado e PDF gerado. A mensagem de aprovação está no pedido, para revisão e envio manual.', Boolean(receiptError));
+          : 'Pedido aprovado e PDF gerado. Use “Mandar mensagem para o cliente” no topo para avisar pelo WhatsApp.', Boolean(receiptError));
       } catch (error) {
-        showFeedback(`Pedido aprovado, mas não foi possível atualizar o histórico: ${error.message}`, true);
+        showFeedback(`Pedido aprovado, mas não foi possível atualizar a lista: ${error.message}`, true);
       }
-      if (notify) openApprovalWhatsApp(orderId, popup, order, receiptError);
+      if (notify) openApprovalWhatsApp(orderId, popup, approvedOrder, receiptError);
     } else if (action === 'reject') {
       // Abre o pedido no Histórico com a mensagem de recusa pronta para o WhatsApp.
       adminState.openOrderMessages.add(orderId);
@@ -1111,24 +1116,48 @@ async function requestReceiptLink(orderId) {
   return adminState.receiptLinks[orderId];
 }
 
+function hideApprovedOrderBanner() {
+  const banner = typeof document.querySelector === 'function' ? admin$('#approved-order-banner') : null;
+  if (!banner) return;
+  banner.classList.add('hidden');
+  banner.innerHTML = '';
+}
+
+function showApprovedOrderBanner(order) {
+  const banner = typeof document.querySelector === 'function' ? admin$('#approved-order-banner') : null;
+  if (!banner || !order) return;
+  const message = buildOrderApprovalMessage(order);
+  const waUrl = customerWhatsAppUrl(order, message);
+  const targetView = order.scheduledDate ? 'scheduled' : 'active';
+  const targetLabel = targetView === 'scheduled' ? 'Ver em Agendados' : 'Ver em Em andamento';
+  banner.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="font-semibold">✅ Pedido #${escapeAdminHtml(orderNumberLabel(order))} de ${escapeAdminHtml(order.customerName)} aprovado!</p>
+      <div class="flex flex-wrap items-center gap-2">
+        ${waUrl ? `<a href="${escapeAdminHtml(waUrl)}" target="_blank" rel="noopener noreferrer" class="rounded-full bg-[#25A244] px-4 py-2 text-xs font-bold text-white hover:bg-[#1E8A39]">📲 Mandar mensagem para o cliente</a>` : ''}
+        <button type="button" data-approved-goto="${targetView}" data-approved-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-olive px-3.5 py-2 text-xs font-bold hover:bg-white">${targetLabel}</button>
+        <button type="button" data-approved-dismiss aria-label="Fechar aviso" class="rounded-full px-2.5 py-1.5 text-xs font-semibold text-bolaria-forest/70 hover:bg-white">✕</button>
+      </div>
+    </div>
+  `;
+  banner.classList.remove('hidden');
+}
+
 /**
- * Depois de aprovar: gera o PDF, abre a mensagem do pedido no histórico e rola até ele.
- * Falha no PDF não desfaz a aprovação; o botão "Gerar PDF" continua disponível.
+ * Depois de aprovar: gera o PDF, mostra no topo o botão "Mandar mensagem para o cliente" e mantém
+ * o operador na lista de Pendentes sem rolar a página lá para baixo.
  */
-async function showApprovedOrder(orderId) {
+async function showApprovedOrder(orderId, approvedOrder = null) {
   let receiptError = null;
   try {
     await requestReceiptLink(orderId);
   } catch (error) {
     receiptError = error;
   }
+  const order = approvedOrder || adminState.orders.find((item) => item.id === orderId);
   adminState.openOrderMessages.add(orderId);
-  // Aprovado para hoje (ou sem data): vai para "Em andamento", onde ficam as etapas.
-  // Encomenda para outro dia: fica em "Agendados".
-  await refreshOrders('active');
-  if (!adminState.orders.some((item) => item.id === orderId)) await refreshOrders('scheduled');
-  if (!adminState.orders.some((item) => item.id === orderId)) await refreshOrders('history');
-  highlightOrder(orderId);
+  await refreshOrders('pending');
+  if (order) showApprovedOrderBanner(order);
   return receiptError;
 }
 

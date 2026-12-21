@@ -213,6 +213,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!button) return;
     refreshOrders(button.dataset.orderView).catch((error) => showFeedback(error.message, true));
   });
+  admin$('#approved-order-banner')?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-approved-dismiss]')) {
+      hideApprovedOrderBanner();
+      return;
+    }
+    const goto = event.target.closest('[data-approved-goto]');
+    if (goto) {
+      const targetView = goto.dataset.approvedGoto;
+      const targetId = goto.dataset.approvedOrderId;
+      hideApprovedOrderBanner();
+      refreshOrders(targetView).then(() => highlightOrder(targetId)).catch((error) => showFeedback(error.message, true));
+    }
+  });
   setupCloseRegister();
   admin$('#order-sort').value = adminState.orderSort;
   admin$('#order-sort').addEventListener('change', (event) => {
