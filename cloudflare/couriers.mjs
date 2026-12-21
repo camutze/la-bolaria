@@ -1,8 +1,12 @@
 // Motoboys: cadastro por loja (Super Admin), vínculo/ordenação/despacho de entregas e contador (I33).
-import { NO_STORE, readJson, responseJson } from './http.mjs';
+import { sessionSecret, signature } from './auth.mjs';
+import { base64UrlEncode, NO_STORE, readJson, responseJson } from './http.mjs';
+import { COURIER_AUTO_COMPLETE_MS, completeStaleProgress } from './order-tracking.mjs';
 
 const COURIER_ID = /^[a-f0-9-]{8,64}$/i;
 const UNIT_ID = /^[a-z0-9-]{1,100}$/i;
+const COURIER_START_TTL_SECONDS = 24 * 60 * 60;
+const COURIER_SIG_LENGTH = 16;
 const MAX_BATCH_ORDERS = 30;
 const MAX_MAPS_STOPS = 9;
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -150,6 +154,172 @@ export function buildCourierRouteUrl(addresses) {
   return url.toString();
 }
 
+function sameText(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i += 1) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/** Token assinado para o link /m/<token> ("Iniciar entrega" do motoboy, válido por 24 h). */
+export async function createCourierStartToken(courierId, secret, nowMs = Date.now()) {
+  if (!secret || !COURIER_ID.test(courierId)) return '';
+  const issuedAt = Math.floor(nowMs / 1000);
+  const sig = base64UrlEncode(await signature(`courier-start:${courierId}:${issuedAt}`, secret)).slice(0, COURIER_SIG_LENGTH);
+  return `${courierId}.${issuedAt}.${sig}`;
+}
+
+export async function verifyCourierStartToken(token, secret, nowMs = Date.now()) {
+  if (!secret || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [courierId, rawTs, sig] = parts;
+  if (!COURIER_ID.test(courierId) || !/^\d{9,12}$/.test(rawTs) || !/^[A-Za-z0-9_-]{16}$/.test(sig)) return null;
+  const issuedAt = Number(rawTs);
+  const nowSec = Math.floor(nowMs / 1000);
+  if (issuedAt > nowSec + 300 || nowSec - issuedAt > COURIER_START_TTL_SECONDS) return null;
+  const expected = base64UrlEncode(await signature(`courier-start:${courierId}:${issuedAt}`, secret)).slice(0, COURIER_SIG_LENGTH);
+  if (!sameText(expected, sig)) return null;
+  return { courierId, issuedAt };
+}
+
+function brasiliaTime(ms) {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+}
+
+function renderCourierStartHtml({ title, body }) {
+  return new Response(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>${escapeHtml(title)} · La Bolaria</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #FAF6EE; color: #2F3C1E; padding: 1.25rem; }
+    .card { max-width: 28rem; margin: 1.5rem auto; background: #fff; border-radius: 1.5rem; padding: 1.5rem; box-shadow: 0 12px 30px -12px rgba(47,60,30,.22); border: 1px solid rgba(150,176,138,.35); }
+    h1 { margin: 0 0 .5rem; font-size: 1.4rem; }
+    p { margin: .5rem 0; line-height: 1.45; }
+    .btn { display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; border: 0; border-radius: 999px; padding: .95rem 1.25rem; font-size: 1rem; font-weight: 700; cursor: pointer; margin-top: 1rem; }
+    .btn-primary { background: #688048; color: #fff; }
+    .btn-gold { background: #E3B45A; color: #2F3C1E; }
+    .badge { display: inline-block; background: #E8F5EA; color: #2F3C1E; font-weight: 700; padding: .35rem .8rem; border-radius: 999px; font-size: .85rem; margin-bottom: .75rem; }
+    ol { padding-left: 1.25rem; margin: .75rem 0; }
+    li { margin: .45rem 0; font-size: .95rem; }
+    .muted { font-size: .85rem; color: #546244; }
+  </style>
+</head>
+<body>
+  <main class="card">${body}</main>
+</body>
+</html>`, {
+    status: 200,
+    headers: {
+      ...NO_STORE,
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  });
+}
+
+/**
+ * Rota pública assinada `/m/<token>` (GET exibe botão; POST inicia entrega e ativa timer de 1h).
+ * Usar POST evita que a prévia automática do WhatsApp dispare o timer antes do motoboy tocar.
+ */
+export async function handleCourierStartPage(request, env, url, token) {
+  const secret = sessionSecret(env, url);
+  const verified = await verifyCourierStartToken(token, secret);
+  if (!verified) {
+    return renderCourierStartHtml({
+      title: 'Link expirado',
+      body: '<h1>Link inválido ou expirado</h1><p>Peça à loja para despachar a rota novamente no painel.</p>',
+    });
+  }
+
+  const now = Date.now();
+  await completeStaleProgress(env, now);
+
+  const courier = await env.DB.prepare(
+    `SELECT couriers.*, units.name AS unit_name
+     FROM couriers JOIN units ON units.id = couriers.unit_id
+     WHERE couriers.id = ?`,
+  ).bind(verified.courierId).first();
+  if (!courier) {
+    return renderCourierStartHtml({
+      title: 'Motoboy não encontrado',
+      body: '<h1>Motoboy não encontrado</h1><p>Confirme com a loja antes de sair.</p>',
+    });
+  }
+
+  if (request.method === 'POST') {
+    const autoDeliverAt = now + COURIER_AUTO_COMPLETE_MS;
+    await env.DB.prepare(
+      `UPDATE orders
+       SET progress = 'out_for_delivery', progress_updated_at = ?, progress_auto = 0, auto_deliver_at = ?
+       WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND fulfillment = 'delivery'
+         AND COALESCE(progress, 'preparing') != 'delivered'`,
+    ).bind(now, autoDeliverAt, courier.id).run();
+    return Response.redirect(new URL(url.pathname, url.origin), 303);
+  }
+
+  const activeOrders = (await env.DB.prepare(
+    `SELECT id, customer_name, delivery_address, delivery_order, progress, auto_deliver_at
+     FROM orders
+     WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND fulfillment = 'delivery'
+       AND COALESCE(progress, 'preparing') != 'delivered'
+     ORDER BY COALESCE(delivery_order, 999999) ASC, created_at ASC`,
+  ).bind(courier.id).all()).results || [];
+
+  if (!activeOrders.length) {
+    return renderCourierStartHtml({
+      title: 'Entregas concluídas',
+      body: `<span class="badge">La Bolaria ${escapeHtml(courier.unit_name)}</span>
+        <h1>✅ Todas as entregas foram concluídas!</h1>
+        <p>Olá, <strong>${escapeHtml(courier.name)}</strong>. Não há entregas pendentes nesta rota.</p>`,
+    });
+  }
+
+  const routeUrl = buildCourierRouteUrl(activeOrders.map((order) => order.delivery_address));
+  const startedAtList = activeOrders.map((o) => Number(o.auto_deliver_at || 0)).filter((v) => v > 0);
+  const allStarted = startedAtList.length === activeOrders.length;
+  const stopsList = `<ol>${activeOrders.map((o) => `<li><strong>${escapeHtml(o.customer_name)}</strong> — ${escapeHtml(o.delivery_address)}</li>`).join('')}</ol>`;
+
+  if (allStarted) {
+    const endMs = Math.max(...startedAtList);
+    const leftMin = Math.max(1, Math.ceil((endMs - now) / 60000));
+    return renderCourierStartHtml({
+      title: 'Entrega iniciada',
+      body: `<span class="badge">🛵 Entrega iniciada · La Bolaria ${escapeHtml(courier.unit_name)}</span>
+        <h1>Boa entrega, ${escapeHtml(courier.name)}!</h1>
+        <p>⏱️ Os <strong>${activeOrders.length}</strong> pedido(s) serão marcados como <strong>entregues automaticamente em ~${leftMin} min</strong> (às ${escapeHtml(brasiliaTime(endMs))}).</p>
+        ${stopsList}
+        ${routeUrl ? `<a class="btn btn-gold" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener noreferrer">🗺️ Abrir rota no Google Maps</a>` : ''}`,
+    });
+  }
+
+  return renderCourierStartHtml({
+    title: 'Iniciar entrega',
+    body: `<span class="badge">La Bolaria ${escapeHtml(courier.unit_name)}</span>
+      <h1>Olá, ${escapeHtml(courier.name)}!</h1>
+      <p>Você tem <strong>${activeOrders.length}</strong> ${activeOrders.length === 1 ? 'entrega' : 'entregas'} nesta rota:</p>
+      ${stopsList}
+      <form method="POST" action="${escapeHtml(url.pathname)}">
+        <button type="submit" class="btn btn-primary">🛵 Iniciar entrega agora</button>
+      </form>
+      <p class="muted">Ao iniciar, o sistema conta <strong>1 hora</strong> e marca como entregue automaticamente.</p>
+      ${routeUrl ? `<a class="btn btn-gold" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener noreferrer">🗺️ Ver rota no Google Maps</a>` : ''}`,
+  });
+}
+
 function courierView(row, stats = null) {
   return {
     id: row.id,
@@ -185,6 +355,7 @@ export async function handleCouriersAdmin(request, env, url, origin, cashierUnit
     if (requestedUnit && !UNIT_ID.test(requestedUnit)) {
       return responseJson({ error: 'Loja inválida.' }, 400, origin);
     }
+    await completeStaleProgress(env, Date.now(), requestedUnit);
     const where = requestedUnit ? 'WHERE unit_id = ?' : '';
     const binds = requestedUnit ? [requestedUnit] : [];
     const [couriersResult, statsResult] = await Promise.all([
@@ -417,10 +588,14 @@ export async function handleCouriersAdmin(request, env, url, origin, cashierUnit
     ).bind(courierId).all()).results || [];
 
     const routeUrl = buildCourierRouteUrl(activeOrders.map((order) => order.delivery_address));
+    const secret = sessionSecret(env, url);
+    const startToken = await createCourierStartToken(courierId, secret, now);
+    const startUrl = startToken ? `${url.origin}/m/${startToken}` : '';
     return responseJson({
       ok: true,
       dispatched: activeOrders.length,
       routeUrl,
+      startUrl,
       courier: courierView(courier),
     }, 200, origin, NO_STORE);
   }

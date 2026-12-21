@@ -11,6 +11,9 @@ const PUBLIC_CODE_PATTERN = /^[0-9A-Za-z]{10}$/;
 /** Sem toque da loja, "Saiu para entrega" e "Pronto para retirar" viram entregue/retirado depois disto. */
 export const DELIVERY_AUTO_COMPLETE_MS = 4 * 60 * 60 * 1000;
 
+/** Quando o motoboy clica em "Iniciar entrega" (/m/), a baixa automática ocorre após 1 hora. */
+export const COURIER_AUTO_COMPLETE_MS = 60 * 60 * 1000;
+
 /** O PDF curto vale até 7 dias depois da aprovação ou da data agendada, o que vier depois. */
 export const SHORT_RECEIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RECEIPT_SIGNATURE_LENGTH = 16;
@@ -54,15 +57,24 @@ export function progressError(fulfillment, current, next) {
 }
 
 /**
- * Dá baixa como entregue/retirado nos pedidos parados em "Saiu para entrega" ou "Pronto para
- * retirar" há 4 horas ou mais. A hora gravada é o fim do prazo, não a hora desta consulta.
+ * Dá baixa como entregue/retirado nos pedidos que atingiram o prazo de baixa automática:
+ * - 1 hora após o motoboy iniciar a entrega (`auto_deliver_at <= now`); ou
+ * - 4 horas em "Saiu para entrega" / "Pronto para retirar" sem toque manual.
+ * A hora gravada é o fim do prazo, não a hora desta consulta.
  */
 export async function completeStaleProgress(env, now = Date.now(), unitId = '') {
   const unitFilter = unitId ? ' AND unit_id = ?' : '';
-  return env.DB.prepare(
-    `UPDATE orders SET progress = 'delivered', progress_auto = 1, progress_updated_at = progress_updated_at + ?
-     WHERE status = 'approved' AND progress IN ('out_for_delivery', 'ready_for_pickup') AND progress_updated_at <= ?${unitFilter}`,
-  ).bind(DELIVERY_AUTO_COMPLETE_MS, now - DELIVERY_AUTO_COMPLETE_MS, ...(unitId ? [unitId] : [])).run();
+  const unitArgs = unitId ? [unitId] : [];
+  await Promise.all([
+    env.DB.prepare(
+      `UPDATE orders SET progress = 'delivered', progress_auto = 1, progress_updated_at = auto_deliver_at
+       WHERE status = 'approved' AND progress = 'out_for_delivery' AND auto_deliver_at IS NOT NULL AND auto_deliver_at <= ?${unitFilter}`,
+    ).bind(now, ...unitArgs).run(),
+    env.DB.prepare(
+      `UPDATE orders SET progress = 'delivered', progress_auto = 1, progress_updated_at = progress_updated_at + ?
+       WHERE status = 'approved' AND progress IN ('out_for_delivery', 'ready_for_pickup') AND progress_updated_at <= ?${unitFilter}`,
+    ).bind(DELIVERY_AUTO_COMPLETE_MS, now - DELIVERY_AUTO_COMPLETE_MS, ...unitArgs).run(),
+  ]);
 }
 
 /** Assinatura curta do PDF: HMAC-SHA256 do SESSION_SECRET sobre o id, 16 caracteres base64url. */

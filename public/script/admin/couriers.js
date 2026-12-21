@@ -12,11 +12,12 @@ function safeStoreLocationUrl(url) {
   return /^https:\/\//i.test(value) ? value : '';
 }
 
-function buildCourierWhatsAppMessage(courier, orders, routeUrl, unitName, storeLocationUrl = '') {
+function buildCourierWhatsAppMessage(courier, orders, routeUrl, unitName, storeLocationUrl = '', startUrl = '') {
   const header = `🛵 *Rota de entregas · La Bolaria${unitName ? ` ${unitName}` : ''}* (${orders.length} ${orders.length === 1 ? 'entrega' : 'entregas'})`;
   const lines = [header];
   const storeLink = safeStoreLocationUrl(storeLocationUrl);
   if (storeLink) lines.push(`🏪 *Retirada na loja:* ${storeLink}`);
+  if (startUrl) lines.push(`▶️ *Iniciar entrega (baixa automática em 1h):* ${startUrl}`);
   lines.push('');
   orders.forEach((order, index) => {
     const num = index + 1;
@@ -344,7 +345,7 @@ async function dispatchCourier(courierId) {
       body: JSON.stringify({ orderIds }),
     });
     const unit = adminState.units.find((u) => u.id === courier.unitId);
-    const message = buildCourierWhatsAppMessage(courier, ordered, result.routeUrl || '', unit?.nome || '', unit?.locationUrl || '');
+    const message = buildCourierWhatsAppMessage(courier, ordered, result.routeUrl || '', unit?.nome || '', unit?.locationUrl || '', result.startUrl || '');
     const waUrl = courierWhatsAppUrl(courier.phone, message);
     if (popup && waUrl) popup.location.href = waUrl;
     else popup?.close();

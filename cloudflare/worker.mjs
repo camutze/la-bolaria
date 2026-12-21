@@ -11,7 +11,7 @@ import {
 } from './auth.mjs';
 import { handleBackupAdmin } from './backup.mjs';
 import { handleCatalogAdmin, imageResponse, menuResponse } from './catalog.mjs';
-import { handleCouriersAdmin } from './couriers.mjs';
+import { handleCouriersAdmin, handleCourierStartPage } from './couriers.mjs';
 import { handleCouponsAdmin } from './coupons.mjs';
 import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
 import { handleClosingDriveAdmin } from './drive-closing.mjs';
@@ -252,6 +252,12 @@ async function route(request, env, ctx) {
     if (url.pathname.startsWith('/api/admin/')) return await handleAdmin(request, env, url, origin, ctx);
     if (url.pathname.startsWith('/api/')) {
       return responseJson({ error: 'Rota da API não encontrada.' }, 404, origin);
+    }
+
+    // Link assinado do motoboy (/m/<token>): GET exibe botão, POST inicia entrega e ativa timer de 1h.
+    const courierStartMatch = url.pathname.match(/^\/m\/([^/]{10,120})$/);
+    if (courierStartMatch && ['GET', 'POST'].includes(request.method)) {
+      return await handleCourierStartPage(request, env, url, courierStartMatch[1]);
     }
 
     if (request.method === 'GET') {

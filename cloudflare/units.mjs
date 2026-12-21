@@ -9,8 +9,8 @@ import {
 
 export const RESERVED_UNIT_SLUGS = new Set([
   'api', 'assets', 'cardapio', 'css', 'favicon', 'index', 'linktree', 'media', 'pages', 'privacidade', 'ajuda', 'script', 'src',
-  // Links curtos do pedido: /p/ acompanhar, /a/ aprovar, /r/ PDF.
-  'p', 'a', 'r',
+  // Links curtos do pedido: /p/ acompanhar, /a/ aprovar, /r/ PDF, /m/ motoboy iniciar entrega.
+  'p', 'a', 'r', 'm',
 ]);
 
 export function validUnitSlug(value) {

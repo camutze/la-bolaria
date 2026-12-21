@@ -22,7 +22,7 @@ function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const migrations = new URL('../cloudflare/migrations/', import.meta.url);
-  for (const name of readdirSync(migrations).filter((file) => /^00(?:[012]\d|3[01])_.*\.sql$/.test(file)).sort()) {
+  for (const name of readdirSync(migrations).filter((file) => /^\d{4}_.*\.sql$/.test(file)).sort()) {
     db.exec(readFileSync(new URL(name, migrations), 'utf8'));
   }
   db.exec("INSERT INTO units (id, name, slug) VALUES ('hauer', 'Loja A', 'hauer'), ('agua-verde', 'Loja B', 'agua-verde')");

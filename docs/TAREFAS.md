@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 21/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0041`. **Próximo item:** `I37`. **Próxima versão do backup:** `20`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0042`. **Próximo item:** `I37`. **Próxima versão do backup:** `20`.
 
 ---
 

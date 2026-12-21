@@ -5714,9 +5714,11 @@ test('I33: couriers panel formats WhatsApp route message, renders deliveries wit
     'https://www.google.com/maps/dir/?api=1&destination=Rua+A',
     'Hauer',
     'https://maps.app.goo.gl/loja-hauer',
+    'https://la.bolaria.workers.dev/m/c1.1234567890.abcdefghijklmnop',
   );
   assert.match(msg, /Rota de entregas · La Bolaria Hauer/);
   assert.match(msg, /Retirada na loja:\* https:\/\/maps\.app\.goo\.gl\/loja-hauer/);
+  assert.match(msg, /Iniciar entrega \(baixa automática em 1h\):\* https:\/\/la\.bolaria\.workers\.dev\/m\/c1\./);
   assert.match(msg, /1º — Ana/);
   assert.match(msg, /Rua A, 10/);
   assert.match(msg, /maps\/dir/);

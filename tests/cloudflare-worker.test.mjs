@@ -6289,6 +6289,31 @@ test('I33: couriers migration 0040, route URL builder, and Super Admin vs Cashie
   assert.equal(courier.unitId, 'u1');
 });
 
+test('courier start link /m/<token>: validates HMAC, rejects invalid/expired, and activates 1h auto-deliver timer', async () => {
+  const migrationSql = readFileSync(new URL('../cloudflare/migrations/0041_courier_start_timer.sql', import.meta.url), 'utf8');
+  assert.match(migrationSql, /ALTER TABLE orders ADD COLUMN auto_deliver_at INTEGER/);
+
+  const { createCourierStartToken, verifyCourierStartToken } = await import('../cloudflare/couriers.mjs');
+  const { COURIER_AUTO_COMPLETE_MS } = await import('../cloudflare/order-tracking.mjs');
+  assert.equal(COURIER_AUTO_COMPLETE_MS, 60 * 60 * 1000);
+
+  const secret = 'segredo-de-teste-com-mais-de-32-caracteres-12345';
+  const courierId = '11111111-1111-4111-8111-111111111111';
+  const now = Date.UTC(2026, 11, 21, 14, 0, 0);
+  const token = await createCourierStartToken(courierId, secret, now);
+  assert.ok(token.startsWith(`${courierId}.`));
+
+  const valid = await verifyCourierStartToken(token, secret, now + 60_000);
+  assert.equal(valid?.courierId, courierId);
+  assert.equal(await verifyCourierStartToken(`${token.slice(0, -1)}X`, secret, now + 60_000), null, 'assinatura adulterada');
+  assert.equal(await verifyCourierStartToken(token, secret, now + 25 * 60 * 60 * 1000), null, 'expirado após 24h');
+
+  const env = createEnv({ SESSION_SECRET: secret });
+  const badRes = await worker.fetch(new Request('https://api.example.workers.dev/m/invalido.1234567890.aaaaaaaaaaaaaaaa'), env);
+  assert.equal(badRes.status, 200);
+  assert.match(await badRes.text(), /Link inválido ou expirado/);
+});
+
 test('/llms.txt and /llm.txt dynamically list stores (address, WhatsApp, links) and active menu without private data', async () => {
   const env = createEnv();
   env.DB.units.push({
