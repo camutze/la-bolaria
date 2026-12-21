@@ -125,7 +125,7 @@ Ver "Trocar o `SESSION_SECRET`" abaixo.
 
 **Segunda rodada (S9 a S11), 17/12/2026:** commit `9bb7e17`, sem migration; Worker publicado (`45ebc246-…`). Conferido por `curl` na produção (`OPTIONS` de `localhost` dá 403, origem do site dá 204, `/api/menu` e `/` dão 200, `CF-Connecting-IP` chega normal). Login e conexão Google confirmados com a CSP.
 
-**Terceira rodada (auditoria geral de 19/12/2026):** os novos achados de endurecimento e correções (escape de `icon` e validação de `href` em `links.js`, `cat.cor` em `cardapio.js`, exclusão cruzada de foto no R2, bypass de cache em `/api/menu`, rate limit atômico, `unitResets` por loja e índices de rate limit) estão planejados passo a passo em [TAREFAS.md](./TAREFAS.md) (**I29 a I32**).
+**Terceira rodada (auditoria geral de 19/12/2026, corrigida em 21/12/2026 — I30/I31):** escape/validação de `icon` e `href` (`safeLinkUrl`) em `links.js`, `safeHexColor` em `cardapio.js`, verificação de referência antes de apagar fotos no R2 (`catalog.mjs`/`product-expiry.mjs`), validação HMAC antes de furar cache de `/api/menu`, rate limit atômico em `orders.mjs`/`auth.mjs`, prefixos `https://` em `google.js`/`sales.js` e `unitResets` escopado por loja em `sales.mjs`. Resta apenas a otimização **I32** em [TAREFAS.md](./TAREFAS.md).
 
 ## Trocar o `SESSION_SECRET`
 

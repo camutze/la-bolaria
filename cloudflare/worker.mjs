@@ -256,7 +256,10 @@ async function route(request, env, ctx) {
           if (!page.ok) return page;
           // Prévia do WhatsApp: a imagem do og:image precisa do endereço completo.
           const html = (await page.text()).replaceAll('content="/', `content="${url.origin}/`);
-          return new Response(html, { status: page.status, headers: page.headers });
+          const headers = new Headers(page.headers);
+          headers.delete('Content-Length');
+          headers.delete('ETag');
+          return new Response(html, { status: page.status, headers });
         }
         if (kind === 'a') return Response.redirect(await approvalRedirectUrl(env, url, value), 302);
         const receipt = value.match(/^([0-9A-Za-z]{10})\.([A-Za-z0-9_-]{16})$/);

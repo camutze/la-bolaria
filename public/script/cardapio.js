@@ -7,6 +7,7 @@
 
 const CATEGORIA_TODOS = { id: 'todos', nome: 'Todos', icone: 'layout-grid', cor: '#3B4B26' };
 const COR_PADRAO = '#688048';
+const safeHexColor = (color) => (/^#[0-9a-f]{6}$/i.test(String(color || '')) ? color : COR_PADRAO);
 
 let categorias = [CATEGORIA_TODOS];
 let menuCategorias = []; // categorias cadastradas; `categorias` = Todos + Promoções (se houver) + estas
@@ -312,14 +313,14 @@ function productVisual(bolo, { iconSize = 'h-10 w-10', frameSize = 'h-20 w-20' }
   const categoria = categoriaDe(bolo);
   return `
     <span class="flex h-full w-full items-center justify-center" aria-hidden="true">
-      <span class="flex ${frameSize} items-center justify-center rounded-full bg-white/75 shadow-sm" style="color:${categoria?.cor || COR_PADRAO}">
+      <span class="flex ${frameSize} items-center justify-center rounded-full bg-white/75 shadow-sm" style="color:${safeHexColor(categoria?.cor)}">
         <i data-lucide="${escapeHtml(categoria?.icone || 'cake')}" class="${iconSize}"></i>
       </span>
     </span>`;
 }
 
 function productBackground(bolo) {
-  const cor = categoriaDe(bolo)?.cor || COR_PADRAO;
+  const cor = safeHexColor(categoriaDe(bolo)?.cor);
   return `linear-gradient(160deg, ${clarear(cor, 0.88)} 0%, ${clarear(cor, 0.72)} 100%)`;
 }
 
@@ -332,7 +333,7 @@ function renderChips() {
         : bolos.filter((b) => (c.id === CATEGORIA_PROMO.id ? productHasPromotion(b) : b.categoria === c.id)).length;
       return `
         <button type="button" class="chip flex shrink-0 items-center gap-2 rounded-full border bg-white px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-bolaria-gold"
-          style="--chip:${c.cor}" data-categoria="${escapeHtml(c.id)}" aria-pressed="${state.categoria === c.id}">
+          style="--chip:${safeHexColor(c.cor)}" data-categoria="${escapeHtml(c.id)}" aria-pressed="${state.categoria === c.id}">
           <i data-lucide="${escapeHtml(c.icone)}" class="h-4 w-4" aria-hidden="true"></i>
           ${escapeHtml(c.nome)}
           <span class="chip-count rounded-full px-2 text-[11px] font-bold">${total}</span>
@@ -432,7 +433,7 @@ function cardHtml(bolo, index) {
   const promo = productPromotion(bolo);
 
   return `
-    <article class="menu-card ${promo ? 'menu-card--promo' : ''} ${productStockBadge(bolo) === 'Esgotado' ? 'menu-card--soldout' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${categoria?.cor || COR_PADRAO};animation-delay:${Math.min(index, 8) * 0.04}s">
+    <article class="menu-card ${promo ? 'menu-card--promo' : ''} ${productStockBadge(bolo) === 'Esgotado' ? 'menu-card--soldout' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${safeHexColor(categoria?.cor)};animation-delay:${Math.min(index, 8) * 0.04}s">
       <div class="menu-card__photo relative aspect-[4/3] overflow-hidden" style="background:${productBackground(bolo)}">
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand-photo block h-full w-full focus:outline-none" tabindex="-1" aria-hidden="true">${productVisual(bolo)}</button>
         <button type="button" data-expand="${escapeHtml(bolo.id)}" class="product-expand" aria-label="Expandir ${escapeHtml(bolo.nome)}: ver foto e descrição completas">
@@ -462,10 +463,10 @@ function cardHtml(bolo, index) {
 
 function sectionHeaderHtml(cat, primeira) {
   return `
-    <div class="menu-section col-span-full ${primeira ? '' : 'mt-8'} flex items-end gap-4 border-b-2 pb-3" style="border-color:${cat.cor}40">
-      <span class="menu-section__icon flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md" style="background:${cat.cor}"><i data-lucide="${escapeHtml(cat.icone)}" class="h-5 w-5" aria-hidden="true"></i></span>
+    <div class="menu-section col-span-full ${primeira ? '' : 'mt-8'} flex items-end gap-4 border-b-2 pb-3" style="border-color:${safeHexColor(cat.cor)}40">
+      <span class="menu-section__icon flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md" style="background:${safeHexColor(cat.cor)}"><i data-lucide="${escapeHtml(cat.icone)}" class="h-5 w-5" aria-hidden="true"></i></span>
       <div>
-        <h2 class="font-serif text-2xl font-semibold leading-tight md:text-3xl" style="color:${cat.cor}">${escapeHtml(cat.nome)}</h2>
+        <h2 class="font-serif text-2xl font-semibold leading-tight md:text-3xl" style="color:${safeHexColor(cat.cor)}">${escapeHtml(cat.nome)}</h2>
         ${cat.descricao ? `<p class="menu-section__desc mt-0.5 text-sm text-bolaria-forest/65">${escapeHtml(cat.descricao)}</p>` : ''}
       </div>
     </div>`;
@@ -513,7 +514,7 @@ function productDetailHtml(bolo) {
       ${productVisual(bolo, { iconSize: 'h-16 w-16', frameSize: 'h-32 w-32' }).replace(' loading="lazy"', '')}
       ${productPromotion(bolo) ? promoTagHtml(productPromotion(bolo)) : ''}
     </div>
-    <div class="product-detail__body" style="--accent:${categoria?.cor || COR_PADRAO}">
+    <div class="product-detail__body" style="--accent:${safeHexColor(categoria?.cor)}">
       <p class="text-xs font-bold uppercase tracking-[0.18em]" style="color:var(--accent)">${escapeHtml(categoria?.nome || '')}</p>
       <h2 id="product-detail-title" class="mt-1 font-serif text-2xl font-semibold leading-snug text-bolaria-oliveDark md:text-3xl">${escapeHtml(bolo.nome)}</h2>
       ${productPromotion(bolo) ? promoLineHtml(productPromotion(bolo)) : ''}
@@ -1019,6 +1020,9 @@ async function refreshStock() {
     const notices = pruneSoldOutFromBag();
     renderGrid();
     renderBag();
+    if ($('#product-detail')?.open && productDetailState.productId) {
+      updateCardAction(productDetailState.productId);
+    }
     showBagNotices(notices);
   } catch {
     // Sem conexão: tenta de novo no próximo minuto.
@@ -1046,7 +1050,7 @@ async function loadRemoteMenu() {
     if (!resolveUnit()) return;
     // Faixa de aviso do painel e o frete grátis desta loja (public/script/aviso.js).
     window.labolariaAviso?.mostrar({ pagina: 'cardapio', unitId: state.unidadeId, notice: menu.notice, promotions: menu.promotions });
-    menuCategorias = menu.categories;
+    menuCategorias = menu.categories.map((c) => ({ ...c, cor: safeHexColor(c.cor) }));
     promocoes = Array.isArray(menu.promotions) ? menu.promotions.filter(isValidPromotion) : [];
     bolos = menu.products.map(withoutOffSizes).filter((product) => product.disponivel !== false
       && isValidPrice(product.preco) && productInUnit(product, state.unidadeId));
@@ -1661,7 +1665,7 @@ function renderBag() {
             </span>
             <div class="min-w-0 flex-1">
               <p class="line-clamp-2 font-serif font-semibold leading-tight text-bolaria-oliveDark">${escapeHtml(b.nome)}</p>
-              <p class="mt-0.5 text-xs font-semibold" style="color:${cat?.cor}">${escapeHtml(entry.size ? `Tamanho ${entry.size.nome}` : cat?.nome || '')}</p>
+              <p class="mt-0.5 text-xs font-semibold" style="color:${safeHexColor(cat?.cor)}">${escapeHtml(entry.size ? `Tamanho ${entry.size.nome}` : cat?.nome || '')}</p>
               <p class="mt-0.5 text-xs text-bolaria-forest/60">${entry.promo
                 ? `<s>${formatCurrency(entry.precoTabela)}</s> <strong class="promo-new">${formatCurrency(entry.preco)}</strong>`
                 : formatCurrency(entry.preco)} cada</p>

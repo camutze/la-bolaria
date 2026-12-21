@@ -37,8 +37,15 @@ export async function deleteExpiredProducts(env, now = Date.now()) {
   if (!results.length) return 0;
   await env.DB.prepare('DELETE FROM products WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(results.map((row) => row.id))).run();
-  const keys = results.map((row) => row.image_key).filter((key) => typeof key === 'string' && key.startsWith('products/'));
-  // Uma chamada só para todas as fotos (o R2 aceita uma lista).
-  if (keys.length && env.IMAGES) await env.IMAGES.delete(keys);
+  const candidateKeys = [...new Set(results.map((row) => row.image_key).filter((key) => typeof key === 'string' && key.startsWith('products/')))];
+  if (candidateKeys.length && env.IMAGES) {
+    // Só apaga no R2 se nenhum outro produto ainda usar a mesma chave (I30).
+    const used = await env.DB.prepare(
+      'SELECT image_key FROM products WHERE image_key IN (SELECT value FROM json_each(?))',
+    ).bind(JSON.stringify(candidateKeys)).all();
+    const stillUsed = new Set((used.results || []).map((row) => row.image_key));
+    const keys = candidateKeys.filter((key) => !stillUsed.has(key));
+    if (keys.length) await env.IMAGES.delete(keys);
+  }
   return results.length;
 }

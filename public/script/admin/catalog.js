@@ -579,9 +579,17 @@ async function refreshMenu() {
   applyStoreLabel(menu.units); // "<LOJA> · CURITIBA" na tela de descanso
 }
 
+function revokeProductPreviewUrl() {
+  if (adminState.previewObjectUrl) {
+    URL.revokeObjectURL(adminState.previewObjectUrl);
+    adminState.previewObjectUrl = '';
+  }
+}
+
 function resetProductForm() {
   const form = admin$('#product-form');
   form.reset();
+  revokeProductPreviewUrl();
   adminState.editingProductId = '';
   adminState.imageKey = '';
   adminState.imageUrl = '';
@@ -600,6 +608,7 @@ function resetProductForm() {
 
 function editProduct(product, { scroll = true } = {}) {
   const form = admin$('#product-form');
+  revokeProductPreviewUrl();
   adminState.editingProductId = product.id;
   adminState.imageKey = product.imageKey || '';
   adminState.imageUrl = product.imagem || '';
@@ -709,57 +718,66 @@ function readLeadTimeHours(form) {
 
 async function saveProduct(event) {
   event.preventDefault();
+  if (adminState.savingProduct) return;
   const form = event.currentTarget;
-  const tamanhos = collectProductSizes(readSizeRows());
-  const antecedenciaHoras = readLeadTimeHours(form);
-  // O Caixa não escolhe lojas nem validade: o Worker garante dos dois lados.
-  const lojas = isCashier() ? undefined : readProductUnits(form);
-  const validoAte = readProductExpiry(form);
-  if (Array.isArray(lojas) && !lojas.length
-    && !window.confirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?')) return;
-  const rawPrice = adminFormValue(form, 'preco').trim();
-  const parsedPrice = tamanhos.length ? Math.min(...tamanhos.map((size) => size.preco)) : Number(rawPrice);
-  if (!tamanhos.length && (rawPrice === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000)) {
-    throw new Error('Informe o preço do produto entre R$ 0,00 e R$ 100.000,00.');
-  }
+  const submitButton = form.querySelector?.('button[type="submit"], button:not([type])');
+  adminState.savingProduct = true;
+  if (submitButton) submitButton.disabled = true;
+  try {
+    const tamanhos = collectProductSizes(readSizeRows());
+    const antecedenciaHoras = readLeadTimeHours(form);
+    // O Caixa não escolhe lojas nem validade: o Worker garante dos dois lados.
+    const lojas = isCashier() ? undefined : readProductUnits(form);
+    const validoAte = readProductExpiry(form);
+    if (Array.isArray(lojas) && !lojas.length
+      && !window.confirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?')) return;
+    const rawPrice = adminFormValue(form, 'preco').trim();
+    const parsedPrice = tamanhos.length ? Math.min(...tamanhos.map((size) => size.preco)) : Number(rawPrice);
+    if (!tamanhos.length && (rawPrice === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000)) {
+      throw new Error('Informe o preço do produto entre R$ 0,00 e R$ 100.000,00.');
+    }
 
-  const selectedImage = form.elements.namedItem('image').files[0];
-  if (selectedImage) {
-    const imageFile = await convertImageToWebP(selectedImage);
-    const upload = new FormData();
-    upload.set('image', imageFile, imageFile.name);
-    const result = await adminRequest('/api/admin/upload', { method: 'POST', body: upload });
-    adminState.imageKey = result.imageKey;
-    adminState.imageUrl = result.imageUrl;
-  }
+    const selectedImage = form.elements.namedItem('image').files[0];
+    if (selectedImage) {
+      const imageFile = await convertImageToWebP(selectedImage);
+      const upload = new FormData();
+      upload.set('image', imageFile, imageFile.name);
+      const result = await adminRequest('/api/admin/upload', { method: 'POST', body: upload });
+      adminState.imageKey = result.imageKey;
+      adminState.imageUrl = result.imageUrl;
+    }
 
-  const product = {
-    nome: adminFormValue(form, 'nome').trim(),
-    categoria: adminFormValue(form, 'categoria'),
-    descricao: adminFormValue(form, 'descricao').trim(),
-    preco: parsedPrice,
-    tamanhos,
-    tags: adminFormValue(form, 'tags').split(',').map((tag) => tag.trim()).filter(Boolean),
-    imageKey: adminState.imageKey,
-    controlaEstoque: !form.elements.namedItem('semControle').checked,
-    sobEncomenda: form.elements.namedItem('sobEncomenda').checked,
-    // Com tamanhos, quem desativa são os tamanhos ("Desativado" em cada linha).
-    disponivel: tamanhos.length ? true : !form.elements.namedItem('desativado').checked,
-    antecedenciaHoras,
-    lojas,
-    ...(validoAte !== undefined ? { validoAte } : {}),
-  };
-  if (adminState.editingProductId) {
-    await adminRequest(`/api/admin/products/${encodeURIComponent(adminState.editingProductId)}`, {
-      method: 'PUT',
-      body: JSON.stringify(product),
-    });
-  } else {
-    await adminRequest('/api/admin/products', { method: 'POST', body: JSON.stringify(product) });
+    const product = {
+      nome: adminFormValue(form, 'nome').trim(),
+      categoria: adminFormValue(form, 'categoria'),
+      descricao: adminFormValue(form, 'descricao').trim(),
+      preco: parsedPrice,
+      tamanhos,
+      tags: adminFormValue(form, 'tags').split(',').map((tag) => tag.trim()).filter(Boolean),
+      imageKey: adminState.imageKey,
+      controlaEstoque: !form.elements.namedItem('semControle').checked,
+      sobEncomenda: form.elements.namedItem('sobEncomenda').checked,
+      // Com tamanhos, quem desativa são os tamanhos ("Desativado" em cada linha).
+      disponivel: tamanhos.length ? true : !form.elements.namedItem('desativado').checked,
+      antecedenciaHoras,
+      lojas,
+      ...(validoAte !== undefined ? { validoAte } : {}),
+    };
+    if (adminState.editingProductId) {
+      await adminRequest(`/api/admin/products/${encodeURIComponent(adminState.editingProductId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(product),
+      });
+    } else {
+      await adminRequest('/api/admin/products', { method: 'POST', body: JSON.stringify(product) });
+    }
+    resetProductForm();
+    await refreshMenu();
+    showFeedback('Produto salvo. O cardápio público já pode exibir a alteração.');
+  } finally {
+    adminState.savingProduct = false;
+    if (submitButton) submitButton.disabled = false;
   }
-  resetProductForm();
-  await refreshMenu();
-  showFeedback('Produto salvo. O cardápio público já pode exibir a alteração.');
 }
 
 /** "Só com bolo" na lista de categorias: grava na hora (PATCH) e desfaz a caixa se falhar. */

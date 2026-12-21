@@ -32,32 +32,7 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 
 ## Implementar
 
-Plano gerado pela auditoria completa de código (19/12/2026). **Execute um item por vez**, na ordem **I30 → I31 → I32**, seguindo o ciclo do [AGENTS.md](../AGENTS.md): TDD (`npm test` verde), `git diff --check`, `?v=N` nos arquivos alterados, commit (sem `Co-Authored-By`) + push, backup do D1 antes de migration remota (`I32`), deploy e conferência em produção. Apague cada item daqui ao concluir.
-
-### I30. Endurecimento de segurança no frontend e no Worker (P a M)
-- **Passo a passo:**
-  1. **Linktree (`public/script/links.js:56,131-150,165,196`):** escapar `name` em `renderIcon` (`escapeHtml(name)` ou validar `/^[a-z0-9-]+$/i`); criar helper `safeLinkUrl(url)` permitindo apenas `^https?:\/\/` ou `./pages/cardapio.html?` antes de atribuir `el.href`; proteger `new URL(unit.instagramUrl)` em `try/catch`; remover a chave duplicada `whatsapp` em `BRAND_ICONS` (linhas 131–146).
-  2. **Cor de categoria no cardápio (`public/script/cardapio.js:315,335,435,465-468,516`):** adicionar `safeHexColor(c)` (`/^#[0-9a-f]{6}$/i`, fallback `COR_PADRAO`) ao carregar `menu.categories` e/ou nos pontos de interpolação em `style="..."`.
-  3. **Proteger exclusão de imagem no R2 (`cloudflare/catalog.mjs:561,570` e `cloudflare/product-expiry.mjs:40-42`):** antes de `env.IMAGES.delete(key)`, consultar se algum outro produto em `products` ainda referencia aquela `image_key` (impede Caixa com `canEditProducts` de apagar foto usada por produto de outra loja).
-  4. **Bypass de cache no `/api/menu` (`cloudflare/catalog.mjs:40-42`):** validar a assinatura HMAC da sessão via `readSession(request, sessionSecret(env, new URL(request.url)))` (0 queries no D1) antes de pular o cache de borda de 60 s.
-  5. **Rate limit atômico (`cloudflare/orders.mjs:129-144` e `cloudflare/auth.mjs:165-189`):** adotar o mesmo padrão atômico de `reserveAttempt` (`cloudflare/profiles.mjs:58-65`) com `INSERT … SELECT … WHERE (SELECT COUNT(*) …) < limit` no `env.DB.batch` quando `record === true`.
-  6. **Defesa em profundidade no painel e `sales.mjs`:** validar prefixos `https://accounts.google.com/` em `public/script/admin/google.js:117` e `https://docs.google.com/spreadsheets/` em `public/script/admin/sales.js:183,204`; em `cloudflare/sales.mjs:298`, filtrar `unitResets` para o `unitId` quando escopado (Caixa não vê resets de outras lojas). Incrementar `?v=` dos JS alterados.
-- **Testes:** `links.js` com `icon` malicioso e `javascript:` URL; `cardapio.js` com `cor` inválida; `catalog.mjs` não deletando foto compartilhada no R2; `/api/menu` com `Authorization: Bearer invalido` servindo cache; `sales.mjs` filtrando `unitResets`.
-
-### I31. Confiabilidade, corridas de UI e vazamentos no frontend (P a M)
-- **Passo a passo:**
-  1. **Cache do cardápio ao lançar encomenda (`cloudflare/orders.mjs:814`):** trocar `if (!created.order.scheduledDate)` por `if (touchesStock(created.order))` para invalidar o cache do `/api/menu` sempre que o lançamento baixar estoque.
-  2. **Cabeçalhos do `/p/<código>` (`cloudflare/worker.mjs:258-259`):** ao reescrever `content="/` no HTML, criar `new Headers(page.headers)` e remover `Content-Length` e `ETag` antes de montar a `Response`.
-  3. **Trava contra cliques duplos e respostas fora de ordem no painel:**
-     - `public/script/admin/orders.js:626-684,886-889`: manter um `Set` de `orderId` em andamento (`inFlightOrders`), recusar reentrada em `performOrderAction` e renderizar botões desabilitados durante o poll de 20 s; adicionar contador monotônico em `refreshOrders` (`orders.js:543`) e `loadSalesReport` (`sales.js:127`) para ignorar respostas antigas.
-     - `public/script/admin/catalog.js:706-759`: desabilitar o botão de submit em `try/finally` durante `saveProduct` (evita produto duplicado e foto órfã no R2).
-     - `public/script/admin/backup.js:122-155`: desabilitar o botão de submit em `try/finally` durante `importBackup` e checar `file.size > MAX_BACKUP_ZIP_BYTES` **antes** de `await file.arrayBuffer()`.
-  4. **Vazamentos e edge cases de UI:**
-     - `public/script/admin/main.js:423-429` e `catalog.js:578-615`: guardar e revogar `URL.revokeObjectURL(...)` ao trocar a prévia de foto, em `resetProductForm()` e em `editProduct()`.
-     - `public/script/cardapio.js:1008-1026`: se `#product-detail` estiver aberto durante `refreshStock()`, atualizar o estoque exibido nele.
-     - `public/script/admin/core.js:20`: envolver `localStorage.getItem('labolaria-admin-token')` em `try/catch`.
-  5. Incrementar `?v=` de todos os JS alterados nos HTMLs correspondentes.
-- **Testes:** `orders.mjs` invalidando cache em lançamento agendado; `/p/` sem `Content-Length` obsoleto; testes em `admin-ui.test.mjs` para `inFlightOrders`, `saveProduct`/`importBackup` busy guard, tamanho antes de `arrayBuffer()` e `revokeObjectURL`.
+Plano gerado pela auditoria completa de código (19/12/2026). I29, I30 e I31 concluídos em 21/12/2026; resta apenas o **I32** (otimização, migration `0039`), seguindo o ciclo do [AGENTS.md](../AGENTS.md): TDD (`npm test` verde), `git diff --check`, `?v=N` nos arquivos alterados, commit (sem `Co-Authored-By`) + push, backup do D1 antes da migration remota, deploy e conferência em produção. Apague ao concluir.
 
 ### I32. Otimização de D1, polling em segundo plano e higiene de R2/sessões (P, migration `0039`)
 - **Passo a passo:**

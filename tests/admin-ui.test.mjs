@@ -5567,3 +5567,67 @@ test('I29: stepListStock captures unitId on click so switching store filter with
   assert.equal(vm.runInContext(`adminState.units[1].estoque.p1`, context), 10, 'não toca na Loja B');
   assert.match(feedback, /Loja A/);
 });
+
+test('I30: Linktree escapes icon, blocks unsafe href schemes and malformed instagramUrl; cardapio validates hex category color', () => {
+  const linksCtx = loadScript('../public/script/links.js', {
+    document: {
+      addEventListener() {},
+      createElement: (tag) => ({
+        tag,
+        attrs: {},
+        style: { setProperty() {} },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+    window: { location: { search: '' } },
+  });
+  assert.match(linksCtx.renderIcon('x" onclick="alert(1)'), /data-lucide="link"/);
+  assert.equal(linksCtx.safeLinkUrl('javascript:alert(1)'), '');
+  assert.equal(linksCtx.safeLinkUrl('https://instagram.com/labolaria'), 'https://instagram.com/labolaria');
+  assert.equal(linksCtx.safeLinkUrl('./pages/cardapio.html?unidade=u1'), './pages/cardapio.html?unidade=u1');
+  const el = linksCtx.createLinkElement({ title: 'X', url: 'javascript:alert(1)', icon: 'link' }, 0);
+  assert.equal(el.tag, 'div', 'URL insegura não vira <a>');
+  // instagramUrl malformada não derruba linkList.
+  const list = linksCtx.linkList({ id: 'u1', instagramUrl: 'not a valid url' }, '');
+  assert.ok(Array.isArray(list) && list.length > 0);
+
+  const cardapioSrc = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.match(cardapioSrc, /safeHexColor/);
+  const googleSrc = readFileSync(new URL('../public/script/admin/google.js', import.meta.url), 'utf8');
+  assert.match(googleSrc, /accounts\\\.google\\\.com/);
+  const salesSrc = readFileSync(new URL('../public/script/admin/sales.js', import.meta.url), 'utf8');
+  assert.match(salesSrc, /docs\\\.google\\\.com\\\/spreadsheets/);
+});
+
+test('I31: importBackup rejects >150 MB before calling arrayBuffer(), and revokeProductPreviewUrl releases blob URLs', async () => {
+  let arrayBufferCalled = false;
+  const revoked = [];
+  const context = loadAdminScripts({
+    URL: {
+      createObjectURL: () => 'blob:preview-1',
+      revokeObjectURL: (u) => revoked.push(u),
+    },
+  });
+  const fakeEvent = {
+    preventDefault() {},
+    currentTarget: {
+      querySelector: () => ({ disabled: false }),
+      elements: {
+        namedItem: () => ({
+          files: [{
+            size: 160 * 1024 * 1024,
+            async arrayBuffer() { arrayBufferCalled = true; return new ArrayBuffer(0); },
+          }],
+        }),
+      },
+    },
+  };
+  await assert.rejects(context.importBackup(fakeEvent), /limite permitido/);
+  assert.equal(arrayBufferCalled, false, 'não aloca arquivo gigante em memória antes de validar tamanho');
+
+  vm.runInContext(`adminState.previewObjectUrl = 'blob:preview-1';`, context);
+  context.revokeProductPreviewUrl();
+  assert.deepEqual(revoked, ['blob:preview-1']);
+  assert.equal(vm.runInContext(`adminState.previewObjectUrl`, context), '');
+});

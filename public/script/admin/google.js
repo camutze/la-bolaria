@@ -114,6 +114,9 @@ async function loadGoogleStatus() {
 
 async function connectGoogle() {
   const { url } = await adminRequest('/api/admin/google/connect', { method: 'POST', body: '{}' });
+  if (!/^https:\/\/accounts\.google\.com\//i.test(String(url || ''))) {
+    throw new Error('Endereço de conexão do Google inválido.');
+  }
   window.location.assign(url);
 }
 

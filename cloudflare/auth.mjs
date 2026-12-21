@@ -162,11 +162,15 @@ export async function authenticateGoogle(request, env, origin, url) {
   const ip = clientIp(request, url);
   if (!ip) return responseJson({ error: MISSING_CLIENT_IP_ERROR }, 400, origin);
   const ipHash = base64UrlEncode(await signature(ip, secret));
-  await env.DB.prepare('DELETE FROM login_attempts WHERE attempted_at < ?').bind(now - 86400).run();
-  const recentAttempts = await env.DB.prepare(
-    'SELECT COUNT(*) AS count FROM login_attempts WHERE ip_hash = ? AND attempted_at > ?',
-  ).bind(ipHash, now - 900).first();
-  if (recentAttempts?.count >= 10) {
+  // Reserva atômica da tentativa (como profiles.mjs); login válido limpa depois (I30).
+  const [, reserved] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM login_attempts WHERE attempted_at < ?').bind(now - 86400),
+    env.DB.prepare(
+      `INSERT INTO login_attempts (ip_hash, attempted_at)
+       SELECT ?, ? WHERE (SELECT COUNT(*) FROM login_attempts WHERE ip_hash = ? AND attempted_at > ?) < 10`,
+    ).bind(ipHash, now, ipHash, now - 900),
+  ]);
+  if (!reserved.meta?.changes) {
     return responseJson({ error: 'Muitas tentativas de acesso. Aguarde 15 minutos e tente novamente.' }, 429, origin);
   }
 
@@ -183,9 +187,6 @@ export async function authenticateGoogle(request, env, origin, url) {
   }
   const identity = await verifyGoogleIdentityToken(body.credential, env.GOOGLE_CLIENT_ID);
   if (!identity || identity.email !== expectedEmail) {
-    await env.DB.prepare('INSERT INTO login_attempts (ip_hash, attempted_at) VALUES (?, ?)')
-      .bind(ipHash, now)
-      .run();
     return responseJson({ error: 'A conta Google não está autorizada para este painel.' }, 401, origin);
   }
 

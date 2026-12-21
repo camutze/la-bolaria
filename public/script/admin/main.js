@@ -423,7 +423,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   admin$('#product-form').elements.namedItem('image').addEventListener('change', (event) => {
     const file = event.target.files[0];
     if (!file) return;
+    revokeProductPreviewUrl();
     const previewUrl = URL.createObjectURL(file);
+    adminState.previewObjectUrl = previewUrl;
     admin$('#image-preview img').src = previewUrl;
     admin$('#image-preview').classList.remove('hidden');
   });

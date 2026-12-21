@@ -16,8 +16,16 @@ function readStoredOrderSort() {
   }
 }
 
+function readStoredAdminToken() {
+  try {
+    return globalThis.localStorage?.getItem('labolaria-admin-token') || '';
+  } catch {
+    return '';
+  }
+}
+
 const adminState = {
-  token: localStorage.getItem('labolaria-admin-token') || '',
+  token: readStoredAdminToken(),
   session: null,
   categories: [],
   products: [],

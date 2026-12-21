@@ -358,19 +358,20 @@ function renderOrders() {
       ? `<label class="block text-xs font-semibold">Frete combinado (R$)
            <input data-delivery-fee type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ex.: 8.00" class="mt-1 w-full rounded-lg border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
          </label>
-         <button type="button" data-order-action="approve" data-free-delivery="true"${order.customerPhone ? ' data-notify="true"' : ''} data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-full border-2 border-bolaria-olive bg-bolaria-sageLight px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-olive hover:text-white">${order.customerPhone ? '🚚 Aceitar com frete grátis e avisar' : '🚚 Aprovar com frete grátis'}</button>`
+         <button type="button"${inFlightOrders.has(order.id) ? ' disabled' : ''} data-order-action="approve" data-free-delivery="true"${order.customerPhone ? ' data-notify="true"' : ''} data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-full border-2 border-bolaria-olive bg-bolaria-sageLight px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-olive hover:text-white">${order.customerPhone ? '🚚 Aceitar com frete grátis e avisar' : '🚚 Aprovar com frete grátis'}</button>`
       : '';
+    const busyAttr = inFlightOrders.has(order.id) ? ' disabled' : '';
     const decisionButtons = order.status === 'pending'
       ? `<div class="order-decisions">
            ${order.customerPhone
-             ? `<button type="button" data-order-action="approve" data-notify="true" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">✅ Aceitar e avisar cliente</button>
-                <button type="button" data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Só aprovar</button>`
-             : `<button type="button" data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Aprovar</button>`}
-           <button type="button" data-order-action="reject" data-reject-reason="${escapeAdminHtml(CUSTOMER_NOT_FOUND)}" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">📵 Cliente não encontrado</button>
-           <button type="button" data-order-action="reject" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Rejeitar</button>
+             ? `<button type="button"${busyAttr} data-order-action="approve" data-notify="true" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">✅ Aceitar e avisar cliente</button>
+                <button type="button"${busyAttr} data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Só aprovar</button>`
+             : `<button type="button"${busyAttr} data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Aprovar</button>`}
+           <button type="button"${busyAttr} data-order-action="reject" data-reject-reason="${escapeAdminHtml(CUSTOMER_NOT_FOUND)}" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">📵 Cliente não encontrado</button>
+           <button type="button"${busyAttr} data-order-action="reject" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Rejeitar</button>
          </div>`
       : order.status === 'approved'
-        ? `<button type="button" data-order-action="cancel" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">${order.customerPhone ? 'Cancelar e avisar cliente' : 'Cancelar pedido'}</button>`
+        ? `<button type="button"${busyAttr} data-order-action="cancel" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">${order.customerPhone ? 'Cancelar e avisar cliente' : 'Cancelar pedido'}</button>`
         : '';
     const approvalMessage = order.status === 'approved'
       ? `<details data-order-details="${escapeAdminHtml(order.id)}" ${adminState.openOrderMessages.has(order.id) ? 'open' : ''} class="rounded-xl bg-bolaria-sageLight/60 p-3">
@@ -540,8 +541,13 @@ async function handleApprovalLink() {
     : `Pedido ${number} de ${order.customerName} aprovado pelo link e PDF gerado. Revise a mensagem de confirmação no pedido.`, Boolean(receiptError));
 }
 
+let ordersRequestSeq = 0;
+const inFlightOrders = new Set();
+
 async function refreshOrders(view = adminState.orderView) {
+  const reqId = ++ordersRequestSeq;
   const result = await adminRequest(`/api/admin/orders?view=${encodeURIComponent(view)}`);
+  if (reqId !== ordersRequestSeq) return;
   if (!Array.isArray(result.orders)) throw new Error('O servidor retornou uma lista de pedidos inválida.');
   adminState.orderView = view;
   adminState.orders = result.orders;
@@ -560,6 +566,7 @@ async function refreshOrders(view = adminState.orderView) {
 async function performOrderAction(button) {
   const orderId = button.dataset.orderId;
   const action = button.dataset.orderAction;
+  if (inFlightOrders.has(orderId)) return;
   const order = adminState.orders.find((item) => item.id === orderId);
   if (!order) throw new Error('Atualize a lista antes de alterar este pedido.');
 
@@ -623,6 +630,7 @@ async function performOrderAction(button) {
     throw new Error('Ação de pedido desconhecida.');
   }
 
+  inFlightOrders.add(orderId);
   button.disabled = true;
   try {
     try {
@@ -679,6 +687,7 @@ async function performOrderAction(button) {
       }
     }
   } finally {
+    inFlightOrders.delete(orderId);
     button.disabled = false;
   }
 }
@@ -1022,6 +1031,7 @@ async function performOrderProgress(button) {
   const progress = button.dataset.orderProgress;
   const order = adminState.orders.find((item) => item.id === orderId);
   if (!order || order.status !== 'approved') throw new Error('Atualize a lista antes de alterar este pedido.');
+  inFlightOrders.add(orderId);
   button.disabled = true;
   try {
     const result = await adminRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/progress`, {
@@ -1044,6 +1054,7 @@ async function performOrderProgress(button) {
     }
     renderOrders();
   } finally {
+    inFlightOrders.delete(orderId);
     button.disabled = false;
   }
 }
@@ -1101,6 +1112,7 @@ async function generateOrderReceiptLink(button) {
   const order = adminState.orders.find((item) => item.id === orderId);
   if (!order || order.status !== 'approved') throw new Error('O PDF só pode ser gerado para um pedido aprovado.');
 
+  inFlightOrders.add(orderId);
   button.disabled = true;
   try {
     await requestReceiptLink(orderId);
@@ -1110,6 +1122,7 @@ async function generateOrderReceiptLink(button) {
     document.querySelector?.(`[data-order-receipt][data-order-id="${orderId}"]`)?.focus({ preventScroll: true });
     showFeedback(`Link do PDF gerado. Ele vale até ${new Date(adminState.receiptLinks[orderId].expiresAt).toLocaleString('pt-BR')} e foi incluído na mensagem de aprovação.`);
   } finally {
+    inFlightOrders.delete(orderId);
     button.disabled = false;
   }
 }

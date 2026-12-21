@@ -228,6 +228,10 @@ class MockDatabase {
               .map(({ id, image_key = null }) => ({ id, image_key })),
           };
         }
+        if (query.startsWith('SELECT image_key FROM products WHERE image_key IN')) {
+          const keys = new Set(JSON.parse(values[0]));
+          return { results: database.products.filter((product) => keys.has(product.image_key)).map(({ image_key }) => ({ image_key })) };
+        }
         if (query.includes('FROM products WHERE id IN')) {
           const ids = query.includes('json_each(?)') ? JSON.parse(values[0]) : values;
           return { results: database.products.filter((product) => ids.includes(product.id)) };
@@ -322,6 +326,9 @@ class MockDatabase {
             mine: database.productUnits.some((row) => row.product_id === productId && row.unit_id === unitId) ? 1 : 0,
             others: database.productUnits.some((row) => row.product_id === productId && row.unit_id !== unitId) ? 1 : 0,
           };
+        }
+        if (query.startsWith('SELECT 1 AS used FROM products WHERE image_key = ? LIMIT 1')) {
+          return database.products.some((product) => product.image_key === values[0]) ? { used: 1 } : null;
         }
         if (query.startsWith('SELECT image_key FROM products WHERE id = ?')
           || query.startsWith('SELECT image_key, track_stock FROM products WHERE id = ?')) {
@@ -765,6 +772,20 @@ class MockDatabase {
   }
 
   async batch(statements) {
+    // Rate limits atômicos (I30): não sobrescrevem batchStatements inspecionados pelos testes de backup/catálogo.
+    if (statements[0]?.query.startsWith('DELETE FROM order_rate_limits')) {
+      const cutoff = statements[0].boundValues[0];
+      this.orderRateLimits = this.orderRateLimits.filter((entry) => entry.attempted_at >= cutoff);
+      const [ip_hash, attempted_at, , windowCutoff, limit] = statements[1].boundValues;
+      const count = this.orderRateLimits.filter((entry) => entry.ip_hash === ip_hash && entry.attempted_at > windowCutoff).length;
+      if (count >= limit) return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }];
+      this.orderRateLimits.push({ ip_hash, attempted_at });
+      return [{ meta: { changes: 0 } }, { meta: { changes: 1 } }];
+    }
+    if (statements[0]?.query.startsWith('DELETE FROM login_attempts')) {
+      if (this.recentLoginAttempts >= 10) return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }];
+      return [{ meta: { changes: 0 } }, { meta: { changes: 1 } }];
+    }
     this.batchLength = statements.length;
     this.batchStatements = statements;
     this.batchQueries = statements.map((statement) => statement.query);
@@ -6230,4 +6251,88 @@ test('I29: backup preserves disabled items with stock, allows >2000-char setting
   assert.equal('centro' in closingAfter.units, true);
   assert.equal('hauer' in resetAfter.units, false);
   assert.equal('centro' in resetAfter.units, true);
+});
+
+test('I30: shared R2 image is not deleted when another product uses it, invalid Authorization uses menu cache, and sales unitResets is scoped', async () => {
+  const deleted = [];
+  const sharedKey = 'products/33333333-3333-4333-8333-333333333333.webp';
+  const env = createEnv({
+    IMAGES: {
+      async delete(key) { deleted.push(key); },
+    },
+  });
+  env.DB.units.push({ id: 'u1', name: 'Hauer', slug: 'hauer', whatsapp: '5541999990001' });
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0 });
+  const p1 = '11111111-1111-4111-8111-111111111111';
+  const p2 = '22222222-2222-4222-8222-222222222222';
+  env.DB.products.push(
+    { id: p1, category_id: 'bolos', name: 'Bolo 1', description: '', tags: '[]', price_cents: 2000, image_key: sharedKey, available: 1, position: 0, all_units: 1 },
+    { id: p2, category_id: 'bolos', name: 'Bolo 2', description: '', tags: '[]', price_cents: 2500, image_key: sharedKey, available: 1, position: 1, all_units: 1 },
+  );
+  env.DB.settings.push({ key: 'sales_reset', value: JSON.stringify({ all: null, units: { u1: 111, u2: 222 } }) });
+
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+  // Apagar p1 enquanto p2 ainda usa sharedKey NÃO apaga do R2.
+  const origPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (query) => {
+    const stmt = origPrepare(query);
+    if (query === 'DELETE FROM products WHERE id = ?') {
+      stmt.run = async () => {
+        env.DB.products = env.DB.products.filter((item) => item.id !== stmt.boundValues[0]);
+        return { meta: { changes: 1 } };
+      };
+    }
+    return stmt;
+  };
+  assert.equal((await worker.fetch(new Request(`https://api.example.workers.dev/api/admin/products/${p1}`, { method: 'DELETE', headers }), env)).status, 200);
+  assert.deepEqual(deleted, [], 'foto ainda usada por p2 permanece no R2');
+  // Agora apagando p2, ninguém mais usa sharedKey: pode apagar do R2.
+  assert.equal((await worker.fetch(new Request(`https://api.example.workers.dev/api/admin/products/${p2}`, { method: 'DELETE', headers }), env)).status, 200);
+  assert.deepEqual(deleted, [sharedKey]);
+
+  // /api/menu com Authorization inválido NÃO fura o cache de borda.
+  const originalCaches = globalThis.caches;
+  let cacheHits = 0;
+  const cachedResponse = new Response(JSON.stringify({ categories: [], products: [], units: [] }), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+  globalThis.caches = {
+    default: {
+      async match() { cacheHits += 1; return cachedResponse.clone(); },
+      async put() {},
+    },
+  };
+  try {
+    const forged = await worker.fetch(new Request('https://api.example.workers.dev/api/menu', {
+      headers: { Authorization: 'Bearer token-invalido' },
+    }), env, { waitUntil() {} });
+    assert.equal(forged.status, 200);
+    assert.equal(cacheHits, 1, 'token falso usa o cache de borda');
+  } finally {
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+
+  // Relatório de vendas escopado a u1 não devolve unitResets de u2.
+  const salesRes = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/reports/sales?from=2026-12-01&to=2026-12-21&unit=u1', { headers }), env)).json();
+  assert.deepEqual(salesRes.unitResets, { u1: 111 });
+});
+
+test('I31: /p/ rewrite drops stale Content-Length and ETag headers', async () => {
+  const env = createEnv({
+    ASSETS: {
+      async fetch() {
+        return new Response('<meta property="og:image" content="/src/logo.png" />', {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': '50', ETag: '"old"' },
+        });
+      },
+    },
+  });
+  const res = await worker.fetch(new Request('https://api.example.workers.dev/p/ABCDEF1234'), env, { waitUntil() {} });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Content-Length'), null);
+  assert.equal(res.headers.get('ETag'), null);
+  assert.match(await res.text(), /content="https:\/\/api\.example\.workers\.dev\/src\/logo\.png"/);
 });

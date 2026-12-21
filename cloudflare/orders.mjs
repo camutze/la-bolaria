@@ -126,6 +126,18 @@ async function checkOrderRateLimit(request, env, url, {
   // O escopo separa as contagens (pedidos e cupons) na mesma tabela.
   const ipHash = base64UrlEncode(await signature(`${scope}${ip}`, secret));
   const now = Math.floor(Date.now() / 1000);
+  if (record) {
+    // Atômico (como reserveAttempt em profiles.mjs): limpa antigos e só grava se abaixo do limite (I30).
+    const [, inserted] = await env.DB.batch([
+      env.DB.prepare('DELETE FROM order_rate_limits WHERE attempted_at < ?').bind(now - 86400),
+      env.DB.prepare(
+        `INSERT INTO order_rate_limits (ip_hash, attempted_at)
+         SELECT ?, ? WHERE (SELECT COUNT(*) FROM order_rate_limits WHERE ip_hash = ? AND attempted_at > ?) < ?`,
+      ).bind(ipHash, now, ipHash, now - ORDER_REQUEST_WINDOW_SECONDS, limit),
+    ]);
+    if (!inserted.meta?.changes) return { error: message, status: 429 };
+    return { ipHash };
+  }
   await env.DB.prepare('DELETE FROM order_rate_limits WHERE attempted_at < ?')
     .bind(now - 86400)
     .run();
@@ -133,7 +145,6 @@ async function checkOrderRateLimit(request, env, url, {
     'SELECT COUNT(*) AS count FROM order_rate_limits WHERE ip_hash = ? AND attempted_at > ?',
   ).bind(ipHash, now - ORDER_REQUEST_WINDOW_SECONDS).first();
   if (recent?.count >= limit) return { error: message, status: 429 };
-  if (record) await recordRateLimitAttempt(env, ipHash);
   return { ipHash };
 }
 
@@ -811,7 +822,8 @@ export async function handleOrdersAdmin(request, env, url, origin, secret, ctx, 
     if (prepared.error) return responseJson({ error: prepared.error, ...prepared.extra }, prepared.status, origin);
     const created = await insertOrder(env, prepared, { approved: true });
     if (created.error) return responseJson({ error: created.error, ...created.extra }, created.status, origin);
-    if (!created.order.scheduledDate) await invalidateMenuCache(url.origin);
+    // Todo pedido aprovado (inclusive agendado) baixa estoque: invalida o cache do /api/menu (I31).
+    await invalidateMenuCache(url.origin);
     if (created.order.scheduledDate && ctx?.waitUntil) {
       ctx.waitUntil(syncOrderCalendar(env, created.order.id, cashierUnitId).catch((error) => console.error('Calendar sync failed', error)));
     }

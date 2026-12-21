@@ -121,35 +121,48 @@ async function restoreBackup(backup, images) {
 
 async function importBackup(event) {
   event.preventDefault();
+  if (adminState.importingBackup) return;
   const form = event.currentTarget;
+  const submitButton = form.querySelector?.('button[type="submit"], button:not([type])');
   const file = form.elements.namedItem('backup').files[0];
   if (!file) throw new Error('Selecione um arquivo ZIP ou JSON de backup.');
   if (!file.size) throw new Error('O arquivo selecionado está vazio.');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
-  if (file.size > (isZip ? MAX_BACKUP_ZIP_BYTES : MAX_BACKUP_JSON_FILE_BYTES)) {
-    throw new Error(`O arquivo ${isZip ? 'ZIP' : 'JSON'} excede o limite permitido.`);
+  // Confere o teto máximo (150 MB) antes de alocar o arquivo inteiro em memória (I31).
+  if (file.size > MAX_BACKUP_ZIP_BYTES) {
+    throw new Error('O arquivo ZIP excede o limite permitido.');
   }
-
-  let backup;
-  let images = new Map();
-  if (isZip) {
-    if (!globalThis.fflate?.unzipSync) throw new Error('O leitor de ZIP não carregou. Recarregue a página.');
-    ({ backup, images } = readBackupZipFile(bytes));
-  } else {
-    try {
-      backup = JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      throw new Error('O arquivo selecionado não contém JSON válido.');
+  adminState.importingBackup = true;
+  if (submitButton) submitButton.disabled = true;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
+    if (file.size > (isZip ? MAX_BACKUP_ZIP_BYTES : MAX_BACKUP_JSON_FILE_BYTES)) {
+      throw new Error(`O arquivo ${isZip ? 'ZIP' : 'JSON'} excede o limite permitido.`);
     }
-  }
-  const message = isZip
-    ? `A importação substituirá os dados atuais, inclusive pedidos, e restaurará ${images.size} foto(s) do ZIP. Deseja continuar?`
-    : 'A importação substituirá lojas, links, categorias, produtos e pedidos atuais. Deseja continuar?';
-  if (!window.confirm(message)) return;
 
-  const result = await restoreBackup(backup, images);
-  form.reset();
-  await refreshMenu();
-  showFeedback(`Backup importado: ${result.imported.units} lojas, ${result.imported.categories} categorias, ${result.imported.products} produtos e ${result.imported.images || 0} fotos.`);
+    let backup;
+    let images = new Map();
+    if (isZip) {
+      if (!globalThis.fflate?.unzipSync) throw new Error('O leitor de ZIP não carregou. Recarregue a página.');
+      ({ backup, images } = readBackupZipFile(bytes));
+    } else {
+      try {
+        backup = JSON.parse(new TextDecoder().decode(bytes));
+      } catch {
+        throw new Error('O arquivo selecionado não contém JSON válido.');
+      }
+    }
+    const message = isZip
+      ? `A importação substituirá os dados atuais, inclusive pedidos, e restaurará ${images.size} foto(s) do ZIP. Deseja continuar?`
+      : 'A importação substituirá lojas, links, categorias, produtos e pedidos atuais. Deseja continuar?';
+    if (!window.confirm(message)) return;
+
+    const result = await restoreBackup(backup, images);
+    form.reset();
+    await refreshMenu();
+    showFeedback(`Backup importado: ${result.imported.units} lojas, ${result.imported.categories} categorias, ${result.imported.products} produtos e ${result.imported.images || 0} fotos.`);
+  } finally {
+    adminState.importingBackup = false;
+    if (submitButton) submitButton.disabled = false;
+  }
 }

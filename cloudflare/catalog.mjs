@@ -1,4 +1,5 @@
 // Cardápio público, categorias, produtos, tamanhos e fotos no R2.
+import { readSession, sessionSecret } from './auth.mjs';
 import { addCorsHeaders, IMAGE_SIGNATURES, readJson, responseJson, UUID_PATTERN } from './http.mjs';
 import { publicNotice, readNotice } from './notice.mjs';
 import { loadCurrentPromotions, publicPromotion } from './promotions.mjs';
@@ -35,10 +36,14 @@ export async function invalidateMenuCache(apiOrigin) {
   }
 }
 
-/** Responde `/api/menu` usando o cache de borda para visitantes e leitura direta para o painel. */
+/** Responde `/api/menu` usando o cache de borda para visitantes e leitura direta para o painel autenticado. */
 export async function menuResponse(request, env, apiOrigin, origin, ctx) {
   if (request.headers.has('Authorization')) {
-    return responseJson(await getMenu(env, apiOrigin), 200, origin, { 'Cache-Control': 'no-store' });
+    // Valida a assinatura HMAC (0 queries no D1) antes de furar o cache de borda (I30).
+    const secret = sessionSecret(env, new URL(request.url));
+    if (await readSession(request, secret)) {
+      return responseJson(await getMenu(env, apiOrigin), 200, origin, { 'Cache-Control': 'no-store' });
+    }
   }
 
   const cache = defaultCache();
@@ -391,6 +396,13 @@ async function cashierProductScope(env, productId, unitId) {
   return { mine: row.allUnits === 1 || row.mine === 1, shared: row.allUnits === 1 || row.others === 1 };
 }
 
+/** Só apaga a foto no R2 se nenhum outro produto ainda apontar para ela (I30). */
+async function deleteImageIfUnused(env, key) {
+  if (!key || !env.IMAGES) return;
+  const used = await env.DB.prepare('SELECT 1 AS used FROM products WHERE image_key = ? LIMIT 1').bind(key).first();
+  if (!used) await env.IMAGES.delete(key);
+}
+
 /**
  * Rotas administrativas de categorias, produtos e fotos. Retorna null quando a rota não é deste módulo.
  * `cashierUnitId` (Caixa com as caixinhas de 0036): produto novo nasce só na loja dele, editar não muda
@@ -558,7 +570,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       ...(body.lojas !== undefined ? productUnitStatements(env, productMatch[1], body.lojas) : []),
       ...(body.validoAte !== undefined ? [expiryStatement(env, productMatch[1], body.validoAte)] : []),
     ]);
-    if (current.image_key && current.image_key !== body.imageKey) await env.IMAGES.delete(current.image_key);
+    if (current.image_key && current.image_key !== body.imageKey) await deleteImageIfUnused(env, current.image_key);
     await invalidateMenuCache(url.origin);
     return responseJson({ ok: true }, 200, origin);
   }
@@ -567,7 +579,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
     const current = await env.DB.prepare('SELECT image_key FROM products WHERE id = ?').bind(productMatch[1]).first();
     if (!current) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
     await env.DB.prepare('DELETE FROM products WHERE id = ?').bind(productMatch[1]).run();
-    if (current.image_key) await env.IMAGES.delete(current.image_key);
+    if (current.image_key) await deleteImageIfUnused(env, current.image_key);
     await invalidateMenuCache(url.origin);
     return responseJson({ ok: true }, 200, origin);
   }

@@ -124,6 +124,8 @@ function renderSalesReport(report = adminState.salesReport) {
   }
 }
 
+let salesRequestSeq = 0;
+
 async function loadSalesReport() {
   const form = admin$('#sales-filters');
   if (!form) return;
@@ -133,7 +135,9 @@ async function loadSalesReport() {
   const period = salesPeriod(values);
   const params = new URLSearchParams({ from: period.from, to: period.to });
   if (values.unit) params.set('unit', values.unit);
+  const reqId = ++salesRequestSeq;
   const report = await adminRequest(`/api/admin/reports/sales?${params}`);
+  if (reqId !== salesRequestSeq) return;
   adminState.salesReport = { ...report, label: period.label };
   renderSalesReport();
   if (!adminState.salesSheets && !isCashier()) loadSalesSheets().catch(() => {}); // só para mostrar o que a planilha tem
@@ -161,6 +165,11 @@ function salesSheetLabel(item) {
 }
 
 /** Botões e texto do Google Planilhas: dependem da conexão (adminState.google) e das planilhas já feitas. */
+function safeSheetsUrl(url) {
+  const value = String(url || '').trim();
+  return /^https:\/\/docs\.google\.com\/spreadsheets\//i.test(value) ? value : '';
+}
+
 function renderSalesSheets() {
   const status = admin$('#sales-sheets-status');
   if (!status) return;
@@ -179,8 +188,9 @@ function renderSalesSheets() {
   } else {
     status.textContent = `Na planilha agora: ${salesSheetLabel(sheets.current)} (sincronizada em ${salesSheetStamp(sheets.current.syncedAt)}). Sincronizar troca pelo que está na tela; a de agora fica como anterior.`;
   }
-  open.classList.toggle('hidden', !sheets?.current);
-  if (sheets?.current) open.href = sheets.current.url;
+  const sheetUrl = safeSheetsUrl(sheets?.current?.url);
+  open.classList.toggle('hidden', !sheetUrl);
+  if (sheetUrl) open.href = sheetUrl;
   swap.classList.toggle('hidden', !connected || !sheets?.previous);
   if (sheets?.previous) swap.textContent = `↩️ Voltar à anterior · ${salesSheetLabel(sheets.previous)}`;
 }
@@ -201,7 +211,9 @@ async function withSheetWindow(action) {
   renderSalesSheets();
   try {
     adminState.salesSheets = await action();
-    if (win) win.location.href = adminState.salesSheets.current.url;
+    const targetUrl = safeSheetsUrl(adminState.salesSheets?.current?.url);
+    if (!targetUrl) throw new Error('Endereço da planilha inválido.');
+    if (win) win.location.href = targetUrl;
     return adminState.salesSheets;
   } catch (error) {
     win?.close();

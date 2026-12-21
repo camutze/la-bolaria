@@ -295,7 +295,7 @@ export async function loadSalesReport(env, { from, to, unitId = '' }) {
       .sort((left, right) => right.revenueCents - left.revenueCents),
     tickets: salesTickets(ordersDaily.results || [], ordersPerUnit.results || [], from, to, unitName),
     resetAt,
-    unitResets: reset.units,
+    unitResets: unitId ? (reset.units[unitId] ? { [unitId]: reset.units[unitId] } : {}) : reset.units,
   };
 }
 
