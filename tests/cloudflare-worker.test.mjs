@@ -6288,3 +6288,43 @@ test('I33: couriers migration 0040, route URL builder, and Super Admin vs Cashie
   assert.equal(courier.phone, '5541999991111');
   assert.equal(courier.unitId, 'u1');
 });
+
+test('/llms.txt and /llm.txt dynamically list stores (address, WhatsApp, links) and active menu without private data', async () => {
+  const env = createEnv();
+  env.DB.units.push({
+    id: 'hauer',
+    name: 'Hauer',
+    slug: 'hauer',
+    whatsapp: '5541999991234',
+    delivery_origin_address: 'Rua Exemplo, 100 - Hauer, Curitiba/PR',
+    delivery_fee_cents: 800,
+    location_url: 'https://maps.app.goo.gl/hauer',
+    instagram_url: 'https://instagram.com/labolaria',
+    schedule_config: JSON.stringify({ closedWeekdays: [0] }),
+  });
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos Caseiros', description: 'Receitas mineiras' });
+  env.DB.products.push(
+    { id: 'p1', category_id: 'bolos', name: 'Bolo de Cenoura', description: 'Com chocolate', price_cents: 3500, available: 1, all_units: 1, expires_on: null },
+    { id: 'p2', category_id: 'bolos', name: 'Bolo Desativado', description: '', price_cents: 3000, available: 0, all_units: 1, expires_on: null },
+    { id: 'p3', category_id: 'bolos', name: 'Bolo Vencido', description: '', price_cents: 3000, available: 1, all_units: 1, expires_on: '2020-01-01' },
+  );
+  env.DB.orders.push({ id: 'o1', customer_name: 'Segredo Privado', customer_phone: '5541888887777' });
+
+  for (const path of ['/llms.txt', '/llm.txt']) {
+    const res = await worker.fetch(new Request(`https://api.example.workers.dev${path}`), env, { waitUntil() {} });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('Content-Type'), /^text\/plain; charset=utf-8/);
+    const text = await res.text();
+    assert.match(text, /# La Bolaria/);
+    assert.match(text, /### La Bolaria — Hauer/);
+    assert.match(text, /Rua Exemplo, 100 - Hauer, Curitiba\/PR/);
+    assert.match(text, /\(41\) 99999-1234/);
+    assert.match(text, /https:\/\/api\.example\.workers\.dev\/pages\/cardapio\?unidade=hauer/);
+    assert.match(text, /https:\/\/api\.example\.workers\.dev\/hauer/);
+    assert.match(text, /https:\/\/maps\.app\.goo\.gl\/hauer/);
+    assert.match(text, /R\$ 8,00 \(fixo\)/);
+    assert.match(text, /fecha: Domingo/);
+    assert.match(text, /Bolo de Cenoura/);
+    assert.doesNotMatch(text, /Bolo Desativado|Bolo Vencido|Segredo Privado|888887777/);
+  }
+});

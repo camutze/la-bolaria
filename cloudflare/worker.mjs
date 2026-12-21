@@ -28,6 +28,7 @@ import { handlePromotionsAdmin } from './promotions.mjs';
 import { handleProfileAuth, handleProfilesAdmin, readAdminAccess, readCashierAccess } from './profiles.mjs';
 import { handleSalesAdmin } from './sales.mjs';
 import { handleStockAdmin } from './stock.mjs';
+import { llmsTxtResponse } from './llms.mjs';
 import { handleNoticeAdmin } from './notice.mjs';
 import { withSecurityHeaders } from './security-headers.mjs';
 import { handleUnitsAdmin, RESERVED_UNIT_SLUGS } from './units.mjs';
@@ -203,6 +204,10 @@ async function route(request, env, ctx) {
 
     if (url.pathname === '/api/menu' && request.method === 'GET') {
       return await menuResponse(request, env, url.origin, origin, ctx);
+    }
+
+    if ((url.pathname === '/llms.txt' || url.pathname === '/llm.txt') && request.method === 'GET') {
+      return await llmsTxtResponse(request, env, url.origin, ctx);
     }
 
     if (url.pathname === '/api/coupons/validate' && request.method === 'POST') {
