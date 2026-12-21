@@ -307,6 +307,7 @@ test('o login começa com Google no cartão de boas-vindas', () => {
   assert.doesNotMatch(html, /id="welcome-form"|manager-greeting|manager-name|Seja bem-vinda|Cléia|standby__logo/);
   const loginCard = html.slice(html.indexOf('<section id="login-panel"'), html.indexOf('<section id="admin-panel"'));
   assert.doesNotMatch(loginCard, /<img/);
+  assert.match(loginCard, /id="login-exit"[^>]*href="\/"[^>]*>Sair<\/a>/);
   assert.doesNotMatch(loginCard, /type="password"|id="login-form"|password-recovery-form|account-setup-form|auth-redirect/);
   assert.match(script, /accounts\.google\.com\/gsi\/client/);
   assert.match(script, /\/api\/auth\/google/);
