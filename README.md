@@ -20,26 +20,26 @@ Sou estudante e faço o projeto com o apoio dos meus veteranos, que revisam o c�
   - É o mesmo para todas as lojas e sai só do cadastro feito no painel.
   - Tem busca, categorias, fotos e tamanhos com preço próprio (o Médio já vem marcado).
   - O botão "Expandir" abre o produto com foto grande e descrição completa.
-  - No celular, ao descer a lista, a busca e o carrinho vão para perto do polegar e o cabeçalho some; ao subir, voltam.
+  - No celular, o banner encolhe para mostrar os bolos já na primeira tela; ao descer a lista, a busca e o carrinho ficam embaixo perto do polegar.
   - Em dia fechado, avisa no topo e só aceita pedido agendado (se a agenda estiver ligada).
-  - A sacola permite retirar na loja ou receber em casa.
+  - A sacola permite retirar na loja ou receber em casa, respeitando o estoque em tempo real e a regra de complementos ("Só com bolo").
   - Aceita cupom de desconto na sacola, com o total recalculado na hora. Um link com `&cupom=CODIGO` já deixa o cupom guardado e ele entra sozinho no pedido.
   - Mostra os descontos automáticos: faixa "Ofertas de hoje", filtro "Promoções", etiqueta na foto e preço riscado.
   - O cliente pode pedir "o quanto antes" ou agendar dia e horário, quando a loja liga a agenda. Produtos sob encomenda exigem agendamento.
-  - O pedido vai para o WhatsApp da loja, com o link "Vendedor, clique para aprovar" e, na última linha, o lembrete "Clique em enviar ——>".
-- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", usa a conta Google autorizada e depois o Authenticator do Super Admin ou a senha do Caixa da loja. Mostra uma tela de descanso (gradiente que gira) depois de 10 minutos sem uso e dá acesso a cinco abas ao Super Admin (o Caixa opera só a sua loja):
+  - Ao finalizar, o pedido vai direto para a página `/p/<código>` ("⏳ Esperando aprovação da loja"), que se atualiza sozinha a cada etapa até a entrega/retirada.
+- **Painel (`/pages/admin`):** abre com o cartão "La Bolaria · <LOJA> · CURITIBA", usa a conta Google autorizada e depois o Authenticator do Super Admin ou a senha do Caixa da loja (com permissões configuráveis por loja). Mostra uma tela de descanso depois de 5 minutos sem uso (com pendentes e agendados em letra grande) e dá acesso a cinco abas ao Super Admin (o Caixa opera só a sua loja):
   - **Pedidos:**
-    - aprovar, rejeitar ou cancelar;
+    - aviso sonoro e visual de pedido novo; aprovar (com confirmação e abertura direta do WhatsApp), rejeitar (com motivo) ou cancelar;
     - histórico filtrável por aprovados, cancelados ou rejeitados;
-    - frete combinado ou grátis;
-    - mensagem de aprovação para o WhatsApp;
+    - frete fixo, combinado ou grátis;
+    - lançamento de pedidos manuais direto pelo cardápio da loja;
     - PDF térmico de 80 mm, com QR code da rota na entrega;
-    - pedidos agendados (encomendas) numa lista própria, com botão "Adicionar ao Google Agenda";
-    - fechar caixa: baixa uma planilha do Excel (resumo, pedidos, itens e produtos) e depois apaga do banco os pedidos fechados.
-  - **Cardápio:** produtos, tamanhos, fotos, controle de estoque por loja ("Sem controle", "Somente agendado", "Desativado" e quantidades), cardápio por loja e categorias.
+    - pedidos agendados (encomendas) numa lista própria, com sincronização no Google Agenda;
+    - fechar caixa por loja (baixa `.xlsx` e salva cópia no Drive) + fechamento automático de madrugada se ninguém fechou.
+  - **Cardápio:** produtos, tamanhos, fotos, validade opcional ("Mostrar até"), controle de estoque por loja ("Sem controle", "Somente agendado", "Desativado" e quantidades), cardápio por loja e categorias (com "Só com bolo" e "Conta como bolo").
   - **Cupons:** cria cupons em % ou valor fixo, com pedido mínimo, loja e expiração por data, por número de usos ou pelas duas. O uso fica reservado enquanto o pedido está pendente, conta quando é aprovado e volta se for rejeitado. Cada cupom tem um link que já o aplica no cardápio.
     No seletor **Descontos**, cria descontos automáticos (sem código) para produtos escolhidos ou a loja toda, além de frete grátis, com período e dias da semana.
-  - **Vendas:** ranking de mais vendidos, produtos parados por período e loja, exportação em Excel e sincronização com o Google Planilhas (com gráficos).
+  - **Vendas:** indicadores (incluindo ticket médio), 6+ gráficos interativos na tela, ranking de mais vendidos, produtos parados por período e loja, exportação em Excel e sincronização com o Google Planilhas.
   - **Lojas e backup:** faixa de aviso, links e agenda de encomendas de cada loja, apagar loja e backup ZIP do banco com as fotos.
     Com a conta Google conectada (opcional), as encomendas aprovadas entram sozinhas no Google Agenda, e o backup vai para o Google Drive nos dias escolhidos, guardando sempre os 2 mais recentes.
 
