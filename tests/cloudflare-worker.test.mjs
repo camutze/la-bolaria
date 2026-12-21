@@ -1967,7 +1967,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 18);
+  assert.equal(exportedBackup.version, 19);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2054,9 +2054,10 @@ test('admin can export and replace validated database backups', async () => {
 
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
-  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, images: 0 });
-  assert.deepEqual(env.DB.batchQueries.slice(0, 14), [
+  assert.deepEqual((await imported.json()).imported, { units: 1, categories: 1, products: 1, orders: 1, variants: 0, coupons: 0, promotions: 0, couriers: 0, images: 0 });
+  assert.deepEqual(env.DB.batchQueries.slice(0, 15), [
     'DELETE FROM orders',
+    'DELETE FROM couriers',
     'DELETE FROM coupons',
     'DELETE FROM promotions',
     'DELETE FROM product_sales',
@@ -2071,7 +2072,7 @@ test('admin can export and replace validated database backups', async () => {
     'DELETE FROM admin_settings',
     'DELETE FROM login_attempts',
   ]);
-  assert.equal(env.DB.batchLength, 26);
+  assert.equal(env.DB.batchLength, 28);
   const statement = (table) => env.DB.batchStatements.find(({ query }) => query.startsWith(`INSERT INTO ${table} (`));
   const rows = (table) => JSON.parse(statement(table).boundValues[0]);
   assert.equal(rows('units')[0].slug, 'nova-loja');
@@ -2254,7 +2255,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 18);
+  assert.equal(exported.backup.version, 19);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2277,7 +2278,7 @@ test('backup routes for the browser: data without photos, one photo per request,
 
   const applied = await apply({ backup, images: { [oldKey]: newKey } });
   assert.equal(applied.status, 200);
-  assert.deepEqual((await applied.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, promotions: 0, images: 1 });
+  assert.deepEqual((await applied.json()).imported, { units: 1, categories: 1, products: 1, orders: 0, variants: 0, coupons: 0, promotions: 0, couriers: 0, images: 1 });
   const productsInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO products'));
   assert.equal(JSON.parse(productsInsert.boundValues[0])[0].image_key, newKey);
 
@@ -3164,7 +3165,7 @@ test('admin can delete a store without orders and gets 409 when orders exist', a
     assert.equal(deleted.status, 200);
     assert.equal(db.units.some((unit) => unit.id === 'unit-empty'), false);
     assert.deepEqual(db.batchQueries, [
-      'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?',
+      'DELETE FROM couriers WHERE unit_id = ?', 'DELETE FROM coupons WHERE unit_id = ?', 'DELETE FROM promotions WHERE unit_id = ?',
       'DELETE FROM product_units WHERE unit_id = ?', 'DELETE FROM product_sales WHERE unit_id = ?', 'DELETE FROM sales_orders WHERE unit_id = ?', 'DELETE FROM product_stock WHERE unit_id = ?', 'DELETE FROM units WHERE id = ?',
     ]);
     assert.deepEqual(deletedCacheUrls, ['https://api.example.workers.dev/api/menu']);
@@ -3657,7 +3658,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 18);
+  assert.equal(backup.version, 19);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3671,7 +3672,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   const ordersInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO orders'));
-  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason\) SELECT/);
+  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order\) SELECT/);
   assert.match(ordersInsert.query, /COALESCE\(json_extract\(value, '\$\.source'\), 'site'\)/);
   assert.equal((await importBackup(withOrder({ source: 'whatsapp' }))).status, 400);
   assert.equal((await importBackup(withOrder({ source: 'painel' }))).status, 200);
@@ -3953,7 +3954,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 18);
+  assert.equal(backup.version, 19);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -4108,7 +4109,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 18);
+  assert.equal(backup.version, 19);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4848,7 +4849,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 18);
+  assert.equal(exported.backup.version, 19);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4866,7 +4867,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   assert.equal((await apply(withOrders([{ ...row, progress_auto: 2 }]))).status, 400);
   assert.equal((await apply(exported.backup)).status, 200);
   const sql = env.DB.batchQueries.find((query) => query.startsWith('INSERT INTO orders'));
-  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source, rejection_reason\) SELECT/);
+  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order\) SELECT/);
 });
 
 /* ---------- Lançar pedido pelo painel ---------- */
@@ -5100,7 +5101,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 18);
+  assert.equal(exported.backup.version, 19);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -6029,7 +6030,7 @@ test('I29: backup preserves disabled items with stock, allows >2000-char setting
 
   // 3) Export e restore v18 preservam "Desativado" (available = 0) + estoque guardado, aceitam setting > 2000 chars e usam IMAGES.list().
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 18);
+  assert.equal(exported.backup.version, 19);
   const applyRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers,
     body: JSON.stringify({ backup: exported.backup, images: { [stagedKey1]: stagedKey1, [stagedKey2]: stagedKey2 } }),
@@ -6225,4 +6226,52 @@ test('I32: order tracking skips rate-limit DELETE, backup restore deletes orphan
   }), env);
   assert.equal(applyRes.status, 200);
   assert.deepEqual(deletedR2, [[oldOrphanKey]]);
+});
+
+test('I33: couriers migration 0040, route URL builder, and Super Admin vs Cashier permissions', async () => {
+  const migrationSql = readFileSync(new URL('../cloudflare/migrations/0040_couriers.sql', import.meta.url), 'utf8');
+  assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS couriers/);
+  assert.match(migrationSql, /ALTER TABLE orders ADD COLUMN courier_id TEXT/);
+  assert.match(migrationSql, /ALTER TABLE orders ADD COLUMN courier_name TEXT/);
+  assert.match(migrationSql, /ALTER TABLE orders ADD COLUMN delivery_order INTEGER/);
+
+  const { buildCourierRouteUrl, normalizeCourierPhone } = await import('../cloudflare/couriers.mjs');
+  assert.equal(normalizeCourierPhone('(41) 99999-1234'), '5541999991234');
+  assert.equal(normalizeCourierPhone('123'), '');
+
+  const route = new URL(buildCourierRouteUrl('Rua da Loja, 100 - Hauer', ['Rua A, 1', 'Rua B, 2', 'Rua C, 3']));
+  assert.equal(route.origin + route.pathname, 'https://www.google.com/maps/dir/');
+  assert.equal(route.searchParams.get('origin'), 'Rua da Loja, 100 - Hauer');
+  assert.equal(route.searchParams.get('waypoints'), 'Rua A, 1|Rua B, 2');
+  assert.equal(route.searchParams.get('destination'), 'Rua C, 3');
+  assert.equal(route.searchParams.get('travelmode'), 'driving');
+
+  // Caixa não pode cadastrar motoboy (403); Super Admin pode.
+  const { handleCouriersAdmin } = await import('../cloudflare/couriers.mjs');
+  const env = createEnv();
+  env.DB.units.push({ id: 'u1', name: 'Hauer', slug: 'hauer', delivery_origin_address: 'Rua da Loja, 100' });
+  const deniedCreate = await handleCouriersAdmin(
+    new Request('https://api.example.workers.dev/api/admin/couriers', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ unitId: 'u1', name: 'João', phone: '41999991111' }),
+    }),
+    env,
+    new URL('https://api.example.workers.dev/api/admin/couriers'),
+    origin,
+    'u1',
+  );
+  assert.equal(deniedCreate.status, 403);
+
+  const adminToken = await login(env);
+  const created = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/couriers', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unitId: 'u1', name: 'João', phone: '(41) 99999-1111' }),
+  }), env);
+  assert.equal(created.status, 201);
+  const { courier } = await created.json();
+  assert.equal(courier.name, 'João');
+  assert.equal(courier.phone, '5541999991111');
+  assert.equal(courier.unitId, 'u1');
 });

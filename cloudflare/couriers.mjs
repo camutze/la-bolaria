@@ -1,0 +1,295 @@
+// Motoboys: cadastro por loja (Super Admin), vínculo/ordenação/despacho de entregas e contador (I33).
+import { NO_STORE, readJson, responseJson } from './http.mjs';
+
+const COURIER_ID = /^[a-f0-9-]{8,64}$/i;
+const UNIT_ID = /^[a-z0-9-]{1,100}$/i;
+const MAX_BATCH_ORDERS = 30;
+const MAX_MAPS_STOPS = 9;
+
+export function normalizeCourierPhone(value) {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 10 || digits.length === 11) digits = `55${digits}`;
+  return digits.length >= 12 && digits.length <= 15 ? digits : '';
+}
+
+/**
+ * Rota gratuita do Google Maps com várias paradas na ordem escolhida (até 9 paradas:
+ * 8 waypoints + destination), partindo do endereço da loja (`originAddress`).
+ */
+export function buildCourierRouteUrl(originAddress, addresses) {
+  const stops = (addresses || [])
+    .map((addr) => String(addr || '').trim())
+    .filter(Boolean)
+    .slice(0, MAX_MAPS_STOPS);
+  if (!stops.length) return '';
+  const url = new URL('https://www.google.com/maps/dir/');
+  url.searchParams.set('api', '1');
+  const origin = String(originAddress || '').trim();
+  if (origin) url.searchParams.set('origin', origin);
+  if (stops.length > 1) {
+    url.searchParams.set('waypoints', stops.slice(0, -1).join('|'));
+  }
+  url.searchParams.set('destination', stops[stops.length - 1]);
+  url.searchParams.set('travelmode', 'driving');
+  return url.toString();
+}
+
+function courierView(row, stats = null) {
+  return {
+    id: row.id,
+    unitId: row.unit_id,
+    name: row.name,
+    phone: row.phone,
+    active: row.active === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    deliveredCount: Number(stats?.delivered_count || 0),
+    deliveredFeeCents: Number(stats?.delivered_fee_cents || 0),
+    assignedCount: Number(stats?.assigned_count || 0),
+  };
+}
+
+/**
+ * Rotas de motoboys:
+ * - GET /api/admin/couriers[?unit=<id>]: Super Admin ou Caixa (escopado na loja do Caixa).
+ * - POST /api/admin/couriers, PUT|DELETE /api/admin/couriers/<id>: somente Super Admin.
+ * - POST /api/admin/couriers/<id>/(assign|unassign|reorder|dispatch|deliver): Super Admin ou Caixa da loja.
+ */
+export async function handleCouriersAdmin(request, env, url, origin, cashierUnitId = '') {
+  const { pathname } = url;
+  const { method } = request;
+  if (!pathname.startsWith('/api/admin/couriers')) return null;
+
+  const onlySuperAdmin = () => responseJson({ error: 'Somente o Super Admin pode cadastrar ou editar motoboys.' }, 403, origin);
+  const outsideStore = () => responseJson({ error: 'O Caixa só pode operar entregas da própria loja.' }, 403, origin);
+
+  // Listagem com contadores de entregas feitas e frete acumulado (pedidos ainda abertos no caixa).
+  if (pathname === '/api/admin/couriers' && method === 'GET') {
+    const requestedUnit = cashierUnitId || (url.searchParams.get('unit') || '').trim();
+    if (requestedUnit && !UNIT_ID.test(requestedUnit)) {
+      return responseJson({ error: 'Loja inválida.' }, 400, origin);
+    }
+    const where = requestedUnit ? 'WHERE unit_id = ?' : '';
+    const binds = requestedUnit ? [requestedUnit] : [];
+    const [couriersResult, statsResult] = await Promise.all([
+      env.DB.prepare(`SELECT * FROM couriers ${where} ORDER BY active DESC, name ASC`).bind(...binds).all(),
+      env.DB.prepare(
+        `SELECT courier_id,
+                SUM(CASE WHEN progress = 'delivered' THEN 1 ELSE 0 END) AS delivered_count,
+                SUM(CASE WHEN progress = 'delivered' THEN COALESCE(delivery_fee_cents, 0) ELSE 0 END) AS delivered_fee_cents,
+                SUM(CASE WHEN COALESCE(progress, 'preparing') != 'delivered' THEN 1 ELSE 0 END) AS assigned_count
+         FROM orders
+         WHERE status = 'approved' AND closed_at IS NULL AND courier_id IS NOT NULL ${requestedUnit ? 'AND unit_id = ?' : ''}
+         GROUP BY courier_id`,
+      ).bind(...binds).all(),
+    ]);
+    const statsById = new Map((statsResult.results || []).map((row) => [row.courier_id, row]));
+    const couriers = (couriersResult.results || []).map((row) => courierView(row, statsById.get(row.id)));
+    return responseJson({ couriers }, 200, origin, NO_STORE);
+  }
+
+  // Criar motoboy (somente Super Admin).
+  if (pathname === '/api/admin/couriers' && method === 'POST') {
+    if (cashierUnitId) return onlySuperAdmin();
+    const body = await readJson(request);
+    const unitId = typeof body?.unitId === 'string' ? body.unitId.trim() : '';
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const phone = normalizeCourierPhone(body?.phone);
+    if (!UNIT_ID.test(unitId)) return responseJson({ error: 'Escolha a loja do motoboy.' }, 400, origin);
+    if (!name || name.length > 80) return responseJson({ error: 'Informe o nome do motoboy (até 80 caracteres).' }, 400, origin);
+    if (!phone) return responseJson({ error: 'Informe um WhatsApp válido com DDD.' }, 400, origin);
+    const unit = await env.DB.prepare('SELECT id FROM units WHERE id = ?').bind(unitId).first();
+    if (!unit) return responseJson({ error: 'Loja não encontrada.' }, 404, origin);
+
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const active = body?.active === false ? 0 : 1;
+    await env.DB.prepare(
+      'INSERT INTO couriers (id, unit_id, name, phone, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).bind(id, unitId, name, phone, active, now, now).run();
+    return responseJson({
+      courier: courierView({ id, unit_id: unitId, name, phone, active, created_at: now, updated_at: now }),
+    }, 201, origin, NO_STORE);
+  }
+
+  // Editar ou excluir motoboy (somente Super Admin).
+  const itemMatch = /^\/api\/admin\/couriers\/([^/]+)$/.exec(pathname);
+  if (itemMatch) {
+    const id = decodeURIComponent(itemMatch[1]);
+    if (!COURIER_ID.test(id)) return responseJson({ error: 'Motoboy inválido.' }, 400, origin);
+
+    if (method === 'PUT') {
+      if (cashierUnitId) return onlySuperAdmin();
+      const existing = await env.DB.prepare('SELECT * FROM couriers WHERE id = ?').bind(id).first();
+      if (!existing) return responseJson({ error: 'Motoboy não encontrado.' }, 404, origin);
+      const body = await readJson(request);
+      const name = typeof body?.name === 'string' ? body.name.trim() : existing.name;
+      const phone = body?.phone !== undefined ? normalizeCourierPhone(body.phone) : existing.phone;
+      const active = body?.active === undefined ? existing.active : (body.active ? 1 : 0);
+      if (!name || name.length > 80) return responseJson({ error: 'Informe o nome do motoboy (até 80 caracteres).' }, 400, origin);
+      if (!phone) return responseJson({ error: 'Informe um WhatsApp válido com DDD.' }, 400, origin);
+      const now = Date.now();
+      await env.DB.batch([
+        env.DB.prepare('UPDATE couriers SET name = ?, phone = ?, active = ?, updated_at = ? WHERE id = ?')
+          .bind(name, phone, active, now, id),
+        // Mantém o nome atualizado nos pedidos ainda não entregues/fechados.
+        env.DB.prepare("UPDATE orders SET courier_name = ? WHERE courier_id = ? AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'")
+          .bind(name, id),
+      ]);
+      return responseJson({
+        courier: courierView({ ...existing, name, phone, active, updated_at: now }),
+      }, 200, origin, NO_STORE);
+    }
+
+    if (method === 'DELETE') {
+      if (cashierUnitId) return onlySuperAdmin();
+      const existing = await env.DB.prepare('SELECT id FROM couriers WHERE id = ?').bind(id).first();
+      if (!existing) return responseJson({ error: 'Motoboy não encontrado.' }, 404, origin);
+      await env.DB.batch([
+        // Preserva courier_name nos pedidos já entregues/histórico; limpa vínculo nos não entregues.
+        env.DB.prepare("UPDATE orders SET courier_id = NULL, courier_name = NULL, delivery_order = NULL WHERE courier_id = ? AND COALESCE(progress, 'preparing') != 'delivered'")
+          .bind(id),
+        env.DB.prepare('UPDATE orders SET courier_id = NULL WHERE courier_id = ?').bind(id),
+        env.DB.prepare('DELETE FROM couriers WHERE id = ?').bind(id),
+      ]);
+      return responseJson({ ok: true }, 200, origin, NO_STORE);
+    }
+  }
+
+  // Ações operacionais de entrega: assign, unassign, reorder, dispatch, deliver.
+  const actionMatch = /^\/api\/admin\/couriers\/([^/]+)\/(assign|unassign|reorder|dispatch|deliver)$/.exec(pathname);
+  if (!actionMatch || method !== 'POST') return null;
+
+  const courierId = decodeURIComponent(actionMatch[1]);
+  const action = actionMatch[2];
+  if (!COURIER_ID.test(courierId)) return responseJson({ error: 'Motoboy inválido.' }, 400, origin);
+
+  const courier = await env.DB.prepare(
+    `SELECT couriers.*, units.name AS unit_name, units.delivery_origin_address AS unit_delivery_origin
+     FROM couriers JOIN units ON units.id = couriers.unit_id
+     WHERE couriers.id = ?`,
+  ).bind(courierId).first();
+  if (!courier) return responseJson({ error: 'Motoboy não encontrado.' }, 404, origin);
+  if (cashierUnitId && courier.unit_id !== cashierUnitId) return outsideStore();
+
+  const body = (await readJson(request)) || {};
+
+  if (action === 'assign') {
+    if (courier.active !== 1) return responseJson({ error: 'Este motoboy está inativo.' }, 409, origin);
+    const orderIds = Array.isArray(body.orderIds)
+      ? [...new Set(body.orderIds.filter((value) => typeof value === 'string' && value.trim()))]
+      : [];
+    if (!orderIds.length || orderIds.length > MAX_BATCH_ORDERS) {
+      return responseJson({ error: 'Selecione entre 1 e 30 pedidos para vincular.' }, 400, origin);
+    }
+    const found = (await env.DB.prepare(
+      `SELECT id, unit_id, fulfillment, status, closed_at, progress
+       FROM orders WHERE id IN (SELECT value FROM json_each(?))`,
+    ).bind(JSON.stringify(orderIds)).all()).results || [];
+    if (found.length !== orderIds.length) {
+      return responseJson({ error: 'Um ou mais pedidos não foram encontrados.' }, 404, origin);
+    }
+    for (const order of found) {
+      if (order.unit_id !== courier.unit_id) {
+        return responseJson({ error: 'Só é possível vincular pedidos da mesma loja do motoboy.' }, 409, origin);
+      }
+      if (order.status !== 'approved' || order.closed_at !== null || order.fulfillment !== 'delivery') {
+        return responseJson({ error: 'Apenas pedidos aprovados de entrega podem ir para o motoboy.' }, 409, origin);
+      }
+      if (order.progress === 'delivered') {
+        return responseJson({ error: 'Não é possível vincular um pedido que já foi entregue.' }, 409, origin);
+      }
+    }
+    const maxRow = await env.DB.prepare(
+      "SELECT COALESCE(MAX(delivery_order), 0) AS max_order FROM orders WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'",
+    ).bind(courierId).first();
+    let nextOrder = Number(maxRow?.max_order || 0);
+    await env.DB.batch(orderIds.map((orderId) => {
+      nextOrder += 1;
+      return env.DB.prepare('UPDATE orders SET courier_id = ?, courier_name = ?, delivery_order = ? WHERE id = ?')
+        .bind(courierId, courier.name, nextOrder, orderId);
+    }));
+    return responseJson({ ok: true, assigned: orderIds.length }, 200, origin, NO_STORE);
+  }
+
+  if (action === 'unassign') {
+    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+    if (!orderId) return responseJson({ error: 'Informe o pedido para desvincular.' }, 400, origin);
+    const result = await env.DB.prepare(
+      "UPDATE orders SET courier_id = NULL, courier_name = NULL, delivery_order = NULL WHERE id = ? AND courier_id = ? AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'",
+    ).bind(orderId, courierId).run();
+    if (!result.meta?.changes) return responseJson({ error: 'Pedido não está vinculado a este motoboy.' }, 404, origin);
+    return responseJson({ ok: true }, 200, origin, NO_STORE);
+  }
+
+  if (action === 'reorder') {
+    const orderIds = Array.isArray(body.orderIds)
+      ? [...new Set(body.orderIds.filter((value) => typeof value === 'string' && value.trim()))]
+      : [];
+    if (!orderIds.length || orderIds.length > MAX_BATCH_ORDERS) {
+      return responseJson({ error: 'Informe a ordem dos pedidos.' }, 400, origin);
+    }
+    await env.DB.batch(orderIds.map((orderId, index) => env.DB.prepare(
+      "UPDATE orders SET delivery_order = ? WHERE id = ? AND courier_id = ? AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'",
+    ).bind(index + 1, orderId, courierId)));
+    return responseJson({ ok: true }, 200, origin, NO_STORE);
+  }
+
+  if (action === 'dispatch') {
+    const orderIds = Array.isArray(body.orderIds)
+      ? [...new Set(body.orderIds.filter((value) => typeof value === 'string' && value.trim()))]
+      : [];
+    const now = Date.now();
+    const updates = [];
+    if (orderIds.length && orderIds.length <= MAX_BATCH_ORDERS) {
+      orderIds.forEach((orderId, index) => {
+        updates.push(env.DB.prepare(
+          "UPDATE orders SET delivery_order = ? WHERE id = ? AND courier_id = ? AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'",
+        ).bind(index + 1, orderId, courierId));
+      });
+    }
+    updates.push(env.DB.prepare(
+      `UPDATE orders
+       SET progress = 'out_for_delivery', progress_updated_at = ?, progress_auto = 0
+       WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND fulfillment = 'delivery'
+         AND COALESCE(progress, 'preparing') = 'preparing'`,
+    ).bind(now, courierId));
+    await env.DB.batch(updates);
+
+    const activeOrders = (await env.DB.prepare(
+      `SELECT id, customer_name, customer_phone, delivery_address, items, notes, delivery_fee_cents, subtotal_cents, discount_cents, created_at, progress, delivery_order
+       FROM orders
+       WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND fulfillment = 'delivery'
+         AND COALESCE(progress, 'preparing') != 'delivered'
+       ORDER BY COALESCE(delivery_order, 999999) ASC, created_at ASC`,
+    ).bind(courierId).all()).results || [];
+
+    const routeUrl = buildCourierRouteUrl(
+      courier.unit_delivery_origin || '',
+      activeOrders.map((order) => order.delivery_address),
+    );
+    return responseJson({
+      ok: true,
+      dispatched: activeOrders.length,
+      routeUrl,
+      courier: courierView(courier),
+    }, 200, origin, NO_STORE);
+  }
+
+  if (action === 'deliver') {
+    const now = Date.now();
+    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+    const result = orderId
+      ? await env.DB.prepare(
+        `UPDATE orders SET progress = 'delivered', progress_updated_at = ?, progress_auto = 0
+         WHERE id = ? AND courier_id = ? AND status = 'approved' AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'`,
+      ).bind(now, orderId, courierId).run()
+      : await env.DB.prepare(
+        `UPDATE orders SET progress = 'delivered', progress_updated_at = ?, progress_auto = 0
+         WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'`,
+      ).bind(now, courierId).run();
+    return responseJson({ ok: true, delivered: Number(result.meta?.changes || 0) }, 200, origin, NO_STORE);
+  }
+
+  return null;
+}

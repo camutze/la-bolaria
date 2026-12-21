@@ -11,6 +11,7 @@ import {
 } from './auth.mjs';
 import { handleBackupAdmin } from './backup.mjs';
 import { handleCatalogAdmin, imageResponse, menuResponse } from './catalog.mjs';
+import { handleCouriersAdmin } from './couriers.mjs';
 import { handleCouponsAdmin } from './coupons.mjs';
 import { handleDriveBackupAdmin, runScheduledBackup } from './drive-backup.mjs';
 import { handleClosingDriveAdmin } from './drive-closing.mjs';
@@ -56,6 +57,10 @@ async function handleCashier(request, env, url, origin, secret, ctx, session, pe
   if ((pathname === '/api/admin/orders' && ['GET', 'POST'].includes(method))
     || (method === 'POST' && ['/api/admin/orders/close', '/api/admin/orders/purge'].includes(pathname))) {
     return handleOrdersAdmin(request, env, url, origin, secret, ctx, unitId);
+  }
+  if ((pathname === '/api/admin/couriers' && method === 'GET')
+    || (method === 'POST' && /^\/api\/admin\/couriers\/[^/]+\/(assign|unassign|reorder|dispatch|deliver)$/.test(pathname))) {
+    return handleCouriersAdmin(request, env, url, origin, unitId);
   }
   if (pathname === '/api/admin/orders/close/drive' && method === 'POST') {
     return handleClosingDriveAdmin(request, env, url, origin, unitId);
@@ -126,7 +131,7 @@ async function handleAdmin(request, env, url, origin, ctx) {
   if (profileResponse) return profileResponse;
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleClosingStatusAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleClosingStatusAdmin, handleCouriersAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
   ]) {
     const response = await handle(request, env, url, origin);
     if (response) return response;

@@ -54,8 +54,8 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // tamanhos); antes, controlado só o item que tinha estoque. Em qualquer versão, o que estava indisponível (`available = 0`)
 // volta controlado e sem estoque ("Esgotado"), como na migration, e o estoque de item sem controle
 // ou somente agendado é descartado.
-const BACKUP_VERSION = 18;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+const BACKUP_VERSION = 19;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -84,7 +84,9 @@ function validBackupRows(backup) {
     product_stock: productStock = [],
     coupons = [],
     promotions = [],
+    couriers = [],
   } = backup.tables;
+  if (!Array.isArray(couriers)) return 'Os motoboys do backup são inválidos.';
   if (!Array.isArray(productStock)) return 'O estoque do backup é inválido.';
   if (!Array.isArray(productUnits)) return 'As lojas dos produtos do backup são inválidas.';
   if (!Array.isArray(productSales)) return 'A contagem dos mais vendidos do backup é inválida.';
@@ -273,6 +275,20 @@ function validBackupRows(backup) {
     variantNames.add(nameKey);
   }
 
+  const courierIds = new Set();
+  for (const courier of couriers) {
+    if (!courier || typeof courier.id !== 'string' || !courier.id || courier.id.length > 100
+      || courierIds.has(courier.id) || !unitIds.has(courier.unit_id)
+      || typeof courier.name !== 'string' || !courier.name.trim() || courier.name.length > 80
+      || typeof courier.phone !== 'string' || !/^[1-9]\d{9,14}$/.test(courier.phone)
+      || ![0, 1].includes(courier.active)
+      || !Number.isSafeInteger(courier.created_at) || courier.created_at < 0
+      || (courier.updated_at !== undefined && (!Number.isSafeInteger(courier.updated_at) || courier.updated_at < 0))) {
+      return 'Um ou mais motoboys do backup são inválidos.';
+    }
+    courierIds.add(courier.id);
+  }
+
   const orderIds = new Set();
   const publicCodes = new Set();
   for (const order of orders) {
@@ -443,6 +459,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     product_stock: productStock = [],
     coupons = [],
     promotions = [],
+    couriers = [],
   } = backup.tables;
   const imageKeyMap = new Map(stagedImages);
   // Backups antigos (v1 a v12, antes do I13/I14): sem track_stock, ter estoque era ser controlado,
@@ -472,6 +489,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
   const unitsJson = JSON.stringify(units);
   const statements = [
     env.DB.prepare('DELETE FROM orders'),
+    env.DB.prepare('DELETE FROM couriers'),
     env.DB.prepare('DELETE FROM coupons'),
     env.DB.prepare('DELETE FROM promotions'),
     env.DB.prepare('DELETE FROM product_sales'),
@@ -523,7 +541,10 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO admin_settings (key, value) SELECT json_extract(value, \'$.key\'), json_extract(value, \'$.value\') FROM json_each(?)',
     ).bind(JSON.stringify(settings)),
     env.DB.prepare(
-      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0), json_extract(value, \'$.progress\'), json_extract(value, \'$.progress_updated_at\'), COALESCE(json_extract(value, \'$.progress_auto\'), 0), json_extract(value, \'$.public_code\'), COALESCE(json_extract(value, \'$.source\'), \'site\'), json_extract(value, \'$.rejection_reason\') FROM json_each(?)',
+      'INSERT INTO couriers (id, unit_id, name, phone, active, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.phone\'), COALESCE(json_extract(value, \'$.active\'), 1), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
+    ).bind(JSON.stringify(couriers)),
+    env.DB.prepare(
+      'INSERT INTO orders (id, unit_id, customer_name, customer_phone, items, notes, fulfillment, delivery_address, subtotal_cents, status, payment_status, created_at, delivery_fee_cents, status_updated_at, closed_at, scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.customer_name\'), COALESCE(json_extract(value, \'$.customer_phone\'), \'\'), json_extract(value, \'$.items\'), json_extract(value, \'$.notes\'), json_extract(value, \'$.fulfillment\'), json_extract(value, \'$.delivery_address\'), json_extract(value, \'$.subtotal_cents\'), json_extract(value, \'$.status\'), json_extract(value, \'$.payment_status\'), json_extract(value, \'$.created_at\'), json_extract(value, \'$.delivery_fee_cents\'), COALESCE(json_extract(value, \'$.status_updated_at\'), json_extract(value, \'$.created_at\')), json_extract(value, \'$.closed_at\'), json_extract(value, \'$.scheduled_date\'), json_extract(value, \'$.scheduled_slot\'), json_extract(value, \'$.calendar_event_id\'), json_extract(value, \'$.calendar_sync_error\'), json_extract(value, \'$.coupon_code\'), COALESCE(json_extract(value, \'$.discount_cents\'), 0), json_extract(value, \'$.progress\'), json_extract(value, \'$.progress_updated_at\'), COALESCE(json_extract(value, \'$.progress_auto\'), 0), json_extract(value, \'$.public_code\'), COALESCE(json_extract(value, \'$.source\'), \'site\'), json_extract(value, \'$.rejection_reason\'), json_extract(value, \'$.courier_id\'), json_extract(value, \'$.courier_name\'), json_extract(value, \'$.delivery_order\') FROM json_each(?)',
     ).bind(JSON.stringify(orders)),
     env.DB.prepare(
       'INSERT INTO coupons (id, code, description, discount_type, discount_value, min_subtotal_cents, max_uses, expires_at, unit_id, active, used_count, created_at, updated_at) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.code\'), COALESCE(json_extract(value, \'$.description\'), \'\'), json_extract(value, \'$.discount_type\'), json_extract(value, \'$.discount_value\'), COALESCE(json_extract(value, \'$.min_subtotal_cents\'), 0), json_extract(value, \'$.max_uses\'), json_extract(value, \'$.expires_at\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.active\'), COALESCE(json_extract(value, \'$.used_count\'), 0), json_extract(value, \'$.created_at\'), COALESCE(json_extract(value, \'$.updated_at\'), json_extract(value, \'$.created_at\')) FROM json_each(?)',
@@ -541,6 +562,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     orders: orders.length,
     coupons: coupons.length,
     promotions: promotions.length,
+    couriers: couriers.length,
     images: stagedImages.size,
   };
 }
@@ -551,7 +573,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
  * `checkImages` confere no R2 se cada foto existe (o painel confere sozinho ao baixar pelo /media).
  */
 export async function collectBackup(env, { checkImages = true } = {}) {
-  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales, productStock, salesOrders] = await Promise.all([
+  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales, productStock, salesOrders, couriers] = await Promise.all([
     env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
@@ -564,6 +586,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
     env.DB.prepare('SELECT * FROM product_sales ORDER BY sale_date, unit_id, product_id, size').all(),
     env.DB.prepare('SELECT * FROM product_stock ORDER BY unit_id, product_id, variant_id').all(),
     env.DB.prepare('SELECT * FROM sales_orders ORDER BY sale_date, unit_id').all(),
+    env.DB.prepare('SELECT * FROM couriers ORDER BY unit_id, name').all(),
   ]);
   const backup = {
     format: 'la-bolaria-d1-backup',
@@ -582,6 +605,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
       product_stock: productStock.results || [],
       coupons: coupons.results || [],
       promotions: promotions.results || [],
+      couriers: couriers.results || [],
     },
   };
   const backupJson = JSON.stringify(backup);

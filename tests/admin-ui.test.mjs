@@ -26,7 +26,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'coupons', 'promotions', 'backup', 'google', 'sales-charts', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'couriers', 'coupons', 'promotions', 'backup', 'google', 'sales-charts', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -2328,8 +2328,8 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   // Data como data do Excel (número de série), WhatsApp formatado como texto, valores em reais.
   // A fórmula vira texto puro numa célula de string: a planilha não a executa.
   assert.deepEqual(ordersSheet[1], ['1212153045', 46368, '15:30', '', 'Hauer', '=HYPERLINK("x")', '(41) 99999-1234', 'Aprovado', 'Aprovado', 'Sim',
-    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'Pagamento na entrega', 'Cobrar na entrega', '', 'sem açúcar', 'Site']);
-  assert.equal(ordersSheet[0].at(-1), 'Origem');
+    'Entrega', 'Rua "A", 1', '2x Bolo · Médio', 90, '', 0, 8.75, 98.75, 'Pagamento na entrega', 'Cobrar na entrega', '', 'sem açúcar', 'Site', '']);
+  assert.equal(ordersSheet[0].at(-1), 'Motoboy');
   assert.deepEqual(ordersSheet[2].slice(3, 14), ['20/12/2026 9h–12h', 'Hauer', 'Bia', '', 'Rejeitado', '', 'Não', 'Retirada', '', '1x Broa', 12]);
   assert.deepEqual(ordersSheet[2].slice(18, 21), ['Pagamento na retirada', 'Não cobrado', 'sem estoque']);
   // Linha TOTAL: SUBTOTAL (respeita o filtro) com o resultado já gravado.
@@ -2352,7 +2352,7 @@ test('closing the register downloads an Excel workbook and refreshes the list', 
   assert.match(xml('xl/worksheets/sheet2.xml'), /<sheetPr><tabColor rgb="FF688048"\/><pageSetUpPr fitToPage="1"\/><\/sheetPr>/);
   assert.match(xml('xl/worksheets/sheet2.xml'), /<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"\/>/);
   assert.match(xml('xl/worksheets/sheet2.xml'), /<f>SUBTOTAL\(109,R2:R3\)<\/f><v>110\.75<\/v>/);
-  assert.match(xml('xl/worksheets/sheet2.xml'), /<autoFilter ref="A1:W3"\/>/, 'o filtro não pega a linha TOTAL');
+  assert.match(xml('xl/worksheets/sheet2.xml'), /<autoFilter ref="A1:X3"\/>/, 'o filtro não pega a linha TOTAL');
   assert.match(xml('xl/workbook.xml'), /<definedName name="_xlnm.Print_Titles" localSheetId="1">'Pedidos'!\$1:\$1<\/definedName>/);
   assert.doesNotMatch(xml('xl/worksheets/sheet2.xml'), /<f>[^<]*HYPERLINK/);
   const styleOf = (sheetXml, ref) => Number(new RegExp(`<c r="${ref}"[^>]* s="(\\d+)"`).exec(sheetXml)[1]);
@@ -5671,4 +5671,67 @@ test('I32: aviso.js skips 1s timer when >24h or hidden and clears when expired; 
   // 3) cardapio.js: intervalo de 1 min respeita document.hidden.
   const cardapioSrc = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
   assert.match(cardapioSrc, /setInterval\(\(\) => \{ if \(!document\.hidden\) everyMinute\(\); \}, 60 \* 1000\)/);
+});
+
+test('I33: couriers panel formats WhatsApp route message, renders deliveries with counter, and closing .xlsx adds Por motoboy', () => {
+  // 1) Fechamento .xlsx: coluna Motoboy e aba "Por motoboy" com entregas e frete acumulado.
+  const closing = xlsxEngine.closingWorkbookSheets([
+    {
+      id: 'o1', number: '2112100000', createdAt: Date.UTC(2026, 11, 21, 13, 0), status: 'approved', unitName: 'Hauer',
+      customerName: 'Ana', customerPhone: '5541999990001', fulfillment: 'delivery', deliveryAddress: 'Rua A, 10',
+      items: [{ quantity: 1, name: 'Bolo', unitPriceCents: 4000, lineTotalCents: 4000 }],
+      subtotalCents: 4000, discountCents: 0, deliveryFeeCents: 800, courierName: 'João',
+    },
+    {
+      id: 'o2', number: '2112103000', createdAt: Date.UTC(2026, 11, 21, 13, 30), status: 'approved', unitName: 'Hauer',
+      customerName: 'Bruno', customerPhone: '5541999990002', fulfillment: 'delivery', deliveryAddress: 'Rua B, 20',
+      items: [{ quantity: 1, name: 'Broa', unitPriceCents: 2000, lineTotalCents: 2000 }],
+      subtotalCents: 2000, discountCents: 0, deliveryFeeCents: 1000, courierName: 'João',
+    },
+  ], { cashier: 'Caixa' });
+  const courierTab = closing.find((sheet) => sheet.name === 'Por motoboy');
+  assert.ok(courierTab, 'aba Por motoboy presente quando há entregas com motoboy');
+  assert.deepEqual(courierTab.rows, [['João', 2, 1800, 7800]]);
+
+  // 2) Mensagem de rota no WhatsApp e renderização da tela Entregas.
+  const panelEl = { innerHTML: '' };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (sel) => (sel === '#deliveries-panel' ? panelEl : null),
+      querySelectorAll: () => [],
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  const msg = context.buildCourierWhatsAppMessage(
+    { name: 'João', phone: '5541999991111' },
+    [{
+      id: 'o1', number: '2112100000', customerName: 'Ana', customerPhone: '5541999990001',
+      deliveryAddress: 'Rua A, 10', items: [{ quantity: 2, name: 'Bolo' }], deliveryFeeCents: 800, notes: 'Portão azul',
+    }],
+    'https://www.google.com/maps/dir/?api=1&destination=Rua+A',
+    'Hauer',
+  );
+  assert.match(msg, /Rota de entregas · La Bolaria Hauer/);
+  assert.match(msg, /1º — Ana/);
+  assert.match(msg, /Rua A, 10/);
+  assert.match(msg, /maps\/dir/);
+  assert.match(context.courierWhatsAppUrl('5541999991111', msg), /^https:\/\/api\.whatsapp\.com\/send\?phone=5541999991111/);
+
+  vm.runInContext(`
+    adminState.session = { role: 'admin' };
+    adminState.units = [{ id: 'u1', nome: 'Hauer' }];
+    adminState.couriers = [{ id: 'c1', unitId: 'u1', name: 'João', phone: '5541999991111', active: true, deliveredCount: 3, deliveredFeeCents: 2400 }];
+    adminState.orders = [
+      { id: 'o1', unitId: 'u1', number: '1', status: 'approved', fulfillment: 'delivery', progress: 'preparing', customerName: 'Ana', deliveryAddress: 'Rua A, 10', items: [{ quantity: 1, name: 'Bolo' }], deliveryFeeCents: 800, courierId: null, createdAt: 1 },
+      { id: 'o2', unitId: 'u1', number: '2', status: 'approved', fulfillment: 'delivery', progress: 'preparing', customerName: 'Bruno', deliveryAddress: 'Rua B, 20', items: [{ quantity: 1, name: 'Broa' }], deliveryFeeCents: 1000, courierId: 'c1', deliveryOrder: 1, createdAt: 2 },
+    ];
+  `, context);
+  context.renderDeliveriesPanel();
+  assert.match(panelEl.innerHTML, /3 entregue\(s\)/);
+  assert.match(panelEl.innerHTML, /data-delivery-pick="o1"/);
+  assert.match(panelEl.innerHTML, /data-courier-dispatch="c1"/);
+  assert.match(panelEl.innerHTML, /data-courier-move="up"/);
 });

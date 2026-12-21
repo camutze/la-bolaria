@@ -108,6 +108,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupGoogleCard();
   setupSalesTab();
   setupManualOrder();
+  setupCouriersUi();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));
@@ -118,6 +119,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       loadPromotions().catch((error) => showFeedback(error.message, true));
     }
     if (tab === 'vendas' && adminState.token) loadSalesReport().catch((error) => showFeedback(error.message, true));
+    if (tab === 'lojas' && adminState.token && !isCashier() && typeof loadCouriers === 'function') {
+      loadCouriers().catch((error) => showFeedback(error.message, true));
+    }
   });
   admin$('#feedback').addEventListener('click', (event) => event.currentTarget.classList.add('hidden'));
   admin$('#unit-list').addEventListener('click', (event) => {

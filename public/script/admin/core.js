@@ -35,6 +35,8 @@ const adminState = {
   orderSort: readStoredOrderSort(),
   // Filtro do Histórico por situação: all | approved | cancelled | rejected.
   orderStatusFilter: 'all',
+  couriers: [],
+  deliveryUnitFilter: '',
   coupons: [],
   editingCouponId: '',
   promotions: [],

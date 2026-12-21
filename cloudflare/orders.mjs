@@ -801,6 +801,9 @@ export function orderForAdmin(order) {
     progressAuto: Boolean(order.progress_auto),
     source: order.source || 'site',
     rejectionReason: order.status === 'rejected' ? order.rejection_reason ?? null : null,
+    courierId: order.courier_id ?? null,
+    courierName: order.courier_name ?? null,
+    deliveryOrder: order.delivery_order ?? null,
     // Rota até o endereço (antes ia na mensagem do WhatsApp para a loja; agora o painel mostra).
     routeUrl: order.fulfillment === 'delivery' && order.delivery_address
       ? createDirectionsUrl(typeof order.unit_delivery_origin === 'string' ? order.unit_delivery_origin.trim() : '', order.delivery_address)

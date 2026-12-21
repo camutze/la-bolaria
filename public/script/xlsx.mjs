@@ -493,7 +493,7 @@ export function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.no
       { header: 'Subtotal', width: 12, type: 'money' }, { header: 'Cupom', width: 12 }, { header: 'Desconto do cupom', width: 12, type: 'money' },
       { header: 'Frete', width: 10, type: 'money' }, { header: 'Total', width: 12, type: 'money' },
       { header: 'Forma de pagamento', width: 20 }, { header: 'Status do pagamento', width: 19 }, { header: 'Motivo da recusa', width: 26, type: 'wrap' },
-      { header: 'Observações', width: 30, type: 'wrap' }, { header: 'Origem', width: 16 },
+      { header: 'Observações', width: 30, type: 'wrap' }, { header: 'Origem', width: 16 }, { header: 'Motoboy', width: 20 },
     ],
     rows: orders.map((order) => {
       const when = dateOf(order.createdAt);
@@ -523,6 +523,7 @@ export function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.no
           order.rejectionReason || '',
           order.notes || '',
           order.source === 'painel' ? 'Lançado no painel' : 'Site',
+          order.courierName || '',
         ],
       };
     }),
@@ -630,6 +631,31 @@ export function closingWorkbookSheets(orders, { cashier = '', closedAt = Date.no
         ];
       }),
       totals: { columns: [1, 2, 4, 5, 6, 7, 8, 9] },
+    });
+  }
+  const byCourier = groupBy(
+    approved.filter((order) => order.fulfillment === 'delivery' && order.courierName),
+    (order) => order.courierName,
+  );
+  if (byCourier.size) {
+    sheets.push({
+      name: 'Por motoboy',
+      tabColor: XLSX_COLORS.oliveDark,
+      columns: [
+        { header: 'Motoboy', width: 24 },
+        { header: 'Entregas feitas', width: 14, type: 'int' },
+        { header: 'Frete acumulado', width: 16, type: 'money' },
+        { header: 'Total dos pedidos', width: 16, type: 'money' },
+      ],
+      rows: [...byCourier]
+        .sort(([, a], [, b]) => b.length - a.length)
+        .map(([name, list]) => [
+          name,
+          list.length,
+          sum(list, fee),
+          sum(list, sheetOrderTotalCents),
+        ]),
+      totals: { columns: [1, 2, 3] },
     });
   }
   return sheets;

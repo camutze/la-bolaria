@@ -546,7 +546,11 @@ const inFlightOrders = new Set();
 
 async function refreshOrders(view = adminState.orderView) {
   const reqId = ++ordersRequestSeq;
-  const result = await adminRequest(`/api/admin/orders?view=${encodeURIComponent(view)}`);
+  const apiView = view === 'deliveries' ? 'active' : view;
+  const [result] = await Promise.all([
+    adminRequest(`/api/admin/orders?view=${encodeURIComponent(apiView)}`),
+    view === 'deliveries' && typeof loadCouriers === 'function' ? loadCouriers() : null,
+  ]);
   if (reqId !== ordersRequestSeq) return;
   if (!Array.isArray(result.orders)) throw new Error('O servidor retornou uma lista de pedidos inválida.');
   adminState.orderView = view;
@@ -560,7 +564,17 @@ async function refreshOrders(view = adminState.orderView) {
       ? 'rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white'
       : 'rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight';
   }
-  renderOrders();
+  const deliveriesPanel = admin$('#deliveries-panel');
+  const ordersList = admin$('#orders-list');
+  if (view === 'deliveries') {
+    ordersList?.classList.add('hidden');
+    deliveriesPanel?.classList.remove('hidden');
+    if (typeof renderDeliveriesPanel === 'function') renderDeliveriesPanel();
+  } else {
+    deliveriesPanel?.classList.add('hidden');
+    ordersList?.classList.remove('hidden');
+    renderOrders();
+  }
 }
 
 async function performOrderAction(button) {

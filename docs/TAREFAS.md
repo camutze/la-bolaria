@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0040`. **Próximo item:** `I33`. **Próxima versão do backup:** `19`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0041`. **Próximo item:** `I34`. **Próxima versão do backup:** `20`.
 
 ---
 
@@ -56,10 +56,9 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 ### 4. Cupons e descontos: próximos passos (P a M)
 - Ideias opcionais: um uso por cliente (`customer_phone` + `coupon_code`); cupom por categoria (`category_ids`); relatório de retorno por cupom; frete grátis como cupom (`free_delivery`); combos "leve 3, pague 2" (`min_quantity`); descontos automáticos por categoria.
 
-### 5. Motoboys: cadastro, despacho em lote, itinerário e aplicativo (G, em fases — em espera desde 17/12)
-- **Já decidido pelo usuário:** vinculado a uma loja (`couriers.unit_id`); taxa fixa por entrega gravada no pedido (`orders.courier_fee_cents`), entrando no fechamento; app como **APK direto (sem loja)** em repositório separado (`la-bolaria-motoboy`) abrindo `/pages/motoboy` numa WebView.
-- **Fases:** (1) Cadastro de motoboys + aba "🛵 Entregas" com despacho em lote (passa para "Saiu para entrega" e gera mensagem WhatsApp com rota `/maps/dir/` gratuita de até ~9 paradas); (2) Ordenação por vizinho mais próximo (Haversine) usando localização opcional do cliente (`navigator.geolocation`), Nominatim/OSM (testar antes) e ajuste manual; (3) Tela `/pages/motoboy` com login por WhatsApp + código 6 dígitos (escopo `courier`, `401` em `/api/admin/*`) e baixa "Entregue"; (4) Sonho: rastreamento ao vivo via serviço nativo Android no APK + Leaflet/OSM (`courier_positions`, apagada ao terminar o despacho; atualizar política de privacidade).
-- **Defina com o usuário:** escopo da 1ª entrega; se cliente vê rota ao vivo no `/p/`; se pede localização no cardápio; se ponto (entrada/saída) ainda interessa.
+### 5. Motoboys: fases futuras (G — Fase 1 entregue em I33, 21/12/2026)
+- **Já entregue (I33, migration `0040`, backup v19):** cadastro de motoboys por loja (somente Super Admin em **Lojas e backup**), sub-aba **🛵 Entregas** em Pedidos (vínculo, ordem `↑`/`↓`, despacho passando para "Saiu para entrega" + rota gratuita `/maps/dir/` saindo de `units.delivery_origin_address` + WhatsApp do motoboy, contador de entregas feitas e soma do frete cobrado no painel e na aba `Por motoboy` do fechamento `.xlsx`).
+- **Fases futuras (só com aval do usuário):** (2) Ordenação automática por vizinho mais próximo (Haversine) com localização opcional do cliente (`navigator.geolocation`) e Nominatim/OSM; (3) Tela `/pages/motoboy` + APK WebView (`la-bolaria-motoboy`) com login por WhatsApp + código 6 dígitos para o próprio motoboy dar baixa "Entregue"; (4) Sonho: rastreamento ao vivo (`courier_positions`, apagada ao terminar; atualizar política de privacidade).
 
 ### 6. Fluxo de trabalho com agentes (P, processo)
 - Avaliar 3 subagentes em `.claude/agents/` (`executor` Sonnet, `pesquisador` Haiku, `revisor` Opus) medindo custo/correções em 2 itens e protótipo estático para telas novas.
