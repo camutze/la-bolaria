@@ -1,10 +1,10 @@
 # Tarefas e plano · La Bolaria
 
-Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). Segurança: [SEGURANCA.md](./SEGURANCA.md). Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
+Backlog único e plano de implementação, atualizado em 21/12/2026. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). Segurança: [SEGURANCA.md](./SEGURANCA.md). Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0041`. **Próximo item:** `I34`. **Próxima versão do backup:** `20`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0041`. **Próximo item:** `I37`. **Próxima versão do backup:** `20`.
 
 ---
 
@@ -31,7 +31,22 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 
 ## Implementar
 
-*(Sem itens pendentes no momento — auditoria de 19/12/2026: I29, I30, I31 e I32 concluídos em 21/12/2026.)*
+Plano organizado em ordem de implementação (21/12/2026). Siga o ciclo do [AGENTS.md](../AGENTS.md): TDD (`npm test` verde), `git diff --check`, `?v=N` nos arquivos alterados, commit sem coautoria + push, deploy e conferência em produção. Apague cada item ao concluir.
+
+### 1º · I34. Rota do motoboy saindo de "Seu local" + ordenação automática gratuita do itinerário (P)
+- **Partida "Seu local":** em `cloudflare/couriers.mjs` (`buildCourierRouteUrl`), omitir o parâmetro `origin` no link `/maps/dir/?api=1` e enviar apenas `waypoints=End1|End2|…` e `destination=EndN` — assim o Google Maps no celular do motoboy parte automaticamente de **📍 Seu local** seguindo `Seu local → Endereço 1 → … → Endereço N`. Manter o link da loja (`locationUrl`) no topo da mensagem do WhatsApp para a retirada.
+- **Ordenação automática gratuita:** na sub-aba `🛵 Entregas` (`public/script/admin/couriers.js`), adicionar botão **"✨ Ordenar melhor rota"** usando geocodificação gratuita do **OpenStreetMap/Nominatim** (respeitando 1 req/s + cache em memória) e algoritmo **Vizinho Mais Próximo + 2-opt** partindo do endereço da loja (`units.delivery_origin_address`). Salvar a nova ordem via `POST /api/admin/couriers/<id>/reorder`, preservar os botões manuais `↑`/`↓` e avisar discretamente caso algum endereço não seja encontrado no mapa (colocando-o no fim).
+
+### 2º · I35. Atualização automática rápida dos pedidos e contadores nas sub-abas (P)
+- **Recarga imediata ao voltar para a aba:** ouvir `visibilitychange` e `window.focus` em `public/script/admin/orders.js` para atualizar na hora (< 1 s) a sub-aba aberta (`Pendentes`, `Em andamento`, `🛵 Entregas`, `Agendados`), inclusive quando o operador volta do cardápio após lançar um pedido ou do WhatsApp.
+- **Polling mais ágil:** reduzir `ORDER_ALERT_MS` para **8–10 s** com a aba visível (mantendo `30 s` em segundo plano) e atualizar também `Em andamento` / `🛵 Entregas` sem perder checkboxes marcados nem fretes digitados.
+- **Contadores vivos nas sub-abas:** exibir badges com quantidade em `Pendentes (N)`, `Em andamento (N)`, `🛵 Entregas (N)` e `Agendados (N)`, destacando `Pendentes` quando chegar pedido novo estando em outra sub-aba.
+
+### 3º · I36. Reorganização de IHC da aba Pedidos — botões e leitura rápida no balcão (M)
+- **Pendentes (1 ação principal + 1 secundária + menu `⋯`):** botão principal grande **`✅ Aceitar e avisar`**, botão secundário **`❌ Recusar`** (com **`📵 Cliente não encontrado`** como 1º chip de 1 clique na janela de motivo, ao lado de *Esgotado* e *Fora da área*), e menu discreto **`⋯ Mais`** com *"Só aprovar (sem abrir WhatsApp)"* e *"Aceitar com frete grátis"*.
+- **Em andamento (1 próximo passo por vez):** destacar apenas o próximo botão lógico (`👩‍🍳 Iniciar preparo` → `🛵 Saiu para entrega`/`🛍️ Pronto para retirar` → `✅ Entregue`/`✅ Retirado`); alinhar **`📄 PDF`** e **`📲 Avisar cliente`**; mover **`❌ Cancelar`** e pular etapa para o menu **`⋯`** para evitar cliques acidentais.
+- **Topo enxuto:** remover parágrafos explicativos longos da aba Pedidos; manter **`➕ Lançar pedido`**, **`💰 Fechar caixa`** e indicador discreto **`↻ Atualizado agora`** (clicável).
+- **Escaneabilidade do cartão:** cabeçalho com horário, nome, selo **`🛵 Entrega`** / **`🏪 Retirada`** e total em destaque; itens com fonte maior para leitura na cozinha; observações em faixa amarela destacada.
 
 ---
 
@@ -58,7 +73,7 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 
 ### 5. Motoboys: fases futuras (G — Fase 1 entregue em I33, 21/12/2026)
 - **Já entregue (I33, migration `0040`, backup v19):** cadastro de motoboys por loja (somente Super Admin em **Lojas e backup**), sub-aba **🛵 Entregas** em Pedidos (vínculo, ordem `↑`/`↓`, despacho passando para "Saiu para entrega" + rota gratuita `/maps/dir/` saindo de `units.delivery_origin_address` + WhatsApp do motoboy, contador de entregas feitas e soma do frete cobrado no painel e na aba `Por motoboy` do fechamento `.xlsx`).
-- **Fases futuras (só com aval do usuário):** (2) Ordenação automática por vizinho mais próximo (Haversine) com localização opcional do cliente (`navigator.geolocation`) e Nominatim/OSM; (3) Tela `/pages/motoboy` + APK WebView (`la-bolaria-motoboy`) com login por WhatsApp + código 6 dígitos para o próprio motoboy dar baixa "Entregue"; (4) Sonho: rastreamento ao vivo (`courier_positions`, apagada ao terminar; atualizar política de privacidade).
+- **Fases futuras (só com aval do usuário):** *(a ordenação automática gratuita da rota foi promovida para `I34` acima)*; (3) Tela `/pages/motoboy` + APK WebView (`la-bolaria-motoboy`) com login por WhatsApp + código 6 dígitos para o próprio motoboy dar baixa "Entregue"; (4) Sonho: rastreamento ao vivo (`courier_positions`, apagada ao terminar; atualizar política de privacidade).
 
 ### 6. Fluxo de trabalho com agentes (P, processo)
 - Avaliar 3 subagentes em `.claude/agents/` (`executor` Sonnet, `pesquisador` Haiku, `revisor` Opus) medindo custo/correções em 2 itens e protótipo estático para telas novas.
@@ -97,3 +112,4 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 - QR Codes dinâmicos com aba no painel (16/12/2026).
 - Limpeza de fotos órfãs no R2.
 - Chaves pagas do Google Maps. *(Pagamento online / Pix foi reaberto como Sonho 1 acima.)*
+- Integração com Google Planilhas (removida em 21/12/2026 a pedido do usuário; substituída pelos gráficos nativos da aba Vendas e pelo `.xlsx`).
