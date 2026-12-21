@@ -5747,3 +5747,15 @@ test('I33: couriers panel formats WhatsApp route message, renders deliveries wit
   assert.match(panelEl.innerHTML, /data-courier-dispatch="c1"/);
   assert.match(panelEl.innerHTML, /data-courier-move="up"/);
 });
+
+test('cardapio: floating "Acompanhar pedido" button tracks saved order and launch button stays stable', () => {
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../public/css/style.css', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.match(html, /id="floating-track"[^>]*hidden[^>]*class="floating-track"/);
+  assert.match(html, /id="launch-result-track"/);
+  assert.match(css, /\.floating-track\s*\{/);
+  assert.match(js, /floating\.hidden = !order/);
+  assert.match(js, /#launch-result'\)\?\.classList\.add\('hidden'\)/);
+  assert.match(js, /response\.status === 401 \|\| response\.status === 403/);
+});

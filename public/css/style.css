@@ -993,7 +993,35 @@ html:has(.product-detail[open]) { overflow: hidden; }
   /* Espaço embaixo do rodapé do cardápio para o ↑ (e a barra) não cobrirem "Área do franqueado". */
   body:has(#to-top) .footer-brand { padding-bottom: 4.5rem; }
 }
-@media (prefers-reduced-motion: reduce) { .to-top { transition: none !important; } }
+/* Botão flutuante "Acompanhar pedido" (cardapio.js: renderTrackingBanner): visível enquanto houver pedido recente. */
+.floating-track {
+  position: fixed;
+  left: max(1rem, env(safe-area-inset-left, 0px));
+  bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  background: #2f3c1e;
+  color: #fff;
+  padding: 0.65rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 12px 28px -10px rgba(47, 60, 30, 0.55), 0 0 0 1px rgba(227, 180, 90, 0.55);
+  transition: transform 0.2s ease, background-color 0.15s ease;
+}
+.floating-track:hover { background: #3f4e2a; transform: translateY(-1px); }
+.floating-track:focus-visible { outline: 3px solid #e3b45a; outline-offset: 3px; }
+@media (min-width: 768px) {
+  .floating-track { left: 1.5rem; bottom: 1.5rem; }
+}
+@media (max-width: 767px) {
+  body:has(.filters-bar[data-compact="true"]) .floating-track {
+    bottom: calc(1rem + 3.125rem + 0.75rem + 3.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) { .to-top, .floating-track { transition: none !important; } }
 
 @keyframes search-dock-in { from { opacity: 0; transform: translateY(24px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes search-return-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }

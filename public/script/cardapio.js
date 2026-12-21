@@ -293,7 +293,10 @@ function bagStockNote(key, quantity) {
 function setQty(key, qtd) {
   const next = Math.max(0, Math.min(99, qtd));
   if (next === 0) delete state.sacola[key];
-  else state.sacola[key] = next;
+  else {
+    state.sacola[key] = next;
+    $('#launch-result')?.classList.add('hidden');
+  }
   saveBag();
   updateCardAction(key.split('|')[0]);
   renderBag();
@@ -1751,8 +1754,13 @@ function trackingBannerOrder(now = Date.now()) {
 
 function renderTrackingBanner() {
   const banner = $('#order-tracking-banner');
-  if (!banner) return;
+  const floating = $('#floating-track');
   const order = trackingBannerOrder();
+  if (floating) {
+    floating.hidden = !order;
+    if (order) floating.href = `/p/${order.code}`;
+  }
+  if (!banner) return;
   banner.classList.toggle('hidden', !order);
   if (!order) return;
   const link = $('#order-tracking-link');
@@ -1835,6 +1843,8 @@ function renderSavedCustomerNote() {
 let lastFocus = null;
 function openBag() {
   fillSavedCustomer();
+  renderAdminLaunch();
+  if (readAdminToken() && !adminLaunch.active) refreshAdminLaunch();
   renderPhoneCheck();
   lastFocus = document.activeElement;
   $('#drawer').dataset.open = 'true';
@@ -2401,14 +2411,16 @@ async function checkAdminSession() {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    if (!response.ok) return false;
+    if (response.status === 401 || response.status === 403) return false;
+    if (!response.ok) return adminLaunch.active && adminLaunch.token === token;
     const session = await response.json();
     if (session.role !== 'admin' && !(session.role === 'cashier' && session.unitId === unidadeAtiva().id)) return false;
     if (token !== readAdminToken()) return false;
     adminLaunch.token = token;
     return true;
   } catch {
-    return false;
+    // Oscilação momentânea de rede não esconde o botão se a sessão já estava confirmada.
+    return adminLaunch.active && adminLaunch.token === token;
   }
 }
 
@@ -2482,6 +2494,12 @@ function showLaunchResult(order) {
   const whatsapp = $('#launch-result-whatsapp');
   whatsapp.href = `https://api.whatsapp.com/send?phone=${encodeURIComponent(order.customerPhone)}&text=${encodeURIComponent(launchCustomerMessage(order))}`;
   whatsapp.classList.toggle('hidden', !order.customerPhone);
+  const track = $('#launch-result-track');
+  const tracking = orderTrackingUrl(order);
+  if (track) {
+    track.href = tracking || '#';
+    track.classList.toggle('hidden', !tracking);
+  }
   box.classList.remove('hidden');
   box.scrollIntoView?.({ block: 'nearest' });
 }
@@ -2541,20 +2559,32 @@ async function launchOrder() {
   }
 }
 
-function setupAdminLaunch() {
-  $('#bag-launch')?.addEventListener('click', () => {
-    launchOrder().catch((error) => showToast(error.message));
-  });
-  $('#launch-result-close')?.addEventListener('click', () => $('#launch-result').classList.add('hidden'));
-  const refresh = async () => {
+let adminLaunchChecking = false;
+async function refreshAdminLaunch() {
+  if (adminLaunchChecking) return;
+  adminLaunchChecking = true;
+  try {
     const token = readAdminToken();
     const active = await checkAdminSession();
     if (token !== readAdminToken()) return;
     adminLaunch.active = active;
     renderAdminLaunch();
-  };
-  window.addEventListener('storage', (event) => { if (event.key === ADMIN_TOKEN_KEY) refresh(); });
-  refresh();
+  } finally {
+    adminLaunchChecking = false;
+  }
+}
+
+function setupAdminLaunch() {
+  $('#bag-launch')?.addEventListener('click', () => {
+    launchOrder().catch((error) => showToast(error.message));
+  });
+  $('#launch-result-close')?.addEventListener('click', () => $('#launch-result').classList.add('hidden'));
+  window.addEventListener('storage', (event) => { if (event.key === ADMIN_TOKEN_KEY) refreshAdminLaunch(); });
+  window.addEventListener('pageshow', () => {
+    renderAdminLaunch();
+    if (readAdminToken() && !adminLaunch.active) refreshAdminLaunch();
+  });
+  refreshAdminLaunch();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
