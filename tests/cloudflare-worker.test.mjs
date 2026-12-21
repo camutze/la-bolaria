@@ -212,9 +212,10 @@ class MockDatabase {
           return { results: database.variants.filter((variant) => variant.product_id === values[0]).map((variant) => ({ ...variant })) };
         }
         if (query.includes('FROM product_variants')) {
+          const ids = query.includes('product_id IN (SELECT value FROM json_each(?))') ? JSON.parse(values[0]) : values;
           return {
             results: database.variants.filter((variant) =>
-              !query.includes('product_id IN') || values.includes(variant.product_id)),
+              !query.includes('product_id IN') || ids.includes(variant.product_id)),
           };
         }
         if (query.startsWith('SELECT id, image_key FROM products WHERE expires_on IS NOT NULL AND expires_on < ?')) {
@@ -228,7 +229,8 @@ class MockDatabase {
           };
         }
         if (query.includes('FROM products WHERE id IN')) {
-          return { results: database.products.filter((product) => values.includes(product.id)) };
+          const ids = query.includes('json_each(?)') ? JSON.parse(values[0]) : values;
+          return { results: database.products.filter((product) => ids.includes(product.id)) };
         }
         if (query.includes('FROM products')) return { results: database.products };
         if (query.includes('FROM orders') && query.includes('WHERE orders.closed_at = ?')) {
@@ -5057,17 +5059,18 @@ test('backup v13 carries "Sem controle"; an unavailable item comes back tracked 
   assert.equal((await apply(broken)).status, 400);
   assert.equal((await apply(exported.backup)).status, 200);
   const bound = (start) => JSON.parse(env.DB.batchStatements.find((statement) => statement.query.startsWith(start)).boundValues[0]);
-  // A Média estava indisponível: volta controlada e sem estoque ("Esgotado").
-  assert.deepEqual(bound('INSERT INTO product_variants').map((row) => [row.id, row.available, row.track_stock]), [['tm', 1, 1], ['tg', 1, 1]]);
-  // Fica só o estoque da Broa: Pudim sem controle, Grande somente agendado, Média estava indisponível.
+  // Backup atual (v18 >= 13): "Desativado" (available = 0) continua desativado (I14/I29) e não é reativado.
+  // Aqui tm tem track_stock = 0, então o estoque dela sai por ser "Sem controle"; o de broa fica.
+  assert.deepEqual(bound('INSERT INTO product_variants').map((row) => [row.id, row.available, row.track_stock]), [['tm', 0, 0], ['tg', 1, 1]]);
   assert.deepEqual(bound('INSERT INTO product_stock').map((row) => [row.product_id, row.variant_id]), [['broa', '']]);
 
-  // Backup antigo (sem track_stock): ter estoque era ser controlado (como a migration 0030).
+  // Backup antigo (< 13, sem track_stock): ter estoque era ser controlado e available = 0 virava controlado sem estoque (0030).
   const old = structuredClone(exported.backup);
   old.version = 12;
   for (const row of [...old.tables.products, ...old.tables.product_variants]) delete row.track_stock;
   assert.equal((await apply(old)).status, 200);
   assert.deepEqual(bound('INSERT INTO products').map((row) => [row.id, row.track_stock]), [['broa', 1], ['pudim', 1], ['torta', 0]]);
+  assert.deepEqual(bound('INSERT INTO product_variants').map((row) => [row.id, row.available, row.track_stock]), [['tm', 1, 1], ['tg', 1, 1]]);
   assert.deepEqual(bound('INSERT INTO product_stock').map((row) => [row.product_id, row.quantity]), [['broa', 4], ['pudim', 9]]);
 });
 
@@ -6140,4 +6143,91 @@ test('I28: product expiry hides expired items from menu and orders, blocks Cashi
     }),
   }), env, { waitUntil() {} });
   assert.equal(badBackup.status, 400);
+});
+
+test('I29: backup preserves disabled items with stock, allows >2000-char settings, uses IMAGES.list, prunes deleted units, and stock/promotions handle >100 products', async () => {
+  let headCalls = 0;
+  let listCalls = 0;
+  const stagedKey1 = 'products/11111111-1111-4111-8111-111111111111.webp';
+  const stagedKey2 = 'products/22222222-2222-4222-8222-222222222222.webp';
+  const env = createEnv({
+    IMAGES: {
+      async head() { headCalls += 1; return { size: 10 }; },
+      async list({ cursor } = {}) {
+        listCalls += 1;
+        if (!cursor) return { objects: [{ key: stagedKey1 }], truncated: true, cursor: 'page-2' };
+        return { objects: [{ key: stagedKey2 }], truncated: false };
+      },
+      async put() {},
+      async delete() {},
+    },
+  });
+  env.DB.units.push(
+    { id: 'hauer', name: 'Hauer', slug: 'hauer', whatsapp: '5541999990001', position: 0, custom_links: '[]', location_url: '', instagram_url: '', delivery99_url: '', ifood_url: '', yooga_url: '', facebook_url: '' },
+    { id: 'centro', name: 'Centro', slug: 'centro', whatsapp: '5541999990002', position: 1, custom_links: '[]', location_url: '', instagram_url: '', delivery99_url: '', ifood_url: '', yooga_url: '', facebook_url: '' },
+  );
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0 });
+  // 110 produtos (> limite de 100 parâmetros do D1), sendo o primeiro Desativado com estoque guardado.
+  const manyIds = [];
+  for (let i = 0; i < 110; i += 1) {
+    const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    manyIds.push(id);
+    env.DB.products.push({
+      id, category_id: 'bolos', name: `Bolo ${i}`, description: '', tags: '[]', price_cents: 3000,
+      image_key: i === 0 ? stagedKey1 : i === 1 ? stagedKey2 : null,
+      available: i === 0 ? 0 : 1, made_to_order: 0, track_stock: 1, all_units: 1, position: i,
+    });
+  }
+  env.DB.productStock.push({ unit_id: 'hauer', product_id: manyIds[0], variant_id: '', quantity: 7, counted_at: 1 });
+  // admin_settings > 2000 chars (ex.: register_closing acumulado).
+  const bigClosing = { units: { hauer: { autoError: 'x'.repeat(2500) }, centro: { manualAt: 123 } } };
+  env.DB.settings.push(
+    { key: 'register_closing', value: JSON.stringify(bigClosing) },
+    { key: 'sales_reset', value: JSON.stringify({ all: null, units: { hauer: 100, centro: 200 } }) },
+  );
+
+  const token = await login(env);
+  const headers = { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+  // 1) Estoque com 110 produtos (>100) usa json_each(?) e passa.
+  const stockRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/stock', {
+    method: 'PUT', headers,
+    body: JSON.stringify({ unitId: 'hauer', items: manyIds.map((productId) => ({ productId, quantity: 3 })) }),
+  }), env);
+  assert.equal(stockRes.status, 200);
+
+  // 2) Promoção com 110 produtos (>100) usa json_each(?) e passa.
+  const promoRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/promotions', {
+    method: 'POST', headers,
+    body: JSON.stringify({ name: 'Festa', discountType: 'percent', discountValue: 10, productIds: manyIds }),
+  }), env);
+  assert.equal(promoRes.status, 201);
+
+  // 3) Export e restore v18 preservam "Desativado" (available = 0) + estoque guardado, aceitam setting > 2000 chars e usam IMAGES.list().
+  const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
+  assert.equal(exported.backup.version, 18);
+  const applyRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST', headers,
+    body: JSON.stringify({ backup: exported.backup, images: { [stagedKey1]: stagedKey1, [stagedKey2]: stagedKey2 } }),
+  }), env);
+  assert.equal(applyRes.status, 200);
+  assert.equal(headCalls, 0, 'import/apply não chama head() por foto');
+  assert.equal(listCalls, 2, 'pagina list() quando truncated = true');
+  const bound = (start) => JSON.parse(env.DB.batchStatements.find((statement) => statement.query.startsWith(start)).boundValues[0]);
+  const disabledProduct = bound('INSERT INTO products').find((row) => row.id === manyIds[0]);
+  assert.equal(disabledProduct.available, 0, 'produto Desativado continua desativado no restore');
+  const disabledStock = bound('INSERT INTO product_stock').find((row) => row.product_id === manyIds[0]);
+  assert.equal(disabledStock?.quantity, 3, 'estoque do produto Desativado preservado');
+
+  // 4) Apagar loja limpa a entrada dela em register_closing e sales_reset.
+  const delRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/units/hauer', {
+    method: 'DELETE', headers,
+  }), env);
+  assert.equal(delRes.status, 200);
+  const closingAfter = JSON.parse(env.DB.settings.find((row) => row.key === 'register_closing').value);
+  const resetAfter = JSON.parse(env.DB.settings.find((row) => row.key === 'sales_reset').value);
+  assert.equal('hauer' in closingAfter.units, false);
+  assert.equal('centro' in closingAfter.units, true);
+  assert.equal('hauer' in resetAfter.units, false);
+  assert.equal('centro' in resetAfter.units, true);
 });

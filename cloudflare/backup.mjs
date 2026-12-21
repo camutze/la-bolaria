@@ -30,6 +30,7 @@ export class BackupArchiveError extends Error {
 
 const MAX_BACKUP_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DISCARD_KEYS = 1000;
+const MAX_SETTING_VALUE_LENGTH = 50000;
 const STAGED_IMAGE_KEY = /^products\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(webp|jpg|png)$/;
 const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' };
 
@@ -406,7 +407,7 @@ function validBackupRows(backup) {
   const settingKeys = new Set();
   for (const setting of settings) {
     if (!setting || typeof setting.key !== 'string' || !setting.key || setting.key.length > 100
-      || settingKeys.has(setting.key) || typeof setting.value !== 'string' || setting.value.length > 2000) {
+      || settingKeys.has(setting.key) || typeof setting.value !== 'string' || setting.value.length > MAX_SETTING_VALUE_LENGTH) {
       return 'As configurações do backup são inválidas.';
     }
     settingKeys.add(setting.key);
@@ -444,10 +445,12 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     promotions = [],
   } = backup.tables;
   const imageKeyMap = new Map(stagedImages);
-  // Como a migration 0030: no backup antigo (sem track_stock), ter estoque era ser controlado; sem
-  // "Fora do cardápio", indisponível vira controlado e sem estoque ("Esgotado").
+  // Backups antigos (v1 a v12, antes do I13/I14): sem track_stock, ter estoque era ser controlado,
+  // e available = 0 virava controlado com 0 ("Esgotado"). Desde v13/I14, available = 0 é "Desativado"
+  // e preserva o estoque guardado.
+  const legacyOffToSoldOut = backup.version < 13;
   const stockedKeys = new Set(productStock.map((row) => stockKey(row.product_id, row.variant_id)));
-  const withStockControl = (row, key) => (row.available === 0
+  const withStockControl = (row, key) => (legacyOffToSoldOut && row.available === 0
     ? { ...row, available: 1, track_stock: 1 }
     : { ...row, track_stock: row.track_stock ?? (stockedKeys.has(key) ? 1 : 0) });
   const restoredProducts = products.map((product) => withStockControl({
@@ -455,13 +458,13 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     image_key: imageKeyMap.get(product.image_key) || product.image_key,
   }, stockKey(product.id)));
   const restoredVariants = variants.map((variant) => withStockControl(variant, stockKey(variant.product_id, variant.id)));
-  // Estoque só de item controlado e não somente agendado (stock.mjs), e nunca de item que estava indisponível.
+  // Estoque só de item controlado e não somente agendado (stock.mjs); em backups < 13, descarta de indisponíveis.
   const variantsOf = groupVariants(restoredVariants);
   const allowed = new Set(restoredProducts.flatMap((product) => trackedKeys(product, variantsOf.get(product.id) || [])));
-  const wasOff = new Set([
+  const wasOff = legacyOffToSoldOut ? new Set([
     ...products.filter((product) => product.available === 0).map((product) => stockKey(product.id)),
     ...variants.filter((variant) => variant.available === 0).map((variant) => stockKey(variant.product_id, variant.id)),
-  ]);
+  ]) : new Set();
   const restoredStock = productStock.filter((row) => {
     const key = stockKey(row.product_id, row.variant_id);
     return allowed.has(key) && !wasOff.has(key);
@@ -649,8 +652,21 @@ export async function handleBackupAdmin(request, env, url, origin) {
       if (!referenced.has(oldKey) || typeof newKey !== 'string' || !STAGED_IMAGE_KEY.test(newKey)) {
         return responseJson({ error: 'O backup contém uma foto inesperada.' }, 400, origin);
       }
-      if (!await env.IMAGES.head(newKey)) {
-        return responseJson({ error: 'Uma foto enviada não foi encontrada. Importe de novo.' }, 409, origin);
+    }
+    if (entries.length) {
+      // Lista o prefixo products/ em lotes (1 chamada por 1.000 objetos) em vez de 1 head() por foto,
+      // evitando estourar o limite de 50 subrequisições do plano grátis em backups com muitas fotos.
+      const existing = new Set();
+      let cursor;
+      do {
+        const listed = await env.IMAGES.list({ prefix: 'products/', ...(cursor ? { cursor } : {}) });
+        for (const object of listed?.objects || []) existing.add(object.key);
+        cursor = listed?.truncated ? listed.cursor : undefined;
+      } while (cursor);
+      for (const [, newKey] of entries) {
+        if (!existing.has(newKey)) {
+          return responseJson({ error: 'Uma foto enviada não foi encontrada. Importe de novo.' }, 409, origin);
+        }
       }
     }
     const imported = await replaceBackup(env, backup, new Map(entries));

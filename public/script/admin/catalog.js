@@ -293,14 +293,14 @@ function parseStockQuantity(text, name) {
  * Campo do estoque da lista: grava na hora para a loja escolhida. Com `stepping` (botões − e +), o campo
  * não trava durante a gravação e um número clicado nesse meio-tempo não é sobrescrito.
  */
-async function saveListStock(input, { stepping = false } = {}) {
+async function saveListStock(input, { stepping = false, unitId = stockUnitId() } = {}) {
   if (!canDo('canEditStock')) return;
-  const unitId = stockUnitId();
   const product = adminState.products.find((item) => item.id === input.dataset.stockProduct);
   if (!unitId || !product) return;
   const size = input.dataset.stockSize ? (product.tamanhos || []).find((item) => item.id === input.dataset.stockSize) : null;
   const name = `${product.nome}${size ? ` · ${size.nome}` : ''}`;
   const unit = adminState.units.find((item) => item.id === unitId);
+  if (!unit) return;
   const key = input.dataset.stockInput;
   const previous = itemStock(product, size, unitId);
   let quantity;
@@ -326,23 +326,27 @@ async function saveListStock(input, { stepping = false } = {}) {
   } finally {
     if (!stepping) input.disabled = false;
   }
-  // Sem redesenhar a lista (o Enter já levou o foco ao próximo campo): só o selo "Esgotado".
-  if (untouched()) input.value = quantity;
-  // O selo fica fora da pílula, à esquerda dela (no campo da linha).
-  const field = input.parentElement.parentElement || input.parentElement;
-  field.querySelector('.stock-out')?.remove();
-  if (quantity === 0 && untouched() && !itemOff(product, size)) field.insertAdjacentHTML('afterbegin', '<span class="stock-out">Esgotado</span>');
-  if (adminState.productSoldOutOnly) renderProductList();
+  // Sem redesenhar a lista (o Enter já levou o foco ao próximo campo): só o selo "Esgotado" se ainda na mesma loja.
+  if (stockUnitId() === unitId) {
+    if (untouched()) input.value = quantity;
+    // O selo fica fora da pílula, à esquerda dela (no campo da linha).
+    const field = input.parentElement.parentElement || input.parentElement;
+    field.querySelector('.stock-out')?.remove();
+    if (quantity === 0 && untouched() && !itemOff(product, size)) field.insertAdjacentHTML('afterbegin', '<span class="stock-out">Esgotado</span>');
+    if (adminState.productSoldOutOnly) renderProductList();
+  }
   return `${name}: ${quantity === 0 ? 'esgotado' : quantity} na ${unit.nome}.`;
 }
 
 /**
  * Botões − e + do estoque: mudam o campo na hora e gravam depois da pausa (STOCK_STEP_DELAY_MS).
  * Nunca ignoram um clique: se uma gravação está em andamento, a próxima espera por ela.
+ * A loja (`unitId`) é capturada no clique para não gravar na loja errada se o filtro mudar antes dos 400 ms.
  */
 function stepListStock(button, onSaved) {
   const input = button.parentElement?.querySelector('[data-stock-input]');
-  if (!input || input.disabled) return;
+  const unitId = stockUnitId();
+  if (!input || input.disabled || !unitId) return;
   const current = Number.parseInt(input.value, 10);
   const next = Math.min(STOCK_MAX, Math.max(0, (Number.isSafeInteger(current) ? current : 0) + Number(button.dataset.stockStep)));
   input.value = next;
@@ -350,7 +354,7 @@ function stepListStock(button, onSaved) {
   input.stockStepTimer = setTimeout(() => {
     input.stockStepTimer = null;
     const previous = input.stockSaving || Promise.resolve();
-    const saving = previous.catch(() => {}).then(() => saveListStock(input, { stepping: true }));
+    const saving = previous.catch(() => {}).then(() => saveListStock(input, { stepping: true, unitId }));
     input.stockSaving = saving;
     saving.then(onSaved, (error) => onSaved(null, error)).finally(() => {
       if (input.stockSaving === saving) input.stockSaving = null;

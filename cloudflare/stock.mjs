@@ -176,10 +176,10 @@ export async function handleStockAdmin(request, env, url, origin, cashierUnitId 
   if (!unit) return responseJson({ error: 'Loja não encontrada.' }, 404, origin);
 
   const productIds = [...new Set(body.items.map((item) => item.productId))];
-  const placeholders = productIds.map(() => '?').join(', ');
+  const idsJson = JSON.stringify(productIds);
   const [products, variants] = await Promise.all([
-    env.DB.prepare(`SELECT id, name, track_stock, made_to_order FROM products WHERE id IN (${placeholders})`).bind(...productIds).all(),
-    env.DB.prepare(`SELECT id, product_id, track_stock, made_to_order FROM product_variants WHERE product_id IN (${placeholders})`).bind(...productIds).all(),
+    env.DB.prepare('SELECT id, name, track_stock, made_to_order FROM products WHERE id IN (SELECT value FROM json_each(?))').bind(idsJson).all(),
+    env.DB.prepare('SELECT id, product_id, track_stock, made_to_order FROM product_variants WHERE product_id IN (SELECT value FROM json_each(?))').bind(idsJson).all(),
   ]);
   const existing = new Map((products.results || []).map((row) => [row.id, row]));
   const variantsOf = new Map();

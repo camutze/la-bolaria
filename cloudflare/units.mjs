@@ -1,6 +1,8 @@
 // Lojas: slugs, links personalizados e origem de entrega.
 import { invalidateMenuCache } from './catalog.mjs';
 import { isHttpsUrl, readJson, responseJson } from './http.mjs';
+import { loadClosingState, REGISTER_CLOSING_KEY } from './register-closing-state.mjs';
+import { loadSalesReset, SALES_RESET_KEY } from './sales.mjs';
 import {
   brasiliaToday, normalizeScheduleConfig, todayStatus, validateScheduleConfig, withClosedToday,
 } from './schedule.mjs';
@@ -227,6 +229,25 @@ export async function handleUnitsAdmin(request, env, url, origin) {
         closedOrderCount: closedOrders,
       }, 409, origin);
     }
+    const [closingState, salesReset] = await Promise.all([
+      loadClosingState(env),
+      loadSalesReset(env),
+    ]);
+    const cleanSettings = [];
+    if (Object.hasOwn(closingState.units, unitId)) {
+      delete closingState.units[unitId];
+      cleanSettings.push(
+        env.DB.prepare('INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .bind(REGISTER_CLOSING_KEY, JSON.stringify(closingState)),
+      );
+    }
+    if (Object.hasOwn(salesReset.units, unitId)) {
+      delete salesReset.units[unitId];
+      cleanSettings.push(
+        env.DB.prepare('INSERT INTO admin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .bind(SALES_RESET_KEY, JSON.stringify(salesReset)),
+      );
+    }
     try {
       await env.DB.batch([
         ...(totalOrders > 0 ? [env.DB.prepare('DELETE FROM orders WHERE unit_id = ?').bind(unitId)] : []),
@@ -239,6 +260,7 @@ export async function handleUnitsAdmin(request, env, url, origin) {
         env.DB.prepare('DELETE FROM product_sales WHERE unit_id = ?').bind(unitId),
         env.DB.prepare('DELETE FROM sales_orders WHERE unit_id = ?').bind(unitId),
         env.DB.prepare('DELETE FROM product_stock WHERE unit_id = ?').bind(unitId),
+        ...cleanSettings,
         env.DB.prepare('DELETE FROM units WHERE id = ?').bind(unitId),
       ]);
     } catch (error) {

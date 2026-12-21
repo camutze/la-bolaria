@@ -143,8 +143,8 @@ async function readPromotionBody(env, body, { creating, now = Date.now() }) {
   const productIds = [...new Set(rawProducts)];
   if (productIds.length) {
     const found = await env.DB.prepare(
-      `SELECT id FROM products WHERE id IN (${productIds.map(() => '?').join(', ')})`,
-    ).bind(...productIds).all();
+      'SELECT id FROM products WHERE id IN (SELECT value FROM json_each(?))',
+    ).bind(JSON.stringify(productIds)).all();
     if ((found.results || []).length !== productIds.length) return { error: 'Um ou mais produtos escolhidos não existem mais.' };
   }
 

@@ -5524,3 +5524,46 @@ test('I28: product expiry field in panel (Super Admin only), list label and read
   vm.runInContext(`adminState.session = { role: 'cashier', unitId: 'u1', permissions: { canEditProducts: true } }`, context);
   assert.equal(context.readProductExpiry(form), undefined);
 });
+
+test('I29: stepListStock captures unitId on click so switching store filter within 400 ms never writes to the other store', async () => {
+  const requests = [];
+  let pendingTimer = null;
+  const input = {
+    value: '2', disabled: false,
+    dataset: { stockInput: 'p1', stockProduct: 'p1' },
+    parentElement: { parentElement: { querySelector: () => null, insertAdjacentHTML() {} } },
+  };
+  const button = {
+    dataset: { stockStep: '1' },
+    parentElement: { querySelector: () => input },
+  };
+  const context = loadAdminScripts({
+    setTimeout(fn) { pendingTimer = fn; return 1; },
+    clearTimeout() { pendingTimer = null; },
+  });
+  vm.runInContext(`adminState.session = { role: 'admin' };
+    adminState.units = [
+      { id: 'loja-a', nome: 'Loja A', estoque: { p1: 2 } },
+      { id: 'loja-b', nome: 'Loja B', estoque: { p1: 10 } },
+    ];
+    adminState.products = [{ id: 'p1', nome: 'Bolo', controlaEstoque: true, disponivel: true }];
+    adminState.productUnitFilter = 'loja-a';`, context);
+  context.adminRequest = async (path, options) => {
+    requests.push([path, JSON.parse(options.body)]);
+    return {};
+  };
+
+  let feedback = '';
+  context.stepListStock(button, (msg) => { feedback = msg; });
+  assert.equal(input.value, 3);
+  // Super Admin troca para Loja B antes dos 400 ms do debounce dispararem.
+  vm.runInContext(`adminState.productUnitFilter = 'loja-b';`, context);
+  assert.ok(pendingTimer);
+  pendingTimer();
+  await input.stockSaving;
+
+  assert.deepEqual(requests, [['/api/admin/stock', { unitId: 'loja-a', items: [{ productId: 'p1', quantity: 3 }] }]]);
+  assert.equal(vm.runInContext(`adminState.units[0].estoque.p1`, context), 3, 'atualiza Loja A');
+  assert.equal(vm.runInContext(`adminState.units[1].estoque.p1`, context), 10, 'não toca na Loja B');
+  assert.match(feedback, /Loja A/);
+});
