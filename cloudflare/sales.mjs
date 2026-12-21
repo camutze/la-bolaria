@@ -218,7 +218,7 @@ export function salesByCategory(ranking, products, categories) {
   const groups = new Map();
   for (const entry of ranking) {
     const name = nameOf.get(categoryOf.get(entry.productId)) || 'Sem categoria';
-    entry.category = name; // a aba Ranking do Google Planilhas mostra a categoria
+    entry.category = name;
     const group = groups.get(name) || { name, quantity: 0, revenueCents: 0 };
     group.quantity += entry.quantity;
     group.revenueCents += entry.revenueCents;
@@ -252,7 +252,7 @@ function annotateIdleCategories(idle, products, categories) {
   for (const entry of idle) entry.category = nameOf.get(categoryOf.get(entry.productId)) || 'Sem categoria';
 }
 
-/** O relatório completo de um período e loja (o painel e o Google Planilhas usam o mesmo). */
+/** O relatório completo de um período e loja. */
 export async function loadSalesReport(env, { from, to, unitId = '' }) {
   const range = [from, to, unitId, unitId];
   const where = "FROM product_sales WHERE sale_date >= ? AND sale_date <= ? AND (? = '' OR unit_id = ?)";

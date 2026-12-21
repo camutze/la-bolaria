@@ -394,18 +394,6 @@ mostra "Este pedido já foi concluído".
   % e preço médio), Por dia (ou Por mês), Por categoria, Por loja
   (com todas as lojas), Por tamanho, Por dia da semana e Parados
   (com categoria e preço).
-- "🔄 Sincronizar com o Google Planilhas" (precisa do Google
-  conectado, seção 12): manda o período e a loja escolhidos para a
-  planilha "La Bolaria · Mais vendidos", no Google Drive (pasta
-  "La Bolaria · Planilhas"), e a abre. Ela tem o Painel (receita,
-  unidades, média por dia, o mais vendido e 4 gráficos: os 10 mais
-  vendidos, as vendas por dia, a receita por categoria e por loja)
-  e as tabelas, em abas (inclusive vendas por dia da semana e os
-  parados com categoria e preço). "Abrir a planilha" abre a atual.
-- "↩️ Voltar à anterior": traz de volta o que estava antes da
-  última sincronização (clicar de novo desfaz). Só uma fica de
-  histórico; para guardar outra, faça uma cópia no Google
-  Planilhas. Mudar a planilha não muda nada no sistema.
 - "Zerar contagem": apaga a contagem da loja escolhida (ou de
   todas) e recomeça. Digite ZERAR para confirmar. Faça um backup
   antes, se quiser guardar o histórico.
@@ -664,8 +652,7 @@ o Caixa pode fazer:
   produto aparece.
 - Apagar produtos: só os que aparecem apenas na loja dele.
 - Criar, editar e apagar categorias (valem para todas as lojas).
-- Ver Mais vendidos desta loja (sem zerar a contagem e sem o
-  Google Planilhas).
+- Ver Mais vendidos desta loja (sem zerar a contagem).
 Depois de trocar a senha ou desativar o acesso, os caixas daquela
 loja precisam entrar de novo. As caixinhas valem na hora, sem
 precisar entrar de novo.

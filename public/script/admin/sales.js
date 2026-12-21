@@ -1,7 +1,5 @@
 // Painel · Mais vendidos (aba #vendas): ranking dos produtos por dia, mês, ano ou período, por loja.
 // A contagem vem do Worker (cloudflare/sales.mjs): soma na aprovação, desconta no cancelamento.
-// "Sincronizar com o Google Planilhas" manda o período e a loja da tela; o Worker refaz o relatório e
-// escreve a planilha com gráficos (cloudflare/google-sheets.mjs). "Voltar à anterior" só troca as duas.
 
 function pad2(value) {
   return String(value).padStart(2, '0');
@@ -140,7 +138,6 @@ async function loadSalesReport() {
   if (reqId !== salesRequestSeq) return;
   adminState.salesReport = { ...report, label: period.label };
   renderSalesReport();
-  if (!adminState.salesSheets && !isCashier()) loadSalesSheets().catch(() => {}); // só para mostrar o que a planilha tem
 }
 
 function downloadSalesSheet() {
@@ -150,96 +147,6 @@ function downloadSalesSheet() {
   const name = `mais-vendidos-${report.from}${report.to !== report.from ? `-a-${report.to}` : ''}.xlsx`;
   downloadBinaryFile(name, buildXlsx(salesWorkbookSheets(report)));
   showFeedback('Planilha dos mais vendidos baixada.');
-}
-
-/* ---------- Google Planilhas ---------- */
-
-function salesSheetStamp(timestamp) {
-  const parts = brasiliaParts(timestamp);
-  return `${parts.day}/${parts.month}, ${parts.hour}:${parts.minute}`;
-}
-
-/** O que cada planilha mostra: "dezembro de 2026 · Todas as lojas". */
-function salesSheetLabel(item) {
-  return item ? `${item.label} · ${item.unitName}` : '';
-}
-
-/** Botões e texto do Google Planilhas: dependem da conexão (adminState.google) e das planilhas já feitas. */
-function safeSheetsUrl(url) {
-  const value = String(url || '').trim();
-  return /^https:\/\/docs\.google\.com\/spreadsheets\//i.test(value) ? value : '';
-}
-
-function renderSalesSheets() {
-  const status = admin$('#sales-sheets-status');
-  if (!status) return;
-  const google = adminState.google;
-  const sheets = adminState.salesSheets;
-  const connected = Boolean(google?.connected && google.drive && !google.tokenError);
-  const sync = admin$('#sales-sheets-sync');
-  const open = admin$('#sales-sheets-open');
-  const swap = admin$('#sales-sheets-swap');
-  sync.disabled = !connected || adminState.salesSheetsBusy;
-  swap.disabled = !connected || adminState.salesSheetsBusy;
-  if (!connected) {
-    status.textContent = 'Conecte o Google em "Lojas e backup" para sincronizar.';
-  } else if (!sheets?.current) {
-    status.textContent = 'Sincronize para criar a planilha "La Bolaria · Mais vendidos" no seu Google Drive, com gráficos, do período e da loja escolhidos acima.';
-  } else {
-    status.textContent = `Na planilha agora: ${salesSheetLabel(sheets.current)} (sincronizada em ${salesSheetStamp(sheets.current.syncedAt)}). Sincronizar troca pelo que está na tela; a de agora fica como anterior.`;
-  }
-  const sheetUrl = safeSheetsUrl(sheets?.current?.url);
-  open.classList.toggle('hidden', !sheetUrl);
-  if (sheetUrl) open.href = sheetUrl;
-  swap.classList.toggle('hidden', !connected || !sheets?.previous);
-  if (sheets?.previous) swap.textContent = `↩️ Voltar à anterior · ${salesSheetLabel(sheets.previous)}`;
-}
-
-async function loadSalesSheets() {
-  adminState.salesSheets = await adminRequest('/api/admin/google/sheets/sales');
-  renderSalesSheets();
-}
-
-/**
- * Abre uma aba vazia já no clique (depois de esperar o Google, o navegador bloquearia a janela) e
- * a leva para a planilha quando der certo; se falhar, fecha.
- */
-async function withSheetWindow(action) {
-  const win = window.open('about:blank', '_blank');
-  if (win) win.opener = null;
-  adminState.salesSheetsBusy = true;
-  renderSalesSheets();
-  try {
-    adminState.salesSheets = await action();
-    const targetUrl = safeSheetsUrl(adminState.salesSheets?.current?.url);
-    if (!targetUrl) throw new Error('Endereço da planilha inválido.');
-    if (win) win.location.href = targetUrl;
-    return adminState.salesSheets;
-  } catch (error) {
-    win?.close();
-    throw error;
-  } finally {
-    adminState.salesSheetsBusy = false;
-    renderSalesSheets();
-  }
-}
-
-/** Manda para o Google Planilhas o que está na tela (período e loja). */
-async function syncSalesSheet() {
-  const report = adminState.salesReport;
-  if (!report) throw new Error('Carregue o relatório antes de sincronizar.');
-  showFeedback('Sincronizando com o Google Planilhas…');
-  const sheets = await withSheetWindow(() => adminRequest('/api/admin/google/sheets/sales', {
-    method: 'POST',
-    body: JSON.stringify({ from: report.from, to: report.to, unit: report.unitId || '', label: report.label }),
-  }));
-  showFeedback(`Planilha sincronizada: ${salesSheetLabel(sheets.current)}.`);
-}
-
-/** Troca a planilha atual pela anterior (só no Google; nada muda no sistema). */
-async function swapSalesSheets() {
-  const sheets = await withSheetWindow(() => adminRequest('/api/admin/google/sheets/sales/swap', { method: 'POST', body: '{}' }));
-  showFeedback(`A planilha voltou para: ${salesSheetLabel(sheets.current)}.`);
 }
 
 /** Zera a contagem da loja escolhida (ou de todas), depois de digitar ZERAR. */
@@ -274,7 +181,5 @@ function setupSalesTab() {
     try { downloadSalesSheet(); } catch (error) { showFeedback(error.message, true); }
   });
   admin$('#sales-reset').addEventListener('click', () => resetSalesCount().catch((error) => showFeedback(error.message, true)));
-  admin$('#sales-sheets-sync').addEventListener('click', () => syncSalesSheet().catch((error) => showFeedback(error.message, true)));
-  admin$('#sales-sheets-swap').addEventListener('click', () => swapSalesSheets().catch((error) => showFeedback(error.message, true)));
   setupSalesCharts();
 }

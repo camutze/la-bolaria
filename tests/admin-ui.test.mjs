@@ -5112,64 +5112,6 @@ test('I17: on the computer, at the end of the page the "itens no pedido" bar hid
   assert.match(css, /@media \(max-width: 767px\) \{[\s\S]*?body\[data-at-end="true"\] \.to-top \{\s*right: calc\(50% - 1\.375rem\);\s*bottom: calc\(1rem/);
 });
 
-test('I12: the Google Sheets buttons of the Sales tab follow the connection, send what is on screen and open the sheet', async () => {
-  const el = () => ({ textContent: '', href: '', disabled: false, classList: fakeClassList() });
-  const nodes = { '#sales-sheets-status': el(), '#sales-sheets-sync': el(), '#sales-sheets-open': el(), '#sales-sheets-swap': el() };
-  const opened = [];
-  const context = loadAdminScripts({
-    window: {
-      LABOLARIA_API_URL: 'https://api.example.test',
-      open: () => { const win = { location: {}, closed: false, close() { this.closed = true; } }; opened.push(win); return win; },
-    },
-    document: { addEventListener() {}, querySelector: (selector) => nodes[selector] || null },
-  });
-  context.showFeedback = () => {};
-  const status = nodes['#sales-sheets-status'];
-
-  // Sem o Google conectado: os botões ficam desligados e o texto diz onde conectar.
-  vm.runInContext('adminState.google = { connected: false }', context);
-  context.renderSalesSheets();
-  assert.equal(nodes['#sales-sheets-sync'].disabled, true);
-  assert.match(status.textContent, /Conecte o Google em "Lojas e backup"/);
-  assert.equal(nodes['#sales-sheets-open'].classList.contains('hidden'), true);
-
-  vm.runInContext("adminState.google = { connected: true, drive: true, tokenError: null }; adminState.salesSheets = { current: null, previous: null }", context);
-  context.renderSalesSheets();
-  assert.equal(nodes['#sales-sheets-sync'].disabled, false);
-  assert.match(status.textContent, /Sincronize para criar a planilha/);
-  assert.equal(nodes['#sales-sheets-swap'].classList.contains('hidden'), true);
-
-  // Sincronizar: manda o período e a loja da tela; a aba aberta no clique vai para a planilha.
-  const sheet = (label, unitName, id) => ({ url: `https://docs.google.com/spreadsheets/d/${id}/edit`, label, unitName, syncedAt: Date.parse('2026-12-17T18:30:00Z') });
-  const requests = [];
-  context.adminRequest = async (path, options) => {
-    requests.push([path, options.method, JSON.parse(options.body)]);
-    return path.endsWith('/swap')
-      ? { current: sheet('novembro de 2026', 'Hauer', 'b'), previous: sheet('dezembro de 2026', 'Todas as lojas', 'a') }
-      : { current: sheet('dezembro de 2026', 'Todas as lojas', 'a'), previous: sheet('novembro de 2026', 'Hauer', 'b') };
-  };
-  await assert.rejects(context.syncSalesSheet(), /Carregue o relatório/);
-  vm.runInContext("adminState.salesReport = { from: '2026-12-01', to: '2026-12-31', unitId: '', label: 'dezembro de 2026' }", context);
-  await context.syncSalesSheet();
-  assert.deepEqual(requests.at(-1), ['/api/admin/google/sheets/sales', 'POST', { from: '2026-12-01', to: '2026-12-31', unit: '', label: 'dezembro de 2026' }]);
-  assert.equal(opened.at(-1).location.href, 'https://docs.google.com/spreadsheets/d/a/edit');
-  assert.equal(opened.at(-1).opener, null);
-  assert.match(status.textContent, /Na planilha agora: dezembro de 2026 · Todas as lojas \(sincronizada em 17\/12, 15:30\)/);
-  assert.equal(nodes['#sales-sheets-open'].href, 'https://docs.google.com/spreadsheets/d/a/edit');
-  assert.equal(nodes['#sales-sheets-swap'].textContent, '↩️ Voltar à anterior · novembro de 2026 · Hauer');
-  assert.equal(nodes['#sales-sheets-swap'].classList.contains('hidden'), false);
-
-  await context.swapSalesSheets();
-  assert.deepEqual(requests.at(-1).slice(0, 2), ['/api/admin/google/sheets/sales/swap', 'POST']);
-  assert.equal(opened.at(-1).location.href, 'https://docs.google.com/spreadsheets/d/b/edit');
-
-  // Falhou: a aba aberta fecha e os botões voltam.
-  context.adminRequest = async () => { throw new Error('A Google Sheets API não está ativada'); };
-  await assert.rejects(context.syncSalesSheet(), /não está ativada/);
-  assert.equal(opened.at(-1).closed, true);
-  assert.equal(nodes['#sales-sheets-sync'].disabled, false);
-});
-
 test('I20: o motor .xlsx (módulo compartilhado com o Worker) usa os mesmos rótulos e totais do painel', () => {
   const context = loadAdminScripts();
   const base = { id: '12345678-aaaa', subtotalCents: 5000, discountCents: 500, deliveryFeeCents: 700 };
@@ -5596,8 +5538,6 @@ test('I30: Linktree escapes icon, blocks unsafe href schemes and malformed insta
   assert.match(cardapioSrc, /safeHexColor/);
   const googleSrc = readFileSync(new URL('../public/script/admin/google.js', import.meta.url), 'utf8');
   assert.match(googleSrc, /accounts\\\.google\\\.com/);
-  const salesSrc = readFileSync(new URL('../public/script/admin/sales.js', import.meta.url), 'utf8');
-  assert.match(salesSrc, /docs\\\.google\\\.com\\\/spreadsheets/);
 });
 
 test('I31: importBackup rejects >150 MB before calling arrayBuffer(), and revokeProductPreviewUrl releases blob URLs', async () => {

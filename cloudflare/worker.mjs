@@ -17,7 +17,6 @@ import { handleClosingDriveAdmin } from './drive-closing.mjs';
 import { AUTO_CLOSING_CRON, handleClosingStatusAdmin, runAutoClosing } from './register-closing.mjs';
 import { deleteExpiredProducts } from './product-expiry.mjs';
 import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
-import { handleSheetsAdmin } from './google-sheets.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import {
   approvalRedirectUrl, handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin,
@@ -127,7 +126,7 @@ async function handleAdmin(request, env, url, origin, ctx) {
   if (profileResponse) return profileResponse;
 
   for (const handle of [
-    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleClosingStatusAdmin, handleSheetsAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
+    handleGoogleAdmin, handleDriveBackupAdmin, handleClosingDriveAdmin, handleClosingStatusAdmin, handleCouponsAdmin, handlePromotionsAdmin, handleSalesAdmin, handleStockAdmin, handleBackupAdmin, handleUnitsAdmin, handleCatalogAdmin, handleNoticeAdmin,
   ]) {
     const response = await handle(request, env, url, origin);
     if (response) return response;

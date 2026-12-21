@@ -195,11 +195,11 @@ No navegador, confira também:
 
 ## 11. Google Drive e Agenda (opcional)
 
-Liga o backup automático no Google Drive, os eventos das encomendas no Google Agenda e os Mais vendidos no Google Planilhas, com gráficos. Tudo é gratuito, e sem esta parte o site funciona igual.
+Liga o backup automático no Google Drive e os eventos das encomendas no Google Agenda. Tudo é gratuito, e sem esta parte o site funciona igual.
 
 > Use o **mesmo projeto e o mesmo ID do cliente** do passo 4.
 
-1. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API**, a **Google Calendar API** e a **Google Sheets API** (esta para os Mais vendidos no Google Planilhas; usa a mesma permissão `drive.file`, sem escopo novo).
+1. Em **APIs e serviços → Biblioteca**, ative a **Google Drive API** e a **Google Calendar API**.
 2. Em **Tela de consentimento OAuth → Acesso a dados** (ou "Escopos"), adicione:
    - `.../auth/drive.file`: o site só enxerga os arquivos que ele mesmo cria;
    - `.../auth/calendar.events`: cria e apaga os eventos das encomendas.

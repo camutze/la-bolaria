@@ -381,16 +381,6 @@
           <button id="sales-download" type="button" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">📊 Baixar planilha</button>
           <button id="sales-reset" type="button" data-super-admin class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Zerar contagem</button>
         </div>
-        <!-- Google Planilhas (sales.js, cloudflare/google-sheets.mjs): o que está na tela, com gráficos. -->
-        <div id="sales-sheets" data-super-admin class="mt-4 rounded-2xl border border-bolaria-sage/30 bg-bolaria-cream p-4">
-          <p class="text-sm font-semibold">📗 Google Planilhas, com gráficos</p>
-          <p id="sales-sheets-status" class="mt-1 text-xs text-bolaria-forest/70" aria-live="polite"></p>
-          <div class="mt-3 flex flex-wrap items-center gap-2">
-            <button id="sales-sheets-sync" type="button" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377] disabled:cursor-not-allowed disabled:opacity-50">🔄 Sincronizar com o Google Planilhas</button>
-            <a id="sales-sheets-open" href="#" target="_blank" rel="noopener" class="hidden rounded-full border border-bolaria-olive/40 px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">Abrir a planilha ↗</a>
-            <button id="sales-sheets-swap" type="button" class="hidden rounded-full border border-bolaria-sage/50 px-4 py-2 text-sm font-semibold text-bolaria-forest hover:bg-bolaria-sageLight disabled:opacity-50">↩️ Voltar à anterior</button>
-          </div>
-        </div>
       </section>
       </div>
 
@@ -723,7 +713,7 @@
   <script src="/script/icons.js?v=2"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/vendor/qrcode-generator-2.0.4.js?v=1"></script>
-  <script src="../script/admin/core.js?v=34"></script>
+  <script src="../script/admin/core.js?v=35"></script>
   <script src="../script/admin/profiles.js?v=5"></script>
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
@@ -734,9 +724,9 @@
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
   <script src="../script/admin/backup.js?v=5"></script>
-  <script src="../script/admin/google.js?v=4"></script>
+  <script src="../script/admin/google.js?v=5"></script>
   <script src="../script/admin/sales-charts.js?v=3"></script>
-  <script src="../script/admin/sales.js?v=7"></script>
+  <script src="../script/admin/sales.js?v=8"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
   <script src="../script/admin/main.js?v=39"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->

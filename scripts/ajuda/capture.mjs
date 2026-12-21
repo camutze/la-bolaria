@@ -706,39 +706,6 @@ export function scenes({ base, token, info }) {
         { n: 3, selector: '#google-card [data-google-backup-now]' },
       ],
     },
-    {
-      // Aba Vendas com o Google Planilhas: o Google não conecta no ambiente local, então a conexão
-      // e as duas planilhas são um estado de exemplo (nada é enviado).
-      name: 'vendas-google',
-      device: DESKTOP,
-      async setup(page) {
-        await openTab(page, 'vendas');
-        await page.waitFor('#sales-ranking li');
-        await page.sleep(800); // o painel busca o estado das planilhas depois do relatório
-        await page.evaluate(`(() => {
-          const now = Date.now();
-          adminState.google = { configured: true, connected: true, drive: true, calendar: true, tokenError: null };
-          adminState.salesSheets = {
-            current: { url: 'https://docs.google.com/', label: adminState.salesReport.label, unitName: 'Todas as lojas', syncedAt: now - 5 * 60000 },
-            previous: { url: 'https://docs.google.com/', label: 'novembro de 2026', unitName: 'Exemplo', syncedAt: now - 3 * 86400000 },
-          };
-          renderSalesSheets();
-          return true;
-        })()`);
-        await scrollTo(page, '#sales-download', 260);
-        await page.sleep(300);
-      },
-      clip: async (page) => {
-        const buttons = await page.rect('#sales-download');
-        const box = await page.rect('#sales-sheets');
-        return { x: box.x - 10, y: buttons.y - 10, width: box.width + 20, height: box.y + box.height - buttons.y + 20 };
-      },
-      pins: [
-        { n: 1, selector: '#sales-sheets-sync' },
-        { n: 2, selector: '#sales-sheets-open' },
-        { n: 3, selector: '#sales-sheets-swap' },
-      ],
-    },
   ];
 }
 

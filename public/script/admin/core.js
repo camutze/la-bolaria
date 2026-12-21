@@ -52,8 +52,6 @@ const adminState = {
   productCategoryFilter: '',
   productUnitFilter: '', // loja escolhida nos botões da lista de produtos ('' = todas)
   productSoldOutOnly: false, // "Só os esgotados" na lista de produtos (I13)
-  salesSheets: null, // Mais vendidos no Google Planilhas: { current, previous } (sales.js, I12)
-  salesSheetsBusy: false,
   imageKey: '',
   imageUrl: '',
 };
