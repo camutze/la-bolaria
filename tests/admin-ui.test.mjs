@@ -5713,12 +5713,24 @@ test('I33: couriers panel formats WhatsApp route message, renders deliveries wit
     }],
     'https://www.google.com/maps/dir/?api=1&destination=Rua+A',
     'Hauer',
+    'https://maps.app.goo.gl/loja-hauer',
   );
   assert.match(msg, /Rota de entregas · La Bolaria Hauer/);
+  assert.match(msg, /Retirada na loja:\* https:\/\/maps\.app\.goo\.gl\/loja-hauer/);
   assert.match(msg, /1º — Ana/);
   assert.match(msg, /Rua A, 10/);
   assert.match(msg, /maps\/dir/);
   assert.match(context.courierWhatsAppUrl('5541999991111', msg), /^https:\/\/api\.whatsapp\.com\/send\?phone=5541999991111/);
+
+  // Mensagens de retirada (aprovação e pronto para retirar) também incluem o link de endereço da loja.
+  vm.runInContext(`adminState.units = [{ id: 'u1', nome: 'Hauer', locationUrl: 'https://maps.app.goo.gl/loja-hauer' }];`, context);
+  const pickupOrder = {
+    id: 'p1', unitId: 'u1', unitName: 'Hauer', number: '2112100000', customerName: 'Ana',
+    fulfillment: 'pickup', progress: 'ready_for_pickup', subtotalCents: 3000, discountCents: 0,
+    items: [{ quantity: 1, name: 'Bolo', lineTotalCents: 3000 }],
+  };
+  assert.match(context.buildOrderApprovalMessage(pickupOrder), /Endereço da loja: https:\/\/maps\.app\.goo\.gl\/loja-hauer/);
+  assert.match(context.buildProgressMessage(pickupOrder), /Endereço da loja: https:\/\/maps\.app\.goo\.gl\/loja-hauer/);
 
   vm.runInContext(`
     adminState.session = { role: 'admin' };

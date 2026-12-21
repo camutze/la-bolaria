@@ -98,6 +98,13 @@ function orderTrackingUrl(order) {
   }
 }
 
+/** Link de localização da loja (Google Maps), se cadastrado com HTTPS. */
+function orderUnitLocationUrl(order) {
+  const unit = (adminState.units || []).find((u) => u.id === order?.unitId);
+  const value = String(unit?.locationUrl || '').trim();
+  return /^https:\/\//i.test(value) ? value : '';
+}
+
 /** Mensagem da etapa para o cliente (rascunho no WhatsApp; nada é enviado sozinho). */
 function buildProgressMessage(order) {
   const number = orderNumberLabel(order);
@@ -111,10 +118,12 @@ function buildProgressMessage(order) {
   }[order.progress];
   if (!text) return '';
   const tracking = orderTrackingUrl(order);
+  const storeLocation = order.progress === 'ready_for_pickup' ? orderUnitLocationUrl(order) : '';
   return [
     `Olá, ${order.customerName}! 🧁`,
     '',
     text,
+    ...(storeLocation ? ['', `📍 Endereço da loja: ${storeLocation}`] : []),
     ...(tracking && order.progress !== 'delivered' ? ['', `📦 Acompanhe aqui: ${tracking}`] : []),
     '',
     `La Bolaria ${order.unitName} 💚`,
@@ -174,6 +183,8 @@ function buildOrderApprovalMessage(order) {
   } else {
     if (order.discountCents) lines.push(`💵 *Total: ${formatAdminCurrency(orderTotalCents(order))}*`);
     lines.push('', '🏪 Retirada na loja.');
+    const storeLocation = orderUnitLocationUrl(order);
+    if (storeLocation) lines.push(`📍 Endereço da loja: ${storeLocation}`);
   }
   const tracking = orderTrackingUrl(order);
   if (tracking) lines.push('', `📦 Acompanhe o seu pedido: ${tracking}`);

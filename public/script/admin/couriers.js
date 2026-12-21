@@ -7,9 +7,17 @@ function formatCourierPhone(phone) {
   return phone || '';
 }
 
-function buildCourierWhatsAppMessage(courier, orders, routeUrl, unitName) {
+function safeStoreLocationUrl(url) {
+  const value = String(url || '').trim();
+  return /^https:\/\//i.test(value) ? value : '';
+}
+
+function buildCourierWhatsAppMessage(courier, orders, routeUrl, unitName, storeLocationUrl = '') {
   const header = `🛵 *Rota de entregas · La Bolaria${unitName ? ` ${unitName}` : ''}* (${orders.length} ${orders.length === 1 ? 'entrega' : 'entregas'})`;
-  const lines = [header, ''];
+  const lines = [header];
+  const storeLink = safeStoreLocationUrl(storeLocationUrl);
+  if (storeLink) lines.push(`🏪 *Retirada na loja:* ${storeLink}`);
+  lines.push('');
   orders.forEach((order, index) => {
     const num = index + 1;
     const items = (order.items || []).map((item) => `${item.quantity}x ${item.name}`).join(', ');
@@ -309,7 +317,7 @@ async function dispatchCourier(courierId) {
       body: JSON.stringify({ orderIds }),
     });
     const unit = adminState.units.find((u) => u.id === courier.unitId);
-    const message = buildCourierWhatsAppMessage(courier, ordered, result.routeUrl || '', unit?.nome || '');
+    const message = buildCourierWhatsAppMessage(courier, ordered, result.routeUrl || '', unit?.nome || '', unit?.locationUrl || '');
     const waUrl = courierWhatsAppUrl(courier.phone, message);
     if (popup && waUrl) popup.location.href = waUrl;
     else popup?.close();
