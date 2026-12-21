@@ -2577,7 +2577,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     refreshStock();
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) everyMinute(); });
-  setInterval(everyMinute, 60 * 1000);
+  setInterval(() => { if (!document.hidden) everyMinute(); }, 60 * 1000);
   if (!categorias.some((category) => category.id === state.categoria)) {
     state.categoria = 'todos';
     const url = new URL(window.location.href);

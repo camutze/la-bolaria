@@ -90,16 +90,23 @@ async function handleCashier(request, env, url, origin, secret, ctx, session, pe
 async function handleAdmin(request, env, url, origin, ctx) {
   const secret = sessionSecret(env, url);
   const session = await readSession(request, secret);
-  if (!session || session.stage || !['admin', 'cashier'].includes(session.role) || await isSessionRevoked(env, session)) {
+  if (!session || session.stage || !['admin', 'cashier'].includes(session.role)) {
     return responseJson({ error: 'Sessão inválida ou expirada. Entre novamente.' }, 401, origin);
   }
-  const linkedAccount = await getLinkedGoogleAdmin(env);
+  const cashier = session.role === 'cashier';
+  const [revoked, linkedAccount, access] = await Promise.all([
+    isSessionRevoked(env, session),
+    getLinkedGoogleAdmin(env),
+    cashier ? readCashierAccess(env, session) : readAdminAccess(env, session),
+  ]);
+  if (revoked) {
+    return responseJson({ error: 'Sessão inválida ou expirada. Entre novamente.' }, 401, origin);
+  }
   if (!linkedAccount || session.sub !== linkedAccount.google_sub) {
     return responseJson({ error: 'A conta Google vinculada mudou. Entre novamente.' }, 401, origin);
   }
-  const cashier = session.role === 'cashier';
-  const permissions = cashier ? await readCashierAccess(env, session) : null;
-  if (cashier ? !permissions : !await readAdminAccess(env, session)) {
+  const permissions = cashier ? access : null;
+  if (cashier ? !permissions : !access) {
     return responseJson({ error: 'O acesso deste perfil mudou. Entre novamente.' }, 401, origin);
   }
 

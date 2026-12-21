@@ -132,8 +132,18 @@
     if (showShipping) {
       bar.dataset.kind = 'frete';
       label.textContent = shippingText(promo, now);
-      // O cronômetro anda a cada segundo enquanto o frete grátis está na faixa.
-      if (promo.endsAt != null) ticker = setInterval(() => { label.textContent = shippingText(promo); }, 1000);
+      // O cronômetro só muda a cada segundo nas últimas 24 h (antes mostra "até dd/mm", I32).
+      if (promo.endsAt != null && promo.endsAt - now < DAY_MS) {
+        ticker = setInterval(() => {
+          if (document.hidden) return;
+          const current = Date.now();
+          label.textContent = shippingText(promo, current);
+          if (promo.endsAt <= current) {
+            clearInterval(ticker);
+            ticker = null;
+          }
+        }, 1000);
+      }
       if (text) {
         session('set', SHIPPING_SEEN_KEY, promo.id); // uma vez por visita
         switcher = setTimeout(() => {

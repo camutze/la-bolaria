@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0039`. **Próximo item:** `I33`. **Próxima versão do backup:** `19`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0040`. **Próximo item:** `I33`. **Próxima versão do backup:** `19`.
 
 ---
 
@@ -32,20 +32,7 @@ Backlog único e plano de implementação, atualizado em 19/12/2026. Regras de t
 
 ## Implementar
 
-Plano gerado pela auditoria completa de código (19/12/2026). I29, I30 e I31 concluídos em 21/12/2026; resta apenas o **I32** (otimização, migration `0039`), seguindo o ciclo do [AGENTS.md](../AGENTS.md): TDD (`npm test` verde), `git diff --check`, `?v=N` nos arquivos alterados, commit (sem `Co-Authored-By`) + push, backup do D1 antes da migration remota, deploy e conferência em produção. Apague ao concluir.
-
-### I32. Otimização de D1, polling em segundo plano e higiene de R2/sessões (P, migration `0039`)
-- **Passo a passo:**
-  1. **Migration `0039_rate_limit_indexes.sql`:** criar índices `CREATE INDEX IF NOT EXISTS idx_order_rate_limits_attempted ON order_rate_limits (attempted_at);` e `CREATE INDEX IF NOT EXISTS idx_login_attempts_attempted ON login_attempts (attempted_at);`.
-  2. **Poupar escritas no D1 durante `/api/orders/by-code/:code` (`cloudflare/orders.mjs:129,711`):** em `checkOrderRateLimit`, só rodar `DELETE FROM order_rate_limits WHERE attempted_at < ?` quando `record === true` (ou mover limpeza periódica para o cron), evitando full-table scan/write a cada poll de 20 s de clientes válidos.
-  3. **Paralelizar verificação de sessão no `handleAdmin` (`cloudflare/worker.mjs:93-104`):** rodar `isSessionRevoked`, `getLinkedGoogleAdmin` e `readCashierAccess`/`readAdminAccess` em paralelo com `Promise.all` (reduz 3 round-trips sequenciais para 1).
-  4. **Polling em aba oculta e timer de aviso:**
-     - `public/script/cardapio.js:2570-2576`: no `setInterval(everyMinute, 60_000)`, pular quando `document.hidden === true` (o `visibilitychange` já atualiza ao voltar).
-     - `public/script/admin/orders.js:893`: só chamar `refreshStandbyBoard({ pending: false })` quando `isStandbyVisible() && document.visibilityState !== 'hidden'`.
-     - `public/script/aviso.js:136`: só rodar o `setInterval` de 1 s quando `promo.endsAt - Date.now() < 86400000`, pular quando `document.hidden`, e dar `clearInterval` ao vencer.
-  5. **Fotos órfãs no R2 após restauração (`cloudflare/backup.mjs:656`):** antes de `replaceBackup`, listar as `image_key` antigas de `products` e, após o commit, apagar em lote (`env.IMAGES.delete(orphans)`) as que não forem mais usadas. *(Opcional: limitar retenção de `revoked_sessions` de Caixa em `cloudflare/auth.mjs:232`.)*
-  6. Incrementar `?v=` dos JS alterados; **publicar com backup do D1 + `npm run db:migrate:remote` (migration `0039`) antes de `npm run deploy:worker`**.
-- **Testes:** query de `checkOrderRateLimit` com `record: false` sem executar `DELETE`; `handleAdmin` em paralelo; `cardapio.js`/`orders.js`/`aviso.js` respeitando `document.hidden`; `import/apply` removendo fotos antigas órfãs do R2.
+*(Sem itens pendentes no momento — auditoria de 19/12/2026: I29, I30, I31 e I32 concluídos em 21/12/2026.)*
 
 ---
 

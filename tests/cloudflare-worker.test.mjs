@@ -6336,3 +6336,90 @@ test('I31: /p/ rewrite drops stale Content-Length and ETag headers', async () =>
   assert.equal(res.headers.get('ETag'), null);
   assert.match(await res.text(), /content="https:\/\/api\.example\.workers\.dev\/src\/logo\.png"/);
 });
+
+test('I32: order tracking skips rate-limit DELETE, backup restore deletes orphan R2 images, and migration 0039 indexes attempted_at', async () => {
+  const migrationSql = readFileSync(new URL('../cloudflare/migrations/0039_rate_limit_indexes.sql', import.meta.url), 'utf8');
+  assert.match(migrationSql, /idx_order_rate_limits_attempted ON order_rate_limits \(attempted_at\)/);
+  assert.match(migrationSql, /idx_login_attempts_attempted ON login_attempts \(attempted_at\)/);
+
+  const deletedR2 = [];
+  const oldOrphanKey = 'products/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp';
+  const keptKey = 'products/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.webp';
+  const stagedKey = 'products/cccccccc-cccc-4ccc-8ccc-cccccccccccc.webp';
+  const env = createEnv({
+    IMAGES: {
+      async list() { return { objects: [{ key: stagedKey }], truncated: false }; },
+      async delete(keys) { deletedR2.push(keys); },
+    },
+  });
+  env.DB.units.push({ id: 'u1', name: 'Hauer', slug: 'hauer', whatsapp: '5541999990001' });
+  env.DB.categories.push({ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0 });
+  env.DB.products.push(
+    { id: '11111111-1111-4111-8111-111111111111', category_id: 'bolos', name: 'Antigo', description: '', tags: '[]', price_cents: 2000, image_key: oldOrphanKey, available: 1, position: 0, all_units: 1 },
+    { id: '22222222-2222-4222-8222-222222222222', category_id: 'bolos', name: 'Mantido', description: '', tags: '[]', price_cents: 2500, image_key: keptKey, available: 1, position: 1, all_units: 1 },
+  );
+  env.DB.orders.push({
+    id: 'o1',
+    unit_id: 'u1',
+    public_code: 'TRACK12345',
+    customer_name: 'Ana Silva',
+    customer_phone: '5541999990000',
+    items: JSON.stringify([{ productId: 'p1', name: 'Bolo', quantity: 1, unitPriceCents: 2000, lineTotalCents: 2000 }]),
+    notes: '',
+    fulfillment: 'pickup',
+    delivery_address: '',
+    subtotal_cents: 2000,
+    delivery_fee_cents: null,
+    status: 'pending',
+    payment_status: 'pending',
+    created_at: Date.now(),
+    status_updated_at: Date.now(),
+  });
+
+  // 1) /api/orders/by-code/:code com código válido não executa DELETE FROM order_rate_limits.
+  const executedQueries = [];
+  const origPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (query) => {
+    executedQueries.push(query);
+    return origPrepare(query);
+  };
+  const trackRes = await worker.fetch(new Request('https://api.example.workers.dev/api/orders/by-code/TRACK12345', {
+    headers: { 'CF-Connecting-IP': '203.0.113.10' },
+  }), env);
+  assert.equal(trackRes.status, 200);
+  assert.equal(executedQueries.some((q) => q.includes('DELETE FROM order_rate_limits')), false);
+
+  // 2) Restauração de backup apaga do R2 apenas a foto órfã (oldOrphanKey) e preserva keptKey.
+  const token = await login(env);
+  const applyRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      backup: {
+        format: 'la-bolaria-d1-backup',
+        version: 18,
+        exportedAt: new Date().toISOString(),
+        tables: {
+          units: [{ id: 'u1', name: 'Hauer', slug: 'hauer', whatsapp: '5541999990001', position: 0, custom_links: '[]', location_url: '', instagram_url: '', delivery99_url: '', ifood_url: '', yooga_url: '', facebook_url: '' }],
+          categories: [{ id: 'bolos', name: 'Bolos', icon: 'cake', color: '#688048', description: '', position: 0, requires_cake: 0, counts_as_cake: 1 }],
+          products: [
+            { id: '22222222-2222-4222-8222-222222222222', category_id: 'bolos', name: 'Mantido', description: '', tags: '[]', price_cents: 2500, image_key: keptKey, available: 1, position: 0, all_units: 1, track_stock: 0, made_to_order: 0, expires_on: null },
+            { id: '33333333-3333-4333-8333-333333333333', category_id: 'bolos', name: 'Novo', description: '', tags: '[]', price_cents: 3000, image_key: 'products/dddddddd-dddd-4ddd-8ddd-dddddddddddd.webp', available: 1, position: 1, all_units: 1, track_stock: 0, made_to_order: 0, expires_on: null },
+          ],
+          admin_settings: [],
+          orders: [],
+          product_variants: [],
+          product_units: [],
+          product_sales: [],
+          sales_orders: [],
+          product_stock: [],
+          coupons: [],
+          promotions: [],
+        },
+      },
+      images: { 'products/dddddddd-dddd-4ddd-8ddd-dddddddddddd.webp': stagedKey },
+    }),
+  }), env);
+  assert.equal(applyRes.status, 200);
+  assert.deepEqual(deletedR2, [[oldOrphanKey]]);
+});

@@ -138,9 +138,8 @@ async function checkOrderRateLimit(request, env, url, {
     if (!inserted.meta?.changes) return { error: message, status: 429 };
     return { ipHash };
   }
-  await env.DB.prepare('DELETE FROM order_rate_limits WHERE attempted_at < ?')
-    .bind(now - 86400)
-    .run();
+  // Consultas sem gravação (ex.: poll de /api/orders/by-code/:code) só leem a janela atual,
+  // poupando escritas no D1; a limpeza de registros antigos ocorre nas operações com record: true (I32).
   const recent = await env.DB.prepare(
     'SELECT COUNT(*) AS count FROM order_rate_limits WHERE ip_hash = ? AND attempted_at > ?',
   ).bind(ipHash, now - ORDER_REQUEST_WINDOW_SECONDS).first();

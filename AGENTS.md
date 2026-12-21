@@ -38,7 +38,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 
 - **Produção:** conta Cloudflare da La Bolaria (`account_id` `1482d512…`, conta `labolariahauer@gmail.com`), Worker `la` em `https://la.bolaria.workers.dev` (sem domínio próprio por decisão de 17/12/2026), D1 e R2 `la-bolaria-cardapio` (`wrangler.toml`).
 - **Google em produção:** `labolariahauer@gmail.com`, projeto `la-bolaria-517803`, cliente OAuth `654111692373-db36…` (máx. 2 chaves no Google contando desativadas).
-- **Migrations:** `0038` adiciona `products.expires_on`; próxima livre é **`0039`**.
+- **Migrations:** `0039` cria índices em `attempted_at` (`order_rate_limits`, `login_attempts`); próxima livre é **`0040`**.
 - **Cron (`0 6 * * *`, 3h Brasília):** chama `runScheduledBackup` e `completeStaleProgress`. **Cron `5,15,25,35,45,55 6 * * *`** (`AUTO_CLOSING_CRON`, igual no `wrangler.toml`; há teste): `deleteExpiredProducts` (até 5 por execução + fotos no R2 numa chamada) e depois `runAutoClosing`, em execução separada para não somar subrequisições ao backup.
 - **Limites do plano grátis:** **10 ms de CPU** por requisição e **50 subrequisições**. Por isso o Worker **nunca monta nem abre ZIP de backup** (fica no navegador com `fflate`) e `DRIVE_PHOTOS_PER_RUN = 15` (gasta <45 subrequisições; há teste).
 - **Cache:** estáticos não passam pelo Worker (`run_worker_first` com exclusões); `/api/menu` tem 60 s no cache de borda e `no-cache` no navegador; mutações no painel invalidam o POP atual (nos outros POPs, até 60 s).

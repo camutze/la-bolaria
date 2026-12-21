@@ -898,8 +898,8 @@ async function pollPendingOrders() {
     }
     standbyBoard.pending = result.orders;
     for (const id of fresh) standbyBoard.fresh.add(id);
-    // Com a tela de descanso à vista, o quadro dela se atualiza (e busca os agendados de hoje).
-    if (isStandbyVisible()) refreshStandbyBoard({ pending: false });
+    // Com a tela de descanso à vista (e aba visível), o quadro dela se atualiza (e busca os agendados de hoje).
+    if (isStandbyVisible() && document.visibilityState !== 'hidden') refreshStandbyBoard({ pending: false });
     if (!fresh.length) return;
     playOrderAlertSound();
     flashOrderTitle(fresh.length);

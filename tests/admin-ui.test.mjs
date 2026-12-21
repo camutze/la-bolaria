@@ -5631,3 +5631,104 @@ test('I31: importBackup rejects >150 MB before calling arrayBuffer(), and revoke
   assert.deepEqual(revoked, ['blob:preview-1']);
   assert.equal(vm.runInContext(`adminState.previewObjectUrl`, context), '');
 });
+
+test('I32: aviso.js skips 1s timer when >24h or hidden and clears when expired; hidden tab skips standby and cardapio polling', async () => {
+  // 1) aviso.js: promoção >24h não cria setInterval; <24h pausa com document.hidden e limpa ao vencer.
+  const makeAvisoEnv = (hiddenRef) => {
+    const intervals = [];
+    const cleared = [];
+    const head = { append() {} };
+    const body = { children: [], prepend(el) { this.children.push(el); } };
+    const makeEl = (tag) => ({
+      tag,
+      id: '',
+      dataset: {},
+      textContent: '',
+      attrs: {},
+      children: [],
+      setAttribute(k, v) { this.attrs[k] = v; },
+      addEventListener() {},
+      append(...els) { this.children.push(...els); },
+      remove() {},
+    });
+    const document = {
+      get hidden() { return hiddenRef.value; },
+      head,
+      body,
+      getElementById: () => null,
+      createElement: makeEl,
+    };
+    const ctx = loadScript('../public/script/aviso.js', {
+      document,
+      window: { sessionStorage: { getItem: () => null, setItem() {} } },
+      setInterval: (fn, ms) => { const id = intervals.length + 1; intervals.push({ id, fn, ms }); return id; },
+      clearInterval: (id) => { if (id != null) cleared.push(id); },
+      setTimeout: () => 1,
+      clearTimeout() {},
+    });
+    return { ctx, intervals, cleared, body };
+  };
+
+  const hiddenRef = { value: false };
+  const now = Date.now();
+  const far = makeAvisoEnv(hiddenRef);
+  far.ctx.window.labolariaAviso.mostrar({
+    pagina: 'inicio',
+    promotions: [{ id: 'p-far', name: 'Frete grátis', discountType: 'free_shipping', endsAt: now + 48 * 3600 * 1000 }],
+    now,
+  });
+  assert.equal(far.intervals.length, 0, 'mais de 24 h não precisa de setInterval de 1 s');
+
+  const soon = makeAvisoEnv(hiddenRef);
+  const endsAt = now + 5000;
+  soon.ctx.window.labolariaAviso.mostrar({
+    pagina: 'inicio',
+    promotions: [{ id: 'p-soon', name: 'Frete grátis', discountType: 'free_shipping', endsAt }],
+    now,
+  });
+  assert.equal(soon.intervals.length, 1);
+  const label = soon.body.children[0].children[0];
+  const initialText = label.textContent;
+  hiddenRef.value = true;
+  label.textContent = 'SENTINELA';
+  soon.intervals[0].fn();
+  assert.equal(label.textContent, 'SENTINELA', 'aba oculta pula atualização do cronômetro');
+  assert.equal(soon.cleared.length, 0);
+
+  // Quando o prazo vence, o cronômetro é limpo.
+  hiddenRef.value = false;
+  const expired = makeAvisoEnv(hiddenRef);
+  expired.ctx.window.labolariaAviso.mostrar({
+    pagina: 'inicio',
+    promotions: [{ id: 'p-exp', name: 'Frete grátis', discountType: 'free_shipping', endsAt: now + 1000 }],
+    now: now - 1000,
+  });
+  // Força Date.now() > endsAt dentro do tick usando endsAt já no passado na hora do tick:
+  const expired2 = makeAvisoEnv(hiddenRef);
+  const pastEnd = Date.now() - 100;
+  expired2.ctx.window.labolariaAviso.mostrar({
+    pagina: 'inicio',
+    promotions: [{ id: 'p-exp2', name: 'Frete grátis', discountType: 'free_shipping', endsAt: pastEnd }],
+    now: pastEnd - 5000,
+  });
+  assert.equal(expired2.intervals.length, 1);
+  expired2.intervals[0].fn();
+  assert.deepEqual(expired2.cleared, [1], 'limpa o interval quando a promoção vence');
+  assert.ok(initialText.includes('termina em'));
+
+  // 2) orders.js: aba oculta não dispara refreshStandbyBoard durante pollPendingOrders.
+  let standbyRefreshed = 0;
+  const adminCtx = loadAdminScripts({
+    document: { visibilityState: 'hidden', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
+  });
+  vm.runInContext(`adminState.token = 'tok'; adminState.orderView = 'history';`, adminCtx);
+  adminCtx.adminRequest = async () => ({ orders: [] });
+  adminCtx.isStandbyVisible = () => true;
+  adminCtx.refreshStandbyBoard = () => { standbyRefreshed += 1; };
+  await adminCtx.pollPendingOrders();
+  assert.equal(standbyRefreshed, 0);
+
+  // 3) cardapio.js: intervalo de 1 min respeita document.hidden.
+  const cardapioSrc = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.match(cardapioSrc, /setInterval\(\(\) => \{ if \(!document\.hidden\) everyMinute\(\); \}, 60 \* 1000\)/);
+});

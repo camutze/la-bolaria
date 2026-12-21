@@ -669,7 +669,28 @@ export async function handleBackupAdmin(request, env, url, origin) {
         }
       }
     }
-    const imported = await replaceBackup(env, backup, new Map(entries));
+    const previousKeys = new Set(
+      ((await env.DB.prepare('SELECT DISTINCT image_key FROM products WHERE image_key IS NOT NULL').all()).results || [])
+        .map((row) => row.image_key)
+        .filter((key) => typeof key === 'string' && key),
+    );
+    const imageMap = new Map(entries);
+    const imported = await replaceBackup(env, backup, imageMap);
+    const restoredKeys = new Set(
+      backup.tables.products
+        .map((product) => imageMap.get(product.image_key) || product.image_key)
+        .filter((key) => typeof key === 'string' && key),
+    );
+    const orphanKeys = [...previousKeys].filter((key) => !restoredKeys.has(key));
+    if (orphanKeys.length) {
+      try {
+        for (let start = 0; start < orphanKeys.length; start += 1000) {
+          await env.IMAGES.delete(orphanKeys.slice(start, start + 1000));
+        }
+      } catch (error) {
+        console.error('Failed to delete orphan R2 images after backup restore', error);
+      }
+    }
     await invalidateMenuCache(url.origin);
     return responseJson({ ok: true, imported }, 200, origin);
   }
