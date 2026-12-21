@@ -144,24 +144,23 @@ na hora.
 ---------------------
 Abra a lista Pendentes no painel.
 
-- RETIRADA: clique em "✅ Aceitar e avisar cliente".
+- RETIRADA: clique em "✅ Aceitar e avisar".
 - ENTREGA: informe o valor do frete e clique em "✅ Aceitar e
-  avisar cliente", ou use "🚚 Aceitar com frete grátis e avisar".
-  Se a loja tem frete fixo, o valor já vem no pedido e é só
-  clicar em "✅ Aceitar e avisar cliente".
+  avisar", ou abra "⋯ Mais opções" para usar "🚚 Aceitar com
+  frete grátis e avisar". Se a loja tem frete fixo, o valor já
+  vem no pedido e é só clicar em "✅ Aceitar e avisar".
 
-O painel pede confirmação numa janela própria; ao clicar em
-"✅ Aceitar e abrir WhatsApp", o pedido é aprovado e o WhatsApp
-abre numa aba nova com a mensagem de aprovação pronta: confira e
-envie. Se o navegador ainda bloquear a aba, clique no ícone de
-janela bloqueada na barra de endereço e escolha "Sempre permitir
-pop-ups" deste site, ou use "Revisar no WhatsApp" no pedido. "Só aprovar"
-aprova sem abrir o WhatsApp (pedido sem telefone mostra só
-"Aprovar").
+O painel pede confirmação numa janela própria; ao aprovar, ele
+permanece em Pendentes (sem rolar a tela lá para baixo), exibe no
+topo a faixa verde com "📲 Mandar mensagem para o cliente" e já
+abre o WhatsApp com a mensagem de aprovação pronta: confira e
+envie. Em "⋯ Mais opções" ficam "Só aprovar (sem abrir WhatsApp)"
+e o atalho "📵 Cliente não encontrado".
 
-- "📵 Cliente não encontrado": quando a loja não consegue falar
-  com o cliente. Recusa o pedido com esse motivo (o cliente vê na
-  página do pedido). Pede confirmação e não tem volta.
+- "❌ Recusar": abre a janela de motivo com "📵 Cliente não
+  encontrado" como primeira opção de 1 clique (além de Esgotado,
+  Fora da área e Loja fechada). O cliente vê o motivo na página
+  do pedido. Pede confirmação e não tem volta.
 
 Na entrega, "🗺️ Ver rota" abre o caminho no Google Maps. A
 distância de referência de 7 km é só uma orientação para a

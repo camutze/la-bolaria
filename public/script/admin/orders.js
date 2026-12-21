@@ -356,34 +356,45 @@ function renderOrders() {
     const receiptLink = adminState.receiptLinks[order.id];
     const whatsappUrl = customerWhatsAppUrl(order, message);
     const itemRows = order.items.map((item) => `
-      <li class="flex justify-between gap-3 text-sm">
+      <li class="flex justify-between gap-3 text-base font-medium text-bolaria-oliveDark">
         <span>${item.quantity} × ${escapeAdminHtml(item.name)}${item.promotion
           ? `<span class="promo-mini">🏷️ ${escapeAdminHtml(item.promotion)}: de ${formatAdminCurrency(item.listPriceCents)} por ${formatAdminCurrency(item.unitPriceCents)}</span>`
           : ''}</span>
-        <span class="shrink-0">${formatAdminCurrency(item.lineTotalCents)}</span>
+        <span class="shrink-0 font-semibold">${formatAdminCurrency(item.lineTotalCents)}</span>
       </li>
     `).join('');
+    const busyAttr = inFlightOrders.has(order.id) ? ' disabled' : '';
     const deliveryFeeField = hasFixedDeliveryFee(order)
       ? `<p class="rounded-lg bg-bolaria-sageLight px-3 py-2 text-xs font-semibold">🚚 Frete fixo da loja: ${order.deliveryFeeCents === 0 ? 'grátis' : formatAdminCurrency(order.deliveryFeeCents)}</p>`
       : order.status === 'pending' && order.fulfillment === 'delivery'
       ? `<label class="block text-xs font-semibold">Frete combinado (R$)
            <input data-delivery-fee type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Ex.: 8.00" class="mt-1 w-full rounded-lg border border-bolaria-sage/40 bg-white px-3 py-2 text-sm font-normal" />
-         </label>
-         <button type="button"${inFlightOrders.has(order.id) ? ' disabled' : ''} data-order-action="approve" data-free-delivery="true"${order.customerPhone ? ' data-notify="true"' : ''} data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-full border-2 border-bolaria-olive bg-bolaria-sageLight px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-olive hover:text-white">${order.customerPhone ? '🚚 Aceitar com frete grátis e avisar' : '🚚 Aprovar com frete grátis'}</button>`
+         </label>`
       : '';
-    const busyAttr = inFlightOrders.has(order.id) ? ' disabled' : '';
+    const canFreeDelivery = order.status === 'pending' && order.fulfillment === 'delivery' && !hasFixedDeliveryFee(order);
+    const pendingMoreItems = [
+      order.customerPhone
+        ? `<button type="button"${busyAttr} data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold hover:bg-bolaria-sageLight">Só aprovar (sem abrir WhatsApp)</button>`
+        : '',
+      canFreeDelivery
+        ? `<button type="button"${busyAttr} data-order-action="approve" data-free-delivery="true"${order.customerPhone ? ' data-notify="true"' : ''} data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">🚚 ${order.customerPhone ? 'Aceitar com frete grátis e avisar' : 'Aprovar com frete grátis'}</button>`
+        : '',
+      `<button type="button"${busyAttr} data-order-action="reject" data-reject-reason="${escapeAdminHtml(CUSTOMER_NOT_FOUND)}" data-order-id="${escapeAdminHtml(order.id)}" class="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-red-800 hover:bg-red-50">📵 Cliente não encontrado</button>`,
+    ].filter(Boolean).join('');
     const decisionButtons = order.status === 'pending'
-      ? `<div class="order-decisions">
-           ${order.customerPhone
-             ? `<button type="button"${busyAttr} data-order-action="approve" data-notify="true" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">✅ Aceitar e avisar cliente</button>
-                <button type="button"${busyAttr} data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Só aprovar</button>`
-             : `<button type="button"${busyAttr} data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">Aprovar</button>`}
-           <button type="button"${busyAttr} data-order-action="reject" data-reject-reason="${escapeAdminHtml(CUSTOMER_NOT_FOUND)}" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">📵 Cliente não encontrado</button>
-           <button type="button"${busyAttr} data-order-action="reject" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">Rejeitar</button>
+      ? `<div class="space-y-2">
+           <div class="flex flex-wrap gap-2">
+             ${order.customerPhone
+               ? `<button type="button"${busyAttr} data-order-action="approve" data-notify="true" data-order-id="${escapeAdminHtml(order.id)}" class="flex-1 rounded-full bg-bolaria-olive px-4 py-2.5 text-sm font-bold text-white hover:bg-bolaria-oliveDark">✅ Aceitar e avisar</button>`
+               : `<button type="button"${busyAttr} data-order-action="approve" data-order-id="${escapeAdminHtml(order.id)}" class="flex-1 rounded-full bg-bolaria-olive px-4 py-2.5 text-sm font-bold text-white hover:bg-bolaria-oliveDark">✅ Aprovar</button>`}
+             <button type="button"${busyAttr} data-order-action="reject" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2.5 text-sm font-semibold text-red-800 hover:bg-red-50">❌ Recusar</button>
+           </div>
+           <details class="rounded-2xl border border-bolaria-sage/30 bg-bolaria-cream/70 px-3 py-1.5">
+             <summary class="cursor-pointer select-none text-xs font-semibold text-bolaria-forest/75">⋯ Mais opções</summary>
+             <div class="mt-2 space-y-1">${pendingMoreItems}</div>
+           </details>
          </div>`
-      : order.status === 'approved'
-        ? `<button type="button"${busyAttr} data-order-action="cancel" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-50">${order.customerPhone ? 'Cancelar e avisar cliente' : 'Cancelar pedido'}</button>`
-        : '';
+      : '';
     const approvalMessage = order.status === 'approved'
       ? `<details data-order-details="${escapeAdminHtml(order.id)}" ${adminState.openOrderMessages.has(order.id) ? 'open' : ''} class="rounded-xl bg-bolaria-sageLight/60 p-3">
            <summary class="cursor-pointer text-sm font-semibold">Mensagem de aprovação para WhatsApp</summary>
@@ -414,19 +425,35 @@ function renderOrders() {
            <p class="mt-2 text-xs text-bolaria-forest/70">A mensagem abre como rascunho. Revise e envie manualmente; nada é enviado automaticamente.</p>
          </details>`
       : '';
-    // Etapas: os botões ficam em "Em andamento"; as outras listas mostram só o selo.
+    // Etapas (I36): destaca só o próximo passo lógico; pular etapa e cancelar ficam protegidos em "⋯ Mais".
     const nextSteps = order.status === 'approved' && adminState.orderView === 'active' ? remainingProgressSteps(order) : [];
+    const primaryStep = nextSteps[0] || '';
+    const skipSteps = nextSteps.slice(1);
     const progressMessage = order.status === 'approved' ? buildProgressMessage(order) : '';
     const progressWhatsapp = progressMessage ? customerWhatsAppUrl(order, progressMessage) : '';
-    const progressPanel = nextSteps.length || progressWhatsapp
+    const quickPdf = order.status === 'approved'
+      ? (receiptLink
+        ? `<a href="${escapeAdminHtml(receiptLink.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" class="rounded-full border border-bolaria-sage bg-white px-3.5 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">📄 Abrir PDF</a>`
+        : `<button type="button" data-order-receipt data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full border border-bolaria-sage bg-white px-3.5 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">📄 PDF</button>`)
+      : '';
+    const approvedMoreMenu = order.status === 'approved'
+      ? `<details class="inline-block rounded-2xl border border-bolaria-sage/35 bg-white px-3 py-1.5">
+           <summary class="cursor-pointer select-none text-xs font-semibold text-bolaria-forest/80">⋯ Mais</summary>
+           <div class="mt-2 flex flex-col gap-1">
+             ${skipSteps.map((step) => `<button type="button" data-order-progress="${escapeAdminHtml(step)}" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-xl px-3 py-1.5 text-left text-xs font-semibold hover:bg-bolaria-sageLight">${escapeAdminHtml(progressButtonLabel(step, order.fulfillment))}</button>`).join('')}
+             <button type="button"${busyAttr} data-order-action="cancel" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-xl px-3 py-1.5 text-left text-xs font-semibold text-red-800 hover:bg-red-50">❌ ${order.customerPhone ? 'Cancelar e avisar cliente' : 'Cancelar pedido'}</button>
+           </div>
+         </details>`
+      : '';
+    const progressPanel = order.status === 'approved'
       ? `<div data-progress-panel class="mt-4 rounded-xl border border-bolaria-sage/30 bg-bolaria-cream p-3">
-           ${nextSteps.length ? `<div class="flex flex-wrap items-center gap-2">
-             ${nextSteps.map((step, index) => `<button type="button" data-order-progress="${escapeAdminHtml(step)}" data-order-id="${escapeAdminHtml(order.id)}" class="${index === 0
-               ? 'rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark'
-               : 'rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-white'}">${escapeAdminHtml(progressButtonLabel(step, order.fulfillment))}</button>`).join('')}
-           </div>` : ''}
+           <div class="flex flex-wrap items-center gap-2">
+             ${primaryStep ? `<button type="button" data-order-progress="${escapeAdminHtml(primaryStep)}" data-order-id="${escapeAdminHtml(order.id)}" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-bold text-white hover:bg-bolaria-oliveDark">${escapeAdminHtml(progressButtonLabel(primaryStep, order.fulfillment))}</button>` : ''}
+             ${progressWhatsapp ? `<a href="${escapeAdminHtml(progressWhatsapp)}" target="_blank" rel="noopener noreferrer" class="inline-flex rounded-full border border-bolaria-olive bg-white px-3.5 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">📲 Avisar cliente</a>` : ''}
+             ${quickPdf}
+             ${approvedMoreMenu}
+           </div>
            ${awaitingCustomer(order) ? `<p data-progress-timer="${escapeAdminHtml(order.id)}" class="mt-2 text-xs font-semibold text-bolaria-forest/75">${escapeAdminHtml(progressTimerText(order))}</p>` : ''}
-           ${progressWhatsapp ? `<a href="${escapeAdminHtml(progressWhatsapp)}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex rounded-full border border-bolaria-olive px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight">📲 Avisar cliente: ${escapeAdminHtml(orderProgressLabel(order).toLowerCase())}</a>` : ''}
          </div>`
       : '';
     const calendarUrl = order.status === 'approved' ? googleCalendarUrl(order) : '';
@@ -454,14 +481,20 @@ function renderOrders() {
     const total = (order.fulfillment === 'delivery' && order.deliveryFeeCents != null) || order.discountCents
       ? `<p><span class="font-semibold">Total:</span> ${formatAdminCurrency(orderTotalCents(order))}${order.fulfillment === 'delivery' && order.deliveryFeeCents == null ? ' + frete' : ''}</p>`
       : '';
+    const totalBadge = `<span class="rounded-full bg-bolaria-oliveDark px-3 py-1 text-xs font-bold text-white">${formatAdminCurrency(orderTotalCents(order))}${order.fulfillment === 'delivery' && order.deliveryFeeCents == null ? ' + frete' : ''}</span>`;
+    const fulfillmentBadge = order.fulfillment === 'delivery'
+      ? '<span class="rounded-full bg-bolaria-creamWarm px-2.5 py-1 text-xs font-semibold text-bolaria-oliveDark">🛵 Entrega</span>'
+      : '<span class="rounded-full bg-bolaria-sageLight px-2.5 py-1 text-xs font-semibold text-bolaria-oliveDark">🏪 Retirada</span>';
     return `${dayHeading}
       <article data-order-row="${escapeAdminHtml(order.id)}" class="rounded-2xl border border-bolaria-sage/25 p-4 md:p-5">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 class="font-semibold"><time datetime="${escapeAdminHtml(new Date(order.createdAt).toISOString())}" class="mr-1 rounded-lg bg-bolaria-sageLight px-2 py-0.5 text-sm">${escapeAdminHtml(time)}</time> ${escapeAdminHtml(order.customerName)} <span class="font-normal text-bolaria-forest/60">· ${escapeAdminHtml(order.unitName)}</span></h3>
+            <h3 class="text-base font-bold text-bolaria-oliveDark"><time datetime="${escapeAdminHtml(new Date(order.createdAt).toISOString())}" class="mr-1 rounded-lg bg-bolaria-sageLight px-2 py-0.5 text-sm font-semibold">${escapeAdminHtml(time)}</time> ${escapeAdminHtml(order.customerName)} <span class="font-normal text-bolaria-forest/60">· ${escapeAdminHtml(order.unitName)}</span></h3>
             <p class="mt-1 text-xs text-bolaria-forest/65">Pedido <span class="font-semibold tabular-nums">${escapeAdminHtml(orderNumberLabel(order))}</span> · ${new Date(order.createdAt).toLocaleString('pt-BR')}</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
+            ${fulfillmentBadge}
+            ${totalBadge}
             ${order.scheduledLabel ? `<span class="rounded-full bg-bolaria-creamWarm px-3 py-1 text-xs font-semibold text-bolaria-oliveDark">📅 ${escapeAdminHtml(order.scheduledLabel)}</span>` : ''}
             ${order.source === 'painel' ? '<span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-bolaria-oliveDark ring-1 ring-bolaria-sage/40">✍️ Lançado no painel</span>' : ''}
             <span class="rounded-full ${awaitingCustomer(order) ? 'bg-bolaria-gold text-bolaria-oliveDark' : 'bg-bolaria-sageLight'} px-3 py-1 text-xs font-semibold">${escapeAdminHtml(orderProgressLabel(order))}</span>
@@ -470,16 +503,16 @@ function renderOrders() {
         <div class="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,.7fr)]">
           <div class="space-y-2">
             <ul class="space-y-1">${itemRows}</ul>
-            <p><span class="font-semibold">Subtotal:</span> ${formatAdminCurrency(order.subtotalCents)}</p>
+            ${order.notes ? `<p class="rounded-xl border border-bolaria-gold/60 bg-bolaria-creamWarm px-3 py-2 text-sm font-semibold text-bolaria-oliveDark">📝 Obs.: ${escapeAdminHtml(order.notes)}</p>` : ''}
+            <p class="text-sm"><span class="font-semibold">Subtotal:</span> ${formatAdminCurrency(order.subtotalCents)}</p>
             ${discount}${fee}${total}${delivery}
-            <p><span class="font-semibold">WhatsApp:</span> ${order.customerPhone ? escapeAdminHtml(order.customerPhone) : 'não informado'}</p>
-            ${order.notes ? `<p><span class="font-semibold">Observações:</span> ${escapeAdminHtml(order.notes)}</p>` : ''}
+            <p class="text-sm"><span class="font-semibold">WhatsApp:</span> ${order.customerPhone ? escapeAdminHtml(order.customerPhone) : 'não informado'}</p>
             ${rejectionReason}
-            <p class="text-xs text-bolaria-forest/60">Status atualizado em ${new Date(order.statusUpdatedAt).toLocaleString('pt-BR')}</p>
+            <p class="text-xs text-bolaria-forest/60">Atualizado em ${new Date(order.statusUpdatedAt).toLocaleString('pt-BR')}</p>
           </div>
           ${order.status === 'pending'
             ? `<div class="space-y-3">${deliveryFeeField}${decisionButtons}</div>`
-            : decisionButtons || calendarLink ? `<div class="flex flex-wrap content-start items-start gap-2">${calendarLink}${decisionButtons}</div>` : ''}
+            : calendarLink ? `<div class="flex flex-wrap content-start items-start gap-2">${calendarLink}</div>` : ''}
         </div>
         ${progressPanel}
         ${approvalMessage || rejectionMessage ? `<div class="mt-4">${approvalMessage || rejectionMessage}</div>` : ''}
@@ -590,6 +623,13 @@ function renderOrderViewCounts(counts = adminState.orderCounts) {
   }
 }
 
+function markOrdersSyncedNow() {
+  const button = typeof document.querySelector === 'function' ? admin$('#refresh-orders') : null;
+  if (!button) return;
+  const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  button.textContent = `↻ Atualizado ${now}`;
+}
+
 async function refreshOrders(view = adminState.orderView) {
   const reqId = ++ordersRequestSeq;
   const apiView = view === 'deliveries' ? 'active' : view;
@@ -603,6 +643,7 @@ async function refreshOrders(view = adminState.orderView) {
   adminState.orders = result.orders;
   if (Number.isSafeInteger(result.autoCompleteMs) && result.autoCompleteMs > 0) adminState.autoCompleteMs = result.autoCompleteMs;
   ensureProgressTimer();
+  markOrdersSyncedNow();
   for (const button of admin$('#order-filters').querySelectorAll('[data-order-view]')) {
     const selected = button.dataset.orderView === view;
     button.setAttribute('aria-pressed', String(selected));
@@ -959,6 +1000,7 @@ async function pollPendingOrders() {
     orderAlerts.knownIds = new Set(result.orders.map((order) => order.id));
     if (result.counts) renderOrderViewCounts(result.counts);
     else renderOrderViewCounts({ ...adminState.orderCounts, pending: result.orders.length });
+    markOrdersSyncedNow();
 
     if (changed && adminState.orderView === 'pending') {
       adminState.orders = result.orders;

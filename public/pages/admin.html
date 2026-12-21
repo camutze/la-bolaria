@@ -70,10 +70,9 @@
 
       <section class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6" aria-labelledby="orders-heading">
         <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
+          <div class="flex flex-wrap items-center gap-3">
             <h2 id="orders-heading" class="font-serif text-2xl font-semibold">Pedidos</h2>
-            <p class="mt-1 text-sm text-bolaria-forest/70">Aprovação, rejeição e cancelamento exigem uma ação manual. Mensagens de confirmação não são enviadas automaticamente.</p>
-            <p class="mt-1 text-xs text-bolaria-forest/60">Até 100 pedidos por lista, separados por dia e ordenados pelo horário do pedido.</p>
+            <button id="refresh-orders" type="button" class="rounded-full border border-bolaria-sage/50 px-3 py-1 text-xs font-semibold text-bolaria-forest/75 hover:bg-bolaria-sageLight">↻ Atualizar</button>
           </div>
           <div class="flex flex-wrap gap-2">
             <!-- Lançar pedido (manual-order.js): abre o cardápio da loja; com a sessão do painel, a sacola tem "Lançar pedido". -->
@@ -81,10 +80,9 @@
               <button id="new-manual-order" type="button" aria-expanded="false" aria-controls="manual-order-units" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white hover:bg-bolaria-oliveDark">➕ Lançar pedido</button>
               <div id="manual-order-units" class="absolute left-0 top-full z-20 mt-2 hidden min-w-[14rem] rounded-2xl bg-white p-2 shadow-xl ring-1 ring-black/10"></div>
             </div>
-            <button id="refresh-orders" type="button" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Atualizar pedidos</button>
             <!-- Fechar caixa (orders.js): Super Admin com várias lojas escolhe a loja ou todas. -->
             <div class="relative">
-              <button id="close-register" type="button" aria-expanded="false" aria-controls="close-register-units" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">Fechar caixa</button>
+              <button id="close-register" type="button" aria-expanded="false" aria-controls="close-register-units" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">💰 Fechar caixa</button>
               <div id="close-register-units" class="absolute right-0 top-full z-20 mt-2 hidden min-w-[14rem] rounded-2xl bg-white p-2 shadow-xl ring-1 ring-black/10"></div>
             </div>
           </div>
@@ -696,6 +694,7 @@
       <label for="reject-reason" class="mt-4 block text-sm font-semibold">Motivo <span class="font-normal text-bolaria-forest/60">(opcional, o cliente vê)</span></label>
       <input id="reject-reason" type="text" maxlength="200" autocomplete="off" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2" />
       <div class="mt-2 flex flex-wrap gap-2" aria-label="Sugestões de motivo">
+        <button type="button" data-reject-suggestion="Cliente não encontrado" class="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-sm font-semibold text-red-800 hover:bg-red-100">📵 Cliente não encontrado</button>
         <button type="button" data-reject-suggestion="Esgotado" class="rounded-full border border-bolaria-sage px-3 py-1 text-sm font-semibold hover:bg-bolaria-sageLight">Esgotado</button>
         <button type="button" data-reject-suggestion="Fora da área de entrega" class="rounded-full border border-bolaria-sage px-3 py-1 text-sm font-semibold hover:bg-bolaria-sageLight">Fora da área de entrega</button>
         <button type="button" data-reject-suggestion="Loja fechada" class="rounded-full border border-bolaria-sage px-3 py-1 text-sm font-semibold hover:bg-bolaria-sageLight">Loja fechada</button>
@@ -741,7 +740,7 @@
   <script src="../script/admin/sheets.js?v=4"></script>
   <script src="../script/admin/catalog.js?v=22"></script>
   <script src="../script/admin/units.js?v=22"></script>
-  <script src="../script/admin/orders.js?v=32"></script>
+  <script src="../script/admin/orders.js?v=33"></script>
   <script src="../script/admin/couriers.js?v=5"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>

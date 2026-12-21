@@ -464,14 +464,14 @@ test('pending orders: "Aceitar e avisar cliente" opens WhatsApp in the click and
   // O cartão pendente tem os dois botões novos (e "Só aprovar" e "Rejeitar").
   vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]; adminState.orderView = 'pending'`, context);
   context.renderOrders();
-  assert.match(list.innerHTML, /data-order-action="approve" data-notify="true"[^>]*>✅ Aceitar e avisar cliente</);
-  assert.match(list.innerHTML, />Só aprovar</);
+  assert.match(list.innerHTML, /data-order-action="approve" data-notify="true"[^>]*>✅ Aceitar e avisar</);
+  assert.match(list.innerHTML, />Só aprovar \(sem abrir WhatsApp\)</);
   assert.match(list.innerHTML, /data-order-action="reject" data-reject-reason="Cliente não encontrado"[^>]*>📵 Cliente não encontrado</);
   // Sem telefone, não há o que avisar: fica o "Aprovar" de sempre.
   vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, customerPhone: '' })}]`, context);
   context.renderOrders();
   assert.doesNotMatch(list.innerHTML, /data-notify|Aceitar e avisar/);
-  assert.match(list.innerHTML, />Aprovar</);
+  assert.match(list.innerHTML, />✅ Aprovar</);
 
   // Aceitar e avisar: a aba abre no clique, o pedido é aprovado e a aba vai para o WhatsApp com a mensagem e o PDF.
   vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
@@ -509,10 +509,10 @@ test('pending orders: "Aceitar e avisar cliente" opens WhatsApp in the click and
   assert.deepEqual(JSON.parse(requests[0][1].body), { reason: 'Cliente não encontrado' });
   assert.match(context.feedback, /cliente não encontrado/);
 
-  // Botões iguais e alinhados (grade), para decidir rápido.
+  // Hierarquia IHC (I36): ação principal + Recusar + menu "⋯ Mais opções".
   vm.runInContext(`adminState.orders = [${JSON.stringify(order)}]`, context);
   context.renderOrders();
-  assert.match(list.innerHTML, /<div class="order-decisions">\s*<button type="button" data-order-action="approve" data-notify="true"/);
+  assert.match(list.innerHTML, /<button type="button" data-order-action="approve" data-notify="true"[^>]*>✅ Aceitar e avisar<\/button>\s*<button type="button" data-order-action="reject"/);
 
   // Cancelar um aprovado também avisa: aba aberta no clique, pedido no Histórico com a mensagem de cancelamento.
   requests.length = 0;
@@ -527,7 +527,7 @@ test('pending orders: "Aceitar e avisar cliente" opens WhatsApp in the click and
   };
   vm.runInContext(`adminState.orders = [${JSON.stringify({ ...order, status: 'approved' })}]; adminState.orderView = 'active'`, context);
   context.renderOrders();
-  assert.match(list.innerHTML, /data-order-action="cancel"[^>]*>Cancelar e avisar cliente</);
+  assert.match(list.innerHTML, /data-order-action="cancel"[^>]*>❌ Cancelar e avisar cliente</);
   await context.performOrderAction({ dataset: { orderId: order.id, orderAction: 'cancel' }, disabled: false });
   assert.match(confirmations.at(-1), /Cancelar este pedido aprovado e abrir o WhatsApp/);
   assert.equal(requests[0][0], `/api/admin/orders/${order.id}/cancel`);
@@ -4187,7 +4187,7 @@ test('"Em andamento" shows the step buttons and the countdown; the other lists o
   assert.match(html, /data-order-progress="delivered" data-order-id="o2"[^>]*>✅ Retirado</);
   assert.match(html, /data-progress-timer="o2"[^>]*>Pronto há 1h · baixa automática em 3h</);
   assert.match(html, /bg-bolaria-gold[^"]*"[^>]*>Pronto para retirar</);
-  assert.match(html, /📲 Avisar cliente: pronto para retirar/);
+  assert.match(html, /📲 Avisar cliente<\/a>/);
   assert.equal((html.match(/📲 Avisar cliente/g) || []).length, 1, 'sem etapa, não há o que avisar');
 
   adminState.orderView = 'history';
@@ -5805,4 +5805,53 @@ test('I35: sub-tab count badges update, pending highlights from another tab, and
   assert.equal(polled, 1);
   assert.deepEqual(refreshed, ['deliveries']);
   assert.equal(vm.runInContext('ORDER_ALERT_MS', context), 10000);
+});
+
+test('I36: simplified IHC for pending and active orders, highlighted notes, and Client Not Found first in reject dialog', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /data-reject-suggestion="Cliente não encontrado"[\s\S]*data-reject-suggestion="Esgotado"/);
+  assert.match(html, /id="refresh-orders"[^>]*>↻ Atualizar/);
+
+  const listEl = { innerHTML: '' };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (sel) => (sel === '#orders-list' ? listEl : null),
+      querySelectorAll: () => [],
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  vm.runInContext(`
+    adminState.orderView = 'pending';
+    adminState.orders = [{
+      id: 'p1', unitId: 'u1', unitName: 'Hauer', number: '101', customerName: 'Ana', customerPhone: '5541999990001',
+      fulfillment: 'delivery', deliveryAddress: 'Rua A, 10', status: 'pending', subtotalCents: 3000, discountCents: 0,
+      deliveryFeeCents: null, notes: 'Sem lactose', items: [{ quantity: 1, name: 'Bolo', lineTotalCents: 3000 }],
+      createdAt: Date.now(), statusUpdatedAt: Date.now(),
+    }];
+  `, context);
+  context.renderOrders();
+  assert.match(listEl.innerHTML, /✅ Aceitar e avisar/);
+  assert.match(listEl.innerHTML, /❌ Recusar/);
+  assert.match(listEl.innerHTML, /⋯ Mais opções/);
+  assert.match(listEl.innerHTML, /📝 Obs\.: Sem lactose/);
+  assert.match(listEl.innerHTML, /🛵 Entrega/);
+
+  // Em andamento: destaca só o próximo passo lógico e protege Cancelar dentro de "⋯ Mais".
+  vm.runInContext(`
+    adminState.orderView = 'active';
+    adminState.orders = [{
+      id: 'a1', unitId: 'u1', unitName: 'Hauer', number: '102', customerName: 'Bruno', customerPhone: '5541999990002',
+      fulfillment: 'pickup', status: 'approved', progress: 'preparing', subtotalCents: 2500, discountCents: 0,
+      deliveryFeeCents: null, notes: '', items: [{ quantity: 1, name: 'Broa', lineTotalCents: 2500 }],
+      createdAt: Date.now(), statusUpdatedAt: Date.now(),
+    }];
+  `, context);
+  context.renderOrders();
+  assert.match(listEl.innerHTML, /🛍️ Pronto para retirar/);
+  assert.match(listEl.innerHTML, /📄 PDF/);
+  assert.match(listEl.innerHTML, /⋯ Mais<\/summary>/);
+  assert.match(listEl.innerHTML, /🏪 Retirada/);
 });
