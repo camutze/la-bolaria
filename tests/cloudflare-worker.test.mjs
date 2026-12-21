@@ -6235,16 +6235,29 @@ test('I33: couriers migration 0040, route URL builder, and Super Admin vs Cashie
   assert.match(migrationSql, /ALTER TABLE orders ADD COLUMN courier_name TEXT/);
   assert.match(migrationSql, /ALTER TABLE orders ADD COLUMN delivery_order INTEGER/);
 
-  const { buildCourierRouteUrl, normalizeCourierPhone } = await import('../cloudflare/couriers.mjs');
+  const { buildCourierRouteUrl, haversineKm, normalizeCourierPhone, optimizeDeliveryOrder } = await import('../cloudflare/couriers.mjs');
   assert.equal(normalizeCourierPhone('(41) 99999-1234'), '5541999991234');
   assert.equal(normalizeCourierPhone('123'), '');
 
-  const route = new URL(buildCourierRouteUrl('Rua da Loja, 100 - Hauer', ['Rua A, 1', 'Rua B, 2', 'Rua C, 3']));
+  // I34: sem `origin`, o Google Maps parte automaticamente de "Seu local" → End 1 → … → End N.
+  const route = new URL(buildCourierRouteUrl(['Rua A, 1', 'Rua B, 2', 'Rua C, 3']));
   assert.equal(route.origin + route.pathname, 'https://www.google.com/maps/dir/');
-  assert.equal(route.searchParams.get('origin'), 'Rua da Loja, 100 - Hauer');
+  assert.equal(route.searchParams.has('origin'), false, 'sem origin para sair de Seu local');
   assert.equal(route.searchParams.get('waypoints'), 'Rua A, 1|Rua B, 2');
   assert.equal(route.searchParams.get('destination'), 'Rua C, 3');
   assert.equal(route.searchParams.get('travelmode'), 'driving');
+
+  // I34: Haversine e ordenação automática (Vizinho Mais Próximo + 2-opt) + não encontrados no final.
+  assert.ok(haversineKm({ lat: -25.48, lon: -49.25 }, { lat: -25.49, lon: -49.25 }) > 1);
+  const originStore = { lat: -25.4800, lon: -49.2500 }; // Hauer
+  const optimized = optimizeDeliveryOrder(originStore, [
+    { id: 'far', coords: { lat: -25.4200, lon: -49.2700 } },
+    { id: 'missing', coords: null },
+    { id: 'near', coords: { lat: -25.4750, lon: -49.2520 } },
+    { id: 'mid', coords: { lat: -25.4500, lon: -49.2600 } },
+  ]);
+  assert.deepEqual(optimized.ordered.map((item) => item.id), ['near', 'mid', 'far', 'missing']);
+  assert.deepEqual(optimized.unmatched.map((item) => item.id), ['missing']);
 
   // Caixa não pode cadastrar motoboy (403); Super Admin pode.
   const { handleCouriersAdmin } = await import('../cloudflare/couriers.mjs');

@@ -33,16 +33,12 @@ Backlog único e plano de implementação, atualizado em 21/12/2026. Regras de t
 
 Plano organizado em ordem de implementação (21/12/2026). Siga o ciclo do [AGENTS.md](../AGENTS.md): TDD (`npm test` verde), `git diff --check`, `?v=N` nos arquivos alterados, commit sem coautoria + push, deploy e conferência em produção. Apague cada item ao concluir.
 
-### 1º · I34. Rota do motoboy saindo de "Seu local" + ordenação automática gratuita do itinerário (P)
-- **Partida "Seu local":** em `cloudflare/couriers.mjs` (`buildCourierRouteUrl`), omitir o parâmetro `origin` no link `/maps/dir/?api=1` e enviar apenas `waypoints=End1|End2|…` e `destination=EndN` — assim o Google Maps no celular do motoboy parte automaticamente de **📍 Seu local** seguindo `Seu local → Endereço 1 → … → Endereço N`. Manter o link da loja (`locationUrl`) no topo da mensagem do WhatsApp para a retirada.
-- **Ordenação automática gratuita:** na sub-aba `🛵 Entregas` (`public/script/admin/couriers.js`), adicionar botão **"✨ Ordenar melhor rota"** usando geocodificação gratuita do **OpenStreetMap/Nominatim** (respeitando 1 req/s + cache em memória) e algoritmo **Vizinho Mais Próximo + 2-opt** partindo do endereço da loja (`units.delivery_origin_address`). Salvar a nova ordem via `POST /api/admin/couriers/<id>/reorder`, preservar os botões manuais `↑`/`↓` e avisar discretamente caso algum endereço não seja encontrado no mapa (colocando-o no fim).
-
-### 2º · I35. Atualização automática rápida dos pedidos e contadores nas sub-abas (P)
+### 1º · I35. Atualização automática rápida dos pedidos e contadores nas sub-abas (P)
 - **Recarga imediata ao voltar para a aba:** ouvir `visibilitychange` e `window.focus` em `public/script/admin/orders.js` para atualizar na hora (< 1 s) a sub-aba aberta (`Pendentes`, `Em andamento`, `🛵 Entregas`, `Agendados`), inclusive quando o operador volta do cardápio após lançar um pedido ou do WhatsApp.
 - **Polling mais ágil:** reduzir `ORDER_ALERT_MS` para **8–10 s** com a aba visível (mantendo `30 s` em segundo plano) e atualizar também `Em andamento` / `🛵 Entregas` sem perder checkboxes marcados nem fretes digitados.
 - **Contadores vivos nas sub-abas:** exibir badges com quantidade em `Pendentes (N)`, `Em andamento (N)`, `🛵 Entregas (N)` e `Agendados (N)`, destacando `Pendentes` quando chegar pedido novo estando em outra sub-aba.
 
-### 3º · I36. Reorganização de IHC da aba Pedidos — botões e leitura rápida no balcão (M)
+### 2º · I36. Reorganização de IHC da aba Pedidos — botões e leitura rápida no balcão (M)
 - **Pendentes (1 ação principal + 1 secundária + menu `⋯`):** botão principal grande **`✅ Aceitar e avisar`**, botão secundário **`❌ Recusar`** (com **`📵 Cliente não encontrado`** como 1º chip de 1 clique na janela de motivo, ao lado de *Esgotado* e *Fora da área*), e menu discreto **`⋯ Mais`** com *"Só aprovar (sem abrir WhatsApp)"* e *"Aceitar com frete grátis"*.
 - **Em andamento (1 próximo passo por vez):** destacar apenas o próximo botão lógico (`👩‍🍳 Iniciar preparo` → `🛵 Saiu para entrega`/`🛍️ Pronto para retirar` → `✅ Entregue`/`✅ Retirado`); alinhar **`📄 PDF`** e **`📲 Avisar cliente`**; mover **`❌ Cancelar`** e pular etapa para o menu **`⋯`** para evitar cliques acidentais.
 - **Topo enxuto:** remover parágrafos explicativos longos da aba Pedidos; manter **`➕ Lançar pedido`**, **`💰 Fechar caixa`** e indicador discreto **`↻ Atualizado agora`** (clicável).
@@ -72,8 +68,8 @@ Plano organizado em ordem de implementação (21/12/2026). Siga o ciclo do [AGEN
 - Ideias opcionais: um uso por cliente (`customer_phone` + `coupon_code`); cupom por categoria (`category_ids`); relatório de retorno por cupom; frete grátis como cupom (`free_delivery`); combos "leve 3, pague 2" (`min_quantity`); descontos automáticos por categoria.
 
 ### 5. Motoboys: fases futuras (G — Fase 1 entregue em I33, 21/12/2026)
-- **Já entregue (I33, migration `0040`, backup v19):** cadastro de motoboys por loja (somente Super Admin em **Lojas e backup**), sub-aba **🛵 Entregas** em Pedidos (vínculo, ordem `↑`/`↓`, despacho passando para "Saiu para entrega" + rota gratuita `/maps/dir/` saindo de `units.delivery_origin_address` + WhatsApp do motoboy, contador de entregas feitas e soma do frete cobrado no painel e na aba `Por motoboy` do fechamento `.xlsx`).
-- **Fases futuras (só com aval do usuário):** *(a ordenação automática gratuita da rota foi promovida para `I34` acima)*; (3) Tela `/pages/motoboy` + APK WebView (`la-bolaria-motoboy`) com login por WhatsApp + código 6 dígitos para o próprio motoboy dar baixa "Entregue"; (4) Sonho: rastreamento ao vivo (`courier_positions`, apagada ao terminar; atualizar política de privacidade).
+- **Já entregue (I33/I34, migration `0040`, backup v19):** cadastro de motoboys por loja (somente Super Admin em **Lojas e backup**), sub-aba **🛵 Entregas** em Pedidos (vínculo, ordem `↑`/`↓`, ordenação automática gratuita via OpenStreetMap/Nominatim + 2-opt, despacho passando para "Saiu para entrega" + rota gratuita `/maps/dir/` saindo de **Seu local** + WhatsApp do motoboy com link de retirada na loja, contador de entregas feitas e soma do frete cobrado no painel e na aba `Por motoboy` do fechamento `.xlsx`).
+- **Fases futuras (só com aval do usuário):** (3) Tela `/pages/motoboy` + APK WebView (`la-bolaria-motoboy`) com login por WhatsApp + código 6 dígitos para o próprio motoboy dar baixa "Entregue"; (4) Sonho: rastreamento ao vivo (`courier_positions`, apagada ao terminar; atualizar política de privacidade).
 
 ### 6. Fluxo de trabalho com agentes (P, processo)
 - Avaliar 3 subagentes em `.claude/agents/` (`executor` Sonnet, `pesquisador` Haiku, `revisor` Opus) medindo custo/correções em 2 itens e protótipo estático para telas novas.

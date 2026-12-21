@@ -246,6 +246,7 @@ function renderDeliveriesPanel() {
           <div class="mt-3 space-y-2">${rows}</div>
           ${assigned.length ? `
             <div class="mt-3 flex flex-wrap gap-2">
+              ${assigned.length >= 2 ? `<button type="button" data-courier-optimize="${escapeAdminHtml(courier.id)}" class="rounded-full border border-bolaria-olive bg-white px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-bolaria-sageLight disabled:opacity-60">✨ Ordenar melhor rota</button>` : ''}
               <button type="button" data-courier-dispatch="${escapeAdminHtml(courier.id)}" class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">🛵 Despachar e passar no WhatsApp</button>
               <button type="button" data-courier-deliver-all="${escapeAdminHtml(courier.id)}" class="rounded-full border border-bolaria-olive px-4 py-2 text-sm font-semibold text-bolaria-oliveDark hover:bg-white">✅ Marcar todos como entregues</button>
             </div>
@@ -298,6 +299,32 @@ async function moveCourierOrder(courierId, orderId, direction) {
     body: JSON.stringify({ orderIds: ids }),
   });
   await refreshOrders('deliveries');
+}
+
+async function optimizeCourierRoute(courierId, button) {
+  const courier = adminState.couriers.find((c) => c.id === courierId);
+  if (button) {
+    button.disabled = true;
+    button.textContent = '✨ Ordenando rota…';
+  }
+  try {
+    const result = await adminRequest(`/api/admin/couriers/${encodeURIComponent(courierId)}/optimize`, {
+      method: 'POST',
+      body: '{}',
+    });
+    await refreshOrders('deliveries');
+    if (result.unmatchedCount > 0) {
+      const names = (result.unmatchedNames || []).join(', ');
+      showFeedback(`✨ Rota de ${courier?.name || 'motoboy'} ordenada (${result.matchedCount} encontrada(s)). Não localizado(s) no mapa: ${names || result.unmatchedCount} — ficaram no final para ajuste manual.`);
+    } else {
+      showFeedback(`✨ Rota de ${courier?.name || 'motoboy'} ordenada automaticamente (${result.matchedCount} parada(s)).`);
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = '✨ Ordenar melhor rota';
+    }
+  }
 }
 
 async function dispatchCourier(courierId) {
@@ -376,6 +403,11 @@ function setupCouriersUi() {
     if (move) {
       moveCourierOrder(move.dataset.courierId, move.dataset.orderId, move.dataset.courierMove)
         .catch((error) => showFeedback(error.message, true));
+      return;
+    }
+    const optimize = event.target.closest?.('[data-courier-optimize]');
+    if (optimize) {
+      optimizeCourierRoute(optimize.dataset.courierOptimize, optimize).catch((error) => showFeedback(error.message, true));
       return;
     }
     const dispatch = event.target.closest?.('[data-courier-dispatch]');

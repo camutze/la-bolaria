@@ -5746,6 +5746,14 @@ test('I33: couriers panel formats WhatsApp route message, renders deliveries wit
   assert.match(panelEl.innerHTML, /data-delivery-pick="o1"/);
   assert.match(panelEl.innerHTML, /data-courier-dispatch="c1"/);
   assert.match(panelEl.innerHTML, /data-courier-move="up"/);
+  assert.doesNotMatch(panelEl.innerHTML, /data-courier-optimize="c1"/, 'com 1 pedido não mostra Ordenar melhor rota');
+
+  // Com 2+ pedidos no motoboy, aparece o botão "✨ Ordenar melhor rota" (I34).
+  vm.runInContext(`
+    adminState.orders.push({ id: 'o3', unitId: 'u1', number: '3', status: 'approved', fulfillment: 'delivery', progress: 'preparing', customerName: 'Carla', deliveryAddress: 'Rua C, 30', items: [{ quantity: 1, name: 'Bolo' }], deliveryFeeCents: 900, courierId: 'c1', deliveryOrder: 2, createdAt: 3 });
+  `, context);
+  context.renderDeliveriesPanel();
+  assert.match(panelEl.innerHTML, /data-courier-optimize="c1"/);
 });
 
 test('cardapio: floating "Acompanhar pedido" button tracks saved order and launch button stays stable', () => {

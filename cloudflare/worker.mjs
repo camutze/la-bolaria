@@ -59,7 +59,7 @@ async function handleCashier(request, env, url, origin, secret, ctx, session, pe
     return handleOrdersAdmin(request, env, url, origin, secret, ctx, unitId);
   }
   if ((pathname === '/api/admin/couriers' && method === 'GET')
-    || (method === 'POST' && /^\/api\/admin\/couriers\/[^/]+\/(assign|unassign|reorder|dispatch|deliver)$/.test(pathname))) {
+    || (method === 'POST' && /^\/api\/admin\/couriers\/[^/]+\/(assign|unassign|reorder|optimize|dispatch|deliver)$/.test(pathname))) {
     return handleCouriersAdmin(request, env, url, origin, unitId);
   }
   if (pathname === '/api/admin/orders/close/drive' && method === 'POST') {

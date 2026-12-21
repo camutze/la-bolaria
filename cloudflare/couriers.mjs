@@ -5,6 +5,9 @@ const COURIER_ID = /^[a-f0-9-]{8,64}$/i;
 const UNIT_ID = /^[a-z0-9-]{1,100}$/i;
 const MAX_BATCH_ORDERS = 30;
 const MAX_MAPS_STOPS = 9;
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
+const NOMINATIM_USER_AGENT = 'LaBolaria/1.0 (https://la.bolaria.workers.dev)';
+const geocodeCache = new Map();
 
 export function normalizeCourierPhone(value) {
   let digits = String(value || '').replace(/\D/g, '');
@@ -12,11 +15,126 @@ export function normalizeCourierPhone(value) {
   return digits.length >= 12 && digits.length <= 15 ? digits : '';
 }
 
+/** Distância aproximada em km entre duas coordenadas (fórmula de Haversine). */
+export function haversineKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/**
+ * Ordena paradas pela menor distância saindo de `originCoords` (Vizinho Mais Próximo + 2-opt).
+ * Paradas sem coordenadas (`coords == null`) ficam no final na ordem original.
+ */
+export function optimizeDeliveryOrder(originCoords, stops) {
+  const matched = stops.filter((stop) => stop.coords && Number.isFinite(stop.coords.lat) && Number.isFinite(stop.coords.lon));
+  const unmatched = stops.filter((stop) => !stop.coords || !Number.isFinite(stop.coords.lat) || !Number.isFinite(stop.coords.lon));
+  if (matched.length <= 1) return { ordered: [...matched, ...unmatched], unmatched };
+
+  const start = originCoords && Number.isFinite(originCoords.lat) && Number.isFinite(originCoords.lon)
+    ? originCoords
+    : matched[0].coords;
+  const remaining = [...matched];
+  const route = [];
+  let cursor = start;
+  while (remaining.length) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i += 1) {
+      const dist = haversineKm(cursor, remaining[i].coords);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    const [picked] = remaining.splice(bestIdx, 1);
+    route.push(picked);
+    cursor = picked.coords;
+  }
+
+  // Refinamento 2-opt para eliminar cruzamentos na rota aberta (saindo de `start`).
+  const routeDistance = (list) => {
+    let total = haversineKm(start, list[0].coords);
+    for (let i = 1; i < list.length; i += 1) total += haversineKm(list[i - 1].coords, list[i].coords);
+    return total;
+  };
+  if (route.length >= 3) {
+    let improved = true;
+    let bestDist = routeDistance(route);
+    while (improved) {
+      improved = false;
+      for (let i = 0; i < route.length - 1; i += 1) {
+        for (let k = i + 1; k < route.length; k += 1) {
+          const candidate = [
+            ...route.slice(0, i),
+            ...route.slice(i, k + 1).reverse(),
+            ...route.slice(k + 1),
+          ];
+          const dist = routeDistance(candidate);
+          if (dist + 1e-6 < bestDist) {
+            route.splice(0, route.length, ...candidate);
+            bestDist = dist;
+            improved = true;
+          }
+        }
+      }
+    }
+  }
+  return { ordered: [...route, ...unmatched], unmatched };
+}
+
+/** Geocodifica um endereço via OpenStreetMap/Nominatim (gratuito, com cache em memória). */
+async function geocodeAddress(address, fetcher = fetch) {
+  const clean = String(address || '').trim();
+  if (!clean) return null;
+  const key = clean.toLowerCase();
+  if (geocodeCache.has(key)) return geocodeCache.get(key);
+
+  const queryOnce = async (q) => {
+    const params = new URLSearchParams({
+      q,
+      format: 'json',
+      limit: '1',
+      countrycodes: 'br',
+    });
+    const res = await fetcher(`${NOMINATIM_URL}?${params}`, {
+      headers: {
+        'User-Agent': NOMINATIM_USER_AGENT,
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+      },
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const first = Array.isArray(rows) ? rows[0] : null;
+    const lat = Number(first?.lat);
+    const lon = Number(first?.lon);
+    return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  };
+
+  let coords = null;
+  try {
+    coords = await queryOnce(clean);
+    if (!coords && !/curitiba/i.test(clean)) {
+      coords = await queryOnce(`${clean}, Curitiba, PR, Brasil`);
+    }
+  } catch {
+    coords = null;
+  }
+  if (geocodeCache.size > 300) geocodeCache.clear();
+  if (coords) geocodeCache.set(key, coords);
+  return coords;
+}
+
 /**
  * Rota gratuita do Google Maps com várias paradas na ordem escolhida (até 9 paradas:
- * 8 waypoints + destination), partindo do endereço da loja (`originAddress`).
+ * 8 waypoints + destination). Sem `origin`, o Google Maps parte automaticamente de
+ * "Seu local" (GPS atual do motoboy): Seu local → Endereço 1 → … → Endereço N (I34).
  */
-export function buildCourierRouteUrl(originAddress, addresses) {
+export function buildCourierRouteUrl(addresses) {
   const stops = (addresses || [])
     .map((addr) => String(addr || '').trim())
     .filter(Boolean)
@@ -24,8 +142,6 @@ export function buildCourierRouteUrl(originAddress, addresses) {
   if (!stops.length) return '';
   const url = new URL('https://www.google.com/maps/dir/');
   url.searchParams.set('api', '1');
-  const origin = String(originAddress || '').trim();
-  if (origin) url.searchParams.set('origin', origin);
   if (stops.length > 1) {
     url.searchParams.set('waypoints', stops.slice(0, -1).join('|'));
   }
@@ -156,8 +272,8 @@ export async function handleCouriersAdmin(request, env, url, origin, cashierUnit
     }
   }
 
-  // Ações operacionais de entrega: assign, unassign, reorder, dispatch, deliver.
-  const actionMatch = /^\/api\/admin\/couriers\/([^/]+)\/(assign|unassign|reorder|dispatch|deliver)$/.exec(pathname);
+  // Ações operacionais de entrega: assign, unassign, reorder, optimize, dispatch, deliver.
+  const actionMatch = /^\/api\/admin\/couriers\/([^/]+)\/(assign|unassign|reorder|optimize|dispatch|deliver)$/.exec(pathname);
   if (!actionMatch || method !== 'POST') return null;
 
   const courierId = decodeURIComponent(actionMatch[1]);
@@ -235,6 +351,42 @@ export async function handleCouriersAdmin(request, env, url, origin, cashierUnit
     return responseJson({ ok: true }, 200, origin, NO_STORE);
   }
 
+  if (action === 'optimize') {
+    const activeOrders = (await env.DB.prepare(
+      `SELECT id, customer_name, delivery_address, created_at, delivery_order
+       FROM orders
+       WHERE courier_id = ? AND status = 'approved' AND closed_at IS NULL AND fulfillment = 'delivery'
+         AND COALESCE(progress, 'preparing') != 'delivered'
+       ORDER BY COALESCE(delivery_order, 999999) ASC, created_at ASC`,
+    ).bind(courierId).all()).results || [];
+    if (activeOrders.length < 2) {
+      return responseJson({
+        ok: true,
+        orderedIds: activeOrders.map((order) => order.id),
+        matchedCount: activeOrders.length,
+        unmatchedCount: 0,
+        unmatchedNames: [],
+      }, 200, origin, NO_STORE);
+    }
+    const originCoords = await geocodeAddress(courier.unit_delivery_origin || '');
+    const stops = [];
+    for (const order of activeOrders) {
+      const coords = await geocodeAddress(order.delivery_address);
+      stops.push({ ...order, coords });
+    }
+    const { ordered, unmatched } = optimizeDeliveryOrder(originCoords, stops);
+    await env.DB.batch(ordered.map((order, index) => env.DB.prepare(
+      "UPDATE orders SET delivery_order = ? WHERE id = ? AND courier_id = ? AND closed_at IS NULL AND COALESCE(progress, 'preparing') != 'delivered'",
+    ).bind(index + 1, order.id, courierId)));
+    return responseJson({
+      ok: true,
+      orderedIds: ordered.map((order) => order.id),
+      matchedCount: ordered.length - unmatched.length,
+      unmatchedCount: unmatched.length,
+      unmatchedNames: unmatched.map((order) => order.customer_name),
+    }, 200, origin, NO_STORE);
+  }
+
   if (action === 'dispatch') {
     const orderIds = Array.isArray(body.orderIds)
       ? [...new Set(body.orderIds.filter((value) => typeof value === 'string' && value.trim()))]
@@ -264,10 +416,7 @@ export async function handleCouriersAdmin(request, env, url, origin, cashierUnit
        ORDER BY COALESCE(delivery_order, 999999) ASC, created_at ASC`,
     ).bind(courierId).all()).results || [];
 
-    const routeUrl = buildCourierRouteUrl(
-      courier.unit_delivery_origin || '',
-      activeOrders.map((order) => order.delivery_address),
-    );
+    const routeUrl = buildCourierRouteUrl(activeOrders.map((order) => order.delivery_address));
     return responseJson({
       ok: true,
       dispatched: activeOrders.length,
