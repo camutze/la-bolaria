@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=46" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=11" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=12" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
@@ -580,11 +580,11 @@
               </div>
               <fieldset id="product-dietary" class="rounded-2xl border border-bolaria-sage/30 p-3">
                 <legend class="px-1 text-sm font-semibold">Alérgenos e restrições <span class="font-normal text-bolaria-forest/60">(aparecem no "Expandir" e no PDF)</span></legend>
-                <div class="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="oleaginosas" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🌰 Com oleaginosas</span></label>
-                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_leite" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🥛 Sem leite (lactose)</span></label>
-                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_acucar" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🍯 Sem açúcar</span></label>
-                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_gluten" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🌾 Sem farinha de trigo (glúten)</span></label>
+                <div class="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="oleaginosas" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /><svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#79553D" stroke-width="2.4"/><path d="M12.3 10.6c-1.8 1.2-2.2 4.1-.4 6.7 1.8 2.6 4.7 4.4 7.1 3.7 2-.6 2.5-2.7 1.1-4.3-.9-1-1.9-1.2-2.3-2.2-.5-1.1-.1-2.5-1.4-3.6-1.2-1-2.8-1.1-4.1-.3Z" fill="#79553D"/><path d="M18.6 10.4c1.3-.3 2.8.6 3.2 2.1.4 1.3-.3 2.6-1.4 3.2-.5-.9-1.4-1.3-2-2.3-.5-.9-.6-2.2.2-3Z" fill="#79553D" opacity=".88"/><path d="M10.2 13.7c-.8 1.1-.7 2.9.3 4.3.7 1 1.7 1.7 2.6 2.1-1.4-1.5-2.3-3.6-2.2-5.6 0-.3-.3-.6-.7-.8Z" fill="#79553D" opacity=".82"/></svg><span>COM Oleaginosas</span></label>
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_leite" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /><svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#1EB1D5" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#1EB1D5" stroke-width="2.4" stroke-linecap="round"/><rect x="13.5" y="7.8" width="5" height="2" rx=".6" fill="#1EB1D5"/><path d="M13.9 10.4h4.2l1.2 3.3v9.7c0 .8-.6 1.4-1.4 1.4h-3.8c-.8 0-1.4-.6-1.4-1.4v-9.7l1.2-3.3Z" fill="#1EB1D5"/><path d="M12.7 15.2c1.2-.8 2.4-.8 3.3-.2.9.6 2.1.6 3.3-.2v1.3c-1.2.8-2.4.8-3.3.2-.9-.6-2.1-.6-3.3.2v-1.3Z" fill="#FFFFFF"/></svg><span>Sem Leite</span></label>
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_acucar" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /><svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#E07A22" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#E07A22" stroke-width="2.4" stroke-linecap="round"/><polygon points="16,9.2 22.2,12.6 16,16 9.8,12.6" fill="#E07A22"/><polygon points="9.8,13.8 15.3,16.8 15.3,23.2 9.8,20.2" fill="#E07A22"/><polygon points="22.2,13.8 16.7,16.8 16.7,23.2 22.2,20.2" fill="#E07A22"/></svg><span>Sem Açúcar</span></label>
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_gluten" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /><svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#4A8738" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#4A8738" stroke-width="2.4" stroke-linecap="round"/><path d="M16 7.4c1 1.4 1 3.1 0 4.4-1-1.3-1-3 0-4.4Z" fill="#4A8738"/><path d="M15.4 12.2c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 4c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 4c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 3.9c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Z" fill="#4A8738"/></svg><span>Sem Farinha de trigo</span></label>
                 </div>
               </fieldset>
               <fieldset class="rounded-2xl border border-bolaria-sage/30 p-3">
@@ -787,7 +787,7 @@
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
   <script src="../script/admin/catalog.js?v=23"></script>
-  <script src="../script/admin/menu-print.js?v=4"></script>
+  <script src="../script/admin/menu-print.js?v=5"></script>
   <script src="../script/admin/units.js?v=22"></script>
   <script src="../script/admin/orders.js?v=34"></script>
   <script src="../script/admin/couriers.js?v=5"></script>

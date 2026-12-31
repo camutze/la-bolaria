@@ -562,10 +562,30 @@ function renderGrid() {
 // Janela em tela cheia no celular e centralizada no computador, com foto grande, descrição inteira,
 // tamanhos e o botão de adicionar (os mesmos data-* do card, atualizados juntos por updateCardAction).
 const DIETARY_INFO = {
-  oleaginosas: { label: 'Com oleaginosas', color: '#7B5230', bg: '#F4EBE3', icon: '🌰' },
-  sem_leite: { label: 'Sem leite (lactose)', color: '#397EA1', bg: '#E7F3F8', icon: '🥛' },
-  sem_acucar: { label: 'Sem açúcar', color: '#B7721E', bg: '#FBF1E1', icon: '🍯' },
-  sem_gluten: { label: 'Sem farinha de trigo', color: '#4B7B42', bg: '#EAF4E8', icon: '🌾' },
+  oleaginosas: {
+    label: 'COM Oleaginosas',
+    color: '#79553D',
+    bg: '#F4EBE3',
+    svg: '<svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#79553D" stroke-width="2.4"/><path d="M12.3 10.6c-1.8 1.2-2.2 4.1-.4 6.7 1.8 2.6 4.7 4.4 7.1 3.7 2-.6 2.5-2.7 1.1-4.3-.9-1-1.9-1.2-2.3-2.2-.5-1.1-.1-2.5-1.4-3.6-1.2-1-2.8-1.1-4.1-.3Z" fill="#79553D"/><path d="M18.6 10.4c1.3-.3 2.8.6 3.2 2.1.4 1.3-.3 2.6-1.4 3.2-.5-.9-1.4-1.3-2-2.3-.5-.9-.6-2.2.2-3Z" fill="#79553D" opacity=".88"/><path d="M10.2 13.7c-.8 1.1-.7 2.9.3 4.3.7 1 1.7 1.7 2.6 2.1-1.4-1.5-2.3-3.6-2.2-5.6 0-.3-.3-.6-.7-.8Z" fill="#79553D" opacity=".82"/></svg>',
+  },
+  sem_leite: {
+    label: 'Sem Leite',
+    color: '#1EB1D5',
+    bg: '#E7F6FA',
+    svg: '<svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#1EB1D5" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#1EB1D5" stroke-width="2.4" stroke-linecap="round"/><rect x="13.5" y="7.8" width="5" height="2" rx=".6" fill="#1EB1D5"/><path d="M13.9 10.4h4.2l1.2 3.3v9.7c0 .8-.6 1.4-1.4 1.4h-3.8c-.8 0-1.4-.6-1.4-1.4v-9.7l1.2-3.3Z" fill="#1EB1D5"/><path d="M12.7 15.2c1.2-.8 2.4-.8 3.3-.2.9.6 2.1.6 3.3-.2v1.3c-1.2.8-2.4.8-3.3.2-.9-.6-2.1-.6-3.3.2v-1.3Z" fill="#E7F6FA"/></svg>',
+  },
+  sem_acucar: {
+    label: 'Sem Açúcar',
+    color: '#E07A22',
+    bg: '#FCF1E6',
+    svg: '<svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#E07A22" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#E07A22" stroke-width="2.4" stroke-linecap="round"/><polygon points="16,9.2 22.2,12.6 16,16 9.8,12.6" fill="#E07A22"/><polygon points="9.8,13.8 15.3,16.8 15.3,23.2 9.8,20.2" fill="#E07A22"/><polygon points="22.2,13.8 16.7,16.8 16.7,23.2 22.2,20.2" fill="#E07A22"/></svg>',
+  },
+  sem_gluten: {
+    label: 'Sem Farinha de trigo',
+    color: '#4A8738',
+    bg: '#EAF4E8',
+    svg: '<svg viewBox="0 0 32 32" class="h-5 w-5 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#4A8738" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#4A8738" stroke-width="2.4" stroke-linecap="round"/><path d="M16 7.4c1 1.4 1 3.1 0 4.4-1-1.3-1-3 0-4.4Z" fill="#4A8738"/><path d="M15.4 12.2c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 4c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 4c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 3.9c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Z" fill="#4A8738"/></svg>',
+  },
 };
 
 /** Selos de alérgenos/restrições (0042): exibidos SOMENTE na janela "Expandir" do produto. */
@@ -573,14 +593,14 @@ function productDietaryHtml(bolo) {
   const codes = Array.isArray(bolo?.selos) ? bolo.selos.filter((code) => Object.hasOwn(DIETARY_INFO, code)) : [];
   if (!codes.length) return '';
   return `
-    <div data-product-dietary class="mt-4 rounded-2xl border border-bolaria-sage/25 bg-bolaria-cream/80 p-3">
-      <div class="flex flex-wrap gap-1.5">
+    <div data-product-dietary class="mt-4 rounded-2xl border border-bolaria-sage/35 bg-bolaria-cream/85 p-3">
+      <div class="flex flex-wrap gap-2">
         ${codes.map((code) => {
           const item = DIETARY_INFO[code];
-          return `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold" style="background:${item.bg};color:${item.color}"><span aria-hidden="true">${item.icon}</span>${escapeHtml(item.label)}</span>`;
+          return `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold" style="background:${item.bg};color:#241F1A">${item.svg}<span>${escapeHtml(item.label)}</span></span>`;
         }).join('')}
       </div>
-      <p class="mt-2 text-[11px] leading-snug text-bolaria-forest/65">Os produtos são preparados em ambiente que manipula oleaginosas, leite e glúten, podendo ocorrer contaminação cruzada.</p>
+      <p class="mt-2 text-[11px] leading-snug text-bolaria-forest/65">Os produtos são preparados em ambiente que manipula oleaginosas e outros alergênicos, podendo ocorrer contaminação cruzada.</p>
     </div>`;
 }
 

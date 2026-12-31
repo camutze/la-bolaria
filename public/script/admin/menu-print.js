@@ -6,10 +6,30 @@
 // - Montado 100% no navegador (@media print), sem consumir CPU do Worker nem bibliotecas externas.
 
 const MENU_PRINT_DIETARY = [
-  { code: 'oleaginosas', label: 'COM Oleaginosas', icon: '🌰', color: '#7B5230', bg: '#F4EBE3' },
-  { code: 'sem_leite', label: 'Sem Leite', icon: '🥛', color: '#397EA1', bg: '#E7F3F8' },
-  { code: 'sem_acucar', label: 'Sem Açúcar', icon: '🍯', color: '#B7721E', bg: '#FBF1E1' },
-  { code: 'sem_gluten', label: 'Sem Farinha de Trigo', icon: '🌾', color: '#4B7B42', bg: '#EAF4E8' },
+  {
+    code: 'oleaginosas',
+    label: 'COM Oleaginosas',
+    color: '#79553D',
+    svg: '<svg viewBox="0 0 32 32" class="diet-svg" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#79553D" stroke-width="2.4"/><path d="M12.3 10.6c-1.8 1.2-2.2 4.1-.4 6.7 1.8 2.6 4.7 4.4 7.1 3.7 2-.6 2.5-2.7 1.1-4.3-.9-1-1.9-1.2-2.3-2.2-.5-1.1-.1-2.5-1.4-3.6-1.2-1-2.8-1.1-4.1-.3Z" fill="#79553D"/><path d="M18.6 10.4c1.3-.3 2.8.6 3.2 2.1.4 1.3-.3 2.6-1.4 3.2-.5-.9-1.4-1.3-2-2.3-.5-.9-.6-2.2.2-3Z" fill="#79553D" opacity=".88"/><path d="M10.2 13.7c-.8 1.1-.7 2.9.3 4.3.7 1 1.7 1.7 2.6 2.1-1.4-1.5-2.3-3.6-2.2-5.6 0-.3-.3-.6-.7-.8Z" fill="#79553D" opacity=".82"/></svg>',
+  },
+  {
+    code: 'sem_leite',
+    label: 'Sem Leite',
+    color: '#1EB1D5',
+    svg: '<svg viewBox="0 0 32 32" class="diet-svg" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#1EB1D5" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#1EB1D5" stroke-width="2.4" stroke-linecap="round"/><rect x="13.5" y="7.8" width="5" height="2" rx=".6" fill="#1EB1D5"/><path d="M13.9 10.4h4.2l1.2 3.3v9.7c0 .8-.6 1.4-1.4 1.4h-3.8c-.8 0-1.4-.6-1.4-1.4v-9.7l1.2-3.3Z" fill="#1EB1D5"/><path d="M12.7 15.2c1.2-.8 2.4-.8 3.3-.2.9.6 2.1.6 3.3-.2v1.3c-1.2.8-2.4.8-3.3.2-.9-.6-2.1-.6-3.3.2v-1.3Z" fill="#FCF8EC"/></svg>',
+  },
+  {
+    code: 'sem_acucar',
+    label: 'Sem Açúcar',
+    color: '#E07A22',
+    svg: '<svg viewBox="0 0 32 32" class="diet-svg" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#E07A22" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#E07A22" stroke-width="2.4" stroke-linecap="round"/><polygon points="16,9.2 22.2,12.6 16,16 9.8,12.6" fill="#E07A22"/><polygon points="9.8,13.8 15.3,16.8 15.3,23.2 9.8,20.2" fill="#E07A22"/><polygon points="22.2,13.8 16.7,16.8 16.7,23.2 22.2,20.2" fill="#E07A22"/></svg>',
+  },
+  {
+    code: 'sem_gluten',
+    label: 'Sem Farinha de trigo',
+    color: '#4A8738',
+    svg: '<svg viewBox="0 0 32 32" class="diet-svg" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="#4A8738" stroke-width="2.4"/><line x1="6.8" y1="25.2" x2="25.2" y2="6.8" stroke="#4A8738" stroke-width="2.4" stroke-linecap="round"/><path d="M16 7.4c1 1.4 1 3.1 0 4.4-1-1.3-1-3 0-4.4Z" fill="#4A8738"/><path d="M15.4 12.2c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 4c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 4c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Zm-1.2 3.9c-1.8-.3-3.2-1.4-3.6-2.9 1.7-.2 3.1.9 3.6 2.9Zm1.2 0c.5-2 1.9-3.1 3.6-2.9-.4 1.5-1.8 2.6-3.6 2.9Z" fill="#4A8738"/></svg>',
+  },
 ];
 const MENU_PRINT_DIETARY_MAP = Object.fromEntries(MENU_PRINT_DIETARY.map((item) => [item.code, item]));
 
@@ -258,7 +278,7 @@ function menuPrintDietaryIconsHtml(selos = []) {
   if (!valid.length) return '';
   return `<span class="diet-icons">${valid.map((code) => {
     const item = MENU_PRINT_DIETARY_MAP[code];
-    return `<span class="diet-dot" style="background:${item.bg};border-color:${item.color};color:${item.color}" title="${escapeAdminHtml(item.label)}">${item.icon}</span>`;
+    return `<span class="diet-dot" title="${escapeAdminHtml(item.label)}">${item.svg}</span>`;
   }).join('')}</span>`;
 }
 
@@ -381,12 +401,14 @@ function buildMenuPrintHtml({
 
   const allergenBoxHtml = `
     <div class="allergen-box">
-      <div class="allergen-grid">
-        ${MENU_PRINT_DIETARY.map((item) => `
-          <div class="allergen-item">
-            <span class="diet-dot diet-dot--legend" style="background:${item.bg};border-color:${item.color};color:${item.color}">${item.icon}</span>
-            <span>${escapeAdminHtml(item.label)}</span>
-          </div>`).join('')}
+      <div class="allergen-card">
+        <div class="allergen-grid">
+          ${MENU_PRINT_DIETARY.map((item) => `
+            <div class="allergen-item">
+              <span class="diet-dot diet-dot--legend">${item.svg}</span>
+              <span>${escapeAdminHtml(item.label)}</span>
+            </div>`).join('')}
+        </div>
       </div>
       <p class="allergen-note">Os ícones informam a presença ou ausência dos ingredientes destacados. Quando houver o ícone de oleaginosas, significa que o produto contém esse ingrediente. Ressaltamos que todos os nossos produtos são preparados em ambientes que manipulam oleaginosas e outros alergênicos, podendo ocorrer contaminação cruzada. Por isso, NÃO garantimos a isenção TOTAL de traços desses componentes.</p>
       ${renderedQr ? `<div class="allergen-qr">
@@ -663,13 +685,11 @@ function buildMenuPrintHtml({
       justify-content: center;
       width: 15px;
       height: 15px;
-      border-radius: 999px;
-      border: 1px solid;
-      font-size: 9px;
-      line-height: 1;
       flex-shrink: 0;
+      vertical-align: middle;
     }
-    .diet-dot--legend { width: 18px; height: 18px; font-size: 10.5px; }
+    .diet-dot--legend { width: 22px; height: 22px; }
+    .diet-svg { width: 100%; height: 100%; display: block; }
     .row-name { font-weight: 600; color: #1F2A1A; }
     .row-dots {
       flex: 1;
@@ -721,35 +741,36 @@ function buildMenuPrintHtml({
     .photo-circle--lg { width: 184px; height: 184px; }
     .photo-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-    /* Quadro oficial de legenda dos alérgenos + QR Code */
+    /* Quadro oficial de legenda dos alérgenos (borda verde-oliva escuro igual ao cardápio) + QR Code */
     .allergen-box {
       break-inside: avoid;
       page-break-inside: avoid;
-      padding: 10px 12px;
+    }
+    .allergen-card {
+      padding: 8px 11px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.85);
-      border: 1.5px solid #96B08A;
+      border: 2px solid #4A583E;
+      background: rgba(252, 248, 236, 0.55);
     }
     .allergen-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px 8px;
-      padding-bottom: 7px;
-      border-bottom: 1px solid #DCE5D6;
+      gap: 6px 10px;
     }
     .allergen-item {
       display: flex;
       align-items: center;
-      gap: 5px;
-      font-size: 9.8px;
+      gap: 6px;
+      font-size: 10.2px;
       font-weight: 700;
-      color: #2B3724;
+      color: #241F1A;
     }
     .allergen-note {
-      margin: 6px 0 0;
+      margin: 6px 2px 0;
       font-size: 8.6px;
       line-height: 1.38;
-      color: #3E4A36;
+      color: #353F2E;
+      font-weight: 600;
     }
     .allergen-qr {
       margin-top: 8px;
