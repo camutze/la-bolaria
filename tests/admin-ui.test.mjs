@@ -5965,6 +5965,7 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
   assert.match(printable, /class="cat-pill"/);
   assert.match(printable, /class="cat-col">Médio<\/span>/);
   assert.match(printable, /class="bottom-wave"/);
+  assert.match(printable, /www\.labolaria\.com\.br/);
   assert.match(printable, /Cenoura &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(printable, /<script/);
   assert.match(printable, /<svg data-qr="1"><\/svg>/);

@@ -296,6 +296,7 @@ function buildMenuPrintHtml({
   const includePromotions = options.includePromotions !== false;
   const includeQr = options.includeQr !== false;
   const customSubtitle = String(options.subtitle || '').trim();
+  const customFooter = String(options.footerText || '').trim();
   const unitId = unit?.id || '';
   const filtered = filterProductsForMenuPrint(products, {
     unitId,
@@ -316,9 +317,7 @@ function buildMenuPrintHtml({
     unit?.address ? `📍 ${escapeAdminHtml(unit.address)}` : '',
     phoneLabel ? `📱 ${escapeAdminHtml(phoneLabel)}` : '',
   ].filter(Boolean);
-  const footerLine = unit?.slug
-    ? `${(origin || '').replace(/^https?:\/\//, '')}/${unit.slug}`
-    : (origin || 'la.bolaria.workers.dev').replace(/^https?:\/\//, '');
+  const footerLine = customFooter || 'www.labolaria.com.br';
 
   const allPhotos = menuPrintResolvePhotos(groups, options, origin);
   const heroPhoto = allPhotos[0] || null;
@@ -446,7 +445,7 @@ function buildMenuPrintHtml({
         </div>
       </div>
       <footer class="bottom-wave">
-        <span>${escapeAdminHtml(footerLine)}${phoneLabel ? ` &nbsp;·&nbsp; WhatsApp ${escapeAdminHtml(phoneLabel)}` : ''}</span>
+        <span>${escapeAdminHtml(footerLine)}</span>
       </footer>
     </section>`;
 
@@ -952,6 +951,7 @@ function generateMenuPrint(event) {
     includePromotions: Boolean(form.elements.namedItem('includePromotions')?.checked),
     includeQr: Boolean(form.elements.namedItem('includeQr')?.checked),
     subtitle: String(form.elements.namedItem('subtitle')?.value || '').trim(),
+    footerText: String(form.elements.namedItem('footerText')?.value || '').trim(),
     selectedPhotos: [...menuPrintSelectedPhotos],
   };
   const html = buildMenuPrintHtml({
