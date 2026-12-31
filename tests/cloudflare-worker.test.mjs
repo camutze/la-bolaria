@@ -812,6 +812,10 @@ class MockDatabase {
         const product = this.products.find((item) => item.id === values[1]);
         if (product) product.expires_on = values[0];
       }
+      if (query.startsWith('UPDATE products SET dietary_flags = ? WHERE id = ?')) {
+        const product = this.products.find((item) => item.id === values[1]);
+        if (product) product.dietary_flags = values[0];
+      }
       if (query === 'DELETE FROM product_sales') this.productSales = [];
       if (query === 'DELETE FROM sales_orders') this.salesOrders = [];
       if (query === 'DELETE FROM product_stock') this.productStock = [];
@@ -1967,7 +1971,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 19);
+  assert.equal(exportedBackup.version, 20);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2077,7 +2081,7 @@ test('admin can export and replace validated database backups', async () => {
   const rows = (table) => JSON.parse(statement(table).boundValues[0]);
   assert.equal(rows('units')[0].slug, 'nova-loja');
   assert.equal(rows('products')[0].name, 'Bolo de Cenoura');
-  assert.match(statement('products').query, /all_units, track_stock, expires_on\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\), COALESCE\(json_extract\(value, '\$\.track_stock'\), 0\), json_extract\(value, '\$\.expires_on'\)/);
+  assert.match(statement('products').query, /all_units, track_stock, expires_on, dietary_flags\) SELECT .*COALESCE\(json_extract\(value, '\$\.all_units'\), 1\), COALESCE\(json_extract\(value, '\$\.track_stock'\), 0\), json_extract\(value, '\$\.expires_on'\), COALESCE\(json_extract\(value, '\$\.dietary_flags'\), '\[\]'\)/);
   assert.deepEqual(rows('product_variants'), []);
   assert.ok(statement('product_units'));
   assert.ok(statement('product_sales'));
@@ -2255,7 +2259,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 19);
+  assert.equal(exported.backup.version, 20);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -3658,7 +3662,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 19);
+  assert.equal(backup.version, 20);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3954,7 +3958,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 19);
+  assert.equal(backup.version, 20);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -4109,7 +4113,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 19);
+  assert.equal(backup.version, 20);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4849,7 +4853,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 19);
+  assert.equal(exported.backup.version, 20);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -5101,7 +5105,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 19);
+  assert.equal(exported.backup.version, 20);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -6030,7 +6034,7 @@ test('I29: backup preserves disabled items with stock, allows >2000-char setting
 
   // 3) Export e restore v18 preservam "Desativado" (available = 0) + estoque guardado, aceitam setting > 2000 chars e usam IMAGES.list().
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 19);
+  assert.equal(exported.backup.version, 20);
   const applyRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers,
     body: JSON.stringify({ backup: exported.backup, images: { [stagedKey1]: stagedKey1, [stagedKey2]: stagedKey2 } }),

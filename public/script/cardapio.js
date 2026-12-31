@@ -561,6 +561,29 @@ function renderGrid() {
 /* ---------- Detalhes do produto (botão "Expandir" do card) ---------- */
 // Janela em tela cheia no celular e centralizada no computador, com foto grande, descrição inteira,
 // tamanhos e o botão de adicionar (os mesmos data-* do card, atualizados juntos por updateCardAction).
+const DIETARY_INFO = {
+  oleaginosas: { label: 'Com oleaginosas', color: '#7B5230', bg: '#F4EBE3', icon: '🌰' },
+  sem_leite: { label: 'Sem leite (lactose)', color: '#397EA1', bg: '#E7F3F8', icon: '🥛' },
+  sem_acucar: { label: 'Sem açúcar', color: '#B7721E', bg: '#FBF1E1', icon: '🍯' },
+  sem_gluten: { label: 'Sem farinha de trigo', color: '#4B7B42', bg: '#EAF4E8', icon: '🌾' },
+};
+
+/** Selos de alérgenos/restrições (0042): exibidos SOMENTE na janela "Expandir" do produto. */
+function productDietaryHtml(bolo) {
+  const codes = Array.isArray(bolo?.selos) ? bolo.selos.filter((code) => Object.hasOwn(DIETARY_INFO, code)) : [];
+  if (!codes.length) return '';
+  return `
+    <div data-product-dietary class="mt-4 rounded-2xl border border-bolaria-sage/25 bg-bolaria-cream/80 p-3">
+      <div class="flex flex-wrap gap-1.5">
+        ${codes.map((code) => {
+          const item = DIETARY_INFO[code];
+          return `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold" style="background:${item.bg};color:${item.color}"><span aria-hidden="true">${item.icon}</span>${escapeHtml(item.label)}</span>`;
+        }).join('')}
+      </div>
+      <p class="mt-2 text-[11px] leading-snug text-bolaria-forest/65">Os produtos são preparados em ambiente que manipula oleaginosas, leite e glúten, podendo ocorrer contaminação cruzada.</p>
+    </div>`;
+}
+
 function productDetailHtml(bolo) {
   const categoria = categoriaDe(bolo);
   const lead = Number(bolo.antecedenciaHoras) || 0;
@@ -583,6 +606,7 @@ function productDetailHtml(bolo) {
       ${bolo.descricao
         ? `<p class="mt-4 whitespace-pre-line text-base leading-relaxed text-bolaria-forest/80">${escapeHtml(bolo.descricao)}</p>`
         : '<p class="mt-4 text-sm italic text-bolaria-forest/55">Sem descrição cadastrada. Dúvidas? Fale com a loja.</p>'}
+      ${productDietaryHtml(bolo)}
       <div class="mt-6 space-y-3 border-t border-bolaria-sage/20 pt-5">
         <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
         <div class="flex flex-wrap items-center justify-between gap-3">

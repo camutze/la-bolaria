@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=46" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=10" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=11" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
@@ -578,6 +578,15 @@
                   <input name="tags" placeholder="Clássico, Mais pedido" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2.5 font-normal" />
                 </label>
               </div>
+              <fieldset id="product-dietary" class="rounded-2xl border border-bolaria-sage/30 p-3">
+                <legend class="px-1 text-sm font-semibold">Alérgenos e restrições <span class="font-normal text-bolaria-forest/60">(aparecem no "Expandir" e no PDF)</span></legend>
+                <div class="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="oleaginosas" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🌰 Com oleaginosas</span></label>
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_leite" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🥛 Sem leite (lactose)</span></label>
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_acucar" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🍯 Sem açúcar</span></label>
+                  <label class="flex items-center gap-2 text-sm"><input name="selo" value="sem_gluten" type="checkbox" class="h-4 w-4 accent-bolaria-olive" /> <span>🌾 Sem farinha de trigo (glúten)</span></label>
+                </div>
+              </fieldset>
               <fieldset class="rounded-2xl border border-bolaria-sage/30 p-3">
                 <legend class="px-1 text-sm font-semibold">Tamanhos <span class="font-normal text-bolaria-forest/60">(opcional)</span></legend>
                 <p class="text-xs text-bolaria-forest/60">Com tamanhos, o cliente escolhe um ao adicionar no pedido e cada tamanho tem seu preço. O campo Preço acima deixa de ser usado.</p>
@@ -726,11 +735,11 @@
     </div>
   </dialog>
 
-  <dialog id="menu-print-dialog" aria-labelledby="menu-print-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
+  <dialog id="menu-print-dialog" aria-labelledby="menu-print-title" class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
     <form id="menu-print-form" class="space-y-4">
       <div>
         <h2 id="menu-print-title" class="font-serif text-xl font-semibold text-bolaria-oliveDark">🖨️ Exportar cardápio em PDF</h2>
-        <p class="mt-1 text-sm text-bolaria-forest/70">Gera uma versão pronta para impressão (A4) nas cores oficiais da La Bolaria. Na prévia, clique em Imprimir e escolha <strong>Salvar como PDF</strong>.</p>
+        <p class="mt-1 text-sm text-bolaria-forest/70">Gera o cardápio pronto para impressão (A4 Frente e Verso) no estilo oficial da La Bolaria. Na prévia, clique em Imprimir e escolha <strong>Salvar como PDF</strong>.</p>
       </div>
       <label class="block text-sm font-semibold">Loja
         <select name="unitId" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal"></select>
@@ -740,10 +749,15 @@
       </label>
       <fieldset class="space-y-2 rounded-2xl bg-bolaria-cream p-3 text-sm">
         <legend class="px-1 text-xs font-bold uppercase tracking-wider text-bolaria-forest/60">Opções do cardápio</legend>
-        <label class="flex items-center gap-2"><input name="includePhotos" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir fotos dos produtos</label>
+        <label class="flex items-center gap-2"><input name="includePhotos" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir fotos nos cantinhos e no topo</label>
         <label class="flex items-center gap-2"><input name="includeSoldOut" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir itens esgotados hoje</label>
         <label class="flex items-center gap-2"><input name="includePromotions" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Destacar promoções ativas</label>
         <label class="flex items-center gap-2"><input name="includeQr" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir QR Code do cardápio online</label>
+      </fieldset>
+      <fieldset id="menu-print-photo-picker" class="space-y-2 rounded-2xl border border-bolaria-sage/35 bg-bolaria-cream/60 p-3 text-sm">
+        <legend class="px-1 text-xs font-bold uppercase tracking-wider text-bolaria-forest/60">Fotos no topo e nos cantinhos</legend>
+        <p class="text-xs text-bolaria-forest/70">Escolha quais fotos cadastradas aparecem no topo (onda) e nos medalhões redondos da lateral (clique para selecionar na ordem; deixe vazio para escolha automática).</p>
+        <div id="menu-print-photo-grid" class="grid max-h-52 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4"></div>
       </fieldset>
       <div class="flex flex-wrap justify-end gap-2">
         <button id="menu-print-cancel" type="button" class="rounded-full px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Cancelar</button>
@@ -772,8 +786,8 @@
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
-  <script src="../script/admin/catalog.js?v=22"></script>
-  <script src="../script/admin/menu-print.js?v=3"></script>
+  <script src="../script/admin/catalog.js?v=23"></script>
+  <script src="../script/admin/menu-print.js?v=4"></script>
   <script src="../script/admin/units.js?v=22"></script>
   <script src="../script/admin/orders.js?v=34"></script>
   <script src="../script/admin/couriers.js?v=5"></script>

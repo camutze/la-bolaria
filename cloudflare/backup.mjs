@@ -54,8 +54,8 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // tamanhos); antes, controlado só o item que tinha estoque. Em qualquer versão, o que estava indisponível (`available = 0`)
 // volta controlado e sem estoque ("Esgotado"), como na migration, e o estoque de item sem controle
 // ou somente agendado é descartado.
-const BACKUP_VERSION = 19;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+const BACKUP_VERSION = 20;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -520,7 +520,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
       'INSERT INTO categories (id, name, icon, color, description, position, requires_cake, counts_as_cake) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.icon\'), json_extract(value, \'$.color\'), json_extract(value, \'$.description\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.requires_cake\'), 0), COALESCE(json_extract(value, \'$.counts_as_cake\'), 1) FROM json_each(?)',
     ).bind(JSON.stringify(categories)),
     env.DB.prepare(
-      'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units, track_stock, expires_on) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1), COALESCE(json_extract(value, \'$.track_stock\'), 0), json_extract(value, \'$.expires_on\') FROM json_each(?)',
+      'INSERT INTO products (id, category_id, name, description, tags, price_cents, image_key, available, made_to_order, lead_time_hours, position, all_units, track_stock, expires_on, dietary_flags) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.category_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.description\'), json_extract(value, \'$.tags\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.image_key\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.lead_time_hours\'), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.all_units\'), 1), COALESCE(json_extract(value, \'$.track_stock\'), 0), json_extract(value, \'$.expires_on\'), COALESCE(json_extract(value, \'$.dietary_flags\'), \'[]\') FROM json_each(?)',
     ).bind(JSON.stringify(restoredProducts)),
     env.DB.prepare(
       'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, position, track_stock) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.track_stock\'), 0) FROM json_each(?)',

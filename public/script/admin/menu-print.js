@@ -1,11 +1,19 @@
 // Painel · exportação do cardápio em PDF para impressão (I38, somente Super Admin).
 // Layout editorial oficial da La Bolaria (Frente + Verso A4):
 // - Fundo listrado creme suave de alto contraste para máxima legibilidade;
-// - Página 1 (Frente): topo curvo com foto real do banco, logo LA BOLARIA, "BOLOS CASEIROS com amor",
-//   categorias em barra pílula verde-oliva (#4A583E) com colunas de tamanhos + 3 fotos circulares do banco + rodapé curvo verde-sálvia;
-// - Página 2+ (Verso, automático quando o cardápio é grande): 2 colunas equilibradas com categorias,
-//   quadro da loja/QR Code, fotos circulares do banco e canto curvo verde-sálvia com logo LA BOLARIA.
-// Montado 100% no navegador (@media print), sem consumir CPU do Worker nem bibliotecas externas.
+// - Selos de alérgenos/restrições ao lado de cada sabor + quadro oficial de legenda;
+// - Fotos reais do banco escolhidas pelo Super Admin no modal (topo + medalhões redondos nos cantinhos);
+// - Montado 100% no navegador (@media print), sem consumir CPU do Worker nem bibliotecas externas.
+
+const MENU_PRINT_DIETARY = [
+  { code: 'oleaginosas', label: 'COM Oleaginosas', icon: '🌰', color: '#7B5230', bg: '#F4EBE3' },
+  { code: 'sem_leite', label: 'Sem Leite', icon: '🥛', color: '#397EA1', bg: '#E7F3F8' },
+  { code: 'sem_acucar', label: 'Sem Açúcar', icon: '🍯', color: '#B7721E', bg: '#FBF1E1' },
+  { code: 'sem_gluten', label: 'Sem Farinha de Trigo', icon: '🌾', color: '#4B7B42', bg: '#EAF4E8' },
+];
+const MENU_PRINT_DIETARY_MAP = Object.fromEntries(MENU_PRINT_DIETARY.map((item) => [item.code, item]));
+
+let menuPrintSelectedPhotos = [];
 
 function menuPrintTodayKey() {
   return typeof brasiliaDateKey === 'function' ? brasiliaDateKey() : new Date().toISOString().slice(0, 10);
@@ -22,6 +30,10 @@ function menuPrintSafeUrl(url, origin = '') {
     return '';
   }
   return '';
+}
+
+function menuPrintProductImage(product, origin = '') {
+  return menuPrintSafeUrl(product?.imagem || product?.imagemUrl || '', origin);
 }
 
 function menuPrintStockOf(product, sizeName, unitId) {
@@ -43,11 +55,14 @@ function filterProductsForMenuPrint(products = [], { unitId = '', includeSoldOut
     if (unitId && product.allUnits === false && !(Array.isArray(product.unitIds) && product.unitIds.includes(unitId))) {
       continue;
     }
+    if (unitId && Array.isArray(product.lojas) && !product.lojas.includes(unitId)) {
+      continue;
+    }
     const sizes = Array.isArray(product.tamanhos) ? product.tamanhos : [];
     if (sizes.length) {
       const visibleSizes = sizes.filter((size) => {
         if (size.disponivel === false) return false;
-        if (!includeSoldOut && unitId && size.controlarEstoque !== false && !size.sobEncomenda) {
+        if (!includeSoldOut && unitId && size.controlarEstoque !== false && size.controlaEstoque !== false && !size.sobEncomenda) {
           const qty = menuPrintStockOf(product, size.nome, unitId);
           if (qty !== null && qty <= 0) return false;
         }
@@ -57,7 +72,7 @@ function filterProductsForMenuPrint(products = [], { unitId = '', includeSoldOut
       list.push({ ...product, tamanhos: visibleSizes });
     } else {
       if (product.disponivel === false) continue;
-      if (!includeSoldOut && unitId && product.controlarEstoque !== false && !product.sobEncomenda) {
+      if (!includeSoldOut && unitId && product.controlarEstoque !== false && product.controlaEstoque !== false && !product.sobEncomenda) {
         const qty = menuPrintStockOf(product, '', unitId);
         if (qty !== null && qty <= 0) continue;
       }
@@ -144,7 +159,7 @@ function menuPrintShowcasePhotos(groups = [], origin = '', max = 8) {
   const picked = [];
   const seen = new Set();
   const tryAdd = (product) => {
-    const url = menuPrintSafeUrl(product?.imagemUrl, origin);
+    const url = menuPrintProductImage(product, origin);
     if (!url || seen.has(url)) return false;
     seen.add(url);
     picked.push({ url, name: product.nome || 'La Bolaria' });
@@ -163,6 +178,24 @@ function menuPrintShowcasePhotos(groups = [], origin = '', max = 8) {
     }
   }
   return picked;
+}
+
+function menuPrintResolvePhotos(groups, options = {}, origin = '') {
+  if (options.includePhotos === false) return [];
+  const selected = Array.isArray(options.selectedPhotos) ? options.selectedPhotos : [];
+  if (selected.length) {
+    const custom = [];
+    const seen = new Set();
+    for (const item of selected) {
+      const rawUrl = typeof item === 'string' ? item : item?.url;
+      const url = menuPrintSafeUrl(rawUrl, origin);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      custom.push({ url, name: (typeof item === 'object' && item?.name) || 'La Bolaria' });
+    }
+    if (custom.length) return custom;
+  }
+  return menuPrintShowcasePhotos(groups, origin, 10);
 }
 
 /** Peso aproximado em "linhas" de uma categoria para distribuir frente e verso sem espremer o texto. */
@@ -220,6 +253,15 @@ function paginateMenuPrintGroups(groups = []) {
   return { front, backPages };
 }
 
+function menuPrintDietaryIconsHtml(selos = []) {
+  const valid = (Array.isArray(selos) ? selos : []).filter((code) => Object.hasOwn(MENU_PRINT_DIETARY_MAP, code));
+  if (!valid.length) return '';
+  return `<span class="diet-icons">${valid.map((code) => {
+    const item = MENU_PRINT_DIETARY_MAP[code];
+    return `<span class="diet-dot" style="background:${item.bg};border-color:${item.color};color:${item.color}" title="${escapeAdminHtml(item.label)}">${item.icon}</span>`;
+  }).join('')}</span>`;
+}
+
 /** Gera o HTML completo A4 (Frente e Verso) do cardápio no estilo editorial listrado da La Bolaria. */
 function buildMenuPrintHtml({
   categories = [],
@@ -258,7 +300,7 @@ function buildMenuPrintHtml({
     ? `${(origin || '').replace(/^https?:\/\//, '')}/${unit.slug}`
     : (origin || 'la.bolaria.workers.dev').replace(/^https?:\/\//, '');
 
-  const allPhotos = includePhotos ? menuPrintShowcasePhotos(groups, origin, 10) : [];
+  const allPhotos = menuPrintResolvePhotos(groups, options, origin);
   const heroPhoto = allPhotos[0] || null;
   const frontPhotos = allPhotos.slice(heroPhoto && allPhotos.length > 1 ? 1 : 0, 4);
   const hasFrontPhotos = includePhotos && frontPhotos.length > 0;
@@ -289,13 +331,7 @@ function buildMenuPrintHtml({
 
     const rowsHtml = items.map((product) => {
       const sizes = Array.isArray(product.tamanhos) ? product.tamanhos : [];
-      const isOrder = sizes.length ? sizes.every((s) => s.sobEncomenda) : Boolean(product.sobEncomenda);
-      const isHighlight = Array.isArray(product.tags) && product.tags.some((t) => /mais pedido|destaque|clássico|classico/i.test(String(t)));
-      const marker = isOrder
-        ? '<span class="row-mark row-mark--order" title="Sob encomenda">●</span>'
-        : isHighlight
-        ? '<span class="row-mark" title="Mais pedido">★</span>'
-        : '';
+      const dietaryHtml = menuPrintDietaryIconsHtml(product.selos);
 
       if (tabular) {
         const cells = columns.map((col, idx) => {
@@ -307,7 +343,8 @@ function buildMenuPrintHtml({
         }).join('');
         return `
           <li class="menu-row">
-            <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
+            ${dietaryHtml}
+            <span class="row-name">${escapeAdminHtml(product.nome)}</span>
             <span class="row-dots" aria-hidden="true"></span>
             <span class="row-prices" style="--cols:${colCount}">${cells}</span>
           </li>`;
@@ -317,14 +354,16 @@ function buildMenuPrintHtml({
         const inlineSizes = sizes.map((s) => `${escapeAdminHtml(s.nome)} ${renderPriceCell(s.preco, product.id)}`).join(' · ');
         return `
           <li class="menu-row menu-row--wrap">
-            <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
+            ${dietaryHtml}
+            <span class="row-name">${escapeAdminHtml(product.nome)}</span>
             <span class="row-inline-sizes">${inlineSizes}</span>
           </li>`;
       }
 
       return `
         <li class="menu-row">
-          <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
+          ${dietaryHtml}
+          <span class="row-name">${escapeAdminHtml(product.nome)}</span>
           <span class="row-dots" aria-hidden="true"></span>
           <span class="row-prices" style="--cols:1"><span class="price-cell">${renderPriceCell(product.preco, product.id)}</span></span>
         </li>`;
@@ -340,17 +379,24 @@ function buildMenuPrintHtml({
       </section>`;
   };
 
-  const infoBoxHtml = `
-    <div class="info-box">
-      <div class="info-box__text">
-        <strong>La Bolaria · ${escapeAdminHtml(storeTitle)}</strong>
-        ${contactParts.length ? `<p>${contactParts.join('<br />')}</p>` : ''}
-        <p class="info-box__legend">★ Mais pedidos &nbsp;·&nbsp; ● Sob encomenda<br />Os sabores podem conter traços de oleaginosas, leite e glúten.</p>
+  const allergenBoxHtml = `
+    <div class="allergen-box">
+      <div class="allergen-grid">
+        ${MENU_PRINT_DIETARY.map((item) => `
+          <div class="allergen-item">
+            <span class="diet-dot diet-dot--legend" style="background:${item.bg};border-color:${item.color};color:${item.color}">${item.icon}</span>
+            <span>${escapeAdminHtml(item.label)}</span>
+          </div>`).join('')}
       </div>
-      ${renderedQr ? `<div class="info-box__qr">
+      <p class="allergen-note">Os ícones informam a presença ou ausência dos ingredientes destacados. Quando houver o ícone de oleaginosas, significa que o produto contém esse ingrediente. Ressaltamos que todos os nossos produtos são preparados em ambientes que manipulam oleaginosas e outros alergênicos, podendo ocorrer contaminação cruzada. Por isso, NÃO garantimos a isenção TOTAL de traços desses componentes.</p>
+      ${renderedQr ? `<div class="allergen-qr">
         <div class="qr-svg">${renderedQr}</div>
-        <span>Peça online</span>
-      </div>` : ''}
+        <div>
+          <strong>La Bolaria · ${escapeAdminHtml(storeTitle)}</strong>
+          ${contactParts.length ? `<div class="allergen-contact">${contactParts.join(' · ')}</div>` : ''}
+          <div>Escaneie para ver o cardápio ao vivo e fazer seu pedido.</div>
+        </div>
+      </div>` : (contactParts.length ? `<p class="allergen-contact">${contactParts.join(' · ')}</p>` : '')}
     </div>`;
 
   const frontPageHtml = `
@@ -370,7 +416,7 @@ function buildMenuPrintHtml({
         <div class="front-grid${hasFrontPhotos ? ' front-grid--photos' : ''}">
           <div class="menu-col">
             ${front.length ? front.map(renderCategoryBlock).join('') : '<p class="empty">Nenhum produto ativo encontrado para esta seleção.</p>'}
-            ${backPages.length === 0 ? infoBoxHtml : ''}
+            ${backPages.length === 0 ? allergenBoxHtml : ''}
           </div>
           ${hasFrontPhotos ? `<aside class="photo-col" aria-label="Fotos dos produtos">
             ${frontPhotos.map((photo) => `<figure class="photo-circle"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
@@ -382,7 +428,6 @@ function buildMenuPrintHtml({
       </footer>
     </section>`;
 
-  // Páginas de verso (estilo imagem 1): 2 colunas + caixa de aviso/QR + fotos circulares do banco + canto verde-sálvia com logo.
   const backPagesHtml = backPages.map((page, pageIdx) => {
     const startIdx = Math.min(allPhotos.length, 4 + pageIdx * 2);
     let pagePhotos = includePhotos ? allPhotos.slice(startIdx, startIdx + 2) : [];
@@ -398,7 +443,7 @@ function buildMenuPrintHtml({
           </div>
           <div class="back-right">
             ${page.right.length ? `<div class="menu-col">${page.right.map(renderCategoryBlock).join('')}</div>` : ''}
-            ${isLast ? infoBoxHtml : ''}
+            ${isLast ? allergenBoxHtml : ''}
             ${pagePhotos.length ? `<div class="back-photos">
               ${pagePhotos.map((photo) => `<figure class="photo-circle photo-circle--lg"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
             </div>` : ''}
@@ -444,7 +489,6 @@ function buildMenuPrintHtml({
     }
     .toolbar button:hover { background: #EBC377; }
 
-    /* Folha A4 com fundo listrado suave de altíssimo contraste */
     .sheet {
       position: relative;
       width: 210mm;
@@ -460,7 +504,6 @@ function buildMenuPrintHtml({
     }
     .sheet:last-child { page-break-after: auto; break-after: auto; }
 
-    /* Topo curvo da Página 1 */
     .top-wave {
       position: relative;
       height: 82px;
@@ -486,7 +529,6 @@ function buildMenuPrintHtml({
       flex-direction: column;
     }
 
-    /* Cabeçalho da marca */
     .brand { text-align: center; margin-bottom: 12px; }
     .brand--split { width: 64%; }
     .brand-logo {
@@ -527,7 +569,6 @@ function buildMenuPrintHtml({
       padding-left: 64px;
     }
 
-    /* Grade da Página 1 (Frente) */
     .front-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -539,7 +580,6 @@ function buildMenuPrintHtml({
       grid-template-columns: minmax(0, 1fr) 174px;
     }
 
-    /* Grade da Página 2 (Verso, igual imagem 1) */
     .sheet--back { padding: 12mm 11mm 16mm; }
     .back-grid {
       display: grid;
@@ -554,7 +594,6 @@ function buildMenuPrintHtml({
       gap: 16px;
     }
 
-    /* Blocos de categoria e linhas super legíveis */
     .menu-col { display: flex; flex-direction: column; gap: 13px; }
     .cat-block { break-inside: avoid; page-break-inside: avoid; }
     .cat-pill {
@@ -605,15 +644,33 @@ function buildMenuPrintHtml({
     .menu-row {
       display: flex;
       align-items: baseline;
-      gap: 5px;
+      gap: 4px;
       font-size: 11.8px;
       line-height: 1.42;
       color: #1F2A1A;
     }
     .menu-row--wrap { flex-wrap: wrap; }
+    .diet-icons {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-right: 2px;
+      flex-shrink: 0;
+    }
+    .diet-dot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      border: 1px solid;
+      font-size: 9px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .diet-dot--legend { width: 18px; height: 18px; font-size: 10.5px; }
     .row-name { font-weight: 600; color: #1F2A1A; }
-    .row-mark { color: #8E6E36; font-size: 10px; margin-right: 4px; }
-    .row-mark--order { color: #4A583E; font-size: 9px; }
     .row-dots {
       flex: 1;
       min-width: 10px;
@@ -635,7 +692,6 @@ function buildMenuPrintHtml({
     .price-promo { color: #916E2A; }
     .row-inline-sizes { font-size: 10.8px; color: #36432D; margin-left: auto; font-weight: 600; }
 
-    /* Medalhões circulares com as fotos do banco */
     .photo-col {
       display: flex;
       flex-direction: column;
@@ -665,39 +721,56 @@ function buildMenuPrintHtml({
     .photo-circle--lg { width: 184px; height: 184px; }
     .photo-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-    /* Quadro de legenda + QR Code */
-    .info-box {
+    /* Quadro oficial de legenda dos alérgenos + QR Code */
+    .allergen-box {
       break-inside: avoid;
       page-break-inside: avoid;
-      margin-top: 6px;
       padding: 10px 12px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.82);
+      background: rgba(255, 255, 255, 0.85);
       border: 1.5px solid #96B08A;
+    }
+    .allergen-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px 8px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid #DCE5D6;
+    }
+    .allergen-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 5px;
+      font-size: 9.8px;
+      font-weight: 700;
+      color: #2B3724;
+    }
+    .allergen-note {
+      margin: 6px 0 0;
+      font-size: 8.6px;
+      line-height: 1.38;
+      color: #3E4A36;
+    }
+    .allergen-qr {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #C7D4BF;
+      display: flex;
+      align-items: center;
       gap: 10px;
-    }
-    .info-box__text { font-size: 10.5px; line-height: 1.42; color: #2C3825; }
-    .info-box__text strong {
-      font-family: 'Playfair Display', Georgia, serif;
-      font-size: 13.5px;
+      font-size: 9.5px;
+      line-height: 1.35;
       color: #2F3C1E;
+    }
+    .allergen-qr strong {
       display: block;
-      margin-bottom: 2px;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 12px;
     }
-    .info-box__text p { margin: 2px 0 0; }
-    .info-box__legend { font-size: 9.5px; color: #54634A; margin-top: 4px !important; }
-    .info-box__qr {
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      background: #FFFFFF; padding: 5px; border-radius: 10px; border: 1px solid #96B08A; flex-shrink: 0;
-    }
-    .info-box__qr .qr-svg { width: 58px; height: 58px; }
-    .info-box__qr .qr-svg svg { width: 100%; height: 100%; display: block; }
-    .info-box__qr span { font-size: 9px; font-weight: 700; color: #2F3C1E; }
+    .allergen-contact { font-weight: 600; color: #4A583E; margin: 2px 0; }
+    .allergen-qr .qr-svg { width: 52px; height: 52px; flex-shrink: 0; background: #FFF; padding: 3px; border-radius: 8px; border: 1px solid #96B08A; }
+    .allergen-qr .qr-svg svg { width: 100%; height: 100%; display: block; }
 
-    /* Rodapé curvo verde-sálvia da Página 1 */
     .bottom-wave {
       position: relative;
       margin-top: auto;
@@ -720,7 +793,6 @@ function buildMenuPrintHtml({
       border-radius: 0 0 50% 50% / 0 0 100% 100%;
     }
 
-    /* Canto inferior direito verde-sálvia da Página 2 (igual imagem 1) */
     .corner-badge {
       position: absolute;
       right: -24px;
@@ -767,6 +839,61 @@ function buildMenuPrintHtml({
 </html>`;
 }
 
+function menuPrintPhotoSlotLabel(index) {
+  if (index === 0) return 'Topo';
+  if (index <= 3) return `Frente ${index}`;
+  return `Verso ${index - 3}`;
+}
+
+function menuPrintAvailablePhotos(unitId = '') {
+  const origin = window.location?.origin || '';
+  const products = filterProductsForMenuPrint(adminState.products, { unitId, includeSoldOut: true });
+  const list = [];
+  const seen = new Set();
+  for (const product of products) {
+    const url = menuPrintProductImage(product, origin);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    list.push({ url, name: product.nome || 'Produto' });
+  }
+  return list;
+}
+
+function renderMenuPrintPhotoPicker() {
+  const picker = admin$('#menu-print-photo-picker');
+  const grid = admin$('#menu-print-photo-grid');
+  const form = admin$('#menu-print-form');
+  if (!picker || !grid || !form) return;
+  const includePhotos = Boolean(form.elements.namedItem('includePhotos')?.checked);
+  picker.hidden = !includePhotos;
+  if (!includePhotos) return;
+
+  const unitId = String(form.elements.namedItem('unitId')?.value || '');
+  const available = menuPrintAvailablePhotos(unitId);
+  const validUrls = new Set(available.map((item) => item.url));
+  menuPrintSelectedPhotos = menuPrintSelectedPhotos.filter((item) => validUrls.has(item.url));
+
+  if (!available.length) {
+    grid.innerHTML = '<p class="col-span-full text-xs text-bolaria-forest/65">Nenhum produto com foto cadastrada nesta loja.</p>';
+    return;
+  }
+
+  grid.innerHTML = available.map((photo) => {
+    const orderIdx = menuPrintSelectedPhotos.findIndex((item) => item.url === photo.url);
+    const selected = orderIdx >= 0;
+    return `
+      <button type="button" data-pick-print-photo="${escapeAdminHtml(photo.url)}" data-pick-print-name="${escapeAdminHtml(photo.name)}"
+        aria-pressed="${selected}"
+        class="relative flex flex-col items-center gap-1 rounded-2xl border p-1.5 text-center transition ${selected
+          ? 'border-bolaria-olive bg-bolaria-sageLight ring-2 ring-bolaria-olive'
+          : 'border-bolaria-sage/30 bg-white hover:bg-bolaria-sageLight/50'}">
+        <img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" class="h-14 w-14 rounded-full object-cover ring-1 ring-black/10" />
+        <span class="line-clamp-1 w-full text-[11px] font-semibold text-bolaria-oliveDark">${escapeAdminHtml(photo.name)}</span>
+        ${selected ? `<span class="absolute right-1 top-1 rounded-full bg-bolaria-olive px-1.5 py-0.5 text-[10px] font-bold text-white">${escapeAdminHtml(menuPrintPhotoSlotLabel(orderIdx))}</span>` : ''}
+      </button>`;
+  }).join('');
+}
+
 function populateMenuPrintUnits() {
   const select = admin$('#menu-print-form')?.elements?.namedItem('unitId');
   if (!select) return;
@@ -784,6 +911,7 @@ function openMenuPrintDialog() {
   const dialog = admin$('#menu-print-dialog');
   if (!dialog) return;
   populateMenuPrintUnits();
+  renderMenuPrintPhotoPicker();
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', 'open');
 }
@@ -803,6 +931,7 @@ function generateMenuPrint(event) {
     includePromotions: Boolean(form.elements.namedItem('includePromotions')?.checked),
     includeQr: Boolean(form.elements.namedItem('includeQr')?.checked),
     subtitle: String(form.elements.namedItem('subtitle')?.value || '').trim(),
+    selectedPhotos: [...menuPrintSelectedPhotos],
   };
   const html = buildMenuPrintHtml({
     categories: adminState.categories,
@@ -828,4 +957,17 @@ function setupMenuPrint() {
   admin$('#open-menu-print')?.addEventListener('click', openMenuPrintDialog);
   admin$('#menu-print-cancel')?.addEventListener('click', () => admin$('#menu-print-dialog')?.close?.());
   admin$('#menu-print-form')?.addEventListener('submit', generateMenuPrint);
+  admin$('#menu-print-form')?.elements?.namedItem('includePhotos')?.addEventListener('change', renderMenuPrintPhotoPicker);
+  admin$('#menu-print-form')?.elements?.namedItem('unitId')?.addEventListener('change', renderMenuPrintPhotoPicker);
+  admin$('#menu-print-photo-grid')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-pick-print-photo]');
+    if (!btn) return;
+    const url = btn.dataset.pickPrintPhoto;
+    const name = btn.dataset.pickPrintName || 'Produto';
+    const existing = menuPrintSelectedPhotos.findIndex((item) => item.url === url);
+    if (existing >= 0) menuPrintSelectedPhotos.splice(existing, 1);
+    else if (menuPrintSelectedPhotos.length < 6) menuPrintSelectedPhotos.push({ url, name });
+    else showFeedback('Você pode escolher até 6 fotos (Topo + 3 da Frente + 2 do Verso).', true);
+    renderMenuPrintPhotoPicker();
+  });
 }

@@ -586,6 +586,17 @@ function revokeProductPreviewUrl() {
   }
 }
 
+function setProductDietaryFlags(form, selos = []) {
+  const selected = new Set(Array.isArray(selos) ? selos : []);
+  for (const box of form.querySelectorAll?.('input[name="selo"]') || []) {
+    box.checked = selected.has(box.value);
+  }
+}
+
+function readProductDietaryFlags(form) {
+  return [...(form.querySelectorAll?.('input[name="selo"]:checked') || [])].map((box) => box.value);
+}
+
 function resetProductForm() {
   const form = admin$('#product-form');
   form.reset();
@@ -599,6 +610,7 @@ function resetProductForm() {
   admin$('#image-preview img').removeAttribute('src');
   renderSizeRows();
   setProductUnitsMode(null);
+  setProductDietaryFlags(form, []);
   const semValidade = form.elements.namedItem('semValidade');
   if (semValidade) semValidade.checked = true;
   updateExpiryField(form);
@@ -617,6 +629,7 @@ function editProduct(product, { scroll = true } = {}) {
   form.elements.namedItem('descricao').value = product.descricao || '';
   form.elements.namedItem('preco').value = product.preco ?? '';
   form.elements.namedItem('tags').value = (product.tags || []).join(', ');
+  setProductDietaryFlags(form, product.selos || []);
   form.elements.namedItem('semControle').checked = product.controlaEstoque !== true;
   form.elements.namedItem('sobEncomenda').checked = product.sobEncomenda === true;
   form.elements.namedItem('desativado').checked = product.disponivel === false;
@@ -754,6 +767,7 @@ async function saveProduct(event) {
       preco: parsedPrice,
       tamanhos,
       tags: adminFormValue(form, 'tags').split(',').map((tag) => tag.trim()).filter(Boolean),
+      selos: readProductDietaryFlags(form),
       imageKey: adminState.imageKey,
       controlaEstoque: !form.elements.namedItem('semControle').checked,
       sobEncomenda: form.elements.namedItem('sobEncomenda').checked,

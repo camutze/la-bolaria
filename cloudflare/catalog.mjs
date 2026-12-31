@@ -125,6 +125,8 @@ function productForClient(row, apiOrigin, variants = [], unitIds = []) {
     antecedenciaHoras: row.lead_time_hours ?? null,
     // Validade (0038): último dia no cardápio; sem o campo, não vence.
     ...(row.expires_on ? { validoAte: row.expires_on } : {}),
+    // Selos alimentares/alérgenos (0042): exibidos no "Expandir" e no cardápio PDF.
+    ...(parseDietaryFlags(row.dietary_flags).length ? { selos: parseDietaryFlags(row.dietary_flags) } : {}),
     // Só nos produtos restritos a algumas lojas; sem o campo, o produto aparece em todas.
     ...(row.all_units === 0 ? { lojas: unitIds } : {}),
   };
@@ -150,6 +152,39 @@ function validateProductUnits(value) {
     return 'Escolha as lojas em que o produto aparece.';
   }
   return null;
+}
+
+const DIETARY_FLAGS_ORDER = ['oleaginosas', 'sem_leite', 'sem_acucar', 'sem_gluten'];
+const DIETARY_FLAGS_SET = new Set(DIETARY_FLAGS_ORDER);
+
+/** Selos alimentares/alérgenos válidos (0042), na ordem oficial da legenda do cardápio. */
+export function parseDietaryFlags(raw) {
+  let list = [];
+  if (Array.isArray(raw)) list = raw;
+  else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+  }
+  const found = new Set(list.filter((item) => typeof item === 'string' && DIETARY_FLAGS_SET.has(item)));
+  return DIETARY_FLAGS_ORDER.filter((code) => found.has(code));
+}
+
+function validateDietaryFlags(value) {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length > DIETARY_FLAGS_ORDER.length
+    || value.some((item) => typeof item !== 'string' || !DIETARY_FLAGS_SET.has(item))) {
+    return 'Selos alimentares inválidos.';
+  }
+  return null;
+}
+
+function dietaryFlagsStatement(env, productId, value) {
+  return env.DB.prepare('UPDATE products SET dietary_flags = ? WHERE id = ?')
+    .bind(JSON.stringify(parseDietaryFlags(value)), productId);
 }
 
 /** Validade (0038): null = sem validade. */
@@ -446,7 +481,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       body.lojas = [cashierUnitId];
       delete body.validoAte; // validade: só o Super Admin
     }
-    const error = validateProduct(body) || validateExpiry(body?.validoAte);
+    const error = validateProduct(body) || validateExpiry(body?.validoAte) || validateDietaryFlags(body?.selos);
     if (error) return responseJson({ error }, 400, origin);
     const id = crypto.randomUUID();
     const { variants, priceCents } = productVariantRows(body);
@@ -471,6 +506,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       ...insertVariantStatements(env, id, variants),
       ...(body.lojas !== undefined ? productUnitStatements(env, id, body.lojas) : []),
       ...(body.validoAte ? [expiryStatement(env, id, body.validoAte)] : []),
+      ...(body.selos !== undefined ? [dietaryFlagsStatement(env, id, body.selos)] : []),
     ]);
     await invalidateMenuCache(url.origin);
     return responseJson({ id }, 201, origin);
@@ -535,7 +571,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       delete body.lojas;
       delete body.validoAte; // validade: só o Super Admin
     }
-    const error = validateProduct(body) || validateExpiry(body?.validoAte);
+    const error = validateProduct(body) || validateExpiry(body?.validoAte) || validateDietaryFlags(body?.selos);
     if (error) return responseJson({ error }, 400, origin);
     const current = await env.DB.prepare('SELECT image_key, track_stock FROM products WHERE id = ?').bind(productMatch[1]).first();
     if (!current) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
@@ -569,6 +605,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       keepStockStatement(env, productMatch[1], productStockKeys(productMatch[1], body.sobEncomenda ? 1 : 0, trackStock, variants)),
       ...(body.lojas !== undefined ? productUnitStatements(env, productMatch[1], body.lojas) : []),
       ...(body.validoAte !== undefined ? [expiryStatement(env, productMatch[1], body.validoAte)] : []),
+      ...(body.selos !== undefined ? [dietaryFlagsStatement(env, productMatch[1], body.selos)] : []),
     ]);
     if (current.image_key && current.image_key !== body.imageKey) await deleteImageIfUnused(env, current.image_key);
     await invalidateMenuCache(url.origin);
