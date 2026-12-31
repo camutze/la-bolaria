@@ -218,18 +218,24 @@ function menuPrintResolvePhotos(groups, options = {}, origin = '') {
   return menuPrintShowcasePhotos(groups, origin, 10);
 }
 
-/** Peso aproximado em "linhas" de uma categoria para distribuir frente e verso sem espremer o texto. */
+/** Peso aproximado em "linhas" de uma categoria para distribuir páginas A4 sem vazar nem quebrar no meio. */
 function menuPrintGroupWeight(group) {
-  return 3 + (group?.items?.length || 0);
+  let weight = 2.6;
+  for (const item of group?.items || []) {
+    const len = String(item?.nome || '').length;
+    weight += len > 36 ? 2 : 1;
+  }
+  return Math.ceil(weight);
 }
 
 /**
  * Divide as categorias entre Página 1 (Frente, estilo capa com 1 coluna + fotos circulares) e
- * Página 2+ (Verso, estilo 2 colunas + fotos circulares + canto verde-sálvia).
+ * Página 2+ (Verso, estilo 2 colunas + fotos circulares + canto verde-sálvia), respeitando
+ * estritamente a altura útil de cada folha A4 (297 mm) para nunca quebrar página no meio.
  */
 function paginateMenuPrintGroups(groups = []) {
   if (!groups.length) return { front: [], backPages: [] };
-  const FRONT_BUDGET = 30;
+  const FRONT_BUDGET = 34;
   const front = [];
   let frontWeight = 0;
   let index = 0;
@@ -245,8 +251,8 @@ function paginateMenuPrintGroups(groups = []) {
   const backPages = [];
   let cursor = 0;
   while (cursor < remaining.length) {
-    const LEFT_BUDGET = 42;
-    const RIGHT_BUDGET = 20;
+    const LEFT_BUDGET = 46;
+    const RIGHT_BUDGET = 18;
     const left = [];
     const right = [];
     let leftWeight = 0;
@@ -259,7 +265,7 @@ function paginateMenuPrintGroups(groups = []) {
         left.push(group);
         leftWeight += w;
         cursor++;
-      } else if (rightWeight + w <= RIGHT_BUDGET || (right.length === 0 && w <= 26)) {
+      } else if (rightWeight + w <= RIGHT_BUDGET || (right.length === 0 && w <= 22)) {
         right.push(group);
         rightWeight += w;
         cursor++;
@@ -513,7 +519,8 @@ function buildMenuPrintHtml({
     .sheet {
       position: relative;
       width: 210mm;
-      min-height: 297mm;
+      height: 297mm;
+      max-height: 297mm;
       margin: 14px auto 24px;
       background: repeating-linear-gradient(90deg, #FCF8EC 0px, #FCF8EC 11px, #F5EEDB 11px, #F5EEDB 22px);
       box-shadow: 0 12px 36px rgba(47, 60, 30, 0.18);
@@ -527,7 +534,7 @@ function buildMenuPrintHtml({
 
     .top-wave {
       position: relative;
-      height: 82px;
+      height: 76px;
       background: linear-gradient(135deg, #4D5E41 0%, #7C9270 55%, #96B08A 100%);
       overflow: hidden;
       flex-shrink: 0;
@@ -537,29 +544,30 @@ function buildMenuPrintHtml({
     }
     .top-wave::after {
       content: '';
-      position: absolute; left: -6%; right: -6%; bottom: -28px; height: 50px;
+      position: absolute; left: -6%; right: -6%; bottom: -28px; height: 48px;
       background: repeating-linear-gradient(90deg, #FCF8EC 0px, #FCF8EC 11px, #F5EEDB 11px, #F5EEDB 22px);
       border-radius: 50% 50% 0 0 / 100% 100% 0 0;
       border-top: 3px solid #8FA882;
     }
 
     .sheet-body {
-      padding: 2px 12mm 10mm;
+      padding: 2px 11mm 8mm 18mm;
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
     }
 
-    .brand { text-align: center; margin-bottom: 12px; }
+    .brand { text-align: center; margin-bottom: 10px; }
     .brand--split { width: 64%; }
     .brand-logo {
-      width: 56px; height: 56px; object-fit: contain; display: block; margin: 0 auto 2px;
+      width: 52px; height: 52px; object-fit: contain; display: block; margin: 0 auto 2px;
       border-radius: 999px; background: rgba(252,248,236,0.9); padding: 2px;
     }
     .brand-name {
       margin: 0;
       font-family: 'Playfair Display', Georgia, serif;
-      font-size: 29px;
+      font-size: 27px;
       font-weight: 600;
       letter-spacing: 0.14em;
       color: #46533B;
@@ -567,13 +575,13 @@ function buildMenuPrintHtml({
       line-height: 1.05;
     }
     .brand-rule {
-      width: 210px; height: 1.5px; margin: 5px auto 0;
+      width: 200px; height: 1.5px; margin: 4px auto 0;
       background: linear-gradient(90deg, transparent, #8E6E36 20%, #8E6E36 80%, transparent);
     }
     .brand-headline {
-      margin: 8px 0 0;
+      margin: 7px 0 0;
       font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
-      font-size: 32px;
+      font-size: 30px;
       font-weight: 600;
       letter-spacing: 0.04em;
       color: #8E6E36;
@@ -583,46 +591,49 @@ function buildMenuPrintHtml({
     .brand-script {
       margin: -6px 0 0;
       font-family: 'Dancing Script', 'Playfair Display', cursive;
-      font-size: 33px;
+      font-size: 31px;
       font-weight: 700;
       color: #3C4A33;
       line-height: 1.05;
-      padding-left: 64px;
+      padding-left: 60px;
     }
 
     .front-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 16px;
+      gap: 14px;
       align-items: start;
       flex: 1;
+      min-height: 0;
     }
     .front-grid--photos {
-      grid-template-columns: minmax(0, 1fr) 174px;
+      grid-template-columns: minmax(0, 1fr) 168px;
     }
 
-    .sheet--back { padding: 12mm 11mm 16mm; }
+    .sheet--back { padding: 10mm 10mm 12mm 18mm; }
     .back-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-      gap: 16px;
+      grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+      gap: 24px;
       align-items: start;
       flex: 1;
+      min-height: 0;
     }
     .back-right {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 12px;
+      padding-left: 6px;
     }
 
-    .menu-col { display: flex; flex-direction: column; gap: 13px; }
+    .menu-col { display: flex; flex-direction: column; gap: 10px; }
     .cat-block { break-inside: avoid; page-break-inside: avoid; }
     .cat-pill {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 5.5px 14px;
+      padding: 4.5px 12px;
       border-radius: 999px;
       background: #4A583E;
       color: #FFFFFF;
@@ -630,7 +641,7 @@ function buildMenuPrintHtml({
     .cat-title {
       margin: 0;
       font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -638,13 +649,13 @@ function buildMenuPrintHtml({
     }
     .cat-cols {
       display: grid;
-      grid-template-columns: repeat(var(--cols, 1), 62px);
+      grid-template-columns: repeat(var(--cols, 1), 58px);
       gap: 4px;
       text-align: right;
     }
     .cat-col {
       font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 600;
       letter-spacing: 0.05em;
       text-transform: uppercase;
@@ -656,36 +667,41 @@ function buildMenuPrintHtml({
 
     .menu-list {
       list-style: none;
-      margin: 5px 0 0;
-      padding: 0 6px;
+      margin: 4px 0 0;
+      padding: 0 4px 0 0;
       display: flex;
       flex-direction: column;
-      gap: 3.5px;
+      gap: 2.5px;
     }
     .menu-row {
+      position: relative;
       display: flex;
       align-items: baseline;
       gap: 4px;
-      font-size: 11.8px;
-      line-height: 1.42;
+      font-size: 11.2px;
+      line-height: 1.38;
       color: #1F2A1A;
     }
     .menu-row--wrap { flex-wrap: wrap; }
+    /* Ícones na margem esquerda (fora do alinhamento do texto): todas as letras ficam 100% alinhadas. */
     .diet-icons {
+      position: absolute;
+      right: calc(100% + 5px);
+      top: 50%;
+      transform: translateY(-50%);
       display: inline-flex;
       align-items: center;
+      justify-content: flex-end;
       gap: 2px;
-      margin-right: 2px;
-      flex-shrink: 0;
+      white-space: nowrap;
     }
     .diet-dot {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 15px;
-      height: 15px;
+      width: 13.5px;
+      height: 13.5px;
       flex-shrink: 0;
-      vertical-align: middle;
     }
     .diet-dot--legend { width: 22px; height: 22px; }
     .diet-svg { width: 100%; height: 100%; display: block; }
@@ -693,42 +709,42 @@ function buildMenuPrintHtml({
     .row-dots {
       flex: 1;
       min-width: 10px;
-      border-bottom: 1.3px dotted #9E9680;
+      border-bottom: 1.2px dotted #9E9680;
       transform: translateY(-2.5px);
     }
     .row-prices {
       display: grid;
-      grid-template-columns: repeat(var(--cols, 1), 62px);
+      grid-template-columns: repeat(var(--cols, 1), 58px);
       gap: 4px;
       flex-shrink: 0;
       text-align: right;
     }
     .price-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .price-cur { font-size: 8.5px; font-weight: 700; color: #4A583E; }
-    .price-val { font-weight: 700; color: #1B2416; font-size: 12px; }
+    .price-cur { font-size: 8.2px; font-weight: 700; color: #4A583E; }
+    .price-val { font-weight: 700; color: #1B2416; font-size: 11.4px; }
     .price-dash { display: inline-block; width: 100%; text-align: center; color: #6E7666; font-weight: 700; }
-    .price-old { text-decoration: line-through; color: #8A8372; font-size: 9px; margin-right: 2px; }
+    .price-old { text-decoration: line-through; color: #8A8372; font-size: 8.5px; margin-right: 2px; }
     .price-promo { color: #916E2A; }
-    .row-inline-sizes { font-size: 10.8px; color: #36432D; margin-left: auto; font-weight: 600; }
+    .row-inline-sizes { font-size: 10.2px; color: #36432D; margin-left: auto; font-weight: 600; }
 
     .photo-col {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 20px;
-      padding-top: 4px;
+      gap: 18px;
+      padding-top: 2px;
     }
     .back-photos {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 18px;
-      margin-top: 4px;
+      gap: 14px;
+      margin-top: 2px;
     }
     .photo-circle {
       margin: 0;
-      width: 166px;
-      height: 166px;
+      width: 162px;
+      height: 162px;
       border-radius: 50%;
       overflow: hidden;
       border: 4px solid #FCF8EC;
@@ -737,7 +753,7 @@ function buildMenuPrintHtml({
       break-inside: avoid;
       page-break-inside: avoid;
     }
-    .photo-circle--lg { width: 184px; height: 184px; }
+    .photo-circle--lg { width: 172px; height: 172px; }
     .photo-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
     /* Quadro oficial de legenda dos alérgenos (borda verde-oliva escuro igual ao cardápio) + QR Code */
@@ -843,8 +859,8 @@ function buildMenuPrintHtml({
     .empty { padding: 28px; text-align: center; border-radius: 14px; background: rgba(255,255,255,0.85); color: #46543C; }
     @media print {
       .no-print { display: none !important; }
-      html, body { background: transparent; }
-      .sheet { width: 210mm; min-height: 297mm; margin: 0; box-shadow: none; }
+      html, body { background: transparent; margin: 0; padding: 0; }
+      .sheet { width: 210mm; height: 297mm; max-height: 297mm; overflow: hidden; margin: 0; box-shadow: none; }
     }
   </style>
 </head>
