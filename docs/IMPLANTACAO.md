@@ -230,5 +230,4 @@ O Cron do `wrangler.toml` (`0 6 * * *`, 3h em Brasília) roda todo dia e só env
 | O cardápio demora a mostrar uma mudança | O cache de borda do `/api/menu` dura até 60 s. |
 | "redirect_uri_mismatch" ao conectar o Google | Falta `https://<domínio>/api/google/callback` nos URIs de redirecionamento do ID do cliente (passo 11). |
 | "Conecte de novo" no cartão do Google | A senha da conta mudou, o acesso foi removido em myaccount.google.com, o app voltou para o modo "Teste" ou o `SESSION_SECRET` foi trocado. |
-| "A Google Sheets API não está ativada" ao sincronizar os Mais vendidos | Falta ativar a Google Sheets API no projeto do Google Cloud (passo 11, item 1). A mudança pode levar alguns minutos para valer. |
 | A pasta "fotos" do Drive ainda não tem todas as fotos | Normal nos primeiros dias: o backup automático copia no máximo 15 fotos por noite. O "Fazer backup agora" já leva todas dentro do ZIP. |
