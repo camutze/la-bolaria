@@ -26,7 +26,7 @@ function loadScript(file, globals = {}) {
 }
 
 // O painel é dividido por tela em script/admin/; carregue na mesma ordem de pages/admin.html.
-const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'units', 'orders', 'couriers', 'coupons', 'promotions', 'backup', 'google', 'sales-charts', 'sales', 'manual-order', 'main'];
+const ADMIN_SCRIPTS = ['core', 'profiles', 'icon-choices', 'icon-picker', 'sheets', 'catalog', 'menu-print', 'units', 'orders', 'couriers', 'coupons', 'promotions', 'backup', 'google', 'sales-charts', 'sales', 'manual-order', 'main'];
 
 function readAdminScripts() {
   return ADMIN_SCRIPTS
@@ -5855,4 +5855,168 @@ test('I36: simplified IHC for pending and active orders, highlighted notes, and 
   assert.match(listEl.innerHTML, /📄 PDF/);
   assert.match(listEl.innerHTML, /⋯ Mais<\/summary>/);
   assert.match(listEl.innerHTML, /🏪 Retirada/);
+});
+
+test('I37: unload guard protects active cashier/pending/saving/editing sessions, manifest exists, and exit confirms', async () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /<link rel="manifest" href="\/manifest-admin\.webmanifest" \/>/);
+  const manifest = JSON.parse(readFileSync(new URL('../public/manifest-admin.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(manifest.start_url, '/pages/admin');
+  assert.equal(manifest.display, 'standalone');
+
+  const stockInputs = [{ stockSaving: false }];
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: (sel) => (sel === '[data-stock-input]' ? stockInputs : []),
+    },
+  });
+
+  // Sem sessão não bloqueia.
+  assert.equal(context.shouldGuardUnload(), false);
+
+  // Com sessão Super Admin sem pendências não bloqueia.
+  vm.runInContext("adminState.token = 'tok'; adminState.session = { role: 'admin' }; adminState.orderCounts = { pending: 0 };", context);
+  assert.equal(context.shouldGuardUnload(), false);
+
+  // Com pedido pendente bloqueia.
+  vm.runInContext('adminState.orderCounts.pending = 1;', context);
+  assert.equal(context.shouldGuardUnload(), true);
+  let prevented = false;
+  const ev = { preventDefault() { prevented = true; }, returnValue: undefined };
+  context.handleAdminBeforeUnload(ev);
+  assert.equal(prevented, true);
+  assert.equal(ev.returnValue, '');
+
+  // Estoque salvando bloqueia.
+  vm.runInContext('adminState.orderCounts.pending = 0;', context);
+  stockInputs[0].stockSaving = true;
+  assert.equal(context.shouldGuardUnload(), true);
+  stockInputs[0].stockSaving = false;
+
+  // Caixa aberto sempre bloqueia até allowNextUnload().
+  vm.runInContext("adminState.session = { role: 'cashier', unitId: 'u1' };", context);
+  assert.equal(context.shouldGuardUnload(), true);
+  context.allowNextUnload();
+  assert.equal(context.shouldGuardUnload(), false);
+});
+
+test('I38: printable PDF menu export is Super Admin only, filters products, highlights promos, and escapes HTML without inline scripts', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /id="open-menu-print"[^>]*data-super-admin(?!=)/);
+  assert.match(html, /<dialog id="menu-print-dialog"/);
+
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+
+  const categories = [
+    { id: 'c1', nome: 'Bolos Caseiros', descricao: 'Assados na hora' },
+    { id: 'c2', nome: 'Vazia', descricao: '' },
+  ];
+  const products = [
+    {
+      id: 'p1', nome: 'Cenoura <script>alert(1)</script>', categoria: 'c1', descricao: 'Com chocolate',
+      preco: 35, disponivel: true, allUnits: true,
+      tamanhos: [
+        { nome: 'Médio', preco: 35, disponivel: true, controlarEstoque: true },
+        { nome: 'Grande', preco: 50, disponivel: false, controlarEstoque: true },
+      ],
+      estoquePorLoja: { u1: { 'p1|Médio': 3 } },
+    },
+    { id: 'p2', nome: 'Vencido', categoria: 'c1', preco: 20, disponivel: true, allUnits: true, validoAte: '2020-01-01' },
+    { id: 'p3', nome: 'Outra loja', categoria: 'c1', preco: 25, disponivel: true, allUnits: false, unitIds: ['u2'] },
+    { id: 'p4', nome: 'Esgotado', categoria: 'c1', preco: 22, disponivel: true, allUnits: true, controlarEstoque: true, estoquePorLoja: { u1: { p4: 0 } } },
+  ];
+  const promotions = [{ id: 'pr1', name: 'Semana do Bolo', active: true, discountType: 'percent', discountValue: 10, productIds: ['p1'] }];
+
+  const filteredWithSoldOut = context.filterProductsForMenuPrint(products, { unitId: 'u1', includeSoldOut: true, today: '2026-12-31' });
+  assert.deepEqual([...filteredWithSoldOut.map((p) => p.id)], ['p1', 'p4']);
+  assert.deepEqual([...filteredWithSoldOut[0].tamanhos.map((s) => s.nome)], ['Médio']);
+
+  const filteredOnlyInStock = context.filterProductsForMenuPrint(products, { unitId: 'u1', includeSoldOut: false, today: '2026-12-31' });
+  assert.deepEqual([...filteredOnlyInStock.map((p) => p.id)], ['p1']);
+
+  const printable = context.buildMenuPrintHtml({
+    categories,
+    products,
+    unit: { id: 'u1', nome: 'Hauer', slug: 'hauer', address: 'Rua Teste, 100', whatsapp: '5541999998888' },
+    promotions,
+    options: { includePhotos: false, includeSoldOut: false, includePromotions: true, includeQr: true, today: '2026-12-31' },
+    origin: 'https://la.bolaria.workers.dev',
+    qrSvg: '<svg data-qr="1"></svg>',
+  });
+  assert.match(printable, /#2F3C1E/);
+  assert.match(printable, /#E3B45A/);
+  assert.match(printable, /Cenoura &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(printable, /<script/);
+  assert.match(printable, /<svg data-qr="1"><\/svg>/);
+  assert.match(printable, /price-promo/);
+  assert.doesNotMatch(printable, /Vazia/);
+});
+
+test('I39: bag suggests available toppings when a cake is in the bag without a topping', () => {
+  const html = readFileSync(new URL('../public/pages/cardapio.html', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../public/script/cardapio.js', import.meta.url), 'utf8');
+  assert.match(html, /id="bag-upsell"/);
+  assert.match(script, /function toppingUpsellCandidates\(/);
+  assert.match(script, /Que tal uma cobertura\? 🍫/);
+  assert.match(script, /data-dismiss-upsell/);
+});
+
+test('I40: scheduled orders for today are highlighted in Pending banner and Active cards', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /id="scheduled-today-banner"/);
+
+  const listEl = { innerHTML: '' };
+  const bannerEl = { innerHTML: '', classList: fakeClassList(['hidden']) };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (sel) => ({ '#orders-list': listEl, '#scheduled-today-banner': bannerEl })[sel] ?? null,
+      querySelectorAll: () => [],
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  const today = context.brasiliaDateKey();
+  const sample = [
+    {
+      id: 's1', unitId: 'u1', unitName: 'Hauer', number: '201', customerName: 'Carla',
+      fulfillment: 'pickup', status: 'approved', progress: 'preparing', scheduledDate: today, scheduledLabel: 'qui 31/12 · 15:00',
+      subtotalCents: 4000, discountCents: 0, deliveryFeeCents: null, items: [{ quantity: 1, name: 'Bolo Cenoura', lineTotalCents: 4000 }],
+      createdAt: Date.now(), statusUpdatedAt: Date.now(),
+    },
+    {
+      id: 's2', unitId: 'u1', unitName: 'Hauer', number: '202', customerName: 'Davi',
+      fulfillment: 'pickup', status: 'approved', progress: 'preparing', scheduledDate: '2099-01-01', scheduledLabel: '01/01 · 10:00',
+      subtotalCents: 4000, discountCents: 0, deliveryFeeCents: null, items: [{ quantity: 1, name: 'Bolo Fubá', lineTotalCents: 4000 }],
+      createdAt: Date.now(), statusUpdatedAt: Date.now(),
+    },
+  ];
+  const todayOnly = context.scheduledOrdersForToday(sample, today);
+  assert.deepEqual([...todayOnly.map((o) => o.id)], ['s1']);
+
+  context.__todayOnly = todayOnly;
+  context.__sample0 = sample[0];
+  vm.runInContext(`adminState.orderView = 'pending'; adminState.orders = []; adminState.scheduledToday = __todayOnly;`, context);
+  context.renderOrders();
+  assert.equal(bannerEl.classList.contains('hidden'), false);
+  assert.match(bannerEl.innerHTML, /Encomendas para fazer hoje \(1\)/);
+  assert.match(bannerEl.innerHTML, /Carla/);
+  assert.match(bannerEl.innerHTML, /data-open-active-orders/);
+
+  vm.runInContext(`adminState.orderView = 'active'; adminState.orders = [__sample0];`, context);
+  context.renderOrders();
+  assert.equal(bannerEl.classList.contains('hidden'), true);
+  assert.match(listEl.innerHTML, /📅 Fazer hoje · 15:00/);
 });

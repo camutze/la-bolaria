@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   applyStoreLabel(readCachedStoreLabel());
   startStandbyWatch();
+  window.addEventListener('beforeunload', handleAdminBeforeUnload);
   // Com sessão, o painel abre na tela de espera (menos quando chega pelo link de aprovação).
   // Na volta do Google (?google=…) também não: o aviso da conexão aparece direto.
   if (adminState.token && !adminState.approvalLinkOrderId && !/[?&]google=/.test(window.location.search || '')) showStandby();
@@ -109,6 +110,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupSalesTab();
   setupManualOrder();
   setupCouriersUi();
+  if (typeof setupMenuPrint === 'function') setupMenuPrint();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));
@@ -307,6 +309,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch (error) {
         showFeedback(error.message, true);
       }
+    }
+  });
+  admin$('#scheduled-today-banner')?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-open-active-orders]')) {
+      refreshOrders('active').catch((error) => showFeedback(error.message, true));
     }
   });
   admin$('#logout').addEventListener('click', () => {

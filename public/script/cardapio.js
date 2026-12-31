@@ -161,6 +161,64 @@ function bagHasCake() {
   return Object.keys(state.sacola).some((key) => countsAsCake(key.split('|')[0]));
 }
 
+function bagHasTopping() {
+  return Object.keys(state.sacola).some((key) => needsCake(key.split('|')[0]));
+}
+
+let upsellDismissed = false;
+
+/** Sugestão de coberturas na sacola (I39): aparece só com bolo na sacola, sem cobertura ainda e com estoque. */
+function toppingUpsellCandidates(limit = 4) {
+  if (upsellDismissed || !bagHasCake() || bagHasTopping()) return [];
+  const items = [];
+  for (const product of bolos) {
+    if (!needsCake(product.id)) continue;
+    const sizes = availableSizes(product);
+    const chosenSize = sizes.length
+      ? (sizes.find((size) => isMediumSize(size) && !soldOutBlocked(bagKey(product.id, size.id)))
+        || sizes.find((size) => !soldOutBlocked(bagKey(product.id, size.id)))
+        || null)
+      : null;
+    if (sizes.length && !chosenSize) continue;
+    const key = bagKey(product.id, chosenSize?.id);
+    if (soldOutBlocked(key)) continue;
+    const entry = bagEntry(key);
+    if (!entry) continue;
+    items.push({ key, product, size: chosenSize, entry });
+    if (items.length >= limit) break;
+  }
+  return items;
+}
+
+function renderBagUpsell() {
+  const box = $('#bag-upsell');
+  if (!box) return;
+  const items = toppingUpsellCandidates(4);
+  if (!items.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <h3 id="bag-upsell-title" class="text-sm font-bold text-bolaria-oliveDark">Que tal uma cobertura? 🍫</h3>
+      <button type="button" data-dismiss-upsell class="rounded-full px-2 py-0.5 text-xs font-semibold text-bolaria-forest/60 hover:bg-white hover:text-bolaria-forest" aria-label="Fechar sugestão de cobertura">✕</button>
+    </div>
+    <ul class="mt-2.5 space-y-2">
+      ${items.map(({ key, product, size, entry }) => `
+        <li class="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-black/5">
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-semibold text-bolaria-oliveDark">${escapeHtml(product.nome)}${size ? ` <span class="text-xs font-normal text-bolaria-forest/65">(${escapeHtml(size.nome)})</span>` : ''}</p>
+            <p class="text-xs text-bolaria-forest/70">${entry.promo
+              ? `<s>${formatCurrency(entry.precoTabela)}</s> <strong class="promo-new">${formatCurrency(entry.preco)}</strong>`
+              : formatCurrency(entry.preco)}</p>
+          </div>
+          <button type="button" data-add="${escapeHtml(key)}" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bolaria-olive text-base font-bold text-white hover:bg-bolaria-oliveDark" aria-label="Adicionar ${escapeHtml(entry.nome)}">+</button>
+        </li>`).join('')}
+    </ul>`;
+}
+
 /** Itens da sacola que precisam de bolo, quando não há nenhum bolo nela. */
 function toppingsWithoutCake() {
   if (bagHasCake()) return [];
@@ -1689,6 +1747,7 @@ function renderBag() {
       })
       .join('');
   }
+  renderBagUpsell();
   $('#bag-subtotal').textContent = formatCurrency(bagSubtotalCents() / 100);
   const savings = bagPromotionSavingsCents();
   const savingsLine = $('#bag-promo-savings');
@@ -2088,6 +2147,12 @@ function bindEvents() {
     }
     // Foco volta ao mesmo lugar do clique: o card ou a janela de detalhes.
     const scope = e.target.closest('#product-detail') || document;
+    const dismissUpsell = e.target.closest('[data-dismiss-upsell]');
+    if (dismissUpsell) {
+      upsellDismissed = true;
+      renderBagUpsell();
+      return;
+    }
     const sizeButton = e.target.closest('[data-size]');
     const add = e.target.closest('[data-add]');
     const inc = e.target.closest('[data-inc]');

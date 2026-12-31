@@ -324,11 +324,47 @@ function googleCalendarUrl(order) {
   return `https://calendar.google.com/calendar/render?${params}`;
 }
 
+function scheduledOrdersForToday(orders = [], today = brasiliaDateKey()) {
+  return (Array.isArray(orders) ? orders : []).filter(
+    (order) => order && order.status === 'approved' && order.scheduledDate === today && order.progress !== 'delivered',
+  );
+}
+
+/** Bloco "📅 Encomendas para fazer hoje" no topo de Pendentes (I40): evita esquecer agendados do dia. */
+function renderScheduledTodayBanner() {
+  const banner = admin$('#scheduled-today-banner');
+  if (!banner) return;
+  const items = adminState.orderView === 'pending' ? (adminState.scheduledToday || []) : [];
+  if (!items.length) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+    return;
+  }
+  const showUnit = !isCashier() && (adminState.units?.length || 0) > 1;
+  banner.classList.remove('hidden');
+  banner.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="font-bold text-bolaria-oliveDark">📅 Encomendas para fazer hoje (${items.length})</p>
+      <button type="button" data-open-active-orders class="rounded-full bg-bolaria-olive px-3.5 py-1.5 text-xs font-bold text-white hover:bg-bolaria-oliveDark">Ver em Em andamento →</button>
+    </div>
+    <ul class="mt-2.5 space-y-1.5">
+      ${items.map((order) => {
+        const line = (order.items || []).map((item) => `${item.quantity}× ${item.name}`).join(' · ');
+        return `<li class="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-white/85 px-3 py-2 ring-1 ring-bolaria-gold/30">
+          <span><strong>${escapeAdminHtml(standbyTimeLabel(order))}</strong> · ${escapeAdminHtml(order.customerName)}${showUnit ? ` <span class="text-xs text-bolaria-forest/65">(${escapeAdminHtml(order.unitName)})</span>` : ''} — <span class="text-bolaria-forest/85">${escapeAdminHtml(line)}</span></span>
+          <span class="rounded-full bg-bolaria-sageLight px-2.5 py-0.5 text-xs font-semibold text-bolaria-oliveDark">${escapeAdminHtml(orderProgressLabel(order))}</span>
+        </li>`;
+      }).join('')}
+    </ul>`;
+}
+
 function renderOrders() {
   const list = admin$('#orders-list');
   const scheduledView = adminState.orderView === 'scheduled';
   const historyView = adminState.orderView === 'history';
+  const todayKey = brasiliaDateKey();
   updateOrderStatusFilter();
+  renderScheduledTodayBanner();
   const visibleOrders = historyView ? filterOrdersByStatus(adminState.orders, adminState.orderStatusFilter) : adminState.orders;
   if (!visibleOrders.length) {
     const empty = {
@@ -495,7 +531,7 @@ function renderOrders() {
           <div class="flex flex-wrap items-center gap-1.5">
             ${fulfillmentBadge}
             ${totalBadge}
-            ${order.scheduledLabel ? `<span class="rounded-full bg-bolaria-creamWarm px-3 py-1 text-xs font-semibold text-bolaria-oliveDark">📅 ${escapeAdminHtml(order.scheduledLabel)}</span>` : ''}
+            ${order.scheduledLabel ? `<span class="rounded-full ${order.scheduledDate === todayKey && order.status === 'approved' && order.progress !== 'delivered' ? 'bg-bolaria-gold font-bold' : 'bg-bolaria-creamWarm font-semibold'} px-3 py-1 text-xs text-bolaria-oliveDark">${order.scheduledDate === todayKey && order.status === 'approved' && order.progress !== 'delivered' ? `📅 Fazer hoje · ${escapeAdminHtml(standbyTimeLabel(order))}` : `📅 ${escapeAdminHtml(order.scheduledLabel)}`}</span>` : ''}
             ${order.source === 'painel' ? '<span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-bolaria-oliveDark ring-1 ring-bolaria-sage/40">✍️ Lançado no painel</span>' : ''}
             <span class="rounded-full ${awaitingCustomer(order) ? 'bg-bolaria-gold text-bolaria-oliveDark' : 'bg-bolaria-sageLight'} px-3 py-1 text-xs font-semibold">${escapeAdminHtml(orderProgressLabel(order))}</span>
           </div>
@@ -641,6 +677,18 @@ async function refreshOrders(view = adminState.orderView) {
   if (!Array.isArray(result.orders)) throw new Error('O servidor retornou uma lista de pedidos inválida.');
   adminState.orderView = view;
   adminState.orders = result.orders;
+  if (view === 'scheduled' || view === 'active') {
+    adminState.scheduledToday = scheduledOrdersForToday(result.orders);
+  } else if (view === 'pending' && (result.counts?.scheduled || 0) > 0) {
+    adminRequest('/api/admin/orders?view=scheduled').then((scheduledRes) => {
+      if (Array.isArray(scheduledRes?.orders)) {
+        adminState.scheduledToday = scheduledOrdersForToday(scheduledRes.orders);
+        renderScheduledTodayBanner();
+      }
+    }).catch(() => {});
+  } else if (view === 'pending' && result.counts && result.counts.scheduled === 0) {
+    adminState.scheduledToday = [];
+  }
   if (Number.isSafeInteger(result.autoCompleteMs) && result.autoCompleteMs > 0) adminState.autoCompleteMs = result.autoCompleteMs;
   ensureProgressTimer();
   markOrdersSyncedNow();
@@ -1158,7 +1206,11 @@ async function refreshStandbyBoard({ pending = true } = {}) {
       adminRequest('/api/admin/orders?view=scheduled'),
     ]);
     if (Array.isArray(pendingResult?.orders)) standbyBoard.pending = pendingResult.orders;
-    if (Array.isArray(scheduledResult?.orders)) standbyBoard.scheduled = standbyScheduledUpcoming(scheduledResult.orders);
+    if (Array.isArray(scheduledResult?.orders)) {
+      standbyBoard.scheduled = standbyScheduledUpcoming(scheduledResult.orders);
+      adminState.scheduledToday = scheduledOrdersForToday(scheduledResult.orders);
+      renderScheduledTodayBanner();
+    }
   } catch {
     // Sem conexão: o quadro fica como estava e tenta de novo na próxima consulta.
   } finally {
@@ -1487,16 +1539,23 @@ async function cashierExitChoice() {
   dialog.returnValue = '';
   return new Promise((resolve) => {
     dialog.addEventListener('close', () => {
-      resolve({ close: 'close', auto: 'leave' }[dialog.returnValue] || null);
+      resolve({ close: 'close', auto: 'auto' }[dialog.returnValue] || null);
     }, { once: true });
     dialog.showModal();
   });
 }
 
-/** "Sair" e "Trocar perfil": o Caixa escolhe antes o que fazer com o caixa aberto. */
+/** "Sair" e "Trocar perfil": o Caixa escolhe antes o que fazer com o caixa aberto; sem caixa aberto, confirma para evitar sair sem querer (I37). */
 async function exitPanel({ switchProfile = false } = {}) {
   const choice = await cashierExitChoice();
   if (!choice) return;
+  if (!switchProfile && choice === 'leave' && typeof admin$('#action-confirm')?.showModal === 'function') {
+    const ok = await confirmAction(
+      isCashier() ? 'Deseja sair do Caixa agora? O painel deixará de tocar avisos de pedidos novos.' : 'Deseja sair da administração agora?',
+      { title: 'Sair do painel', okLabel: 'Sair', danger: true },
+    );
+    if (!ok) return;
+  }
   if (choice === 'close' && !(await closeRegister(admin$('#close-register')))) return;
   await logoutAdmin({ switchProfile });
 }

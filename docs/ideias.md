@@ -10,3 +10,6 @@ Caixa de entrada: anote aqui as ideias novas, do jeito que vierem. Na próxima o
 - **Agendar entrega:** precisa de mais discussão. *(A agenda hoje está desligada nas duas lojas em Lojas → "📅 Funcionamento e agenda de encomendas".)*
 - **Combos:** montar combos (ex.: bolo + cobertura, ou 2 bolos) com preço próprio, baixando o estoque de cada item.
 - **Agendados no dia de fazer:** quando chega o dia de fabricar um agendado, destacá-lo em Pedidos → Pendentes (ou num bloco "Fazer hoje"), não só na aba Agendados.
+
+
+Ter um botao de exportar cardapio em pdf para impressao de modo que fique lindo e acompanhe as cores da marca. somente no admin super

@@ -261,6 +261,7 @@ async function logoutAdmin({ switchProfile = false } = {}) {
   clearAdminSession();
   window.google?.accounts?.id?.disableAutoSelect();
   setAuthenticated(false);
+  if (typeof allowNextUnload === 'function') allowNextUnload();
   if (switchProfile) window.location.reload();
   else {
     showFeedback('Você saiu do painel.');
@@ -272,6 +273,7 @@ function setupProfileUi() {
   document.addEventListener('visibilitychange', requestCashierWakeLock);
   window.addEventListener('storage', (event) => {
     if (event.key === 'labolaria-admin-token' && (event.newValue || '') !== adminState.token) {
+      if (typeof allowNextUnload === 'function') allowNextUnload();
       window.location.reload();
     }
   });

@@ -36,6 +36,7 @@ const adminState = {
   // Filtro do Histórico por situação: all | approved | cancelled | rejected.
   orderStatusFilter: 'all',
   orderCounts: { pending: 0, active: 0, deliveries: 0, scheduled: 0 },
+  scheduledToday: [],
   couriers: [],
   deliveryUnitFilter: '',
   coupons: [],
@@ -162,6 +163,7 @@ async function adminRequest(path, options = {}) {
     && token && token === adminState.token) {
     clearAdminSession();
     setAuthenticated(false);
+    allowNextUnload();
     // Descarte também os pedidos, links e formulários carregados pelo perfil anterior.
     window.location.reload();
   }
@@ -376,6 +378,35 @@ function setAuthPanel(panelId) {
   for (const id of ['login-panel', 'profile-panel', 'admin-panel']) {
     admin$(`#${id}`)?.classList.toggle('hidden', id !== panelId);
   }
+}
+
+let allowAdminUnload = false;
+
+function allowNextUnload() {
+  allowAdminUnload = true;
+}
+
+/** Evita fechar a aba ou janela do painel por engano (I37) enquanto houver Caixa aberto, pendentes, estoque salvando ou edição ativa. */
+function shouldGuardUnload() {
+  if (allowAdminUnload || !adminState.token) return false;
+  if (isCashier()) return true;
+  if ((adminState.orderCounts?.pending || 0) > 0) return true;
+  if (typeof standbyBoard === 'object' && (standbyBoard?.pending?.length || 0) > 0) return true;
+  if (adminState.editingProductId || adminState.editingCouponId || adminState.editingPromotionId) return true;
+  const inputs = document.querySelectorAll?.('[data-stock-input]');
+  if (inputs) {
+    for (const input of inputs) {
+      if (input.stockSaving) return true;
+    }
+  }
+  return false;
+}
+
+function handleAdminBeforeUnload(event) {
+  if (!shouldGuardUnload()) return;
+  event.preventDefault();
+  event.returnValue = '';
+  return '';
 }
 
 function formatAdminPrice(value) {

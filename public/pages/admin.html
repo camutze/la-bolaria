@@ -6,12 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#96B08A" />
   <title>Administração do cardápio · La Bolaria</title>
+  <link rel="manifest" href="/manifest-admin.webmanifest" />
   <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=46" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=9" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=10" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
@@ -118,6 +119,7 @@
           </label>
         </div>
         <div id="approved-order-banner" class="mt-4 hidden rounded-2xl border border-bolaria-olive/30 bg-[#E8F5EA] p-4 text-sm text-bolaria-oliveDark" role="status" aria-live="polite"></div>
+        <section id="scheduled-today-banner" class="mt-4 hidden rounded-2xl border border-bolaria-gold/60 bg-bolaria-creamWarm p-4 text-sm text-bolaria-oliveDark" aria-live="polite"></section>
         <div id="orders-list" class="mt-4 space-y-3" aria-live="polite"></div>
         <div id="deliveries-panel" class="mt-4 hidden space-y-5" aria-live="polite"></div>
       </section>
@@ -518,10 +520,13 @@
 
       <div id="admin-catalog-grid" class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,.7fr)]">
         <section class="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 md:p-6">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="font-serif text-2xl font-semibold">Produtos</h2>
-            <!-- No celular o formulário fica abaixo da lista: atalho até ele (no computador, ele está ao lado). -->
-            <button id="go-product-form" type="button" data-super-admin="canEditProducts" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight lg:hidden">↓ Ir para o formulário</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="open-menu-print" type="button" data-super-admin class="rounded-full bg-bolaria-gold px-4 py-2 text-sm font-bold text-bolaria-oliveDark hover:bg-[#EBC377]">🖨️ Exportar cardápio PDF</button>
+              <!-- No celular o formulário fica abaixo da lista: atalho até ele (no computador, ele está ao lado). -->
+              <button id="go-product-form" type="button" data-super-admin="canEditProducts" class="rounded-full border border-bolaria-sage px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight lg:hidden">↓ Ir para o formulário</button>
+            </div>
           </div>
           <div class="mt-4 flex flex-col gap-2 sm:flex-row" role="search">
             <label for="product-search" class="sr-only">Pesquisar produtos</label>
@@ -721,6 +726,32 @@
     </div>
   </dialog>
 
+  <dialog id="menu-print-dialog" aria-labelledby="menu-print-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
+    <form id="menu-print-form" class="space-y-4">
+      <div>
+        <h2 id="menu-print-title" class="font-serif text-xl font-semibold text-bolaria-oliveDark">🖨️ Exportar cardápio em PDF</h2>
+        <p class="mt-1 text-sm text-bolaria-forest/70">Gera uma versão pronta para impressão (A4) nas cores oficiais da La Bolaria. Na prévia, clique em Imprimir e escolha <strong>Salvar como PDF</strong>.</p>
+      </div>
+      <label class="block text-sm font-semibold">Loja
+        <select name="unitId" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal"></select>
+      </label>
+      <label class="block text-sm font-semibold">Subtítulo <span class="font-normal text-bolaria-forest/60">(opcional)</span>
+        <input name="subtitle" type="text" maxlength="90" placeholder="Bolos caseiros feitos com carinho" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 px-3 py-2 text-sm font-normal" />
+      </label>
+      <fieldset class="space-y-2 rounded-2xl bg-bolaria-cream p-3 text-sm">
+        <legend class="px-1 text-xs font-bold uppercase tracking-wider text-bolaria-forest/60">Opções do cardápio</legend>
+        <label class="flex items-center gap-2"><input name="includePhotos" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir fotos dos produtos</label>
+        <label class="flex items-center gap-2"><input name="includeSoldOut" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir itens esgotados hoje</label>
+        <label class="flex items-center gap-2"><input name="includePromotions" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Destacar promoções ativas</label>
+        <label class="flex items-center gap-2"><input name="includeQr" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir QR Code do cardápio online</label>
+      </fieldset>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button id="menu-print-cancel" type="button" class="rounded-full px-4 py-2 text-sm font-semibold hover:bg-bolaria-sageLight">Cancelar</button>
+        <button type="submit" class="rounded-full bg-bolaria-olive px-5 py-2 text-sm font-bold text-white hover:bg-bolaria-oliveDark">Abrir prévia e salvar PDF</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="icon-picker" aria-labelledby="icon-picker-title" class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-3xl bg-white p-5 text-bolaria-forest shadow-lg backdrop:bg-black/50">
     <div class="flex items-center justify-between gap-2">
       <h2 id="icon-picker-title" class="font-serif text-xl font-semibold">Escolher ícone</h2>
@@ -736,14 +767,15 @@
   <script src="/script/icons.js?v=2"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/vendor/qrcode-generator-2.0.4.js?v=1"></script>
-  <script src="../script/admin/core.js?v=37"></script>
-  <script src="../script/admin/profiles.js?v=6"></script>
+  <script src="../script/admin/core.js?v=38"></script>
+  <script src="../script/admin/profiles.js?v=7"></script>
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
   <script src="../script/admin/catalog.js?v=22"></script>
+  <script src="../script/admin/menu-print.js?v=1"></script>
   <script src="../script/admin/units.js?v=22"></script>
-  <script src="../script/admin/orders.js?v=33"></script>
+  <script src="../script/admin/orders.js?v=34"></script>
   <script src="../script/admin/couriers.js?v=5"></script>
   <script src="../script/admin/coupons.js?v=2"></script>
   <script src="../script/admin/promotions.js?v=6"></script>
@@ -752,7 +784,7 @@
   <script src="../script/admin/sales-charts.js?v=3"></script>
   <script src="../script/admin/sales.js?v=8"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=41"></script>
+  <script src="../script/admin/main.js?v=42"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
   <script type="module" src="../script/xlsx.mjs?v=2"></script>
 </body>

@@ -88,7 +88,10 @@ Importante:
      O Caixa não sai sozinho, mesmo se fechar o navegador.
 
 - "Trocar perfil" encerra a sessão atual e volta à entrada.
-  "Sair", no topo, encerra a sessão naquele navegador.
+  "Sair", no topo, pede confirmação e encerra a sessão naquele navegador.
+  Enquanto houver Caixa aberto, pedidos pendentes ou edição em andamento,
+  o navegador também avisa antes de fechar a aba por engano. No PC da loja,
+  você pode instalar o painel como aplicativo pelo ícone da barra do Chrome/Edge.
 - Depois de 5 minutos sem mexer, o painel mostra a tela de
   descanso ("La Bolaria" sobre cores que giram devagar) com, em
   letra grande, os pedidos esperando aprovação e os agendados
@@ -287,7 +290,12 @@ vaga).
   produto.
 - Cada faixa de horário tem um limite de pedidos por dia. Quando
   enche, ela some do cardápio.
-- As encomendas aparecem na lista "Agendados".
+- As encomendas aparecem na lista "Agendados". No dia de fazer/entregar,
+  elas também ficam em destaque no bloco "📅 Encomendas para fazer hoje"
+  no topo de "Pendentes" e com selo dourado em "Em andamento".
+- No Super Admin, a aba Cardápio tem o botão "🖨️ Exportar cardápio PDF"
+  para gerar o cardápio pronto para impressão (A4) nas cores da marca,
+  com escolha de loja, fotos, promoções e QR Code do cardápio online.
 - Aprovar uma encomenda segue o mesmo caminho da seção 3.3.
 - Com o Google Agenda conectado (seção 12), a encomenda aprovada
   vira um evento na agenda. Sem ele, o pedido mostra o link

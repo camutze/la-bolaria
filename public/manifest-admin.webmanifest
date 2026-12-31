@@ -1,0 +1,16 @@
+{
+  "name": "La Bolaria · Painel",
+  "short_name": "La Bolaria",
+  "start_url": "/pages/admin",
+  "scope": "/pages/",
+  "display": "standalone",
+  "background_color": "#FAF6EE",
+  "theme_color": "#96B08A",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
