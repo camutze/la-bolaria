@@ -228,10 +228,21 @@ function menuPrintGroupWeight(group) {
   return Math.ceil(weight);
 }
 
+function menuPrintMaxIcons(items = []) {
+  let max = 0;
+  for (const item of items) {
+    const count = (Array.isArray(item?.selos) ? item.selos : [])
+      .filter((code) => Object.hasOwn(MENU_PRINT_DIETARY_MAP, code)).length;
+    if (count > max) max = count;
+  }
+  return max;
+}
+
 /**
  * Divide as categorias entre Página 1 (Frente, estilo capa com 1 coluna + fotos circulares) e
  * Página 2+ (Verso, estilo 2 colunas + fotos circulares + canto verde-sálvia), respeitando
- * estritamente a altura útil de cada folha A4 (297 mm) para nunca quebrar página no meio.
+ * estritamente a altura útil de cada folha A4 (297 mm) e priorizando categorias largas (3+ tamanhos
+ * ou 2+ ícones) na coluna esquerda para nunca sobrepor nem espremer nomes.
  */
 function paginateMenuPrintGroups(groups = []) {
   if (!groups.length) return { front: [], backPages: [] };
@@ -249,30 +260,50 @@ function paginateMenuPrintGroups(groups = []) {
 
   const remaining = groups.slice(index);
   const backPages = [];
-  let cursor = 0;
-  while (cursor < remaining.length) {
+  const pending = [...remaining];
+  while (pending.length) {
     const LEFT_BUDGET = 46;
-    const RIGHT_BUDGET = 18;
+    const RIGHT_BUDGET = 22;
     const left = [];
     const right = [];
     let leftWeight = 0;
     let rightWeight = 0;
 
-    while (cursor < remaining.length) {
-      const group = remaining[cursor];
+    // 1) Preenche a coluna esquerda (mais larga) mantendo a ordem das categorias.
+    for (let i = 0; i < pending.length; ) {
+      const group = pending[i];
       const w = menuPrintGroupWeight(group);
       if (left.length === 0 || leftWeight + w <= LEFT_BUDGET) {
         left.push(group);
         leftWeight += w;
-        cursor++;
-      } else if (rightWeight + w <= RIGHT_BUDGET || (right.length === 0 && w <= 22)) {
-        right.push(group);
-        rightWeight += w;
-        cursor++;
+        pending.splice(i, 1);
       } else {
-        break;
+        i++;
       }
     }
+
+    // 2) Preenche a coluna direita preferindo categorias compactas (≤2 colunas de tamanho e ≤1 ícone).
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < pending.length; ) {
+        const group = pending[i];
+        const cols = menuPrintCategoryColumns(group.items).length;
+        const maxIcons = menuPrintMaxIcons(group.items);
+        const compact = cols <= 2 && maxIcons <= 1;
+        if (pass === 0 && !compact) {
+          i++;
+          continue;
+        }
+        const w = menuPrintGroupWeight(group);
+        if (rightWeight + w <= RIGHT_BUDGET || (right.length === 0 && compact && w <= 26)) {
+          right.push(group);
+          rightWeight += w;
+          pending.splice(i, 1);
+        } else {
+          i++;
+        }
+      }
+    }
+
     backPages.push({ left, right });
   }
 
@@ -394,8 +425,9 @@ function buildMenuPrintHtml({
         </li>`;
     }).join('');
 
+    const maxIcons = menuPrintMaxIcons(items);
     return `
-      <section class="cat-block">
+      <section class="cat-block" style="--icons:${maxIcons}">
         <header class="cat-pill">
           <h2 class="cat-title">${escapeAdminHtml(category.nome)}</h2>
           <div class="cat-cols" style="--cols:${colCount}">${headerCols}</div>
@@ -613,8 +645,8 @@ function buildMenuPrintHtml({
     .sheet--back { padding: 10mm 10mm 12mm 18mm; }
     .back-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
-      gap: 24px;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      gap: 18px;
       align-items: start;
       flex: 1;
       min-height: 0;
@@ -623,7 +655,10 @@ function buildMenuPrintHtml({
       display: flex;
       flex-direction: column;
       gap: 12px;
-      padding-left: 6px;
+    }
+    /* Na coluna direita, cada bloco reserva espaço interno exato para seus ícones (0 sobreposição com a coluna esquerda). */
+    .back-right .cat-block {
+      padding-left: calc(var(--icons, 0) * 15.5px + 6px);
     }
 
     .menu-col { display: flex; flex-direction: column; gap: 10px; }
