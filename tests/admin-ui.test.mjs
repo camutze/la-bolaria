@@ -5954,8 +5954,11 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
     origin: 'https://la.bolaria.workers.dev',
     qrSvg: '<svg data-qr="1"></svg>',
   });
-  assert.match(printable, /#2F3C1E/);
-  assert.match(printable, /#E3B45A/);
+  assert.match(printable, /repeating-linear-gradient/);
+  assert.match(printable, /BOLOS CASEIROS/);
+  assert.match(printable, /com amor/);
+  assert.match(printable, /class="cat-pill"/);
+  assert.match(printable, /class="cat-col">Médio<\/span>/);
   assert.match(printable, /Cenoura &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(printable, /<script/);
   assert.match(printable, /<svg data-qr="1"><\/svg>/);
