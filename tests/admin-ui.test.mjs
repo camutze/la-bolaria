@@ -5939,11 +5939,11 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
   const promotions = [{ id: 'pr1', name: 'Semana do Bolo', active: true, discountType: 'percent', discountValue: 10, productIds: ['p1'] }];
 
   const filteredWithSoldOut = context.filterProductsForMenuPrint(products, { unitId: 'u1', includeSoldOut: true, today: '2026-12-31' });
-  assert.deepEqual([...filteredWithSoldOut.map((p) => p.id)], ['p1', 'p4']);
-  assert.deepEqual([...filteredWithSoldOut[0].tamanhos.map((s) => s.nome)], ['Médio']);
+  assert.deepEqual(Array.from(filteredWithSoldOut, (p) => p.id), ['p1', 'p4']);
+  assert.deepEqual(Array.from(filteredWithSoldOut[0].tamanhos, (s) => s.nome), ['Médio']);
 
   const filteredOnlyInStock = context.filterProductsForMenuPrint(products, { unitId: 'u1', includeSoldOut: false, today: '2026-12-31' });
-  assert.deepEqual([...filteredOnlyInStock.map((p) => p.id)], ['p1']);
+  assert.deepEqual(Array.from(filteredOnlyInStock, (p) => p.id), ['p1']);
 
   const printable = context.buildMenuPrintHtml({
     categories,
@@ -5959,11 +5959,31 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
   assert.match(printable, /com amor/);
   assert.match(printable, /class="cat-pill"/);
   assert.match(printable, /class="cat-col">Médio<\/span>/);
+  assert.match(printable, /class="bottom-wave"/);
   assert.match(printable, /Cenoura &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(printable, /<script/);
   assert.match(printable, /<svg data-qr="1"><\/svg>/);
   assert.match(printable, /price-promo/);
   assert.doesNotMatch(printable, /Vazia/);
+
+  // Quando há muitas categorias, divide automaticamente em Frente + Verso (2 colunas) usando fotos do banco.
+  const manyCats = Array.from({ length: 6 }, (_, i) => ({ id: `cat-${i}`, nome: `Cat ${i}` }));
+  const manyProds = manyCats.flatMap((c, ci) => Array.from({ length: 8 }, (_, pi) => ({
+    id: `pr-${ci}-${pi}`, nome: `Bolo ${ci}-${pi}`, categoria: c.id, preco: 25 + pi,
+    disponivel: true, allUnits: true, imagemUrl: `/api/media/foto-${ci}.webp`,
+  })));
+  const multiPage = context.buildMenuPrintHtml({
+    categories: manyCats,
+    products: manyProds,
+    unit: { id: 'u1', nome: 'Hauer', slug: 'hauer' },
+    options: { includePhotos: true, includeQr: true, today: '2026-12-31' },
+    origin: 'https://la.bolaria.workers.dev',
+  });
+  assert.match(multiPage, /sheet--front/);
+  assert.match(multiPage, /sheet--back/);
+  assert.match(multiPage, /back-grid/);
+  assert.match(multiPage, /corner-badge/);
+  assert.match(multiPage, /https:\/\/la\.bolaria\.workers\.dev\/api\/media\/foto-0\.webp/);
 });
 
 test('I39: bag suggests available toppings when a cake is in the bag without a topping', () => {

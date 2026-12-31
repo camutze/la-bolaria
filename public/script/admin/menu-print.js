@@ -1,6 +1,10 @@
 // Painel · exportação do cardápio em PDF para impressão (I38, somente Super Admin).
-// Layout editorial oficial da La Bolaria: fundo listrado vertical creme, título "BOLOS CASEIROS com amor",
-// barras pílula verde-oliva com colunas de tamanhos (BABY / MÉDIO / GRANDE), linhas pontilhadas e fotos circulares.
+// Layout editorial oficial da La Bolaria (Frente + Verso A4):
+// - Fundo listrado creme suave de alto contraste para máxima legibilidade;
+// - Página 1 (Frente): topo curvo com foto real do banco, logo LA BOLARIA, "BOLOS CASEIROS com amor",
+//   categorias em barra pílula verde-oliva (#4A583E) com colunas de tamanhos + 3 fotos circulares do banco + rodapé curvo verde-sálvia;
+// - Página 2+ (Verso, automático quando o cardápio é grande): 2 colunas equilibradas com categorias,
+//   quadro da loja/QR Code, fotos circulares do banco e canto curvo verde-sálvia com logo LA BOLARIA.
 // Montado 100% no navegador (@media print), sem consumir CPU do Worker nem bibliotecas externas.
 
 function menuPrintTodayKey() {
@@ -135,8 +139,8 @@ function menuPrintCategoryColumns(items = []) {
   return cols;
 }
 
-/** Seleciona fotos únicas e variadas (1 por categoria primeiro) para os medalhões circulares da lateral. */
-function menuPrintShowcasePhotos(groups = [], origin = '', max = 5) {
+/** Coleta fotos únicas cadastradas no banco (1 por categoria primeiro, depois demais) para topo e medalhões. */
+function menuPrintShowcasePhotos(groups = [], origin = '', max = 8) {
   const picked = [];
   const seen = new Set();
   const tryAdd = (product) => {
@@ -161,7 +165,62 @@ function menuPrintShowcasePhotos(groups = [], origin = '', max = 5) {
   return picked;
 }
 
-/** Gera o HTML completo A4 do cardápio no estilo editorial listrado da La Bolaria. */
+/** Peso aproximado em "linhas" de uma categoria para distribuir frente e verso sem espremer o texto. */
+function menuPrintGroupWeight(group) {
+  return 3 + (group?.items?.length || 0);
+}
+
+/**
+ * Divide as categorias entre Página 1 (Frente, estilo capa com 1 coluna + fotos circulares) e
+ * Página 2+ (Verso, estilo 2 colunas + fotos circulares + canto verde-sálvia).
+ */
+function paginateMenuPrintGroups(groups = []) {
+  if (!groups.length) return { front: [], backPages: [] };
+  const FRONT_BUDGET = 30;
+  const front = [];
+  let frontWeight = 0;
+  let index = 0;
+  while (index < groups.length) {
+    const w = menuPrintGroupWeight(groups[index]);
+    if (front.length > 0 && frontWeight + w > FRONT_BUDGET) break;
+    front.push(groups[index]);
+    frontWeight += w;
+    index++;
+  }
+
+  const remaining = groups.slice(index);
+  const backPages = [];
+  let cursor = 0;
+  while (cursor < remaining.length) {
+    const LEFT_BUDGET = 42;
+    const RIGHT_BUDGET = 20;
+    const left = [];
+    const right = [];
+    let leftWeight = 0;
+    let rightWeight = 0;
+
+    while (cursor < remaining.length) {
+      const group = remaining[cursor];
+      const w = menuPrintGroupWeight(group);
+      if (left.length === 0 || leftWeight + w <= LEFT_BUDGET) {
+        left.push(group);
+        leftWeight += w;
+        cursor++;
+      } else if (rightWeight + w <= RIGHT_BUDGET || (right.length === 0 && w <= 26)) {
+        right.push(group);
+        rightWeight += w;
+        cursor++;
+      } else {
+        break;
+      }
+    }
+    backPages.push({ left, right });
+  }
+
+  return { front, backPages };
+}
+
+/** Gera o HTML completo A4 (Frente e Verso) do cardápio no estilo editorial listrado da La Bolaria. */
 function buildMenuPrintHtml({
   categories = [],
   products = [],
@@ -195,19 +254,20 @@ function buildMenuPrintHtml({
     unit?.address ? `📍 ${escapeAdminHtml(unit.address)}` : '',
     phoneLabel ? `📱 ${escapeAdminHtml(phoneLabel)}` : '',
   ].filter(Boolean);
+  const footerLine = unit?.slug
+    ? `${(origin || '').replace(/^https?:\/\//, '')}/${unit.slug}`
+    : (origin || 'la.bolaria.workers.dev').replace(/^https?:\/\//, '');
 
-  const photos = includePhotos ? menuPrintShowcasePhotos(groups, origin, 5) : [];
-  const heroPhoto = photos[0] || null;
-  const sidePhotos = photos.slice(heroPhoto && photos.length > 1 ? 1 : 0, 5);
-  const hasSideColumn = includePhotos && sidePhotos.length > 0;
+  const allPhotos = includePhotos ? menuPrintShowcasePhotos(groups, origin, 10) : [];
+  const heroPhoto = allPhotos[0] || null;
+  const frontPhotos = allPhotos.slice(heroPhoto && allPhotos.length > 1 ? 1 : 0, 4);
+  const hasFrontPhotos = includePhotos && frontPhotos.length > 0;
+  const { front, backPages } = paginateMenuPrintGroups(groups);
 
-  const formatMoneyShort = (cents) => {
-    const formatted = formatAdminCurrency(cents);
-    return formatted.replace(/^R\$\s*/, '');
-  };
+  const formatMoneyShort = (cents) => formatAdminCurrency(cents).replace(/^R\$\s*/, '');
 
   const renderPriceCell = (priceReais, productId) => {
-    if (priceReais == null) return '<span class="price-empty"></span>';
+    if (priceReais == null) return '<span class="price-dash">-</span>';
     const cents = Math.round(Number(priceReais || 0) * 100);
     if (!includePromotions) {
       return `<span class="price-cur">R$</span> <span class="price-val">${escapeAdminHtml(formatMoneyShort(cents))}</span>`;
@@ -216,71 +276,140 @@ function buildMenuPrintHtml({
     if (!promo.promoName) {
       return `<span class="price-cur">R$</span> <span class="price-val">${escapeAdminHtml(formatMoneyShort(cents))}</span>`;
     }
-    return `<span class="price-old">${escapeAdminHtml(formatMoneyShort(promo.listPriceCents))}</span> <span class="price-val price-promo">R$ ${escapeAdminHtml(formatMoneyShort(promo.priceCents))}</span>`;
+    return `<span class="price-old">${escapeAdminHtml(formatMoneyShort(promo.listPriceCents))}</span> <span class="price-val price-promo">${escapeAdminHtml(formatMoneyShort(promo.priceCents))}</span>`;
   };
 
-  const sectionsHtml = groups.length
-    ? groups.map(({ category, items }) => {
-        const columns = menuPrintCategoryColumns(items);
-        const tabular = columns.length > 0 && columns.length <= 4;
-        const headerCols = tabular
-          ? columns.map((col) => `<span class="cat-col">${escapeAdminHtml(col)}</span>`).join('')
-          : '<span class="cat-col">UNID.</span>';
+  const renderCategoryBlock = ({ category, items }) => {
+    const columns = menuPrintCategoryColumns(items);
+    const tabular = columns.length > 0 && columns.length <= 4;
+    const colCount = tabular ? columns.length : 1;
+    const headerCols = tabular
+      ? columns.map((col) => `<span class="cat-col">${escapeAdminHtml(col)}</span>`).join('')
+      : '<span class="cat-col"></span>';
 
-        const rowsHtml = items.map((product) => {
-          const sizes = Array.isArray(product.tamanhos) ? product.tamanhos : [];
-          const isOrder = sizes.length ? sizes.every((s) => s.sobEncomenda) : Boolean(product.sobEncomenda);
-          const isHighlight = Array.isArray(product.tags) && product.tags.some((t) => /mais pedido|destaque|clássico|classico/i.test(String(t)));
-          const marker = isOrder
-            ? '<span class="row-mark row-mark--order" title="Sob encomenda">●</span>'
-            : isHighlight
-            ? '<span class="row-mark" title="Destaque">★</span>'
-            : '';
+    const rowsHtml = items.map((product) => {
+      const sizes = Array.isArray(product.tamanhos) ? product.tamanhos : [];
+      const isOrder = sizes.length ? sizes.every((s) => s.sobEncomenda) : Boolean(product.sobEncomenda);
+      const isHighlight = Array.isArray(product.tags) && product.tags.some((t) => /mais pedido|destaque|clássico|classico/i.test(String(t)));
+      const marker = isOrder
+        ? '<span class="row-mark row-mark--order" title="Sob encomenda">●</span>'
+        : isHighlight
+        ? '<span class="row-mark" title="Mais pedido">★</span>'
+        : '';
 
-          if (tabular) {
-            const cells = columns.map((col, idx) => {
-              if (sizes.length) {
-                const match = sizes.find((s) => String(s.nome || '').trim().toLowerCase() === col.toLowerCase());
-                return `<span class="price-cell">${match ? renderPriceCell(match.preco, product.id) : '<span class="price-empty"></span>'}</span>`;
-              }
-              // Produto sem tamanhos numa categoria com tamanhos (como "Calda de Chocolate" em Adicionais): vai na última coluna.
-              return `<span class="price-cell">${idx === columns.length - 1 ? renderPriceCell(product.preco, product.id) : '<span class="price-empty"></span>'}</span>`;
-            }).join('');
-            return `
-              <li class="menu-row">
-                <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
-                <span class="row-dots" aria-hidden="true"></span>
-                <span class="row-prices" style="--cols:${columns.length}">${cells}</span>
-              </li>`;
+      if (tabular) {
+        const cells = columns.map((col, idx) => {
+          if (sizes.length) {
+            const match = sizes.find((s) => String(s.nome || '').trim().toLowerCase() === col.toLowerCase());
+            return `<span class="price-cell">${match ? renderPriceCell(match.preco, product.id) : '<span class="price-dash">-</span>'}</span>`;
           }
-
-          if (sizes.length > 4) {
-            const inlineSizes = sizes.map((s) => `${escapeAdminHtml(s.nome)} ${renderPriceCell(s.preco, product.id)}`).join(' · ');
-            return `
-              <li class="menu-row menu-row--wrap">
-                <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
-                <span class="row-inline-sizes">${inlineSizes}</span>
-              </li>`;
-          }
-
-          return `
-            <li class="menu-row">
-              <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
-              <span class="row-dots" aria-hidden="true"></span>
-              <span class="row-prices" style="--cols:1"><span class="price-cell">${renderPriceCell(product.preco, product.id)}</span></span>
-            </li>`;
+          return `<span class="price-cell">${idx === columns.length - 1 ? renderPriceCell(product.preco, product.id) : '<span class="price-dash">-</span>'}</span>`;
         }).join('');
-
         return `
-          <section class="cat-block">
-            <header class="cat-pill">
-              <h2 class="cat-title">${escapeAdminHtml(category.nome)}</h2>
-              <div class="cat-cols" style="--cols:${tabular ? columns.length : 1}">${headerCols}</div>
-            </header>
-            <ul class="menu-list">${rowsHtml}</ul>
-          </section>`;
-      }).join('')
-    : '<p class="empty">Nenhum produto ativo encontrado para esta seleção.</p>';
+          <li class="menu-row">
+            <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
+            <span class="row-dots" aria-hidden="true"></span>
+            <span class="row-prices" style="--cols:${colCount}">${cells}</span>
+          </li>`;
+      }
+
+      if (sizes.length > 4) {
+        const inlineSizes = sizes.map((s) => `${escapeAdminHtml(s.nome)} ${renderPriceCell(s.preco, product.id)}`).join(' · ');
+        return `
+          <li class="menu-row menu-row--wrap">
+            <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
+            <span class="row-inline-sizes">${inlineSizes}</span>
+          </li>`;
+      }
+
+      return `
+        <li class="menu-row">
+          <span class="row-name">${marker}${escapeAdminHtml(product.nome)}</span>
+          <span class="row-dots" aria-hidden="true"></span>
+          <span class="row-prices" style="--cols:1"><span class="price-cell">${renderPriceCell(product.preco, product.id)}</span></span>
+        </li>`;
+    }).join('');
+
+    return `
+      <section class="cat-block">
+        <header class="cat-pill">
+          <h2 class="cat-title">${escapeAdminHtml(category.nome)}</h2>
+          <div class="cat-cols" style="--cols:${colCount}">${headerCols}</div>
+        </header>
+        <ul class="menu-list">${rowsHtml}</ul>
+      </section>`;
+  };
+
+  const infoBoxHtml = `
+    <div class="info-box">
+      <div class="info-box__text">
+        <strong>La Bolaria · ${escapeAdminHtml(storeTitle)}</strong>
+        ${contactParts.length ? `<p>${contactParts.join('<br />')}</p>` : ''}
+        <p class="info-box__legend">★ Mais pedidos &nbsp;·&nbsp; ● Sob encomenda<br />Os sabores podem conter traços de oleaginosas, leite e glúten.</p>
+      </div>
+      ${renderedQr ? `<div class="info-box__qr">
+        <div class="qr-svg">${renderedQr}</div>
+        <span>Peça online</span>
+      </div>` : ''}
+    </div>`;
+
+  const frontPageHtml = `
+    <section class="sheet sheet--front">
+      <div class="top-wave${heroPhoto ? ' top-wave--photo' : ''}" aria-hidden="true">
+        ${heroPhoto ? `<img src="${escapeAdminHtml(heroPhoto.url)}" alt="" />` : ''}
+      </div>
+      <div class="sheet-body">
+        <header class="brand${hasFrontPhotos ? ' brand--split' : ''}">
+          <img class="brand-logo" src="${escapeAdminHtml(logoSrc)}" alt="Logo La Bolaria" />
+          <h1 class="brand-name">LA BOLARIA</h1>
+          <div class="brand-rule" aria-hidden="true"></div>
+          <p class="brand-headline">BOLOS CASEIROS</p>
+          <p class="brand-script">${escapeAdminHtml(customSubtitle || 'com amor')}</p>
+        </header>
+
+        <div class="front-grid${hasFrontPhotos ? ' front-grid--photos' : ''}">
+          <div class="menu-col">
+            ${front.length ? front.map(renderCategoryBlock).join('') : '<p class="empty">Nenhum produto ativo encontrado para esta seleção.</p>'}
+            ${backPages.length === 0 ? infoBoxHtml : ''}
+          </div>
+          ${hasFrontPhotos ? `<aside class="photo-col" aria-label="Fotos dos produtos">
+            ${frontPhotos.map((photo) => `<figure class="photo-circle"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
+          </aside>` : ''}
+        </div>
+      </div>
+      <footer class="bottom-wave">
+        <span>${escapeAdminHtml(footerLine)}${phoneLabel ? ` &nbsp;·&nbsp; WhatsApp ${escapeAdminHtml(phoneLabel)}` : ''}</span>
+      </footer>
+    </section>`;
+
+  // Páginas de verso (estilo imagem 1): 2 colunas + caixa de aviso/QR + fotos circulares do banco + canto verde-sálvia com logo.
+  const backPagesHtml = backPages.map((page, pageIdx) => {
+    const startIdx = Math.min(allPhotos.length, 4 + pageIdx * 2);
+    let pagePhotos = includePhotos ? allPhotos.slice(startIdx, startIdx + 2) : [];
+    if (includePhotos && pagePhotos.length === 0 && allPhotos.length > 0) {
+      pagePhotos = allPhotos.slice(0, Math.min(2, allPhotos.length));
+    }
+    const isLast = pageIdx === backPages.length - 1;
+    return `
+      <section class="sheet sheet--back">
+        <div class="back-grid">
+          <div class="menu-col">
+            ${page.left.map(renderCategoryBlock).join('')}
+          </div>
+          <div class="back-right">
+            ${page.right.length ? `<div class="menu-col">${page.right.map(renderCategoryBlock).join('')}</div>` : ''}
+            ${isLast ? infoBoxHtml : ''}
+            ${pagePhotos.length ? `<div class="back-photos">
+              ${pagePhotos.map((photo) => `<figure class="photo-circle photo-circle--lg"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
+            </div>` : ''}
+          </div>
+        </div>
+        <div class="corner-badge" aria-hidden="true">
+          <img src="${escapeAdminHtml(logoSrc)}" alt="" />
+          <span>LA BOLARIA</span>
+        </div>
+      </section>`;
+  }).join('');
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -290,21 +419,21 @@ function buildMenuPrintHtml({
   <title>Cardápio · La Bolaria${unit?.nome ? ` (${escapeAdminHtml(unit.nome)})` : ''}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Oswald:wght@500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Oswald:wght@500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
-      color: #2F3A28;
+      color: #1F2A1A;
       font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-      background: repeating-linear-gradient(90deg, #FBF6E8 0px, #FBF6E8 12px, #F3EAD3 12px, #F3EAD3 24px);
+      background: #E9E2CE;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     .toolbar {
-      position: sticky; top: 0; z-index: 30;
+      position: sticky; top: 0; z-index: 40;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       padding: 12px 20px; background: #2F3C1E; color: #FAF6EE; border-bottom: 3px solid #E3B45A;
     }
@@ -314,46 +443,60 @@ function buildMenuPrintHtml({
       padding: 10px 20px; font-weight: 700; font-size: 14px;
     }
     .toolbar button:hover { background: #EBC377; }
-    .page {
+
+    /* Folha A4 com fundo listrado suave de altíssimo contraste */
+    .sheet {
       position: relative;
-      max-width: 210mm;
+      width: 210mm;
       min-height: 297mm;
-      margin: 14px auto 28px;
-      background: repeating-linear-gradient(90deg, #FBF6E8 0px, #FBF6E8 11px, #F2E9D2 11px, #F2E9D2 22px);
-      box-shadow: 0 12px 36px rgba(47, 60, 30, 0.16);
+      margin: 14px auto 24px;
+      background: repeating-linear-gradient(90deg, #FCF8EC 0px, #FCF8EC 11px, #F5EEDB 11px, #F5EEDB 22px);
+      box-shadow: 0 12px 36px rgba(47, 60, 30, 0.18);
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      page-break-after: always;
+      break-after: page;
     }
-    /* Faixa superior com onda suave igual ao cardápio impresso */
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+
+    /* Topo curvo da Página 1 */
     .top-wave {
       position: relative;
-      height: 76px;
+      height: 82px;
       background: linear-gradient(135deg, #4D5E41 0%, #7C9270 55%, #96B08A 100%);
       overflow: hidden;
+      flex-shrink: 0;
     }
     .top-wave--photo img {
-      width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; filter: saturate(1.06);
+      width: 100%; height: 100%; object-fit: cover; object-position: center; display: block;
     }
     .top-wave::after {
       content: '';
-      position: absolute; left: -6%; right: -6%; bottom: -26px; height: 48px;
-      background: repeating-linear-gradient(90deg, #FBF6E8 0px, #FBF6E8 11px, #F2E9D2 11px, #F2E9D2 22px);
+      position: absolute; left: -6%; right: -6%; bottom: -28px; height: 50px;
+      background: repeating-linear-gradient(90deg, #FCF8EC 0px, #FCF8EC 11px, #F5EEDB 11px, #F5EEDB 22px);
       border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-      border-top: 3px solid #96B08A;
+      border-top: 3px solid #8FA882;
     }
-    .content { padding: 4px 14mm 12mm; flex: 1; display: flex; flex-direction: column; }
+
+    .sheet-body {
+      padding: 2px 12mm 10mm;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
     /* Cabeçalho da marca */
-    .brand { text-align: center; margin-bottom: 10px; }
-    .brand--split { width: 67%; }
+    .brand { text-align: center; margin-bottom: 12px; }
+    .brand--split { width: 64%; }
     .brand-logo {
-      width: 58px; height: 58px; object-fit: contain; display: block; margin: 0 auto 2px;
-      border-radius: 999px; background: rgba(251,246,232,0.85); padding: 2px;
+      width: 56px; height: 56px; object-fit: contain; display: block; margin: 0 auto 2px;
+      border-radius: 999px; background: rgba(252,248,236,0.9); padding: 2px;
     }
     .brand-name {
       margin: 0;
       font-family: 'Playfair Display', Georgia, serif;
-      font-size: 27px;
+      font-size: 29px;
       font-weight: 600;
       letter-spacing: 0.14em;
       color: #46533B;
@@ -361,222 +504,265 @@ function buildMenuPrintHtml({
       line-height: 1.05;
     }
     .brand-rule {
-      width: 190px; height: 1px; margin: 5px auto 0;
-      background: linear-gradient(90deg, transparent, #8A6A34 25%, #8A6A34 75%, transparent);
+      width: 210px; height: 1.5px; margin: 5px auto 0;
+      background: linear-gradient(90deg, transparent, #8E6E36 20%, #8E6E36 80%, transparent);
     }
     .brand-headline {
       margin: 8px 0 0;
       font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
-      font-size: 30px;
+      font-size: 32px;
       font-weight: 600;
       letter-spacing: 0.04em;
-      color: #8A6A34;
+      color: #8E6E36;
       text-transform: uppercase;
       line-height: 1;
     }
     .brand-script {
       margin: -6px 0 0;
       font-family: 'Dancing Script', 'Playfair Display', cursive;
-      font-size: 31px;
+      font-size: 33px;
       font-weight: 700;
-      color: #3E4C34;
+      color: #3C4A33;
       line-height: 1.05;
-      padding-left: 58px;
+      padding-left: 64px;
     }
-    .brand-sub {
-      margin: 4px 0 0;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: #5C6B50;
-    }
-    /* Corpo editorial: lista à esquerda + medalhões circulares à direita */
-    .layout {
+
+    /* Grade da Página 1 (Frente) */
+    .front-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 14px;
+      gap: 16px;
       align-items: start;
       flex: 1;
     }
-    .layout--with-photos {
-      grid-template-columns: minmax(0, 1fr) 156px;
+    .front-grid--photos {
+      grid-template-columns: minmax(0, 1fr) 174px;
     }
-    .menu-col { display: flex; flex-direction: column; gap: 11px; }
+
+    /* Grade da Página 2 (Verso, igual imagem 1) */
+    .sheet--back { padding: 12mm 11mm 16mm; }
+    .back-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 16px;
+      align-items: start;
+      flex: 1;
+    }
+    .back-right {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Blocos de categoria e linhas super legíveis */
+    .menu-col { display: flex; flex-direction: column; gap: 13px; }
     .cat-block { break-inside: avoid; page-break-inside: avoid; }
     .cat-pill {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 4.5px 12px;
+      padding: 5.5px 14px;
       border-radius: 999px;
-      background: #46543C;
-      color: #FAF6EE;
+      background: #4A583E;
+      color: #FFFFFF;
     }
     .cat-title {
       margin: 0;
       font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
-      font-size: 12.5px;
+      font-size: 13.5px;
       font-weight: 600;
-      letter-spacing: 0.07em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
       white-space: nowrap;
     }
     .cat-cols {
       display: grid;
-      grid-template-columns: repeat(var(--cols, 1), 54px);
+      grid-template-columns: repeat(var(--cols, 1), 62px);
       gap: 4px;
       text-align: right;
     }
     .cat-col {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
-      color: #F3EAD3;
+      color: #F6EFE0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
     .menu-list {
       list-style: none;
-      margin: 4px 0 0;
+      margin: 5px 0 0;
       padding: 0 6px;
       display: flex;
       flex-direction: column;
-      gap: 2.5px;
+      gap: 3.5px;
     }
     .menu-row {
       display: flex;
       align-items: baseline;
       gap: 5px;
-      font-size: 11px;
-      line-height: 1.38;
-      color: #2F3A28;
+      font-size: 11.8px;
+      line-height: 1.42;
+      color: #1F2A1A;
     }
     .menu-row--wrap { flex-wrap: wrap; }
-    .row-name { font-weight: 500; color: #2C3726; }
-    .row-mark { color: #8A6A34; font-size: 9px; margin-right: 4px; }
-    .row-mark--order { color: #46543C; font-size: 8px; }
+    .row-name { font-weight: 600; color: #1F2A1A; }
+    .row-mark { color: #8E6E36; font-size: 10px; margin-right: 4px; }
+    .row-mark--order { color: #4A583E; font-size: 9px; }
     .row-dots {
       flex: 1;
-      min-width: 12px;
-      border-bottom: 1.2px dotted #A69D86;
+      min-width: 10px;
+      border-bottom: 1.3px dotted #9E9680;
       transform: translateY(-2.5px);
     }
     .row-prices {
       display: grid;
-      grid-template-columns: repeat(var(--cols, 1), 54px);
+      grid-template-columns: repeat(var(--cols, 1), 62px);
       gap: 4px;
       flex-shrink: 0;
       text-align: right;
     }
     .price-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .price-cur { font-size: 8.5px; font-weight: 600; color: #5E6B53; }
-    .price-val { font-weight: 700; color: #2F3A28; font-size: 10.8px; }
-    .price-old { text-decoration: line-through; color: #8C8573; font-size: 8.5px; margin-right: 2px; }
+    .price-cur { font-size: 8.5px; font-weight: 700; color: #4A583E; }
+    .price-val { font-weight: 700; color: #1B2416; font-size: 12px; }
+    .price-dash { display: inline-block; width: 100%; text-align: center; color: #6E7666; font-weight: 700; }
+    .price-old { text-decoration: line-through; color: #8A8372; font-size: 9px; margin-right: 2px; }
     .price-promo { color: #916E2A; }
-    .price-empty { display: inline-block; }
-    .row-inline-sizes { font-size: 10px; color: #46543C; margin-left: auto; }
-    /* Coluna direita com fotos circulares */
+    .row-inline-sizes { font-size: 10.8px; color: #36432D; margin-left: auto; font-weight: 600; }
+
+    /* Medalhões circulares com as fotos do banco */
     .photo-col {
       display: flex;
       flex-direction: column;
       align-items: center;
+      gap: 20px;
+      padding-top: 4px;
+    }
+    .back-photos {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       gap: 18px;
-      padding-top: 10px;
+      margin-top: 4px;
     }
     .photo-circle {
-      width: 146px;
-      height: 146px;
+      margin: 0;
+      width: 166px;
+      height: 166px;
       border-radius: 50%;
       overflow: hidden;
-      border: 4px solid #FAF6EE;
-      box-shadow: 0 6px 18px rgba(47, 60, 30, 0.2);
+      border: 4px solid #FCF8EC;
+      box-shadow: 0 7px 20px rgba(47, 60, 30, 0.22);
       background: #E8DFCE;
       break-inside: avoid;
       page-break-inside: avoid;
     }
+    .photo-circle--lg { width: 184px; height: 184px; }
     .photo-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    /* Rodapé editorial + QR */
-    .footer {
+
+    /* Quadro de legenda + QR Code */
+    .info-box {
       break-inside: avoid;
       page-break-inside: avoid;
-      margin-top: 16px;
-      padding: 10px 14px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.72);
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.82);
       border: 1.5px solid #96B08A;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 10px;
     }
-    .footer-info { font-size: 10.5px; line-height: 1.45; color: #36432D; }
-    .footer-info strong {
+    .info-box__text { font-size: 10.5px; line-height: 1.42; color: #2C3825; }
+    .info-box__text strong {
       font-family: 'Playfair Display', Georgia, serif;
       font-size: 13.5px;
       color: #2F3C1E;
       display: block;
-      margin-bottom: 1px;
+      margin-bottom: 2px;
     }
-    .footer-legend { margin-top: 3px; font-size: 9.5px; color: #5C6B50; }
-    .footer-qr {
-      display: flex; align-items: center; gap: 8px;
-      background: #FFFFFF; padding: 5px 8px; border-radius: 12px;
-      border: 1px solid #96B08A; flex-shrink: 0;
+    .info-box__text p { margin: 2px 0 0; }
+    .info-box__legend { font-size: 9.5px; color: #54634A; margin-top: 4px !important; }
+    .info-box__qr {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      background: #FFFFFF; padding: 5px; border-radius: 10px; border: 1px solid #96B08A; flex-shrink: 0;
     }
-    .footer-qr-box { width: 54px; height: 54px; flex-shrink: 0; }
-    .footer-qr-box svg { width: 100%; height: 100%; display: block; }
-    .footer-qr-text { font-size: 9.5px; line-height: 1.3; color: #2F3C1E; max-width: 105px; }
-    .footer-qr-text b { display: block; font-size: 10.5px; }
-    .empty { padding: 28px; text-align: center; border-radius: 14px; background: rgba(255,255,255,0.8); color: #46543C; }
+    .info-box__qr .qr-svg { width: 58px; height: 58px; }
+    .info-box__qr .qr-svg svg { width: 100%; height: 100%; display: block; }
+    .info-box__qr span { font-size: 9px; font-weight: 700; color: #2F3C1E; }
+
+    /* Rodapé curvo verde-sálvia da Página 1 */
+    .bottom-wave {
+      position: relative;
+      margin-top: auto;
+      height: 54px;
+      background: #8FA882;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 13px;
+      color: #FFFFFF;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+    .bottom-wave::before {
+      content: '';
+      position: absolute; left: -6%; right: -6%; top: -22px; height: 34px;
+      background: repeating-linear-gradient(90deg, #FCF8EC 0px, #FCF8EC 11px, #F5EEDB 11px, #F5EEDB 22px);
+      border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    }
+
+    /* Canto inferior direito verde-sálvia da Página 2 (igual imagem 1) */
+    .corner-badge {
+      position: absolute;
+      right: -24px;
+      bottom: -24px;
+      width: 245px;
+      height: 118px;
+      background: #8FA882;
+      border-top-left-radius: 180px 100px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 26px 18px 42px;
+      color: #FFFFFF;
+    }
+    .corner-badge img {
+      width: 34px; height: 34px; object-fit: contain;
+      border-radius: 999px; background: rgba(255,255,255,0.92); padding: 2px;
+    }
+    .corner-badge span {
+      margin-top: 3px;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 17px;
+      letter-spacing: 0.12em;
+      font-weight: 600;
+    }
+
+    .empty { padding: 28px; text-align: center; border-radius: 14px; background: rgba(255,255,255,0.85); color: #46543C; }
     @media print {
       .no-print { display: none !important; }
-      .page { max-width: none; margin: 0; box-shadow: none; min-height: 297mm; }
+      html, body { background: transparent; }
+      .sheet { width: 210mm; min-height: 297mm; margin: 0; box-shadow: none; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar no-print">
-    <p><strong>Prévia do cardápio para impressão (A4)</strong> · Na janela de impressão, escolha <em>Salvar como PDF</em> e mantenha <em>Gráficos de segundo plano</em> ativado.</p>
+    <p><strong>Prévia do cardápio para impressão (A4)</strong> · Na janela de impressão, escolha <em>Salvar como PDF</em>, margens <em>Nenhuma</em> e ative <em>Gráficos de segundo plano</em>.</p>
     <button id="print-now" type="button">🖨️ Imprimir / Salvar em PDF</button>
   </div>
-  <main class="page">
-    <div class="top-wave${heroPhoto ? ' top-wave--photo' : ''}" aria-hidden="true">
-      ${heroPhoto ? `<img src="${escapeAdminHtml(heroPhoto.url)}" alt="" />` : ''}
-    </div>
-    <div class="content">
-      <header class="brand${hasSideColumn ? ' brand--split' : ''}">
-        <img class="brand-logo" src="${escapeAdminHtml(logoSrc)}" alt="Logo La Bolaria" />
-        <h1 class="brand-name">LA BOLARIA</h1>
-        <div class="brand-rule" aria-hidden="true"></div>
-        <p class="brand-headline">BOLOS CASEIROS</p>
-        <p class="brand-script">${escapeAdminHtml(customSubtitle || 'com amor')}</p>
-        <p class="brand-sub">${escapeAdminHtml(storeTitle)}</p>
-      </header>
-
-      <div class="layout${hasSideColumn ? ' layout--with-photos' : ''}">
-        <div class="menu-col">${sectionsHtml}</div>
-        ${hasSideColumn ? `<aside class="photo-col" aria-label="Fotos dos bolos">
-          ${sidePhotos.map((photo) => `<figure class="photo-circle" style="margin:0"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
-        </aside>` : ''}
-      </div>
-
-      <footer class="footer">
-        <div class="footer-info">
-          <strong>La Bolaria · ${escapeAdminHtml(storeTitle)}</strong>
-          ${contactParts.length ? `<div>${contactParts.join(' &nbsp;·&nbsp; ')}</div>` : ''}
-          <div class="footer-legend">★ Mais pedidos · ● Sob encomenda · Consulte disponibilidade do dia.</div>
-        </div>
-        ${renderedQr ? `<div class="footer-qr">
-          <div class="footer-qr-box">${renderedQr}</div>
-          <div class="footer-qr-text"><b>Peça online</b>Escaneie para ver o cardápio ao vivo e fazer seu pedido.</div>
-        </div>` : ''}
-      </footer>
-    </div>
-  </main>
+  ${frontPageHtml}
+  ${backPagesHtml}
 </body>
 </html>`;
 }
