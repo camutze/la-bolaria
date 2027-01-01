@@ -3993,7 +3993,9 @@ test('I21: a cashier leaving with orders in the register chooses to close now or
   ];
   context.adminRequest = async (path) => { assert.equal(path, '/api/admin/orders?view=history'); return { orders: history }; };
   const logouts = [];
+  const switches = [];
   context.logoutAdmin = async (options) => { logouts.push(options); };
+  context.startProfileSwitch = async () => { switches.push(true); };
   let closeAnswer = true;
   context.closeRegister = async () => { context.closed = (context.closed || 0) + 1; return closeAnswer; };
 
@@ -4009,7 +4011,8 @@ test('I21: a cashier leaving with orders in the register chooses to close now or
   assert.equal(count.textContent, 'Há 2 pedidos decididos no caixa desta loja.', 'a encomenda futura não conta');
   dialog.close('auto');
   await leaving;
-  assert.deepEqual({ ...logouts.at(-1) }, { switchProfile: true });
+  assert.equal(switches.length, 1, 'trocar perfil abre seleção sem deslogar');
+  assert.equal(logouts.length, 1);
   assert.equal(context.closed, undefined);
 
   leaving = context.exitPanel();
@@ -4017,7 +4020,7 @@ test('I21: a cashier leaving with orders in the register chooses to close now or
   dialog.close('close');
   await leaving;
   assert.equal(context.closed, 1);
-  assert.equal(logouts.length, 3);
+  assert.equal(logouts.length, 2);
 
   // Desistiu no meio do fechamento: continua no painel.
   closeAnswer = false;
@@ -4025,18 +4028,18 @@ test('I21: a cashier leaving with orders in the register chooses to close now or
   await flush();
   dialog.close('close');
   await leaving;
-  assert.equal(logouts.length, 3);
+  assert.equal(logouts.length, 2);
 
   leaving = context.exitPanel();
   await flush();
   dialog.close('cancel');
   await leaving;
-  assert.equal(logouts.length, 3);
+  assert.equal(logouts.length, 2);
 
   // Sem pedidos para fechar: sai direto.
   history = [{ id: '4', status: 'pending' }, { id: '5', status: 'approved', scheduledDate: '2099-01-01' }];
   await context.exitPanel();
-  assert.equal(logouts.length, 4);
+  assert.equal(logouts.length, 3);
   assert.ok(today);
 
   const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
@@ -6125,4 +6128,58 @@ test('manual store close button closes indefinitely until "Abrir loja" is clicke
   assert.match(msgOpen, /aberta novamente/);
   assert.equal(requests[1].body.closed, false);
   assert.match(slot.innerHTML, /⛔ Fechar loja/);
+});
+
+test('switch profile opens profile selection without logging out and returns to panel on back', async () => {
+  const profilePanel = {
+    innerHTML: '',
+    hidden: true,
+    classList: { toggle(cls, force) { if (cls === 'hidden') profilePanel.hidden = Boolean(force); } },
+    querySelector: () => null,
+    replaceChildren() { this.innerHTML = ''; },
+    listeners: {},
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+  };
+  const adminPanel = { hidden: false, classList: { toggle(cls, force) { if (cls === 'hidden') adminPanel.hidden = Boolean(force); } } };
+  const loginPanel = { hidden: true, classList: { toggle(cls, force) { if (cls === 'hidden') loginPanel.hidden = Boolean(force); } } };
+  const elements = { '#profile-panel': profilePanel, '#admin-panel': adminPanel, '#login-panel': loginPanel };
+  const requests = [];
+  const context = loadAdminScripts({
+    window: { addEventListener() {} },
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => elements[selector] ?? null,
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  context.setupProfileUi();
+  context.adminRequest = async (path, opts) => {
+    requests.push({ path, method: opts?.method });
+    return {
+      token: 'stage-token',
+      stage: 'profile_select',
+      email: 'loja@example.test',
+      units: [{ id: 'u1', nome: 'Hauer', cashierEnabled: true }],
+    };
+  };
+  vm.runInContext(`
+    adminState.token = 'active-session-token';
+    adminState.session = { role: 'admin' };
+  `, context);
+
+  await context.startProfileSwitch();
+  assert.deepEqual(requests, [{ path: '/api/admin/switch-profile', method: 'POST' }]);
+  assert.equal(profilePanel.hidden, false);
+  assert.equal(adminPanel.hidden, true);
+  assert.match(profilePanel.innerHTML, /Quem está acessando\?/);
+  assert.match(profilePanel.innerHTML, /Voltar ao painel/);
+  assert.equal(vm.runInContext('adminState.token', context), 'active-session-token', 'não desloga ao abrir seleção');
+
+  // Clicar em "Voltar ao painel" retorna ao painel sem perder a sessão.
+  profilePanel.listeners.click({ target: { closest: (sel) => (sel === '[data-profile-back]' ? {} : null) } });
+  assert.equal(profilePanel.hidden, true);
+  assert.equal(adminPanel.hidden, false);
+  assert.equal(vm.runInContext('adminState.token', context), 'active-session-token');
 });

@@ -6357,3 +6357,33 @@ test('/llms.txt and /llm.txt dynamically list stores (address, WhatsApp, links) 
     assert.doesNotMatch(text, /Bolo Desativado|Bolo Vencido|Segredo Privado|888887777/);
   }
 });
+
+test('POST /api/admin/switch-profile issues profile_select token without revoking active session', async () => {
+  const origin = 'https://camutze.github.io';
+  const env = createEnv();
+  env.DB.units.push({ id: 'u1', name: 'Hauer', slug: 'hauer' });
+  const adminToken = await login(env);
+
+  // Super Admin pede troca de perfil sem passar pelo Google nem deslogar.
+  const switchRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/switch-profile', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${adminToken}` },
+  }), env);
+  assert.equal(switchRes.status, 200);
+  const body = await switchRes.json();
+  assert.equal(body.stage, 'profile_select');
+  assert.ok(body.token);
+  assert.equal(body.units.length, 1);
+  assert.equal(body.units[0].id, 'u1');
+
+  // Token temporário não acessa rotas /api/admin/*, mas a sessão antiga continua válida até trocar de fato.
+  const stageDenied = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/session', {
+    headers: { Origin: origin, Authorization: `Bearer ${body.token}` },
+  }), env);
+  assert.equal(stageDenied.status, 401);
+
+  const stillLogged = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/session', {
+    headers: { Origin: origin, Authorization: `Bearer ${adminToken}` },
+  }), env);
+  assert.equal(stillLogged.status, 200);
+});

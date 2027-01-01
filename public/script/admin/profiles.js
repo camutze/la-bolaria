@@ -126,7 +126,7 @@ function showProfileOptions() {
         ${unit.cashierEnabled ? '' : '<span class="block text-xs font-normal">Caixa sem senha configurada</span>'}
       </button>`).join('')}
     </div>
-    <div class="mt-4">${profileBackButton('Voltar ao Google')}</div>
+    <div class="mt-4">${profileBackButton(profileProof.replacing ? 'Voltar ao painel' : 'Voltar ao Google')}</div>
   `);
 }
 
@@ -194,11 +194,27 @@ function showRecoveryCodes({ recoveryCodes, ...session }) {
 
 async function enterProfile(result) {
   if (!result.token || !['admin', 'cashier'].includes(result.role)) throw new Error('Sessão inválida. Entre novamente.');
+  const previousToken = adminState.token;
   profileProof = null;
   admin$('#profile-panel').replaceChildren();
+  stopOrderAlerts();
+  cashierScreenLock?.release().catch(() => {});
+  cashierScreenLock = null;
   adminState.token = result.token;
   localStorage.setItem('labolaria-admin-token', result.token);
+  if (previousToken && previousToken !== result.token && typeof fetch === 'function') {
+    fetch(apiUrl('/api/admin/logout'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${previousToken}` },
+    }).catch(() => {});
+  }
   await loadSessionPanel(result);
+}
+
+/** Abre a seleção de perfis usando a sessão atual, sem deslogar do Google. */
+async function startProfileSwitch() {
+  const result = await adminRequest('/api/admin/switch-profile', { method: 'POST' });
+  renderProfileChallenge(result, { replacing: true });
 }
 
 async function loadSessionPanel(session) {

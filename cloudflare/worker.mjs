@@ -1,6 +1,7 @@
 // Ponto de entrada do Worker: roteia páginas, API pública e rotas administrativas.
 import {
   authenticateGoogle,
+  createProfileSelectResponse,
   getLinkedGoogleAdmin,
   GoogleAuthError,
   isSessionRevoked,
@@ -126,6 +127,10 @@ async function handleAdmin(request, env, url, origin, ctx) {
   if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
     await revokeSession(env, session);
     return responseJson({ ok: true }, 200, origin);
+  }
+  // "Trocar perfil": abre a seleção de perfis sem deslogar do Google nem revogar a sessão atual.
+  if (url.pathname === '/api/admin/switch-profile' && request.method === 'POST') {
+    return createProfileSelectResponse(env, secret, session.sub, linkedAccount.email, origin);
   }
   if (cashier) return await handleCashier(request, env, url, origin, secret, ctx, session, permissions) || cashierDenied(origin);
 

@@ -208,13 +208,24 @@ export async function authenticateGoogle(request, env, origin, url) {
     const token = await createSession(identity.sub, secret, { stage, encrypted: setup.encrypted });
     return responseJson({ token, stage, email, secret: setup.secret, uri: setup.uri }, 200, origin, NO_STORE);
   }
+  return createProfileSelectResponse(env, secret, identity.sub, email, origin, totp.session_version);
+}
+
+/** Gera token temporário de seleção de perfil (10 min) para quem já está autenticado no Google. */
+export async function createProfileSelectResponse(env, secret, sub, email, origin, sessionVersion) {
+  let version = sessionVersion;
+  if (version === undefined) {
+    const totp = await env.DB.prepare('SELECT session_version FROM admin_totp WHERE id = 1').first();
+    if (!totp) return responseJson({ error: 'Configure o Authenticator antes de trocar de perfil.' }, 409, origin, NO_STORE);
+    version = totp.session_version;
+  }
   const stage = 'profile_select';
   const { results } = await env.DB.prepare(
     `SELECT units.id, units.name, unit_cashiers.enabled FROM units
      LEFT JOIN unit_cashiers ON unit_cashiers.unit_id = units.id ORDER BY units.name, units.id`,
   ).all();
   const units = results.map((row) => ({ id: row.id, nome: row.name, cashierEnabled: row.enabled === 1 }));
-  const token = await createSession(identity.sub, secret, { stage, sessionVersion: totp.session_version });
+  const token = await createSession(sub, secret, { stage, sessionVersion: version });
   return responseJson({ token, stage, email, units }, 200, origin, NO_STORE);
 }
 

@@ -1557,5 +1557,9 @@ async function exitPanel({ switchProfile = false } = {}) {
     if (!ok) return;
   }
   if (choice === 'close' && !(await closeRegister(admin$('#close-register')))) return;
-  await logoutAdmin({ switchProfile });
+  if (switchProfile) {
+    await startProfileSwitch();
+    return;
+  }
+  await logoutAdmin();
 }
