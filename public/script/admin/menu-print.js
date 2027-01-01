@@ -73,6 +73,7 @@ function filterProductsForMenuPrint(products = [], { unitId = '', includeSoldOut
   const list = [];
   for (const product of Array.isArray(products) ? products : []) {
     if (!product || !product.id) continue;
+    if (product.disponivel === false) continue;
     if (product.validoAte && String(product.validoAte) < today) continue;
     if (unitId && product.allUnits === false && !(Array.isArray(product.unitIds) && product.unitIds.includes(unitId))) {
       continue;
@@ -465,7 +466,8 @@ function buildMenuPrintHtml({
       </div>
 
       <footer class="bottom-wave">
-        <span>${escapeAdminHtml(footerLine)}</span>
+        <svg class="bottom-wave__curve" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0,26 Q300,0 600,18 T1200,12 L1200,40 L0,40 Z" fill="#8FA882"/></svg>
+        <div class="bottom-wave__bar"><span>${escapeAdminHtml(footerLine)}</span></div>
       </footer>
     </section>`;
 
@@ -728,20 +730,20 @@ function buildMenuPrintHtml({
     .price-promo { color: #916E2A; }
     .row-inline-sizes { font-size: 8px; color: #36432D; margin-left: auto; font-weight: 600; }
 
-    /* Faixa compacta de alérgenos + QR Code no pé da folha */
+    /* Faixa compacta de alérgenos + QR Code no pé da folha (sem sobreposição com o rodapé) */
     .allergen-strip {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 2mm 8mm 2mm 8mm;
+      padding: 2mm 7mm 2.5mm 15mm;
       flex-shrink: 0;
     }
     .allergen-card {
       flex: 1;
       padding: 5px 10px;
-      border-radius: 11px;
+      border-radius: 10px;
       border: 1.5px solid #4A583E;
-      background: rgba(252, 248, 236, 0.72);
+      background: rgba(252, 248, 236, 0.86);
     }
     .allergen-row {
       display: flex;
@@ -771,35 +773,37 @@ function buildMenuPrintHtml({
       align-items: center;
       gap: 1.5px;
       background: #FFFFFF;
-      padding: 3px 4px;
+      padding: 4px;
       border-radius: 8px;
-      border: 1px solid #96B08A;
+      border: 1.2px solid #96B08A;
       flex-shrink: 0;
     }
-    .strip-qr .qr-svg { width: 38px; height: 38px; }
+    .strip-qr .qr-svg { width: 40px; height: 40px; }
     .strip-qr .qr-svg svg { width: 100%; height: 100%; display: block; }
     .strip-qr span { font-size: 7px; font-weight: 700; color: #2F3C1E; }
 
-    /* Rodapé curvo verde-sálvia */
+    /* Rodapé curvo verde-sálvia com onda SVG limpa (nunca invade o conteúdo acima) */
     .bottom-wave {
       position: relative;
-      height: 30px;
-      background: #8FA882;
       display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      padding-bottom: 6px;
+      flex-direction: column;
+      flex-shrink: 0;
+      margin-top: auto;
+    }
+    .bottom-wave__curve {
+      width: 100%;
+      height: 12px;
+      display: block;
+    }
+    .bottom-wave__bar {
+      background: #8FA882;
+      padding: 2px 10mm 7px;
+      text-align: center;
       color: #FFFFFF;
       font-family: 'Playfair Display', Georgia, serif;
       font-size: 12px;
       letter-spacing: 0.05em;
-      flex-shrink: 0;
-    }
-    .bottom-wave::before {
-      content: '';
-      position: absolute; left: -6%; right: -6%; top: -14px; height: 22px;
-      background: repeating-linear-gradient(90deg, #FCF8EC 0px, #FCF8EC 11px, #F5EEDB 11px, #F5EEDB 22px);
-      border-radius: 0 0 50% 50% / 0 0 100% 100%;
+      line-height: 1.2;
     }
 
     .empty { padding: 20px; text-align: center; border-radius: 12px; background: rgba(255,255,255,0.85); color: #46543C; font-size: 12px; }

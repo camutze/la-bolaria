@@ -5940,6 +5940,7 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
     { id: 'p2', nome: 'Vencido', categoria: 'c1', preco: 20, disponivel: true, allUnits: true, validoAte: '2020-01-01' },
     { id: 'p3', nome: 'Outra loja', categoria: 'c1', preco: 25, disponivel: true, allUnits: false, unitIds: ['u2'] },
     { id: 'p4', nome: 'Esgotado', categoria: 'c1', preco: 22, disponivel: true, allUnits: true, controlarEstoque: true, estoquePorLoja: { u1: { p4: 0 } } },
+    { id: 'p5', nome: 'Desativado com tamanhos', categoria: 'c1', preco: 30, disponivel: false, allUnits: true, tamanhos: [{ nome: 'Médio', preco: 30, disponivel: true }] },
   ];
   const promotions = [{ id: 'pr1', name: 'Semana do Bolo', active: true, discountType: 'percent', discountValue: 10, productIds: ['p1'] }];
 
