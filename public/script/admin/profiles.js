@@ -203,7 +203,7 @@ async function enterProfile(result) {
   adminState.token = result.token;
   localStorage.setItem('labolaria-admin-token', result.token);
   if (previousToken && previousToken !== result.token && typeof fetch === 'function') {
-    fetch(apiUrl('/api/admin/logout'), {
+    fetch(adminUrl('/api/admin/logout'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${previousToken}` },
     }).catch(() => {});

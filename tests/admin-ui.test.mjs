@@ -6145,7 +6145,7 @@ test('switch profile opens profile selection without logging out and returns to 
   const elements = { '#profile-panel': profilePanel, '#admin-panel': adminPanel, '#login-panel': loginPanel };
   const requests = [];
   const context = loadAdminScripts({
-    window: { addEventListener() {} },
+    window: { LABOLARIA_API_URL: 'https://api.example.test', addEventListener() {} },
     document: {
       addEventListener() {},
       querySelector: (selector) => elements[selector] ?? null,
@@ -6182,6 +6182,16 @@ test('switch profile opens profile selection without logging out and returns to 
   assert.equal(profilePanel.hidden, true);
   assert.equal(adminPanel.hidden, false);
   assert.equal(vm.runInContext('adminState.token', context), 'active-session-token');
+
+  // Trocar de fato para outro perfil usa adminUrl('/api/admin/logout') para revogar o token antigo.
+  const logoutCalls = [];
+  context.fetch = async (url, opts) => { logoutCalls.push({ url, opts }); return { ok: true }; };
+  context.loadSessionPanel = async () => {};
+  await context.enterProfile({ token: 'new-cashier-token', role: 'cashier', unitId: 'u2' });
+  assert.equal(vm.runInContext('adminState.token', context), 'new-cashier-token');
+  assert.equal(logoutCalls.length, 1);
+  assert.equal(logoutCalls[0].url, 'https://api.example.test/api/admin/logout');
+  assert.equal(logoutCalls[0].opts.headers.Authorization, 'Bearer active-session-token');
 });
 
 test('catalog disabled-only filter shows fully disabled products and products with any disabled size', () => {
