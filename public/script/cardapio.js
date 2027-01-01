@@ -823,6 +823,7 @@ function isUnitOpenToday(unit, now = Date.now()) {
   const weekday = weekdays[parts.weekday];
   const date = `${parts.year}-${parts.month}-${parts.day}`;
   const agenda = unit?.agenda;
+  if (agenda?.manualClosed === true) return false;
   const closedWeekdays = Array.isArray(agenda?.closedWeekdays) ? agenda.closedWeekdays : [];
   const blockedDates = Array.isArray(agenda?.blockedDates) ? agenda.blockedDates : [];
   return !(Number.isInteger(weekday) && closedWeekdays.includes(weekday))
@@ -830,14 +831,24 @@ function isUnitOpenToday(unit, now = Date.now()) {
 }
 
 /**
- * Estado único de "loja fechada hoje", usado pelo banner, pelo selo do cabeçalho, pela sacola
+ * Estado único de "loja fechada", usado pelo banner, pelo selo do cabeçalho, pela sacola
  * e pelo envio. O dia vem sempre de isUnitOpenToday (America/Sao_Paulo).
  */
 function unitAvailabilityState(unit = unidadeAtiva(), now = Date.now()) {
   const openToday = isUnitOpenToday(unit, now);
-  const enabled = Boolean(unit?.agenda?.enabled);
+  const manualClosed = unit?.agenda?.manualClosed === true;
+  const enabled = !manualClosed && Boolean(unit?.agenda?.enabled);
   const nome = unit?.nome || 'loja';
   if (openToday) return { openToday, scheduleEnabled: enabled, bannerMessage: '', bagMessage: '', action: null };
+  if (manualClosed) {
+    return {
+      openToday: false,
+      scheduleEnabled: false,
+      bannerMessage: `A ${nome} está fechada no momento e não está aceitando pedidos. Volte assim que a loja reabrir.`,
+      bagMessage: 'Esta loja está fechada no momento e não está aceitando pedidos.',
+      action: unit?.whatsapp ? 'whatsapp' : null,
+    };
+  }
   return enabled
     ? {
       openToday,

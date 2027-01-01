@@ -4,7 +4,7 @@ import { isHttpsUrl, readJson, responseJson } from './http.mjs';
 import { loadClosingState, REGISTER_CLOSING_KEY } from './register-closing-state.mjs';
 import { loadSalesReset, SALES_RESET_KEY } from './sales.mjs';
 import {
-  brasiliaToday, normalizeScheduleConfig, todayStatus, validateScheduleConfig, withClosedToday,
+  brasiliaToday, normalizeScheduleConfig, todayStatus, validateScheduleConfig, withClosedToday, withManualClosed,
 } from './schedule.mjs';
 
 export const RESERVED_UNIT_SLUGS = new Set([
@@ -97,7 +97,14 @@ export async function handleUnitsAdmin(request, env, url, origin) {
     return responseJson({ agenda: normalizeScheduleConfig(unit.schedule_config) }, 200, origin);
   }
   if (unitAgendaMatch && request.method === 'PUT') {
-    const { config, error } = validateScheduleConfig(await readJson(request));
+    const body = await readJson(request);
+    const existing = await env.DB.prepare('SELECT id, schedule_config FROM units WHERE id = ?').bind(unitAgendaMatch[1]).first();
+    if (!existing) return responseJson({ error: 'Unidade não encontrada.' }, 404, origin);
+    const current = normalizeScheduleConfig(existing.schedule_config);
+    const merged = body && typeof body === 'object' && !Array.isArray(body) && body.manualClosed === undefined
+      ? { ...body, manualClosed: current.manualClosed }
+      : body;
+    const { config, error } = validateScheduleConfig(merged);
     if (error) return responseJson({ error }, 400, origin);
     const result = await env.DB.prepare('UPDATE units SET schedule_config = ? WHERE id = ?')
       .bind(JSON.stringify(config), unitAgendaMatch[1]).run();
@@ -124,6 +131,29 @@ export async function handleUnitsAdmin(request, env, url, origin) {
     }
     const { config, error } = validateScheduleConfig(withClosedToday(current, today, body.closed));
     if (error) return responseJson({ error: 'A agenda desta loja tem datas bloqueadas demais. Tire algumas em "Funcionamento e agenda".' }, 409, origin);
+    const before = typeof unit.schedule_config === 'string' ? unit.schedule_config : '';
+    const result = await env.DB.prepare("UPDATE units SET schedule_config = ? WHERE id = ? AND COALESCE(schedule_config, '') = ?")
+      .bind(JSON.stringify(config), unit.id, before).run();
+    if (!result.meta?.changes) {
+      return responseJson({ error: 'A agenda desta loja mudou agora há pouco. Atualize a página e tente de novo.' }, 409, origin);
+    }
+    await invalidateMenuCache(url.origin);
+    return responseJson({ ok: true, today, status: todayStatus(config, today), agenda: config }, 200, origin);
+  }
+
+  // "Fechar loja" (fechamento manual permanente): não abre sozinha amanhã; só reabre com { closed: false }.
+  const manualClosedMatch = url.pathname.match(/^\/api\/admin\/units\/([a-z0-9-]+)\/manual-closed$/i);
+  if (manualClosedMatch && request.method === 'POST') {
+    const body = await readJson(request);
+    if (typeof body?.closed !== 'boolean') {
+      return responseJson({ error: 'Diga se a loja fecha (true) ou abre (false).' }, 400, origin);
+    }
+    const unit = await env.DB.prepare('SELECT id, schedule_config FROM units WHERE id = ?').bind(manualClosedMatch[1]).first();
+    if (!unit) return responseJson({ error: 'Unidade não encontrada.' }, 404, origin);
+    const today = brasiliaToday().date;
+    const current = normalizeScheduleConfig(unit.schedule_config);
+    const { config, error } = validateScheduleConfig(withManualClosed(current, body.closed));
+    if (error) return responseJson({ error }, 400, origin);
     const before = typeof unit.schedule_config === 'string' ? unit.schedule_config : '';
     const result = await env.DB.prepare("UPDATE units SET schedule_config = ? WHERE id = ? AND COALESCE(schedule_config, '') = ?")
       .bind(JSON.stringify(config), unit.id, before).run();

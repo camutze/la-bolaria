@@ -10,6 +10,7 @@ function storeOpenToday(unit, now = Date.now()) {
     timeZone: 'America/Sao_Paulo', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
   const agenda = unit?.agenda || {};
+  if (agenda.manualClosed === true) return false;
   const closed = Array.isArray(agenda.closedWeekdays) ? agenda.closedWeekdays : [];
   const blocked = Array.isArray(agenda.blockedDates) ? agenda.blockedDates : [];
   return !closed.includes(WEEKDAYS[parts.weekday]) && !blocked.includes(`${parts.year}-${parts.month}-${parts.day}`);
@@ -38,9 +39,10 @@ function storeCard(unit, now) {
   head.append(logo, title);
 
   const open = storeOpenToday(unit, now);
+  const manualClosed = unit.agenda?.manualClosed === true;
   const status = element('p', `store-status mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${open ? 'store-status--open' : 'store-status--closed'}`);
   status.append(element('span', 'h-2 w-2 rounded-full bg-current'), document.createTextNode(
-    open ? 'Aberta hoje' : unit.agenda?.enabled ? 'Fechada hoje · aceita encomendas' : 'Fechada hoje',
+    open ? 'Aberta hoje' : manualClosed ? 'Fechada no momento' : unit.agenda?.enabled ? 'Fechada hoje · aceita encomendas' : 'Fechada hoje',
   ));
 
   const actions = element('div', 'mt-5 grid gap-2 sm:grid-cols-2');

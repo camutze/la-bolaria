@@ -12,6 +12,7 @@ import {
   publicScheduleConfig,
   todayStatus,
   withClosedToday,
+  withManualClosed,
   requiredLeadHours,
   scheduledLabel,
   slotLabelFromId,
@@ -46,6 +47,7 @@ test('schedule config is validated and normalized, with safe defaults', () => {
   });
   assert.deepEqual(config, {
     enabled: true,
+    manualClosed: false,
     leadTimeHours: 24,
     maxDaysAhead: 30,
     closedWeekdays: [0, 1],
@@ -166,4 +168,26 @@ test('I15: closing today blocks only today, drops past dates and keeps the futur
   assert.equal(todayStatus(withClosedToday(closed, '2026-12-17', false), '2026-12-17'), 'open');
   assert.equal(todayStatus(config, '2026-12-20'), 'day-off', 'domingo fechado');
   assert.deepEqual(config.blockedDates, ['2026-12-10', '2026-12-25'], 'não muda a config recebida');
+});
+
+test('manualClosed blocks today and future days indefinitely until reopened manually', () => {
+  const config = enabled({ closedWeekdays: [0], blockedDates: ['2026-12-25'] });
+  const now = at('2026-12-12T10:00:00-03:00');
+  const closed = withManualClosed(config, true);
+
+  assert.equal(closed.manualClosed, true);
+  assert.equal(config.manualClosed, false, 'não muda a config recebida');
+  assert.equal(todayStatus(closed, '2026-12-12'), 'manual-closed');
+  assert.equal(todayStatus(closed, '2026-12-13'), 'manual-closed', 'prevalece sobre dia de folga');
+  assert.equal(isOpenDay(closed, '2026-12-12'), false);
+  assert.equal(isOpenDay(closed, '2026-12-15'), false, 'não reabre sozinha nos dias seguintes');
+  assert.deepEqual(availableDays(closed, { now }), []);
+  assert.match(validateScheduleChoice(closed, { date: '2026-12-15', slotId: '09-12', now }).error, /fechada no momento/);
+  assert.equal(publicScheduleConfig(closed).manualClosed, true);
+
+  const reopened = withManualClosed(closed, false);
+  assert.equal(reopened.manualClosed, false);
+  assert.equal(todayStatus(reopened, '2026-12-12'), 'open');
+  assert.equal(isOpenDay(reopened, '2026-12-15'), true);
+  assert.equal(availableDays(reopened, { now }).length > 0, true);
 });

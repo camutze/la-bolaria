@@ -99,7 +99,7 @@ Referência técnica única do projeto. Leia antes de alterar qualquer coisa. Re
 - **WhatsApp:** links com mensagem usam sempre `https://api.whatsapp.com/send?phone=…&text=…` (nunca `wa.me`, que corrompe emojis).
 
 ### Dias de funcionamento e agendamento (`cloudflare/schedule.mjs`)
-- `closedWeekdays` (padrão `[]`) + `blockedDates` valem para imediatos e agendados mesmo com agenda desligada. "Fechar a loja hoje" usa `POST /api/admin/units/<id>/closed-today` (concorrência otimista em `schedule_config`); reabre sozinha no dia seguinte.
+- `closedWeekdays` (padrão `[]`) + `blockedDates` valem para imediatos e agendados mesmo com agenda desligada. "Fechar a loja hoje" usa `POST /api/admin/units/<id>/closed-today` (concorrência otimista em `schedule_config`); reabre sozinha no dia seguinte. "Fechar loja" (manual permanente, `schedule_config.manualClosed`) usa `POST /api/admin/units/<id>/manual-closed` (mesma permissão `canCloseToday`) e mantém a loja fechada por tempo indeterminado até clicar em "Abrir loja".
 - **Regras obrigatórias de data/vaga:** toda data no Worker usa `brasiliaToday`/`slotStartEpoch` (nunca `new Date().getDate()`); checar dia aberto sempre via `isOpenDay`; vagas garantidas no `INSERT … SELECT … WHERE` condicional (nunca ler e gravar separado). Encomendas aprovadas futuras não entram no fechamento de caixa (teste T12).
 
 ### Cupons e descontos automáticos (`cloudflare/coupons.mjs`, `cloudflare/promotions.mjs`)

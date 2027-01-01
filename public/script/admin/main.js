@@ -8,6 +8,15 @@ function closeToday(button) {
     .finally(() => { button.disabled = false; });
 }
 
+/** Botão "Fechar loja" / "Abrir loja" (fechamento manual que só reabre ao clicar em Abrir). */
+function toggleManualClose(button) {
+  button.disabled = true;
+  setUnitManualClosed(button.dataset.manualClose, button.dataset.closed === 'true')
+    .then((message) => { if (message) showFeedback(message); })
+    .catch((error) => showFeedback(error.message, true))
+    .finally(() => { button.disabled = false; });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   if (!adminApiUrl) {
     showFeedback('O painel precisa do endereço do Worker em script/config.js antes do primeiro acesso.', true);
@@ -145,6 +154,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       closeToday(closeTodayButton);
       return;
     }
+    const manualCloseButton = event.target.closest('[data-manual-close]');
+    if (manualCloseButton) {
+      toggleManualClose(manualCloseButton);
+      return;
+    }
     const deleteUnitButton = event.target.closest('[data-delete-unit]');
     if (deleteUnitButton) {
       deleteUnit(deleteUnitButton.dataset.deleteUnit).catch((error) => showFeedback(error.message, true));
@@ -206,10 +220,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       moveButton.focus();
     }
   });
-  // "Fechar a loja hoje" também na aba Pedidos.
+  // "Fechar a loja hoje" e "Fechar loja" (permanente) também na aba Pedidos.
   admin$('#store-today')?.addEventListener('click', (event) => {
     const button = event.target.closest('[data-close-today]');
-    if (button) closeToday(button);
+    if (button) {
+      closeToday(button);
+      return;
+    }
+    const manual = event.target.closest('[data-manual-close]');
+    if (manual) toggleManualClose(manual);
   });
   admin$('#order-filters').addEventListener('click', (event) => {
     const button = event.target.closest('[data-order-view]');

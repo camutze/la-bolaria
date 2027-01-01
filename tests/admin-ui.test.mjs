@@ -6087,3 +6087,42 @@ test('product image cropper: computes centered and zoomed crop rectangles and ex
   assert.equal(Math.round(zoomed.sx), 0);
   assert.equal(Math.round(zoomed.sy), 400);
 });
+
+test('manual store close button closes indefinitely until "Abrir loja" is clicked', async () => {
+  const slot = { innerHTML: '' };
+  const requests = [];
+  const context = loadAdminScripts({
+    CSS: { escape: (v) => String(v) },
+    window: { LABOLARIA_API_URL: 'https://api.example.test', confirm: () => true },
+    document: {
+      addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: (sel) => (sel.includes('data-today-slot') ? [slot] : []),
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  context.adminRequest = async (path, opts) => {
+    requests.push({ path, body: JSON.parse(opts.body) });
+    const closed = JSON.parse(opts.body).closed;
+    return { ok: true, today: '2027-01-01', status: closed ? 'manual-closed' : 'open', agenda: { manualClosed: closed, blockedDates: [], closedWeekdays: [] } };
+  };
+  vm.runInContext(`
+    adminState.session = { role: 'admin' };
+    adminState.units = [{ id: 'u1', nome: 'Hauer', agenda: { manualClosed: false, blockedDates: [], closedWeekdays: [] } }];
+  `, context);
+  assert.match(context.storeTodayHtml({ id: 'u1', nome: 'Hauer', agenda: { manualClosed: false } }), /⛔ Fechar loja/);
+
+  const msgClose = await context.setUnitManualClosed('u1', true);
+  assert.match(msgClose, /só volta a abrir quando você clicar em "Abrir loja"/);
+  assert.equal(requests[0].path, '/api/admin/units/u1/manual-closed');
+  assert.equal(requests[0].body.closed, true);
+  assert.match(slot.innerHTML, /⛔ Fechada \(só reabre manualmente\)/);
+  assert.match(slot.innerHTML, /🔓 Abrir loja/);
+
+  const msgOpen = await context.setUnitManualClosed('u1', false);
+  assert.match(msgOpen, /aberta novamente/);
+  assert.equal(requests[1].body.closed, false);
+  assert.match(slot.innerHTML, /⛔ Fechar loja/);
+});

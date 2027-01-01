@@ -394,29 +394,37 @@ async function saveUnit(event) {
 
 /* ---------- Fechar a loja hoje (I15; Worker: POST /api/admin/units/<id>/closed-today) ---------- */
 
-/** Situação da loja hoje (Brasília), pela agenda do /api/menu: 'day-off', 'closed' ou 'open'. */
+/** Situação da loja hoje (Brasília), pela agenda do /api/menu: 'manual-closed', 'day-off', 'closed' ou 'open'. */
 function unitTodayStatus(unit, today = brasiliaDateKey()) {
   const agenda = unit?.agenda || {};
+  if (agenda.manualClosed === true) return 'manual-closed';
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
   if ((agenda.closedWeekdays || []).includes(weekday)) return 'day-off';
   return (agenda.blockedDates || []).includes(today) ? 'closed' : 'open';
 }
 
-/** Selo e botão da loja hoje: "Fechar a loja hoje", ou "Fechada hoje" com "Reabrir hoje", ou dia de folga. */
+/** Selo e botões da loja: fechar só hoje (reabre amanhã) ou fechar loja até clicar em "Abrir loja" novamente. */
 function storeTodayHtml(unit, today = brasiliaDateKey()) {
   const id = escapeAdminHtml(unit.id);
   const name = escapeAdminHtml(unit.nome);
   const status = unitTodayStatus(unit, today);
-  if (status === 'day-off') {
-    return '<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold text-bolaria-forest">😴 Hoje é dia de folga</span>';
-  }
   const canToggle = !isCashier() || (adminState.session.unitId === unit.id && adminState.session.permissions?.canCloseToday);
+  if (status === 'manual-closed') {
+    return `<span class="rounded-full bg-red-700 px-3 py-1 text-xs font-bold text-white">⛔ Fechada (só reabre manualmente)</span>
+      ${canToggle ? `<button type="button" data-manual-close="${id}" data-closed="false" aria-label="Abrir a loja ${name} novamente" class="rounded-full bg-bolaria-olive px-3 py-1 text-xs font-bold text-white hover:bg-bolaria-oliveDark">🔓 Abrir loja</button>` : ''}`;
+  }
+  const manualBtn = canToggle
+    ? ` <button type="button" data-manual-close="${id}" data-closed="true" aria-label="Fechar a loja ${name} até reabrir manualmente" title="Fecha a loja por tempo indeterminado até você clicar em Abrir loja" class="rounded-full border border-red-400 bg-red-50 px-3 py-1 text-xs font-bold text-red-800 hover:bg-red-100">⛔ Fechar loja</button>`
+    : '';
+  if (status === 'day-off') {
+    return `<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold text-bolaria-forest">😴 Hoje é dia de folga</span>${manualBtn}`;
+  }
   if (status === 'closed') {
     return `<span class="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">🔒 Fechada hoje</span>
-      ${canToggle ? `<button type="button" data-close-today="${id}" data-closed="false" aria-label="Reabrir a loja ${name} hoje" class="rounded-full border border-bolaria-sage px-3 py-1 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">🔓 Reabrir hoje</button>` : ''}`;
+      ${canToggle ? `<button type="button" data-close-today="${id}" data-closed="false" aria-label="Reabrir a loja ${name} hoje" class="rounded-full border border-bolaria-sage px-3 py-1 text-xs font-bold text-bolaria-olive hover:bg-bolaria-sageLight">🔓 Reabrir hoje</button>` : ''}${manualBtn}`;
   }
   if (!canToggle) return '<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-semibold">Aberta hoje</span>';
-  return `<button type="button" data-close-today="${id}" data-closed="true" aria-label="Fechar a loja ${name} hoje" class="rounded-full border border-red-200 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-50">🔒 Fechar a loja hoje</button>`;
+  return `<button type="button" data-close-today="${id}" data-closed="true" aria-label="Fechar a loja ${name} hoje" class="rounded-full border border-red-200 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-50">🔒 Fechar a loja hoje</button>${manualBtn}`;
 }
 
 /** Na aba Pedidos: uma linha por loja com o mesmo selo e botão do cartão da loja. */
@@ -448,6 +456,22 @@ async function setUnitClosedToday(unitId, closed) {
   return closed
     ? `${unit.nome} fechada hoje. O cardápio já mostra "Hoje não abrimos"; amanhã ela abre sozinha.`
     : `${unit.nome} reaberta: já aceita pedidos hoje.`;
+}
+
+/** Fecha (ou reabre) a loja por tempo indeterminado: só volta a abrir ao clicar em "Abrir loja". */
+async function setUnitManualClosed(unitId, closed) {
+  const unit = adminState.units.find((item) => item.id === unitId);
+  if (!unit) return '';
+  if (closed && !window.confirm(`Fechar a ${unit.nome} por tempo indeterminado?\n\nEla NÃO abre sozinha amanhã: ficará fechada sem aceitar pedidos até você clicar em "Abrir loja" novamente.\n\nOs pedidos já feitos continuam valendo.`)) return '';
+  const result = await adminRequest(`/api/admin/units/${encodeURIComponent(unitId)}/manual-closed`, {
+    method: 'POST',
+    body: JSON.stringify({ closed }),
+  });
+  unit.agenda = { ...(unit.agenda || {}), manualClosed: Boolean(result.agenda.manualClosed), blockedDates: result.agenda.blockedDates, closedWeekdays: result.agenda.closedWeekdays };
+  document.querySelectorAll?.(`[data-today-slot="${CSS.escape(unitId)}"]`).forEach((slot) => { slot.innerHTML = storeTodayHtml(unit, result.today); });
+  return closed
+    ? `${unit.nome} fechada. Ela só volta a abrir quando você clicar em "Abrir loja".`
+    : `${unit.nome} aberta novamente: já pode receber pedidos.`;
 }
 
 /* ---------- Agenda de encomendas da loja ---------- */

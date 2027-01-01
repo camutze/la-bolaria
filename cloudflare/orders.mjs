@@ -480,7 +480,9 @@ async function prepareOrder(env, body, { panel = false } = {}) {
       label: scheduledLabel(scheduleConfig, choice.data, choice.faixa),
     };
   } else if (!isOpenDay(scheduleConfig, brasiliaToday().date)) {
-    const error = scheduleConfig.enabled
+    const error = scheduleConfig.manualClosed
+      ? 'Esta loja está fechada no momento. Aguarde a reabertura para fazer seu pedido.'
+      : scheduleConfig.enabled
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
       : 'A loja está fechada hoje e não está aceitando agendamentos no momento.';
     return orderError(error, 409);

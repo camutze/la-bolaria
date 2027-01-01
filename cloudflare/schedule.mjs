@@ -19,6 +19,7 @@ export const MAX_BLOCKED_DATES = 100;
 
 export const DEFAULT_SCHEDULE = Object.freeze({
   enabled: false,
+  manualClosed: false,
   leadTimeHours: 24,
   maxDaysAhead: 30,
   // Dias da semana em que a loja não funciona (0 = domingo). Valem para pedidos imediatos e
@@ -112,6 +113,7 @@ export function validateScheduleConfig(body) {
   const input = { ...cloneDefault(), ...body };
 
   if (typeof input.enabled !== 'boolean') return { error: 'Informe se o agendamento está ativo.' };
+  if (typeof input.manualClosed !== 'boolean') return { error: 'Informe se a loja está fechada manualmente.' };
   if (!isInteger(input.leadTimeHours, 0, MAX_LEAD_TIME_HOURS)) {
     return { error: `A antecedência deve ser um número inteiro de 0 a ${MAX_LEAD_TIME_HOURS} horas.` };
   }
@@ -157,6 +159,7 @@ export function validateScheduleConfig(body) {
   return {
     config: {
       enabled: input.enabled,
+      manualClosed: input.manualClosed,
       leadTimeHours: input.leadTimeHours,
       maxDaysAhead: input.maxDaysAhead,
       closedWeekdays: [...input.closedWeekdays].sort((a, b) => a - b),
@@ -182,6 +185,7 @@ export function normalizeScheduleConfig(text) {
 export function publicScheduleConfig(config) {
   return {
     enabled: config.enabled,
+    manualClosed: Boolean(config.manualClosed),
     leadTimeHours: config.leadTimeHours,
     maxDaysAhead: config.maxDaysAhead,
     closedWeekdays: [...config.closedWeekdays],
@@ -207,14 +211,21 @@ export function withClosedToday(config, today, closed) {
   return { ...config, blockedDates: (closed ? [today, ...future] : future).sort() };
 }
 
-/** Situação de hoje para o painel: 'day-off' (dia da semana fechado), 'closed' (bloqueado) ou 'open'. */
+/** "Fechar loja" (fechamento manual permanente): só volta a abrir ao clicar em "Abrir loja". */
+export function withManualClosed(config, closed) {
+  return { ...config, manualClosed: Boolean(closed) };
+}
+
+/** Situação de hoje para o painel: 'manual-closed', 'day-off', 'closed' ou 'open'. */
 export function todayStatus(config, today) {
+  if (config.manualClosed) return 'manual-closed';
   if (config.closedWeekdays.includes(weekdayOf(today))) return 'day-off';
   return config.blockedDates.includes(today) ? 'closed' : 'open';
 }
 
-/** A loja funciona nessa data? Dia da semana aberto e data não bloqueada. */
+/** A loja funciona nessa data? Não fechada manualmente, dia da semana aberto e data não bloqueada. */
 export function isOpenDay(config, date) {
+  if (config.manualClosed) return false;
   return !config.closedWeekdays.includes(weekdayOf(date)) && !config.blockedDates.includes(date);
 }
 
@@ -255,6 +266,7 @@ export function availableDays(config, { now = Date.now(), leadHours = config.lea
  */
 export function validateScheduleChoice(config, { date, slotId, now = Date.now(), leadHours = config.leadTimeHours } = {}) {
   const invalid = (error) => ({ error, status: 400 });
+  if (config.manualClosed) return invalid('Esta loja está fechada no momento.');
   if (!config.enabled) return invalid('Esta loja não está aceitando pedidos agendados.');
   if (!isValidDate(date)) return invalid('Escolha uma data válida para o agendamento.');
   const slot = config.slots.find((item) => item.id === slotId);

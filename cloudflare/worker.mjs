@@ -72,7 +72,8 @@ async function handleCashier(request, env, url, origin, secret, ctx, session, pe
   if (permissions.canEditStock && pathname === '/api/admin/stock' && ['GET', 'PUT'].includes(method)) {
     return handleStockAdmin(request, env, url, origin, unitId);
   }
-  if (permissions.canCloseToday && method === 'POST' && pathname === `/api/admin/units/${unitId}/closed-today`) {
+  if (permissions.canCloseToday && method === 'POST'
+    && (pathname === `/api/admin/units/${unitId}/closed-today` || pathname === `/api/admin/units/${unitId}/manual-closed`)) {
     return handleUnitsAdmin(request, env, url, origin);
   }
   // Caixinhas de 0036: catálogo (com a loja do Caixa como limite em catalog.mjs) e Vendas só da loja dele.
