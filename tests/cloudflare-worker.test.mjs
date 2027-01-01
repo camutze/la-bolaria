@@ -1696,7 +1696,7 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
     { productId: 'cake-1', variantId: 'v-g', variantName: 'Grande', name: 'Bolo de Cenoura · Grande', quantity: 1, unitPriceCents: 3600, lineTotalCents: 3600 },
   ]);
   const first = { ...makeOrderRecord({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', fulfillment: 'pickup' }), items };
-  const scheduled = { ...makeOrderRecord({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', fulfillment: 'pickup' }), items, scheduled_date: '2027-01-20', scheduled_slot: '09-12' };
+  const scheduled = { ...makeOrderRecord({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', fulfillment: 'pickup' }), items, scheduled_date: '2029-01-20', scheduled_slot: '09-12' };
   const rejected = { ...makeOrderRecord({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', fulfillment: 'pickup' }), items };
   const other = { ...makeOrderRecord({ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', fulfillment: 'pickup' }), unit_id: 'store-2',
     items: JSON.stringify([{ productId: 'broa', name: 'Broa', quantity: 3, unitPriceCents: 1200, lineTotalCents: 3600 }]) };
@@ -1726,9 +1726,9 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
     ['store-2', 'broa', 'Broa', '', 3, 3600],
   ]);
   // A encomenda conta na data agendada.
-  assert.deepEqual(rows('2027-01-20').map((row) => row.slice(3, 5)), [['Médio', 2], ['Grande', 1]]);
+  assert.deepEqual(rows('2029-01-20').map((row) => row.slice(3, 5)), [['Médio', 2], ['Grande', 1]]);
 
-  const all = await report(`from=${today}&to=2027-12-31`);
+  const all = await report(`from=${today}&to=2029-12-31`);
   assert.equal(all.status, 200);
   assert.deepEqual(all.data.ranking.map((entry) => [entry.name, entry.quantity, entry.revenueCents]), [
     ['Bolo de Cenoura', 6, 15200], ['Broa', 3, 3600],
@@ -1739,18 +1739,18 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   assert.deepEqual([all.data.idle[0].category, all.data.idle[0].priceCents], ['Sem categoria', 3000]);
   assert.equal(all.data.byWeekday.length, 7);
   const weekdayOf = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
-  assert.equal(all.data.byWeekday[weekdayOf('2027-01-20')].quantity, 3);
+  assert.equal(all.data.byWeekday[weekdayOf('2029-01-20')].quantity, 3);
   assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.quantity, 0), all.data.totalQuantity);
   assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.revenueCents, 0), all.data.totalRevenueCents);
   // Ticket médio (0034): um pedido por aprovação, com a receita em produtos dele; rejeitado não conta.
   assert.deepEqual(env.DB.salesOrders.map((row) => [row.sale_date, row.unit_id, row.orders, row.revenue_cents]), [
-    [today, 'store-1', 1, 7600], ['2027-01-20', 'store-1', 1, 7600], [today, 'store-2', 1, 3600],
+    [today, 'store-1', 1, 7600], ['2029-01-20', 'store-1', 1, 7600], [today, 'store-2', 1, 3600],
   ]);
   assert.deepEqual([all.data.tickets.orders, all.data.tickets.revenueCents, all.data.tickets.unit], [3, 18800, 'month']);
   assert.deepEqual(all.data.tickets.byUnit.map((row) => [row.name, row.orders, row.revenueCents]), [['Hauer', 2, 15200], ['Centro', 1, 3600]]);
-  assert.equal(all.data.tickets.rows.find((row) => row.key === '2027-01').orders, 1);
+  assert.equal(all.data.tickets.rows.find((row) => row.key === '2029-01').orders, 1);
   // Os dias com pedido vão juntos, para o painel agrupar por dia, semana ou mês sem nova consulta.
-  assert.deepEqual(all.data.tickets.days.map((row) => [row.date, row.orders, row.revenueCents]), [[today, 2, 11200], ['2027-01-20', 1, 7600]]);
+  assert.deepEqual(all.data.tickets.days.map((row) => [row.date, row.orders, row.revenueCents]), [[today, 2, 11200], ['2029-01-20', 1, 7600]]);
   const store1 = await report(`from=${today}&to=${today}&unit=store-1`);
   assert.deepEqual(store1.data.ranking.map((entry) => [entry.name, entry.quantity]), [['Bolo de Cenoura', 3]]);
   // Parados na loja 1: a Broa (que vendeu só na 2); a Pamonha não é desta loja; "Fora do ar" está indisponível.
@@ -1760,9 +1760,9 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
 
   // Cancelar um aprovado desconta, na data da venda.
   assert.equal((await action(scheduled.id, 'cancel')).status, 200);
-  assert.deepEqual(rows('2027-01-20').map((row) => row.slice(3, 5)), [['Médio', 0], ['Grande', 0]]);
-  assert.equal((await report('from=2027-01-20&to=2027-01-20')).data.ranking.length, 0);
-  assert.deepEqual(env.DB.salesOrders.find((row) => row.sale_date === '2027-01-20').orders, 0);
+  assert.deepEqual(rows('2029-01-20').map((row) => row.slice(3, 5)), [['Médio', 0], ['Grande', 0]]);
+  assert.equal((await report('from=2029-01-20&to=2029-01-20')).data.ranking.length, 0);
+  assert.deepEqual(env.DB.salesOrders.find((row) => row.sale_date === '2029-01-20').orders, 0);
   assert.equal((await report('from=2027-01-20&to=2027-01-20')).data.tickets.orders, 0);
 
   // Zerar uma loja: apaga só a contagem dela e grava a data; cancelar depois não fica negativo.

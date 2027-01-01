@@ -739,7 +739,7 @@
     <form id="menu-print-form" class="space-y-4">
       <div>
         <h2 id="menu-print-title" class="font-serif text-xl font-semibold text-bolaria-oliveDark">🖨️ Exportar cardápio em PDF</h2>
-        <p class="mt-1 text-sm text-bolaria-forest/70">Gera o cardápio pronto para impressão (A4 Frente e Verso) no estilo oficial da La Bolaria. Na prévia, clique em Imprimir e escolha <strong>Salvar como PDF</strong>.</p>
+        <p class="mt-1 text-sm text-bolaria-forest/70">Gera o cardápio pronto em <strong>1 página A4 Retrato sem bordas</strong> no estilo oficial da La Bolaria. Na prévia, clique em Imprimir e escolha <strong>Salvar como PDF</strong>.</p>
       </div>
       <label class="block text-sm font-semibold">Loja
         <select name="unitId" class="mt-1 w-full rounded-xl border border-bolaria-sage/40 bg-white px-3 py-2.5 text-sm font-normal"></select>
@@ -752,14 +752,14 @@
       </label>
       <fieldset class="space-y-2 rounded-2xl bg-bolaria-cream p-3 text-sm">
         <legend class="px-1 text-xs font-bold uppercase tracking-wider text-bolaria-forest/60">Opções do cardápio</legend>
-        <label class="flex items-center gap-2"><input name="includePhotos" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir fotos nos cantinhos e no topo</label>
+        <label class="flex items-center gap-2"><input name="includePhotos" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir 3 fotos no topo</label>
         <label class="flex items-center gap-2"><input name="includeSoldOut" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir itens esgotados hoje</label>
         <label class="flex items-center gap-2"><input name="includePromotions" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Destacar promoções ativas</label>
         <label class="flex items-center gap-2"><input name="includeQr" type="checkbox" checked class="h-4 w-4 accent-bolaria-olive" /> Incluir QR Code do cardápio online</label>
       </fieldset>
       <fieldset id="menu-print-photo-picker" class="space-y-2 rounded-2xl border border-bolaria-sage/35 bg-bolaria-cream/60 p-3 text-sm">
-        <legend class="px-1 text-xs font-bold uppercase tracking-wider text-bolaria-forest/60">Fotos no topo e nos cantinhos</legend>
-        <p class="text-xs text-bolaria-forest/70">Escolha quais fotos cadastradas aparecem no topo (onda) e nos medalhões redondos da lateral (clique para selecionar na ordem; deixe vazio para escolha automática).</p>
+        <legend class="px-1 text-xs font-bold uppercase tracking-wider text-bolaria-forest/60">Escolha até 3 fotos</legend>
+        <p class="text-xs text-bolaria-forest/70">Clique nas fotos cadastradas que deseja exibir no cardápio (deixe vazio para escolha automática de 3 fotos).</p>
         <div id="menu-print-photo-grid" class="grid max-h-52 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4"></div>
       </fieldset>
       <div class="flex flex-wrap justify-end gap-2">
@@ -790,7 +790,7 @@
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
   <script src="../script/admin/catalog.js?v=23"></script>
-  <script src="../script/admin/menu-print.js?v=8"></script>
+  <script src="../script/admin/menu-print.js?v=9"></script>
   <script src="../script/admin/units.js?v=22"></script>
   <script src="../script/admin/orders.js?v=34"></script>
   <script src="../script/admin/couriers.js?v=5"></script>

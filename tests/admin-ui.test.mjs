@@ -5972,14 +5972,14 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
   assert.match(printable, /price-promo/);
   assert.doesNotMatch(printable, /Vazia/);
 
-  // Quando há muitas categorias, divide automaticamente em Frente + Verso (2 colunas) usando fotos escolhidas do banco e selos de alérgenos.
+  // Mesmo com muitas categorias, mantém tudo em 1 única página A4 Retrato (2 colunas balanceadas, máx. 3 fotos sem box-shadow).
   const manyCats = Array.from({ length: 6 }, (_, i) => ({ id: `cat-${i}`, nome: `Cat ${i}` }));
   const manyProds = manyCats.flatMap((c, ci) => Array.from({ length: 8 }, (_, pi) => ({
     id: `pr-${ci}-${pi}`, nome: `Bolo ${ci}-${pi}`, categoria: c.id, preco: 25 + pi,
     disponivel: true, allUnits: true, imagem: `/media/foto-${ci}.webp`,
     selos: ci === 0 && pi === 0 ? ['oleaginosas', 'sem_leite'] : [],
   })));
-  const multiPage = context.buildMenuPrintHtml({
+  const singlePage = context.buildMenuPrintHtml({
     categories: manyCats,
     products: manyProds,
     unit: { id: 'u1', nome: 'Hauer', slug: 'hauer' },
@@ -5987,19 +5987,24 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
       includePhotos: true,
       includeQr: true,
       today: '2026-12-31',
-      selectedPhotos: [{ url: '/media/escolhida-topo.webp', name: 'Topo' }, { url: '/media/escolhida-canto.webp', name: 'Canto' }],
+      selectedPhotos: [
+        { url: '/media/foto-a.webp', name: 'A' },
+        { url: '/media/foto-b.webp', name: 'B' },
+        { url: '/media/foto-c.webp', name: 'C' },
+        { url: '/media/foto-d.webp', name: 'D' },
+      ],
     },
     origin: 'https://la.bolaria.workers.dev',
   });
-  assert.match(multiPage, /sheet--front/);
-  assert.match(multiPage, /sheet--back/);
-  assert.match(multiPage, /back-grid/);
-  assert.match(multiPage, /corner-badge/);
-  assert.match(multiPage, /allergen-box/);
-  assert.match(multiPage, /COM Oleaginosas/);
-  assert.match(multiPage, /class="diet-icons"/);
-  assert.match(multiPage, /https:\/\/la\.bolaria\.workers\.dev\/media\/escolhida-topo\.webp/);
-  assert.match(multiPage, /https:\/\/la\.bolaria\.workers\.dev\/media\/escolhida-canto\.webp/);
+  assert.equal((singlePage.match(/<section class="sheet"/g) || []).length, 1);
+  assert.equal((singlePage.match(/<figure class="photo-circle">/g) || []).length, 3);
+  assert.match(singlePage, /columns-grid/);
+  assert.match(singlePage, /allergen-strip/);
+  assert.match(singlePage, /COM Oleaginosas/);
+  assert.match(singlePage, /class="diet-icons"/);
+  assert.doesNotMatch(singlePage, /\.photo-circle[^}]*box-shadow/);
+  assert.match(singlePage, /https:\/\/la\.bolaria\.workers\.dev\/media\/foto-a\.webp/);
+  assert.doesNotMatch(singlePage, /foto-d\.webp/);
 });
 
 test('I39: bag suggests available toppings when a cake is in the bag without a topping', () => {
