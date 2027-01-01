@@ -6183,3 +6183,45 @@ test('switch profile opens profile selection without logging out and returns to 
   assert.equal(adminPanel.hidden, false);
   assert.equal(vm.runInContext('adminState.token', context), 'active-session-token');
 });
+
+test('catalog disabled-only filter shows fully disabled products and products with any disabled size', () => {
+  const list = { innerHTML: '', querySelectorAll: () => [] };
+  const count = { textContent: '' };
+  const elements = { '#product-list': list, '#product-search-count': count };
+  const context = loadAdminScripts({
+    document: {
+      addEventListener() {},
+      querySelector: (selector) => elements[selector] ?? null,
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  vm.runInContext(`
+    adminState.session = { role: 'admin' };
+    adminState.units = [{ id: 'u1', nome: 'Hauer', estoque: {} }];
+    adminState.categories = [{ id: 'bolos', nome: 'Bolos' }];
+    adminState.products = [
+      { id: 'p1', nome: 'Bolo Ativo', categoria: 'bolos', preco: 20, disponivel: true, todasLojas: true, lojas: ['u1'], tamanhos: [] },
+      { id: 'p2', nome: 'Bolo Desativado', categoria: 'bolos', preco: 22, disponivel: false, todasLojas: true, lojas: ['u1'], tamanhos: [] },
+      { id: 'p3', nome: 'Bolo Tamanho Off', categoria: 'bolos', preco: 25, disponivel: true, todasLojas: true, lojas: ['u1'], tamanhos: [
+        { id: 's1', nome: 'Baby', preco: 25, disponivel: false },
+        { id: 's2', nome: 'Médio', preco: 30, disponivel: true },
+      ] },
+    ];
+    adminState.productDisabledOnly = true;
+  `, context);
+
+  context.renderProductList();
+  assert.match(list.innerHTML, /Bolo Desativado/);
+  assert.match(list.innerHTML, /Bolo Tamanho Off/);
+  assert.doesNotMatch(list.innerHTML, /Bolo Ativo/);
+  assert.match(count.textContent, /^2 de 3 produtos/);
+
+  // Sem nenhum desativado, mostra mensagem específica.
+  vm.runInContext(`
+    adminState.products = [adminState.products[0]];
+  `, context);
+  context.renderProductList();
+  assert.match(list.innerHTML, /Nenhum produto desativado\./);
+});

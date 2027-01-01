@@ -437,6 +437,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   admin$('#product-soldout-only').addEventListener('change', (event) => {
     adminState.productSoldOutOnly = event.target.checked;
+    if (event.target.checked && adminState.productDisabledOnly) {
+      adminState.productDisabledOnly = false;
+      const disabledBox = admin$('#product-disabled-only');
+      if (disabledBox) disabledBox.checked = false;
+    }
+    renderProductList();
+  });
+  admin$('#product-disabled-only')?.addEventListener('change', (event) => {
+    adminState.productDisabledOnly = event.target.checked;
+    if (event.target.checked && adminState.productSoldOutOnly) {
+      adminState.productSoldOutOnly = false;
+      const soldOutBox = admin$('#product-soldout-only');
+      if (soldOutBox) soldOutBox.checked = false;
+    }
     renderProductList();
   });
   admin$('#category-list').addEventListener('change', (event) => {

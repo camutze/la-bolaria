@@ -56,6 +56,7 @@ const adminState = {
   productCategoryFilter: '',
   productUnitFilter: '', // loja escolhida nos botões da lista de produtos ('' = todas)
   productSoldOutOnly: false, // "Só os esgotados" na lista de produtos (I13)
+  productDisabledOnly: false, // "Só os desativados" na lista de produtos
   imageKey: '',
   imageUrl: '',
 };

@@ -142,6 +142,12 @@ function productOff(product) {
   return product.disponivel === false || (sizes.length > 0 && sizes.every((size) => size.disponivel === false));
 }
 
+/** Produto desativado por inteiro ou com algum tamanho desativado. */
+function productHasDisabled(product) {
+  const sizes = product.tamanhos || [];
+  return product.disponivel === false || sizes.some((size) => size.disponivel === false);
+}
+
 /** Quantidade do item na loja; null = sem controle. Controlado sem lançamento vale 0. */
 function itemStock(product, size, unitId) {
   if (!itemTracksStock(product, size)) return null;
@@ -251,7 +257,8 @@ function renderProductList() {
   const unitId = stockUnitId();
   let products = filterProducts(adminState.products, adminState.productQuery, adminState.productCategoryFilter, adminState.productUnitFilter);
   if (adminState.productSoldOutOnly) products = products.filter((product) => productSoldOut(product, unitId));
-  const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter || adminState.productSoldOutOnly);
+  if (adminState.productDisabledOnly) products = products.filter((product) => productHasDisabled(product));
+  const filtering = Boolean(adminState.productQuery.trim() || adminState.productCategoryFilter || adminState.productUnitFilter || adminState.productSoldOutOnly || adminState.productDisabledOnly);
   if (count) {
     count.textContent = filtering
       ? `${products.length} de ${adminState.products.length} produtos${products.length === 1 && canDo('canEditProducts') ? ' · Enter abre a edição' : ''}`
@@ -260,7 +267,12 @@ function renderProductList() {
   const hint = admin$('#product-stock-hint');
   if (hint) hint.classList.toggle('hidden', Boolean(unitId));
   if (!products.length) {
-    list.innerHTML = `<p class="py-6 text-center text-sm text-bolaria-forest/60">${adminState.productSoldOutOnly ? 'Nenhum produto esgotado. 🎉' : 'Nenhum produto encontrado. Tente outra palavra ou limpe o filtro.'}</p>`;
+    const emptyMsg = adminState.productDisabledOnly
+      ? 'Nenhum produto desativado.'
+      : adminState.productSoldOutOnly
+        ? 'Nenhum produto esgotado. 🎉'
+        : 'Nenhum produto encontrado. Tente outra palavra ou limpe o filtro.';
+    list.innerHTML = `<p class="py-6 text-center text-sm text-bolaria-forest/60">${emptyMsg}</p>`;
     return;
   }
   list.innerHTML = products.map((product) => `
