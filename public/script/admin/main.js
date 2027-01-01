@@ -111,6 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupManualOrder();
   setupCouriersUi();
   if (typeof setupMenuPrint === 'function') setupMenuPrint();
+  if (typeof setupImageCropper === 'function') setupImageCropper();
   showAdminTab(adminTabFromHash(window.location.hash));
   window.addEventListener('hashchange', () => {
     const tab = showAdminTab(adminTabFromHash(window.location.hash));
@@ -367,6 +368,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     adminState.imageKey = '';
     adminState.imageUrl = '';
     admin$('#product-form').elements.namedItem('image').value = '';
+    resetImageCrop();
     admin$('#image-preview').classList.add('hidden');
   });
   admin$('#product-list').addEventListener('click', async (event) => {
@@ -450,8 +452,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     revokeProductPreviewUrl();
     const previewUrl = URL.createObjectURL(file);
     adminState.previewObjectUrl = previewUrl;
-    admin$('#image-preview img').src = previewUrl;
-    admin$('#image-preview').classList.remove('hidden');
+    startImageCropPreview(previewUrl);
   });
 
   if (adminState.token) {

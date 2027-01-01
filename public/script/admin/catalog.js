@@ -597,6 +597,141 @@ function readProductDietaryFlags(form) {
   return [...(form.querySelectorAll?.('input[name="selo"]:checked') || [])].map((box) => box.value);
 }
 
+const IMAGE_CROP_STAGE_SIZE = 200;
+const imageCropState = { active: false, zoom: 1, x: 0, y: 0, naturalW: 0, naturalH: 0 };
+
+function resetImageCrop() {
+  imageCropState.active = false;
+  imageCropState.zoom = 1;
+  imageCropState.x = 0;
+  imageCropState.y = 0;
+  imageCropState.naturalW = 0;
+  imageCropState.naturalH = 0;
+  const zoomInput = admin$('#image-crop-zoom');
+  if (zoomInput) zoomInput.value = '1';
+  admin$('#image-crop-wrap')?.classList.add('hidden');
+  admin$('#image-preview-static')?.classList.remove('hidden');
+}
+
+function clampImageCrop(state = imageCropState, stageSize = IMAGE_CROP_STAGE_SIZE) {
+  const zoom = Math.min(3, Math.max(1, Number(state.zoom) || 1));
+  state.zoom = zoom;
+  if (!state.naturalW || !state.naturalH) {
+    state.x = 0;
+    state.y = 0;
+    return state;
+  }
+  const baseScale = Math.max(stageSize / state.naturalW, stageSize / state.naturalH);
+  const dispW = state.naturalW * baseScale * zoom;
+  const dispH = state.naturalH * baseScale * zoom;
+  const maxX = Math.max(0, (dispW - stageSize) / 2);
+  const maxY = Math.max(0, (dispH - stageSize) / 2);
+  state.x = Math.min(maxX, Math.max(-maxX, Number(state.x) || 0));
+  state.y = Math.min(maxY, Math.max(-maxY, Number(state.y) || 0));
+  return state;
+}
+
+function renderImageCropTransform() {
+  const img = admin$('#image-crop-img');
+  if (!img || !imageCropState.naturalW || !imageCropState.naturalH) return;
+  clampImageCrop(imageCropState);
+  const baseScale = Math.max(IMAGE_CROP_STAGE_SIZE / imageCropState.naturalW, IMAGE_CROP_STAGE_SIZE / imageCropState.naturalH);
+  const dispW = imageCropState.naturalW * baseScale * imageCropState.zoom;
+  const dispH = imageCropState.naturalH * baseScale * imageCropState.zoom;
+  img.style.width = `${dispW}px`;
+  img.style.height = `${dispH}px`;
+  img.style.transform = `translate(calc(-50% + ${imageCropState.x}px), calc(-50% + ${imageCropState.y}px))`;
+}
+
+/** Converte o estado de arrastar+zoom no retângulo exato (sx, sy, sw, sh) da imagem original. */
+function computeCropRect(naturalW, naturalH, { zoom = 1, x = 0, y = 0, stageSize = IMAGE_CROP_STAGE_SIZE } = {}) {
+  const safeZoom = Math.min(3, Math.max(1, Number(zoom) || 1));
+  const baseScale = Math.max(stageSize / naturalW, stageSize / naturalH);
+  const totalScale = baseScale * safeZoom;
+  const dispW = naturalW * totalScale;
+  const dispH = naturalH * totalScale;
+  const maxX = Math.max(0, (dispW - stageSize) / 2);
+  const maxY = Math.max(0, (dispH - stageSize) / 2);
+  const clampedX = Math.min(maxX, Math.max(-maxX, Number(x) || 0));
+  const clampedY = Math.min(maxY, Math.max(-maxY, Number(y) || 0));
+  const sw = Math.min(naturalW, stageSize / totalScale);
+  const sh = Math.min(naturalH, stageSize / totalScale);
+  const sx = Math.min(naturalW - sw, Math.max(0, (naturalW - sw) / 2 - clampedX / totalScale));
+  const sy = Math.min(naturalH - sh, Math.max(0, (naturalH - sh) / 2 - clampedY / totalScale));
+  return { sx, sy, sw, sh };
+}
+
+function setupImageCropper() {
+  const stage = admin$('#image-crop-stage');
+  const zoomInput = admin$('#image-crop-zoom');
+  const resetBtn = admin$('#image-crop-reset');
+  if (!stage || !zoomInput) return;
+
+  let dragging = false;
+  let startX = 0;
+  let startY = 0;
+  let originX = 0;
+  let originY = 0;
+
+  stage.addEventListener('pointerdown', (event) => {
+    if (!imageCropState.active) return;
+    dragging = true;
+    startX = event.clientX;
+    startY = event.clientY;
+    originX = imageCropState.x;
+    originY = imageCropState.y;
+    stage.setPointerCapture?.(event.pointerId);
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    imageCropState.x = originX + (event.clientX - startX);
+    imageCropState.y = originY + (event.clientY - startY);
+    renderImageCropTransform();
+  });
+  const stopDrag = () => { dragging = false; };
+  stage.addEventListener('pointerup', stopDrag);
+  stage.addEventListener('pointercancel', stopDrag);
+
+  zoomInput.addEventListener('input', () => {
+    imageCropState.zoom = Number(zoomInput.value) || 1;
+    renderImageCropTransform();
+  });
+  resetBtn?.addEventListener('click', () => {
+    imageCropState.zoom = 1;
+    imageCropState.x = 0;
+    imageCropState.y = 0;
+    zoomInput.value = '1';
+    renderImageCropTransform();
+  });
+}
+
+function startImageCropPreview(previewUrl) {
+  const cropWrap = admin$('#image-crop-wrap');
+  const cropImg = admin$('#image-crop-img');
+  const staticImg = admin$('#image-preview-static');
+  const zoomInput = admin$('#image-crop-zoom');
+  if (!cropWrap || !cropImg) {
+    const fallback = admin$('#image-preview img');
+    if (fallback) fallback.src = previewUrl;
+    admin$('#image-preview')?.classList.remove('hidden');
+    return;
+  }
+  imageCropState.active = true;
+  imageCropState.zoom = 1;
+  imageCropState.x = 0;
+  imageCropState.y = 0;
+  if (zoomInput) zoomInput.value = '1';
+  staticImg?.classList.add('hidden');
+  cropWrap.classList.remove('hidden');
+  admin$('#image-preview')?.classList.remove('hidden');
+  cropImg.onload = () => {
+    imageCropState.naturalW = cropImg.naturalWidth || 0;
+    imageCropState.naturalH = cropImg.naturalHeight || 0;
+    renderImageCropTransform();
+  };
+  cropImg.src = previewUrl;
+}
+
 function resetProductForm() {
   const form = admin$('#product-form');
   form.reset();
@@ -607,7 +742,9 @@ function resetProductForm() {
   admin$('#product-form-title').textContent = 'Novo produto';
   admin$('#cancel-product-edit').classList.add('hidden');
   admin$('#image-preview').classList.add('hidden');
-  admin$('#image-preview img').removeAttribute('src');
+  resetImageCrop();
+  (admin$('#image-preview-static') || admin$('#image-preview img'))?.removeAttribute('src');
+  admin$('#image-crop-img')?.removeAttribute('src');
   renderSizeRows();
   setProductUnitsMode(null);
   setProductDietaryFlags(form, []);
@@ -645,17 +782,20 @@ function editProduct(product, { scroll = true } = {}) {
   setProductUnitsMode(product.lojas);
   admin$('#product-form-title').textContent = 'Editar produto';
   admin$('#cancel-product-edit').classList.remove('hidden');
+  resetImageCrop();
   admin$('#image-preview').classList.toggle('hidden', !adminState.imageUrl);
-  if (adminState.imageUrl) admin$('#image-preview img').src = adminState.imageUrl;
+  const staticPreview = admin$('#image-preview-static') || admin$('#image-preview img');
+  if (adminState.imageUrl && staticPreview) staticPreview.src = adminState.imageUrl;
   if (scroll) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-async function convertImageToWebP(file) {
+async function convertImageToWebP(file, crop = null) {
   if (file.size > MAX_IMAGE_BYTES) throw new Error('A foto original deve ter até 5 MB.');
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new Error('Envie uma imagem JPG, PNG ou WebP.');
   }
-  if (file.type === 'image/webp') return file;
+  const shouldCrop = Boolean(crop?.active);
+  if (file.type === 'image/webp' && !shouldCrop) return file;
 
   let bitmap;
   try {
@@ -665,11 +805,19 @@ async function convertImageToWebP(file) {
   }
   try {
     const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Este navegador não permite converter imagens.');
-    context.drawImage(bitmap, 0, 0);
+    if (shouldCrop) {
+      const { sx, sy, sw, sh } = computeCropRect(bitmap.width, bitmap.height, crop);
+      const outSize = Math.min(900, Math.max(300, Math.round(Math.min(sw, sh))));
+      canvas.width = outSize;
+      canvas.height = outSize;
+      context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, outSize, outSize);
+    } else {
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      context.drawImage(bitmap, 0, 0);
+    }
     const webp = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
     if (!webp || webp.type !== 'image/webp') throw new Error('Este navegador não conseguiu converter a imagem para WebP.');
     if (webp.size > MAX_IMAGE_BYTES) throw new Error('A imagem convertida excede o limite de 5 MB.');
@@ -752,7 +900,7 @@ async function saveProduct(event) {
 
     const selectedImage = form.elements.namedItem('image').files[0];
     if (selectedImage) {
-      const imageFile = await convertImageToWebP(selectedImage);
+      const imageFile = await convertImageToWebP(selectedImage, imageCropState.active ? imageCropState : null);
       const upload = new FormData();
       upload.set('image', imageFile, imageFile.name);
       const result = await adminRequest('/api/admin/upload', { method: 'POST', body: upload });

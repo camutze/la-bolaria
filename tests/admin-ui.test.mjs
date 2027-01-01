@@ -6065,3 +6065,25 @@ test('I40: scheduled orders for today are highlighted in Pending banner and Acti
   assert.equal(bannerEl.classList.contains('hidden'), true);
   assert.match(listEl.innerHTML, /📅 Fazer hoje · 15:00/);
 });
+
+test('product image cropper: computes centered and zoomed crop rectangles and exposes WhatsApp-style controls', () => {
+  const html = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.match(html, /id="image-crop-stage"/);
+  assert.match(html, /id="image-crop-zoom"/);
+  assert.match(html, /id="image-crop-reset"/);
+
+  const context = loadAdminScripts();
+  // Imagem retangular 1200×800 sem zoom: corta um quadrado 800×800 centralizado (sx=200, sy=0).
+  const centered = context.computeCropRect(1200, 800, { zoom: 1, x: 0, y: 0, stageSize: 200 });
+  assert.equal(Math.round(centered.sx), 200);
+  assert.equal(Math.round(centered.sy), 0);
+  assert.equal(Math.round(centered.sw), 800);
+  assert.equal(Math.round(centered.sh), 800);
+
+  // Com zoom 2×, o recorte cai pela metade (400×400) e respeita limites mesmo com arraste exagerado.
+  const zoomed = context.computeCropRect(1200, 800, { zoom: 2, x: 9999, y: -9999, stageSize: 200 });
+  assert.equal(Math.round(zoomed.sw), 400);
+  assert.equal(Math.round(zoomed.sh), 400);
+  assert.equal(Math.round(zoomed.sx), 0);
+  assert.equal(Math.round(zoomed.sy), 400);
+});

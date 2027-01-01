@@ -440,7 +440,7 @@ function buildMenuPrintHtml({
           </div>
         </div>
         ${photos.length ? `<div class="top-photos" aria-label="Fotos dos produtos">
-          ${photos.map((photo) => `<figure class="photo-circle"><img class="photo-circle__bg" src="${escapeAdminHtml(photo.url)}" alt="" aria-hidden="true" /><img class="photo-circle__fg" src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
+          ${photos.map((photo) => `<figure class="photo-circle"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
         </div>` : ''}
       </header>
 
@@ -593,7 +593,7 @@ function buildMenuPrintHtml({
       letter-spacing: 0.04em;
     }
 
-    /* 3 fotos circulares com zoom out (contain sobre fundo desfocado) e sem box-shadow */
+    /* 3 fotos circulares limpas e nítidas (sem box-shadow para evitar quadrado escuro no PDF) */
     .top-photos {
       display: flex;
       align-items: center;
@@ -601,34 +601,23 @@ function buildMenuPrintHtml({
       flex-shrink: 0;
     }
     .photo-circle {
-      position: relative;
       margin: 0;
       width: 78px;
       height: 78px;
       border-radius: 50%;
       border: 2.5px solid #FCF8EC;
       outline: 1.5px solid #8FA882;
-      background: #F5EEDB;
+      background: transparent;
       flex-shrink: 0;
       overflow: hidden;
-      clip-path: circle(50%);
     }
-    .photo-circle__bg {
-      position: absolute;
-      inset: -6px;
-      width: calc(100% + 12px);
-      height: calc(100% + 12px);
-      object-fit: cover;
-      filter: blur(5px) brightness(0.95);
-      display: block;
-    }
-    .photo-circle__fg {
-      position: relative;
-      z-index: 1;
+    .photo-circle img {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
       display: block;
+      border-radius: 50%;
+      clip-path: circle(50%);
     }
 
     /* Corpo em 2 colunas balanceadas com margem segura (direita 6 mm, esquerda 15 mm) */
