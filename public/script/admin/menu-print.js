@@ -293,18 +293,18 @@ function balanceMenuPrintTwoColumns(groups = []) {
   return { left, right, maxWeight: Math.max(leftWeight, rightWeight) };
 }
 
-/** Calcula densidade tipográfica automática para tudo caber em 1 única página A4 Retrato (297 mm) com alta legibilidade. */
+/** Calcula densidade tipográfica inicial (depois `fitMenuPrintToPage` maximiza até o limite exato dos 297 mm). */
 function menuPrintDensityVars(maxWeight) {
   if (maxWeight <= 36) {
-    return { font: '10.6px', price: '10.8px', line: '1.35', rowGap: '2.2px', catGap: '9px', pillPad: '4.5px 11px', pillTitle: '12px', colW: '52px', iconSz: '13px' };
+    return { font: '11px', price: '11.2px', line: '1.34', rowGap: '2px', catGap: '8px', pillPad: '4px 10px', pillTitle: '12px', colW: '50px', iconSz: '13px' };
   }
   if (maxWeight <= 52) {
-    return { font: '9.4px', price: '9.6px', line: '1.28', rowGap: '1.5px', catGap: '7px', pillPad: '3.5px 10px', pillTitle: '11px', colW: '48px', iconSz: '12px' };
+    return { font: '9.8px', price: '10px', line: '1.26', rowGap: '1.4px', catGap: '6.5px', pillPad: '3.2px 9px', pillTitle: '11px', colW: '45px', iconSz: '12px' };
   }
   if (maxWeight <= 68) {
-    return { font: '8.5px', price: '8.8px', line: '1.22', rowGap: '1px', catGap: '5.5px', pillPad: '3px 9px', pillTitle: '10.2px', colW: '44px', iconSz: '11px' };
+    return { font: '9.2px', price: '9.4px', line: '1.2', rowGap: '0.8px', catGap: '4.5px', pillPad: '2.6px 8.5px', pillTitle: '10.2px', colW: '42px', iconSz: '11px' };
   }
-  return { font: '7.8px', price: '8.1px', line: '1.16', rowGap: '0.5px', catGap: '4.5px', pillPad: '2.4px 8px', pillTitle: '9.5px', colW: '42px', iconSz: '10.5px' };
+  return { font: '8.4px', price: '8.6px', line: '1.15', rowGap: '0.4px', catGap: '3.8px', pillPad: '2.2px 8px', pillTitle: '9.6px', colW: '40px', iconSz: '10.5px' };
 }
 
 function menuPrintDietaryIconsHtml(selos = []) {
@@ -440,7 +440,7 @@ function buildMenuPrintHtml({
           </div>
         </div>
         ${photos.length ? `<div class="top-photos" aria-label="Fotos dos produtos">
-          ${photos.map((photo) => `<figure class="photo-circle"><img src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
+          ${photos.map((photo) => `<figure class="photo-circle"><img class="photo-circle__bg" src="${escapeAdminHtml(photo.url)}" alt="" aria-hidden="true" /><img class="photo-circle__fg" src="${escapeAdminHtml(photo.url)}" alt="${escapeAdminHtml(photo.name)}" /></figure>`).join('')}
         </div>` : ''}
       </header>
 
@@ -522,13 +522,13 @@ function buildMenuPrintHtml({
       flex-direction: column;
     }
 
-    /* Topo compacto: marca à esquerda + 3 fotos circulares à direita */
+    /* Topo compacto com margem segura (5 mm) para Epson EcoTank L3250: marca maior + 3 fotos com zoom out */
     .top-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 7mm 8mm 4mm 15mm;
+      gap: 8px;
+      padding: 5.5mm 6mm 3mm 15mm;
       flex-shrink: 0;
     }
     .brand {
@@ -538,92 +538,105 @@ function buildMenuPrintHtml({
       min-width: 0;
     }
     .brand-logo {
-      width: 50px;
-      height: 50px;
+      width: 62px;
+      height: 62px;
       object-fit: contain;
       border-radius: 50%;
-      background: #FCF8EC;
-      padding: 2px;
+      background: #FFFFFF;
+      border: 2px solid #2F3C1E;
+      padding: 3px;
+      filter: contrast(1.18) saturate(1.12);
       flex-shrink: 0;
     }
     .brand-text { min-width: 0; }
     .brand-name {
       margin: 0;
       font-family: 'Playfair Display', Georgia, serif;
-      font-size: 24px;
-      font-weight: 600;
-      letter-spacing: 0.13em;
-      color: #46533B;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: #1E2B16;
       text-transform: uppercase;
       line-height: 1;
     }
     .brand-rule {
-      width: 175px;
-      height: 1.5px;
+      width: 195px;
+      height: 2px;
       margin: 3px 0;
-      background: linear-gradient(90deg, #8E6E36 0%, #8E6E36 75%, transparent 100%);
+      background: linear-gradient(90deg, #7A5820 0%, #7A5820 78%, transparent 100%);
     }
     .brand-headline {
       margin: 2px 0 0;
       font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
-      font-size: 22px;
-      font-weight: 600;
+      font-size: 23px;
+      font-weight: 700;
       letter-spacing: 0.04em;
-      color: #8E6E36;
+      color: #7A5820;
       text-transform: uppercase;
       line-height: 1;
       white-space: nowrap;
     }
     .brand-script {
       font-family: 'Dancing Script', 'Playfair Display', cursive;
-      font-size: 24px;
+      font-size: 25px;
       font-weight: 700;
-      color: #3C4A33;
+      color: #1E2B16;
       text-transform: none;
       letter-spacing: 0;
       margin-left: 3px;
     }
     .brand-store {
       margin: 3px 0 0;
-      font-size: 9px;
-      font-weight: 600;
-      color: #4A583E;
+      font-size: 9.2px;
+      font-weight: 700;
+      color: #2F3C1E;
       letter-spacing: 0.04em;
     }
 
-    /* 3 fotos circulares sem box-shadow (elimina o quadrado escuro no PDF do Chrome) */
+    /* 3 fotos circulares com zoom out (contain sobre fundo desfocado) e sem box-shadow */
     .top-photos {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-shrink: 0;
     }
     .photo-circle {
+      position: relative;
       margin: 0;
       width: 78px;
       height: 78px;
       border-radius: 50%;
-      border: 3px solid #FCF8EC;
+      border: 2.5px solid #FCF8EC;
       outline: 1.5px solid #8FA882;
-      background: transparent;
+      background: #F5EEDB;
       flex-shrink: 0;
       overflow: hidden;
-    }
-    .photo-circle img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      border-radius: 50%;
       clip-path: circle(50%);
     }
+    .photo-circle__bg {
+      position: absolute;
+      inset: -6px;
+      width: calc(100% + 12px);
+      height: calc(100% + 12px);
+      object-fit: cover;
+      filter: blur(5px) brightness(0.95);
+      display: block;
+    }
+    .photo-circle__fg {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
 
-    /* Corpo em 2 colunas balanceadas */
+    /* Corpo em 2 colunas balanceadas com margem segura (direita 6 mm, esquerda 15 mm) */
     .columns-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
-      gap: 14px;
-      padding: 0 7mm 2mm 15mm;
+      gap: 11px;
+      padding: 0 6mm 1.5mm 15mm;
       flex: 1;
       min-height: 0;
       align-items: start;
@@ -735,12 +748,12 @@ function buildMenuPrintHtml({
     .price-promo { color: #916E2A; }
     .row-inline-sizes { font-size: 8px; color: #36432D; margin-left: auto; font-weight: 600; }
 
-    /* Faixa compacta de alérgenos + QR Code no pé da folha (sem sobreposição com o rodapé) */
+    /* Faixa compacta de alérgenos + QR Code no pé da folha (zona segura para Epson L3250) */
     .allergen-strip {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 2mm 7mm 2.5mm 15mm;
+      padding: 1.5mm 6mm 2mm 15mm;
       flex-shrink: 0;
     }
     .allergen-card {
@@ -797,16 +810,17 @@ function buildMenuPrintHtml({
     }
     .bottom-wave__curve {
       width: 100%;
-      height: 12px;
+      height: 10px;
       display: block;
     }
     .bottom-wave__bar {
       background: #8FA882;
-      padding: 2px 10mm 7px;
+      padding: 2px 10mm 5.5mm;
       text-align: center;
       color: #FFFFFF;
       font-family: 'Playfair Display', Georgia, serif;
-      font-size: 12px;
+      font-size: 12.5px;
+      font-weight: 600;
       letter-spacing: 0.05em;
       line-height: 1.2;
     }
@@ -939,7 +953,46 @@ function generateMenuPrint(event) {
   printWindow.document.write(html);
   printWindow.document.close();
   printWindow.document.getElementById('print-now')?.addEventListener('click', () => printWindow.print());
+  fitMenuPrintToPage(printWindow);
   admin$('#menu-print-dialog')?.close?.();
+}
+
+/**
+ * Maximiza a fonte do cardápio na prévia até o maior tamanho que cabe exatamente dentro da folha A4
+ * (sem cortar nem vazar), respeitando a CSP (roda a partir do painel, sem <script> inline).
+ */
+function fitMenuPrintToPage(printWindow) {
+  const run = () => {
+    const sheet = printWindow.document?.querySelector?.('.sheet');
+    const grid = printWindow.document?.querySelector?.('.columns-grid');
+    if (!sheet || !grid) return;
+    const fits = () => sheet.scrollHeight <= sheet.clientHeight + 1 && grid.scrollHeight <= grid.clientHeight + 1;
+    let size = parseFloat(sheet.style.getPropertyValue('--row-font')) || 9.2;
+    const apply = (val) => {
+      sheet.style.setProperty('--row-font', `${val.toFixed(2)}px`);
+      sheet.style.setProperty('--price-font', `${(val + 0.25).toFixed(2)}px`);
+      sheet.style.setProperty('--pill-title', `${Math.min(13, val + 1.1).toFixed(2)}px`);
+    };
+    // Se já estourou, reduz suavemente até caber 100%.
+    while (!fits() && size > 7.2) {
+      size -= 0.2;
+      apply(size);
+    }
+    // Se sobrou espaço vertical, aumenta até o máximo legível sem estourar.
+    while (fits() && size < 11.4) {
+      const next = size + 0.2;
+      apply(next);
+      if (!fits()) {
+        apply(size);
+        break;
+      }
+      size = next;
+    }
+  };
+  if (printWindow.document?.fonts?.ready) {
+    printWindow.document.fonts.ready.then(run).catch(run);
+  }
+  printWindow.setTimeout?.(run, 250);
 }
 
 function setupMenuPrint() {
