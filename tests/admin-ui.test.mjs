@@ -5924,7 +5924,7 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
   });
 
   const categories = [
-    { id: 'c1', nome: 'Bolos Caseiros', descricao: 'Assados na hora' },
+    { id: 'c1', nome: 'Bolos Caseiros', descricao: 'Assados na hora', cor: '#8B5A2B' },
     { id: 'c2', nome: 'Vazia', descricao: '' },
   ];
   const products = [
@@ -5963,7 +5963,7 @@ test('I38: printable PDF menu export is Super Admin only, filters products, high
   assert.match(printable, /repeating-linear-gradient/);
   assert.match(printable, /BOLOS CASEIROS/);
   assert.match(printable, /com amor/);
-  assert.match(printable, /class="cat-pill"/);
+  assert.match(printable, /class="cat-pill" style="background:#8B5A2B"/);
   assert.match(printable, /class="cat-col">Médio<\/span>/);
   assert.match(printable, /class="bottom-wave"/);
   assert.match(printable, /www\.labolaria\.com\.br/);

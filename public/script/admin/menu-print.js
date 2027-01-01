@@ -54,6 +54,10 @@ function menuPrintSafeUrl(url, origin = '') {
   return '';
 }
 
+function menuPrintSafeHexColor(value) {
+  return /^#[0-9a-f]{6}$/i.test(String(value || '').trim()) ? String(value).trim() : '#4A583E';
+}
+
 function menuPrintProductImage(product, origin = '') {
   return menuPrintSafeUrl(product?.imagem || product?.imagemUrl || '', origin);
 }
@@ -412,9 +416,10 @@ function buildMenuPrintHtml({
     }).join('');
 
     const maxIcons = menuPrintMaxIcons(items);
+    const pillColor = menuPrintSafeHexColor(category.cor);
     return `
       <section class="cat-block" style="--icons:${maxIcons}">
-        <header class="cat-pill">
+        <header class="cat-pill" style="background:${pillColor}">
           <h2 class="cat-title">${escapeAdminHtml(category.nome)}</h2>
           <div class="cat-cols" style="--cols:${colCount}">${headerCols}</div>
         </header>
