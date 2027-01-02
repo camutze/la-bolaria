@@ -1601,6 +1601,8 @@ test('I15: "Fechar a loja hoje" in the store card and in the orders tab: states,
   assert.match(await context.setUnitClosedToday('hauer', false), /Hauer reaberta/, 'reabrir não pede confirmação');
   assert.deepEqual(calls.at(-1), ['/api/admin/units/hauer/closed-today', { closed: false }]);
   assert.ok(slots.every((slot) => /Fechar a loja hoje/.test(slot.innerHTML)));
+  const adminHtml = readFileSync(new URL('../public/pages/admin.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(adminHtml, /id="store-today"/, 'fechar loja fica somente na aba Lojas, não na aba Pedidos');
 });
 
 test('I16: editing a Linktree button opens one row at a time, Esc/Cancelar undo, two clicks outside undo, Salvar saves the card', async () => {

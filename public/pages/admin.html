@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/style.css?v=48" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=18" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=19" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
@@ -94,8 +94,6 @@
         </div>
         <!-- Resultado do fechamento automático das 3h (I21, register-closing.mjs). -->
         <div id="closing-status" class="mt-3 space-y-1 rounded-2xl bg-bolaria-cream px-4 py-2.5 text-sm font-semibold" role="status" hidden></div>
-        <!-- Fechar a loja hoje (units.js: renderStoreToday, setUnitClosedToday). -->
-        <div id="store-today" class="mt-4 hidden flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-bolaria-cream px-4 py-2.5" aria-label="A loja hoje"></div>
         <div id="order-filters" class="mt-4 flex flex-wrap gap-2" aria-label="Filtrar pedidos">
           <button type="button" data-order-view="pending" aria-pressed="true" class="rounded-full bg-bolaria-olive px-4 py-2 text-sm font-semibold text-white">Pendentes</button>
           <!-- Aprovados de hoje ainda não entregues nem retirados: onde ficam os botões de etapa. -->
