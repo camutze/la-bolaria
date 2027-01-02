@@ -22,20 +22,31 @@ export function stockKey(productId, variantId = '') {
   return variantId ? `${productId}|${variantId}` : productId;
 }
 
-/** Itens do pedido (JSON ou lista) somados por produto e tamanho: [{ productId, variantId, quantity }]. */
+/** Itens do pedido (JSON ou lista) somados por produto e tamanho: [{ productId, variantId, quantity }].
+ * Se o item for um combo (`comboComponents`), expande cada componente multiplicado pela quantidade do combo. */
 export function stockRows(items) {
   let list = items;
   if (typeof items === 'string') {
     try { list = JSON.parse(items || '[]'); } catch { return []; }
   }
   const rows = new Map();
+  const add = (productId, variantId, quantity, name) => {
+    const key = stockKey(productId, variantId);
+    const row = rows.get(key) || { productId, variantId, quantity: 0, name: String(name || '') };
+    row.quantity += quantity;
+    rows.set(key, row);
+  };
   for (const item of Array.isArray(list) ? list : []) {
     if (!item || typeof item.productId !== 'string' || !Number.isSafeInteger(item.quantity) || item.quantity <= 0) continue;
+    if (Array.isArray(item.comboComponents) && item.comboComponents.length) {
+      for (const comp of item.comboComponents) {
+        if (!comp || typeof comp.productId !== 'string' || !Number.isSafeInteger(comp.quantity) || comp.quantity <= 0) continue;
+        add(comp.productId, typeof comp.variantId === 'string' ? comp.variantId : '', comp.quantity * item.quantity, comp.name || item.name);
+      }
+      continue;
+    }
     const variantId = typeof item.variantId === 'string' ? item.variantId : '';
-    const key = stockKey(item.productId, variantId);
-    const row = rows.get(key) || { productId: item.productId, variantId, quantity: 0, name: String(item.name || '') };
-    row.quantity += item.quantity;
-    rows.set(key, row);
+    add(item.productId, variantId, item.quantity, item.name);
   }
   return [...rows.values()];
 }

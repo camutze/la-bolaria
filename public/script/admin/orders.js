@@ -179,19 +179,17 @@ function buildOrderApprovalMessage(order) {
         ? '🚚 Frete: *grátis* 🎉'
         : `🚚 Frete combinado: ${formatAdminCurrency(order.deliveryFeeCents)}`);
     if (hasFee) lines.push(`💵 *Total: ${formatAdminCurrency(orderTotalCents(order))}*`);
+    lines.push('💳 Pagamento: na entrega.');
     lines.push('', `📍 Endereço de entrega: ${order.deliveryAddress}`);
   } else {
     if (order.discountCents) lines.push(`💵 *Total: ${formatAdminCurrency(orderTotalCents(order))}*`);
+    lines.push('💳 Pagamento: na retirada na loja.');
     lines.push('', '🏪 Retirada na loja.');
     const storeLocation = orderUnitLocationUrl(order);
     if (storeLocation) lines.push(`📍 Endereço da loja: ${storeLocation}`);
   }
   const tracking = orderTrackingUrl(order);
   if (tracking) lines.push('', `📦 Acompanhe o seu pedido: ${tracking}`);
-  const receiptLink = adminState.receiptLinks[order.id];
-  if (receiptLink) {
-    lines.push('', `📄 PDF do pedido (link válido até ${new Date(receiptLink.expiresAt).toLocaleString('pt-BR')}):`, receiptLink.url);
-  }
   lines.push('', 'Obrigado pela preferência! 💚');
   return lines.join('\n');
 }

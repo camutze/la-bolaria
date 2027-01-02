@@ -102,7 +102,7 @@ function variantForClient(row) {
   };
 }
 
-function productForClient(row, apiOrigin, variants = [], unitIds = []) {
+function productForClient(row, apiOrigin, variants = [], unitIds = [], comboItems = []) {
   let tags = [];
   try { tags = JSON.parse(row.tags || '[]'); } catch { console.error('Invalid product tags JSON', row.id); }
   const imageName = typeof row.image_key === 'string' && row.image_key.startsWith('products/')
@@ -129,7 +129,56 @@ function productForClient(row, apiOrigin, variants = [], unitIds = []) {
     ...(parseDietaryFlags(row.dietary_flags).length ? { selos: parseDietaryFlags(row.dietary_flags) } : {}),
     // Só nos produtos restritos a algumas lojas; sem o campo, o produto aparece em todas.
     ...(row.all_units === 0 ? { lojas: unitIds } : {}),
+    // Itens do combo (0045, F4): quando preenchido, o produto é um combo.
+    ...(comboItems.length ? { comboItens: comboItems } : {}),
   };
+}
+
+const MAX_COMBO_ITEMS = 12;
+
+function groupComboItems(rows) {
+  const byCombo = new Map();
+  for (const row of rows || []) {
+    if (!byCombo.has(row.combo_product_id)) byCombo.set(row.combo_product_id, []);
+    byCombo.get(row.combo_product_id).push({
+      productId: row.item_product_id,
+      variantId: row.item_variant_id || '',
+      quantity: Number(row.quantity) || 1,
+    });
+  }
+  return byCombo;
+}
+
+function validateComboItems(value, selfProductId = '') {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value)) return 'Itens do combo inválidos.';
+  if (value.length > MAX_COMBO_ITEMS) return `Um combo pode ter no máximo ${MAX_COMBO_ITEMS} itens.`;
+  const seen = new Set();
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return 'Item do combo inválido.';
+    if (typeof item.productId !== 'string' || !UUID_PATTERN.test(item.productId)) return 'Escolha um produto válido para cada item do combo.';
+    if (selfProductId && item.productId === selfProductId) return 'Um combo não pode incluir a si mesmo.';
+    const variantId = item.variantId ? String(item.variantId) : '';
+    if (variantId && !UUID_PATTERN.test(variantId)) return 'Tamanho inválido no item do combo.';
+    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
+      return 'A quantidade de cada item do combo deve ser um número inteiro entre 1 e 20.';
+    }
+    const key = `${item.productId}|${variantId}`;
+    if (seen.has(key)) return 'Não repita o mesmo produto e tamanho no combo; aumente a quantidade.';
+    seen.add(key);
+  }
+  return null;
+}
+
+function comboItemStatements(env, productId, items) {
+  if (items === undefined) return [];
+  const list = Array.isArray(items) ? items : [];
+  return [
+    env.DB.prepare('DELETE FROM product_combo_items WHERE combo_product_id = ?').bind(productId),
+    ...list.map((item, position) => env.DB.prepare(
+      'INSERT INTO product_combo_items (combo_product_id, item_product_id, item_variant_id, quantity, position) VALUES (?, ?, ?, ?, ?)',
+    ).bind(productId, item.productId, item.variantId || '', item.quantity, position)),
+  ];
 }
 
 /** Lojas de cada produto restrito: Map(product_id → [unit_id]). */
@@ -214,7 +263,7 @@ export function groupVariants(rows) {
 }
 
 export async function getMenu(env, apiOrigin) {
-  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult, notice, stockResult] = await Promise.all([
+  const [categoryResult, productResult, unitResult, variantResult, promotions, productUnitResult, notice, stockResult, comboResult] = await Promise.all([
     env.DB.prepare('SELECT id, name, icon, color, description, position, requires_cake, counts_as_cake FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
     env.DB.prepare('SELECT id, name, slug, whatsapp, location_url, instagram_url, delivery99_url, ifood_url, yooga_url, facebook_url, review_url, link_order, custom_links, delivery_origin_address, delivery_fee_cents, schedule_config FROM units ORDER BY position, name').all(),
@@ -223,10 +272,12 @@ export async function getMenu(env, apiOrigin) {
     env.DB.prepare('SELECT product_id, unit_id FROM product_units ORDER BY product_id, unit_id').all(),
     readNotice(env),
     env.DB.prepare('SELECT unit_id, product_id, variant_id, quantity FROM product_stock').all(),
+    Promise.resolve().then(() => env.DB.prepare('SELECT combo_product_id, item_product_id, item_variant_id, quantity, position FROM product_combo_items ORDER BY combo_product_id, position').all()).catch(() => ({ results: [] })),
   ]);
   const stockByUnit = groupStockByUnit(stockResult.results);
   const variantsByProduct = groupVariants(variantResult.results);
   const unitsByProduct = groupProductUnits(productUnitResult.results);
+  const combosByProduct = groupComboItems(comboResult.results);
   return {
     categories: (categoryResult.results || []).map((row) => ({
       id: row.id,
@@ -241,7 +292,7 @@ export async function getMenu(env, apiOrigin) {
     })),
     // Vencido (0038) some na hora, mesmo antes do Cron da madrugada apagá-lo.
     products: (productResult.results || []).filter((row) => !productExpired(row)).map((row) =>
-      productForClient(row, apiOrigin, variantsByProduct.get(row.id), unitsByProduct.get(row.id))),
+      productForClient(row, apiOrigin, variantsByProduct.get(row.id), unitsByProduct.get(row.id), combosByProduct.get(row.id))),
     units: (unitResult.results || []).map((row) => {
       let customLinks = [];
       try { customLinks = JSON.parse(row.custom_links || '[]'); } catch { console.error('Invalid custom store links JSON', row.id); }
@@ -482,8 +533,12 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       body.lojas = [cashierUnitId];
       delete body.validoAte; // validade: só o Super Admin
     }
-    const error = validateProduct(body) || validateExpiry(body?.validoAte) || validateDietaryFlags(body?.selos);
+    const error = validateProduct(body) || validateExpiry(body?.validoAte) || validateDietaryFlags(body?.selos) || validateComboItems(body?.comboItens);
     if (error) return responseJson({ error }, 400, origin);
+    const isCombo = Array.isArray(body.comboItens) && body.comboItens.length > 0;
+    if (isCombo && body.tamanhos?.length) {
+      return responseJson({ error: 'Um combo não pode ter tamanhos próprios; escolha o tamanho em cada item do combo.' }, 400, origin);
+    }
     const id = crypto.randomUUID();
     const { variants, priceCents } = productVariantRows(body);
     await env.DB.batch([
@@ -499,8 +554,8 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
         body.imageKey || null,
         body.disponivel === false ? 0 : 1,
         body.sobEncomenda ? 1 : 0,
-        // Produto novo nasce controlado: "Esgotado" até alguém lançar o estoque (I13). "Somente agendado" marca "Sem controle" (I41).
-        body.sobEncomenda || body.controlaEstoque === false ? 0 : 1,
+        // Produto novo nasce controlado: "Esgotado" até alguém lançar o estoque (I13). "Somente agendado" (I41) e combo (F4) gravam 0.
+        isCombo || body.sobEncomenda || body.controlaEstoque === false ? 0 : 1,
         body.antecedenciaHoras ?? null,
         body.categoria,
       ),
@@ -508,6 +563,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       ...(body.lojas !== undefined ? productUnitStatements(env, id, body.lojas) : []),
       ...(body.validoAte ? [expiryStatement(env, id, body.validoAte)] : []),
       ...(body.selos !== undefined ? [dietaryFlagsStatement(env, id, body.selos)] : []),
+      ...(isCombo ? comboItemStatements(env, id, body.comboItens) : []),
     ]);
     await invalidateMenuCache(url.origin);
     return responseJson({ id }, 201, origin);
@@ -579,8 +635,12 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       delete body.lojas;
       delete body.validoAte; // validade: só o Super Admin
     }
-    const error = validateProduct(body) || validateExpiry(body?.validoAte) || validateDietaryFlags(body?.selos);
+    const error = validateProduct(body) || validateExpiry(body?.validoAte) || validateDietaryFlags(body?.selos) || validateComboItems(body?.comboItens, productMatch[1]);
     if (error) return responseJson({ error }, 400, origin);
+    const isCombo = Array.isArray(body.comboItens) && body.comboItens.length > 0;
+    if (isCombo && body.tamanhos?.length) {
+      return responseJson({ error: 'Um combo não pode ter tamanhos próprios; escolha o tamanho em cada item do combo.' }, 400, origin);
+    }
     const current = await env.DB.prepare('SELECT image_key, track_stock FROM products WHERE id = ?').bind(productMatch[1]).first();
     if (!current) return responseJson({ error: 'Produto não encontrado.' }, 404, origin);
     const existing = await env.DB.prepare('SELECT id, track_stock FROM product_variants WHERE product_id = ?')
@@ -589,7 +649,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       body,
       new Map((existing.results || []).map((variant) => [variant.id, variant])),
     );
-    const trackStock = body.sobEncomenda
+    const trackStock = isCombo || body.sobEncomenda
       ? 0
       : (typeof body.controlaEstoque === 'boolean' ? (body.controlaEstoque ? 1 : 0) : (current.track_stock ?? 0));
     // Manter os ids dos tamanhos preserva sacolas já abertas no cardápio.
@@ -616,6 +676,7 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       ...(body.lojas !== undefined ? productUnitStatements(env, productMatch[1], body.lojas) : []),
       ...(body.validoAte !== undefined ? [expiryStatement(env, productMatch[1], body.validoAte)] : []),
       ...(body.selos !== undefined ? [dietaryFlagsStatement(env, productMatch[1], body.selos)] : []),
+      ...(body.comboItens !== undefined ? comboItemStatements(env, productMatch[1], body.comboItens) : []),
     ]);
     if (current.image_key && current.image_key !== body.imageKey) await deleteImageIfUnused(env, current.image_key);
     await invalidateMenuCache(url.origin);

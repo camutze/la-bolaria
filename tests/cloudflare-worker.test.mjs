@@ -1971,7 +1971,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 21);
+  assert.equal(exportedBackup.version, 22);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2259,7 +2259,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 21);
+  assert.equal(exported.backup.version, 22);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -3662,7 +3662,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 21);
+  assert.equal(backup.version, 22);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3958,7 +3958,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 21);
+  assert.equal(backup.version, 22);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -4113,7 +4113,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 21);
+  assert.equal(backup.version, 22);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4853,7 +4853,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 21);
+  assert.equal(exported.backup.version, 22);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -5105,7 +5105,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 21);
+  assert.equal(exported.backup.version, 22);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -6034,7 +6034,7 @@ test('I29: backup preserves disabled items with stock, allows >2000-char setting
 
   // 3) Export e restore v18 preservam "Desativado" (available = 0) + estoque guardado, aceitam setting > 2000 chars e usam IMAGES.list().
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 21);
+  assert.equal(exported.backup.version, 22);
   const applyRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers,
     body: JSON.stringify({ backup: exported.backup, images: { [stagedKey1]: stagedKey1, [stagedKey2]: stagedKey2 } }),
@@ -6420,4 +6420,35 @@ test('I44/I45/I46: auth audit log helper, customer confirm-received, hurry coold
   assert.equal(canCustomerCancel({ status: 'approved', progress: 'preparing', scheduled_date: '2027-01-11', scheduled_slot: '12-15' }, now), true, '26h antes: pode cancelar');
   assert.equal(canCustomerCancel({ status: 'approved', progress: 'preparing', scheduled_date: '2027-01-11', scheduled_slot: '09-12' }, now), false, '23h antes: bloqueado');
   assert.equal(canCustomerCancel({ status: 'approved', progress: 'out_for_delivery', scheduled_date: '2027-01-12', scheduled_slot: '12-15' }, now), false, 'já saiu para entrega: bloqueado');
+});
+
+test('F4 combos: stockRows expands combo components and stockShortage checks combined quantities', async () => {
+  const { stockRows, stockShortage, takeStockStatements, returnStockStatements } = await import('../cloudflare/stock.mjs');
+  const items = [
+    {
+      productId: 'combo-1',
+      name: 'Combo Café da Tarde',
+      quantity: 2,
+      comboComponents: [
+        { productId: 'bolo-cenoura', variantId: 'tam-m', quantity: 1, name: 'Bolo de Cenoura · Médio' },
+        { productId: 'cob-brigadeiro', variantId: 'cob-m', quantity: 1, name: 'Cobertura Brigadeiro · Médio' },
+      ],
+    },
+    { productId: 'bolo-cenoura', variantId: 'tam-m', name: 'Bolo de Cenoura · Médio', quantity: 1 },
+  ];
+  const rows = stockRows(items);
+  assert.deepEqual(rows.map((r) => [r.productId, r.variantId, r.quantity]), [
+    ['bolo-cenoura', 'tam-m', 3],
+    ['cob-brigadeiro', 'cob-m', 2],
+  ]);
+
+  const tracked = new Set(['bolo-cenoura|tam-m', 'cob-brigadeiro|cob-m']);
+  const short = stockShortage(new Map([['bolo-cenoura|tam-m', 2], ['cob-brigadeiro|cob-m', 5]]), items, tracked);
+  assert.deepEqual(short, { key: 'bolo-cenoura|tam-m', name: 'Bolo de Cenoura · Médio', available: 2 });
+  assert.equal(stockShortage(new Map([['bolo-cenoura|tam-m', 3], ['cob-brigadeiro|cob-m', 2]]), items, tracked), null);
+
+  const env = createEnv();
+  const order = { id: 'o1', unit_id: 'u1', items: JSON.stringify(items) };
+  assert.equal(takeStockStatements(env, order, 1000).length, 2);
+  assert.equal(returnStockStatements(env, order, 1000, 2000).length, 2);
 });

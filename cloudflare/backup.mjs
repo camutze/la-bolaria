@@ -54,8 +54,8 @@ const IMAGE_CONTENT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image
 // tamanhos); antes, controlado só o item que tinha estoque. Em qualquer versão, o que estava indisponível (`available = 0`)
 // volta controlado e sem estoque ("Esgotado"), como na migration, e o estoque de item sem controle
 // ou somente agendado é descartado.
-const BACKUP_VERSION = 21;
-const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+const BACKUP_VERSION = 22;
+const SUPPORTED_BACKUP_VERSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
 const LEGACY_CATEGORY_FIELDS = ['shape'];
 const LEGACY_PRODUCT_FIELDS = ['art', 'ifood_url'];
 
@@ -79,6 +79,7 @@ function validBackupRows(backup) {
     orders = [],
     product_variants: variants = [],
     product_units: productUnits = [],
+    product_combo_items: productComboItems = [],
     product_sales: productSales = [],
     sales_orders: salesOrders = [],
     product_stock: productStock = [],
@@ -454,6 +455,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     orders = [],
     product_variants: variants = [],
     product_units: productUnits = [],
+    product_combo_items: productComboItems = [],
     product_sales: productSales = [],
     sales_orders: salesOrders = [],
     product_stock: productStock = [],
@@ -525,9 +527,10 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
     env.DB.prepare(
       'INSERT INTO product_variants (id, product_id, name, price_cents, available, made_to_order, position, track_stock) SELECT json_extract(value, \'$.id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.name\'), json_extract(value, \'$.price_cents\'), json_extract(value, \'$.available\'), COALESCE(json_extract(value, \'$.made_to_order\'), 0), json_extract(value, \'$.position\'), COALESCE(json_extract(value, \'$.track_stock\'), 0) FROM json_each(?)',
     ).bind(JSON.stringify(restoredVariants)),
-    env.DB.prepare(
-      'INSERT INTO product_units (product_id, unit_id) SELECT json_extract(value, \'$.product_id\'), json_extract(value, \'$.unit_id\') FROM json_each(?)',
-    ).bind(JSON.stringify(productUnits)),
+    env.DB.prepare('INSERT INTO product_units (product_id, unit_id) SELECT json_extract(value, \'$.product_id\'), json_extract(value, \'$.unit_id\') FROM json_each(?)').bind(JSON.stringify(productUnits)),
+    ...(productComboItems.length ? [env.DB.prepare(
+      'INSERT INTO product_combo_items (combo_product_id, item_product_id, item_variant_id, quantity, position) SELECT json_extract(value, \'$.combo_product_id\'), json_extract(value, \'$.item_product_id\'), COALESCE(json_extract(value, \'$.item_variant_id\'), \'\'), COALESCE(json_extract(value, \'$.quantity\'), 1), COALESCE(json_extract(value, \'$.position\'), 0) FROM json_each(?)',
+    ).bind(JSON.stringify(productComboItems))] : []),
     env.DB.prepare(
       'INSERT INTO product_sales (sale_date, unit_id, product_id, product_name, size, quantity, revenue_cents) SELECT json_extract(value, \'$.sale_date\'), json_extract(value, \'$.unit_id\'), json_extract(value, \'$.product_id\'), json_extract(value, \'$.product_name\'), json_extract(value, \'$.size\'), json_extract(value, \'$.quantity\'), json_extract(value, \'$.revenue_cents\') FROM json_each(?)',
     ).bind(JSON.stringify(productSales)),
@@ -573,7 +576,7 @@ async function replaceBackup(env, backup, stagedImages = new Map()) {
  * `checkImages` confere no R2 se cada foto existe (o painel confere sozinho ao baixar pelo /media).
  */
 export async function collectBackup(env, { checkImages = true } = {}) {
-  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales, productStock, salesOrders, couriers] = await Promise.all([
+  const [units, categories, products, settings, orders, variants, coupons, promotions, productUnits, productSales, productStock, salesOrders, couriers, productComboItems] = await Promise.all([
     env.DB.prepare('SELECT * FROM units ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM categories ORDER BY position, name').all(),
     env.DB.prepare('SELECT * FROM products ORDER BY position, name').all(),
@@ -587,6 +590,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
     env.DB.prepare('SELECT * FROM product_stock ORDER BY unit_id, product_id, variant_id').all(),
     env.DB.prepare('SELECT * FROM sales_orders ORDER BY sale_date, unit_id').all(),
     env.DB.prepare('SELECT * FROM couriers ORDER BY unit_id, name').all(),
+    Promise.resolve().then(() => env.DB.prepare('SELECT * FROM product_combo_items ORDER BY combo_product_id, position').all()).catch(() => ({ results: [] })),
   ]);
   const backup = {
     format: 'la-bolaria-d1-backup',
@@ -600,6 +604,7 @@ export async function collectBackup(env, { checkImages = true } = {}) {
       orders: orders.results || [],
       product_variants: variants.results || [],
       product_units: productUnits.results || [],
+      product_combo_items: productComboItems.results || [],
       product_sales: productSales.results || [],
       sales_orders: salesOrders.results || [],
       product_stock: productStock.results || [],

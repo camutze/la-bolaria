@@ -282,8 +282,8 @@ function renderProductList() {
           ${product.imagem ? `<img src="${escapeAdminHtml(product.imagem)}" alt="" class="h-full w-full object-cover" loading="lazy" />` : ''}
         </div>
         <div class="min-w-0 flex-1">
-          <p class="truncate font-semibold">${escapeAdminHtml(product.nome)}${productOff(product) ? ' <span class="stock-off">Desativado</span>' : ''}</p>
-          <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}${productExpiryLabel(product) ? ` · <span class="font-semibold text-bolaria-oliveDark">${escapeAdminHtml(productExpiryLabel(product))}</span>` : ''}</p>
+          <p class="truncate font-semibold">${product.comboItens?.length ? '<span class="mr-1 inline-block rounded-full bg-bolaria-creamWarm px-2 py-0.5 text-[11px] font-bold text-bolaria-oliveDark">🎁 Combo</span>' : ''}${escapeAdminHtml(product.nome)}${productOff(product) ? ' <span class="stock-off">Desativado</span>' : ''}</p>
+          <p class="text-xs text-bolaria-forest/60">${escapeAdminHtml(categoryName(product.categoria))} · ${productPriceSummary(product)}${product.comboItens?.length ? ` · ${escapeAdminHtml(comboItemsSummary(product.comboItens))}` : ''}${productUnitsLabel(product) ? ` · <span class="${product.lojas.length ? '' : 'font-semibold text-red-700'}">${escapeAdminHtml(productUnitsLabel(product))}</span>` : ''}${productExpiryLabel(product) ? ` · <span class="font-semibold text-bolaria-oliveDark">${escapeAdminHtml(productExpiryLabel(product))}</span>` : ''}</p>
         </div>
         ${productActionsHtml(product)}
       </div>
@@ -504,6 +504,105 @@ function addSizeRows(sizes) {
   container.insertAdjacentHTML('beforeend', sizes.map(sizeRowHtml).join(''));
   updatePriceFieldForSizes();
   container.querySelector('[data-size-row]:last-child [data-size-name]')?.focus();
+}
+
+/* ---------- Combos (F4) ---------- */
+function comboEligibleProducts() {
+  return adminState.products.filter((p) => !(p.comboItens?.length) && p.id !== adminState.editingProductId);
+}
+
+function comboItemsSummary(items = []) {
+  return items.map((item) => {
+    const prod = adminState.products.find((p) => p.id === item.productId);
+    const variant = item.variantId ? (prod?.tamanhos || []).find((s) => s.id === item.variantId) : null;
+    const label = prod ? `${prod.nome}${variant ? ` (${variant.nome})` : ''}` : 'Item';
+    return `${item.quantity}× ${label}`;
+  }).join(' + ');
+}
+
+function comboVariantOptionsHtml(productId, selectedVariantId = '') {
+  const prod = adminState.products.find((p) => p.id === productId);
+  const sizes = prod?.tamanhos || [];
+  if (!sizes.length) return '';
+  return sizes.map((s) => `<option value="${escapeAdminHtml(s.id)}" ${s.id === selectedVariantId ? 'selected' : ''}>${escapeAdminHtml(s.nome)} (${formatAdminPrice(s.preco)})</option>`).join('');
+}
+
+function comboItemRowHtml(item = {}) {
+  const eligible = comboEligibleProducts();
+  const selectedId = item.productId || eligible[0]?.id || '';
+  const variantOptions = comboVariantOptionsHtml(selectedId, item.variantId || '');
+  return `
+    <div data-combo-row class="flex flex-wrap items-center gap-2 rounded-xl bg-bolaria-sageLight/50 p-2">
+      <select data-combo-product aria-label="Produto do combo" class="min-w-[10rem] flex-1 rounded-lg border border-bolaria-sage/40 bg-white px-2.5 py-2 text-sm">
+        ${eligible.map((p) => `<option value="${escapeAdminHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>${escapeAdminHtml(p.nome)}</option>`).join('')}
+      </select>
+      <select data-combo-variant aria-label="Tamanho do item" class="${variantOptions ? '' : 'hidden '}w-36 rounded-lg border border-bolaria-sage/40 bg-white px-2 py-2 text-sm">${variantOptions}</select>
+      <input data-combo-qty aria-label="Quantidade" type="number" min="1" max="20" step="1" value="${item.quantity || 1}" class="w-16 rounded-lg border border-bolaria-sage/40 bg-white px-2 py-2 text-sm tnum" />
+      <button type="button" data-remove-combo-item class="rounded-full px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">Remover</button>
+    </div>`;
+}
+
+function updateComboSumPreview() {
+  const el = admin$('#combo-sum-preview');
+  const container = admin$('#combo-item-rows');
+  if (!el || !container) return;
+  let total = 0;
+  for (const row of container.querySelectorAll('[data-combo-row]')) {
+    const productId = row.querySelector('[data-combo-product]')?.value;
+    const variantId = row.querySelector('[data-combo-variant]')?.value || '';
+    const qty = Math.max(1, Number(row.querySelector('[data-combo-qty]')?.value) || 1);
+    const prod = adminState.products.find((p) => p.id === productId);
+    const variant = variantId ? (prod?.tamanhos || []).find((s) => s.id === variantId) : null;
+    const unitPrice = variant ? variant.preco : (prod?.preco || 0);
+    total += unitPrice * qty;
+  }
+  el.textContent = total > 0 ? `Soma avulsa: ${formatAdminPrice(total)}` : '';
+}
+
+function updateComboBuilder() {
+  const form = admin$('#product-form');
+  const isCombo = Boolean(form?.elements?.namedItem?.('ehCombo')?.checked);
+  const builder = admin$('#combo-builder');
+  if (builder) builder.classList.toggle('hidden', !isCombo);
+  admin$('#product-sizes-fieldset')?.classList.toggle('hidden', isCombo);
+  if (isCombo) {
+    renderSizeRows([]);
+    const untracked = form.elements.namedItem('semControle');
+    if (untracked) untracked.checked = true;
+    const rows = admin$('#combo-item-rows');
+    if (rows && !rows.querySelector('[data-combo-row]') && comboEligibleProducts().length) {
+      rows.insertAdjacentHTML('beforeend', comboItemRowHtml());
+    }
+    updateComboSumPreview();
+  }
+}
+
+function renderComboItemRows(items = []) {
+  const container = admin$('#combo-item-rows');
+  if (!container) return;
+  container.innerHTML = items.map(comboItemRowHtml).join('');
+  updateComboSumPreview();
+}
+
+function collectComboItems(form) {
+  if (!form?.elements?.namedItem?.('ehCombo')?.checked) return [];
+  const rows = [...(admin$('#combo-item-rows')?.querySelectorAll?.('[data-combo-row]') || [])];
+  if (!rows.length) throw new Error('Adicione pelo menos um item ao combo.');
+  const seen = new Set();
+  return rows.map((row) => {
+    const productId = row.querySelector('[data-combo-product]')?.value || '';
+    const variantSelect = row.querySelector('[data-combo-variant]');
+    const variantId = variantSelect && !variantSelect.classList.contains('hidden') ? variantSelect.value : '';
+    const quantity = Number(row.querySelector('[data-combo-qty]')?.value);
+    if (!productId) throw new Error('Escolha o produto de cada item do combo.');
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20) {
+      throw new Error('A quantidade de cada item do combo deve ser entre 1 e 20.');
+    }
+    const key = `${productId}|${variantId}`;
+    if (seen.has(key)) throw new Error('Não repita o mesmo produto e tamanho no combo; aumente a quantidade.');
+    seen.add(key);
+    return { productId, variantId, quantity };
+  });
 }
 
 function renderCategoryOptions(selectedId = '') {
@@ -762,6 +861,10 @@ function resetProductForm() {
   (admin$('#image-preview-static') || admin$('#image-preview img'))?.removeAttribute('src');
   admin$('#image-crop-img')?.removeAttribute('src');
   renderSizeRows();
+  const ehCombo = form.elements.namedItem('ehCombo');
+  if (ehCombo) ehCombo.checked = false;
+  renderComboItemRows([]);
+  updateComboBuilder();
   setProductUnitsMode(null);
   setProductDietaryFlags(form, []);
   const semValidade = form.elements.namedItem('semValidade');
@@ -794,6 +897,11 @@ function editProduct(product, { scroll = true } = {}) {
   if (validoAte) validoAte.value = product.validoAte || '';
   updateExpiryField(form);
   renderSizeRows(product.tamanhos || []);
+  const ehCombo = form.elements.namedItem('ehCombo');
+  const hasCombo = Array.isArray(product.comboItens) && product.comboItens.length > 0;
+  if (ehCombo) ehCombo.checked = hasCombo;
+  renderComboItemRows(hasCombo ? product.comboItens : []);
+  updateComboBuilder();
   updateLeadTimeField();
   setProductUnitsMode(product.lojas);
   admin$('#product-form-title').textContent = 'Editar produto';
@@ -901,7 +1009,8 @@ async function saveProduct(event) {
   adminState.savingProduct = true;
   if (submitButton) submitButton.disabled = true;
   try {
-    const tamanhos = collectProductSizes(readSizeRows());
+    const comboItens = collectComboItems(form);
+    const tamanhos = comboItens.length ? [] : collectProductSizes(readSizeRows());
     const antecedenciaHoras = readLeadTimeHours(form);
     // O Caixa não escolhe lojas nem validade: o Worker garante dos dois lados.
     const lojas = isCashier() ? undefined : readProductUnits(form);
@@ -943,6 +1052,7 @@ async function saveProduct(event) {
       disponivel: tamanhos.length ? true : !form.elements.namedItem('desativado').checked,
       antecedenciaHoras,
       lojas,
+      comboItens,
       ...(validoAte !== undefined ? { validoAte } : {}),
     };
     if (adminState.editingProductId) {

@@ -113,11 +113,39 @@ function stockTracked(key) {
   return !(product.tamanhos || []).length && product.controlaEstoque === true;
 }
 
-/** Quantidade de um item controlado (0 sem lançamento); null = sem controle (sem limite). */
+/** Quantidade de um item controlado (0 sem lançamento); null = sem controle (sem limite).
+ * Para combos (F4), calcula o mínimo disponível entre todos os componentes. */
 function stockOf(key, unit = unidadeAtiva()) {
+  const [productId] = String(key).split('|');
+  const product = bolos.find((bolo) => bolo.id === productId);
+  if (Array.isArray(product?.comboItens) && product.comboItens.length) {
+    let minAvailable = null;
+    for (const comp of product.comboItens) {
+      const compProd = bolos.find((b) => b.id === comp.productId);
+      if (!compProd || compProd.disponivel === false) return 0;
+      const compKey = comp.variantId ? `${comp.productId}|${comp.variantId}` : comp.productId;
+      const compStock = stockOf(compKey, unit);
+      if (compStock !== null) {
+        const kits = Math.floor(compStock / (comp.quantity || 1));
+        minAvailable = minAvailable === null ? kits : Math.min(minAvailable, kits);
+      }
+    }
+    return minAvailable;
+  }
   if (!stockTracked(key)) return null;
   const value = unit?.estoque?.[key];
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+/** Resumo legível dos itens de um combo para o cardápio. */
+function comboSummaryText(product) {
+  if (!Array.isArray(product?.comboItens) || !product.comboItens.length) return '';
+  return `Inclui: ${product.comboItens.map((comp) => {
+    const prod = bolos.find((b) => b.id === comp.productId);
+    const size = comp.variantId ? (prod?.tamanhos || []).find((s) => s.id === comp.variantId) : null;
+    const name = prod ? `${prod.nome}${size ? ` (${size.nome})` : ''}` : 'Item';
+    return `${comp.quantity}× ${name}`;
+  }).join(' + ')}`;
 }
 
 /**
@@ -488,10 +516,13 @@ function sizePriceHtml(bolo, size) {
 
 function cardHtml(bolo, index) {
   const categoria = categoriaDe(bolo);
-  const tags = (bolo.tags || [])
-    .map((t) => `<span class="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-bolaria-oliveDark shadow-sm">${escapeHtml(t)}</span>`)
-    .join('');
+  const isCombo = Array.isArray(bolo.comboItens) && bolo.comboItens.length > 0;
+  const tags = [
+    ...(isCombo ? ['<span class="rounded-full bg-bolaria-gold px-2.5 py-1 text-[11px] font-bold text-bolaria-oliveDark shadow-sm">🎁 Combo</span>'] : []),
+    ...(bolo.tags || []).map((t) => `<span class="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-bolaria-oliveDark shadow-sm">${escapeHtml(t)}</span>`),
+  ].join('');
   const promo = productPromotion(bolo);
+  const comboNote = isCombo ? `<p class="mt-1 text-xs font-medium text-bolaria-oliveDark">${escapeHtml(comboSummaryText(bolo))}</p>` : '';
 
   return `
     <article class="menu-card ${promo ? 'menu-card--promo' : ''} ${productStockBadge(bolo) === 'Esgotado' ? 'menu-card--soldout' : ''} fade-in-up flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/5" style="--accent:${safeHexColor(categoria?.cor)};animation-delay:${Math.min(index, 8) * 0.04}s">
@@ -513,6 +544,7 @@ function cardHtml(bolo, index) {
         </div>
         <div class="mt-auto space-y-3 pt-1">
           <div data-sizes="${escapeHtml(bolo.id)}">${sizePickerHtml(bolo)}</div>
+          ${comboNote}
           <div class="menu-card__buy flex flex-wrap items-center justify-between gap-3">
             <span data-price="${escapeHtml(bolo.id)}" class="text-sm font-semibold text-bolaria-oliveDark">${priceHtml(bolo)}</span>
             <div data-action="${escapeHtml(bolo.id)}">${actionHtml(bolo)}</div>

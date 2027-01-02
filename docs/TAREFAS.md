@@ -4,7 +4,7 @@ Backlog único e plano de implementação, atualizado em 01/01/2027. Regras de t
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0045`. **Próximo item:** `I47`. **Próxima versão do backup:** `22`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0046`. **Próximo item:** `I47`. **Próxima versão do backup:** `23`.
 
 ---
 
@@ -49,8 +49,8 @@ Backlog único e plano de implementação, atualizado em 01/01/2027. Regras de t
 ### F3. Mensagem automática do andamento do pedido (P, depende de F2)
 - Disparar template automático (ex.: `pedido_saiu_entrega` com `/p/<código>`) ao avançar etapas no painel; hoje o botão "📲 Avisar cliente" abre o envio manual.
 
-### F4. Combos, cupons e descontos: próximos passos (P a G)
-- **Combos (conversa Hauer 18/12):** montar combos (ex.: bolo + cobertura, ou 2 bolos) com preço próprio, baixando o estoque de cada item componente ao aprovar e devolvendo ao cancelar. *(Definir antes: se o cliente escolhe sabores dentro do combo ou se cada combo já tem itens fixos.)*
+### F4. Cupons e descontos: próximos passos (P a G)
+- *(Combos entregues em 02/01/2027 na migration `0045`, backup v22: produto combo com preço próprio, seleção de itens/tamanhos no painel e baixa/devolução automática de estoque por componente.)*
 - **Outros opcionais:** um uso por cliente (`customer_phone` + `coupon_code`); cupom por categoria (`category_ids`); relatório de retorno por cupom; frete grátis como cupom (`free_delivery`); "leve 3, pague 2" (`min_quantity`); descontos automáticos por categoria.
 
 ### F5. Motoboys: fases futuras (G — Fases 1 e 2 entregues em 21/12/2026)

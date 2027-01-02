@@ -385,7 +385,8 @@ test('approval records the manually agreed delivery fee and prepares a customer 
   assert.equal(context.refreshedView, 'pending');
   assert.equal(context.highlighted, undefined);
   assert.equal(vm.runInContext(`adminState.openOrderMessages.has('${order.id}')`, context), true);
-  assert.match(context.buildOrderApprovalMessage(order), /PDF do pedido .*:\n.*order-receipts/);
+  assert.match(context.buildOrderApprovalMessage(order), /💳 Pagamento: na entrega\./);
+  assert.doesNotMatch(context.buildOrderApprovalMessage(order), /PDF do pedido|order-receipts/);
   assert.match(context.feedback, /PDF gerado.*Mandar mensagem para o cliente/);
   assert.equal(button.disabled, false);
 
@@ -485,7 +486,8 @@ test('pending orders: "Aceitar e avisar cliente" opens WhatsApp in the click and
   const whatsapp = new URL(opened[0].location.href);
   assert.equal(whatsapp.origin + whatsapp.pathname, 'https://api.whatsapp.com/send');
   assert.equal(whatsapp.searchParams.get('phone'), '5541999991234');
-  assert.match(whatsapp.searchParams.get('text'), /foi \*aprovado\*![\s\S]*\/r\/aB3dE5gH9k\./);
+  assert.match(whatsapp.searchParams.get('text'), /foi \*aprovado\*![\s\S]*Pagamento: na retirada na loja\.[\s\S]*\/p\/aB3dE5gH9k/);
+  assert.doesNotMatch(whatsapp.searchParams.get('text'), /\/r\/aB3dE5gH9k\./);
   assert.match(context.feedback, /abriu no WhatsApp/);
 
   // Se a aprovação falhar, a aba vazia fecha.
@@ -725,7 +727,8 @@ test('PDF receipt links are validated and added to the approval message', async 
   await context.generateOrderReceiptLink(button);
   assert.equal(context.requestedPath, `/api/admin/orders/${order.id}/receipt-link`);
   assert.match(context.feedback, /Link do PDF gerado\. Ele vale até .* e foi incluído na mensagem de aprovação\./);
-  assert.match(context.buildOrderApprovalMessage(order), /PDF do pedido \(link válido até .*\):\n.*order-receipts/);
+  assert.match(context.buildOrderApprovalMessage(order), /Pagamento: na retirada na loja\./);
+  assert.doesNotMatch(context.buildOrderApprovalMessage(order), /PDF do pedido|order-receipts/);
 
   vm.runInContext(`adminState.orders[0].status = 'pending'`, context);
   await assert.rejects(context.generateOrderReceiptLink(button), /só pode ser gerado para um pedido aprovado/);

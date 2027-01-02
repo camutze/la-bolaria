@@ -200,7 +200,7 @@ function normalizeCustomerPhone(value) {
 async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
   const ids = [...new Set(items.map((item) => item.productId))];
   const placeholders = ids.map(() => '?').join(', ');
-  const [result, variantResult, promotions, unitProductResult, needsCakeResult] = await Promise.all([
+  const [result, variantResult, promotions, unitProductResult, needsCakeResult, comboItemsResult] = await Promise.all([
     env.DB.prepare(
       `SELECT id, name, price_cents, available, made_to_order, track_stock, lead_time_hours, all_units, expires_on FROM products WHERE id IN (${placeholders})`,
     ).bind(...ids).all(),
@@ -216,6 +216,9 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     env.DB.prepare(
       `SELECT p.id, c.requires_cake, c.counts_as_cake FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id IN (${placeholders})`,
     ).bind(...ids).all(),
+    Promise.resolve().then(() => env.DB.prepare(
+      `SELECT combo_product_id, item_product_id, item_variant_id, quantity FROM product_combo_items WHERE combo_product_id IN (${placeholders}) ORDER BY position`,
+    ).bind(...ids).all()).catch(() => ({ results: [] })),
   ]);
   // Vencido (0038) conta como fora do cardápio, mesmo antes do Cron apagá-lo.
   const products = new Map((result.results || []).filter((product) => !productExpired(product, now)).map((product) => [product.id, product]));
@@ -236,6 +239,23 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
     return { error: `"${products.get(topping.id).name}" só pode ser pedido junto com um bolo. Escolha um bolo também.` };
   }
   const variantsByProduct = groupVariants(variantResult.results);
+  const comboMap = new Map();
+  for (const row of comboItemsResult.results || []) {
+    if (!comboMap.has(row.combo_product_id)) comboMap.set(row.combo_product_id, []);
+    comboMap.get(row.combo_product_id).push(row);
+  }
+  const compProducts = new Map();
+  const compVariants = new Map();
+  if (comboMap.size) {
+    const compIds = [...new Set([...comboMap.values()].flat().map((row) => row.item_product_id))];
+    const compPh = compIds.map(() => '?').join(', ');
+    const [cpRes, cvRes] = await Promise.all([
+      env.DB.prepare(`SELECT id, name, available, made_to_order, track_stock, expires_on FROM products WHERE id IN (${compPh})`).bind(...compIds).all(),
+      env.DB.prepare(`SELECT id, product_id, name, available, made_to_order, track_stock FROM product_variants WHERE product_id IN (${compPh})`).bind(...compIds).all(),
+    ]);
+    for (const p of cpRes.results || []) if (!productExpired(p, now)) compProducts.set(p.id, p);
+    for (const v of cvRes.results || []) compVariants.set(v.id, v);
+  }
   const snapshots = [];
   // Produtos com algum item sob encomenda: o produto inteiro ou o tamanho escolhido ("Somente agendado").
   const madeToOrderIds = new Set();
@@ -260,7 +280,31 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       return { error: `O produto "${product.name}" não tem opções de tamanho.` };
     }
     if (product.made_to_order === 1 || variant?.made_to_order === 1) madeToOrderIds.add(product.id);
-    for (const key of trackedKeys(product, variants)) tracked.add(key);
+    const comboRows = comboMap.get(product.id) || [];
+    let comboComponents;
+    if (comboRows.length) {
+      comboComponents = [];
+      for (const comp of comboRows) {
+        const cp = compProducts.get(comp.item_product_id);
+        if (!cp || cp.available !== 1) {
+          return { error: `Um item do combo "${product.name}" está indisponível no momento.` };
+        }
+        const cv = comp.item_variant_id ? compVariants.get(comp.item_variant_id) : null;
+        if (comp.item_variant_id && (!cv || cv.product_id !== cp.id || cv.available !== 1)) {
+          return { error: `Um item do combo "${product.name}" está indisponível no momento.` };
+        }
+        if (cp.made_to_order === 1 || cv?.made_to_order === 1) madeToOrderIds.add(product.id);
+        for (const key of trackedKeys(cp, cv ? [cv] : [])) tracked.add(key);
+        comboComponents.push({
+          productId: cp.id,
+          ...(cv ? { variantId: cv.id } : {}),
+          quantity: Number(comp.quantity) || 1,
+          name: cv ? `${cp.name} · ${cv.name}` : cp.name,
+        });
+      }
+    } else {
+      for (const key of trackedKeys(product, variants)) tracked.add(key);
+    }
     const listPriceCents = variant ? variant.price_cents : product.price_cents;
     if (!Number.isSafeInteger(listPriceCents) || listPriceCents < 0) {
       return { error: `O produto "${product.name}" está indisponível para pedidos.` };
@@ -282,6 +326,7 @@ async function getOrderProducts(env, items, { unitId, now = Date.now() } = {}) {
       lineTotalCents,
       // Preço de tabela e nome do desconto: o pedido mostra "de R$ X por R$ Y".
       ...(promo ? { listPriceCents, promotion: promo.promotion.name } : {}),
+      ...(comboComponents?.length ? { comboComponents } : {}),
     });
   }
   // Itens sob encomenda obrigam o agendamento; a antecedência deles (a do produto) soma-se à da loja.
