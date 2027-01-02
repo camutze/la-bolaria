@@ -440,7 +440,10 @@ function renderStoreToday() {
 async function setUnitClosedToday(unitId, closed) {
   const unit = adminState.units.find((item) => item.id === unitId);
   if (!unit) return '';
-  if (closed && !window.confirm(`Fechar a ${unit.nome} hoje?\n\nO cardápio passa a mostrar "Hoje não abrimos" e não aceita pedidos para hoje (pode levar até 1 minuto em todos os aparelhos). Os pedidos já feitos continuam valendo, e as encomendas para outros dias continuam abertas.\n\nAmanhã a loja abre sozinha.`)) return '';
+  if (closed && !(await askConfirm(
+    `Fechar a ${unit.nome} hoje?\n\nO cardápio passa a mostrar "Hoje não abrimos" e não aceita pedidos para hoje (pode levar até 1 minuto em todos os aparelhos). Os pedidos já feitos continuam valendo, e as encomendas para outros dias continuam abertas.\n\nAmanhã a loja abre sozinha.`,
+    { title: 'Fechar loja hoje', okLabel: 'Fechar hoje', danger: true },
+  ))) return '';
   const result = await adminRequest(`/api/admin/units/${encodeURIComponent(unitId)}/closed-today`, {
     method: 'POST',
     body: JSON.stringify({ closed }),
@@ -462,7 +465,10 @@ async function setUnitClosedToday(unitId, closed) {
 async function setUnitManualClosed(unitId, closed) {
   const unit = adminState.units.find((item) => item.id === unitId);
   if (!unit) return '';
-  if (closed && !window.confirm(`Fechar a ${unit.nome} por tempo indeterminado?\n\nEla NÃO abre sozinha amanhã: ficará fechada sem aceitar pedidos até você clicar em "Abrir loja" novamente.\n\nOs pedidos já feitos continuam valendo.`)) return '';
+  if (closed && !(await askConfirm(
+    `Fechar a ${unit.nome} por tempo indeterminado?\n\nEla NÃO abre sozinha amanhã: ficará fechada sem aceitar pedidos até você clicar em "Abrir loja" novamente.\n\nOs pedidos já feitos continuam valendo.`,
+    { title: 'Fechar loja', okLabel: 'Fechar loja', danger: true },
+  ))) return '';
   const result = await adminRequest(`/api/admin/units/${encodeURIComponent(unitId)}/manual-closed`, {
     method: 'POST',
     body: JSON.stringify({ closed }),
@@ -825,7 +831,10 @@ async function deleteUnit(unitId) {
     if (!orderCount) throw error;
     const closedCount = Number(error.data?.closedOrderCount || 0);
     const closedNote = closedCount ? `, ${closedCount} deles já fechados no caixa` : '';
-    const confirmed = window.confirm(`A loja "${unit.nome}" tem ${orderCount} pedido(s)${closedNote}.\n\nApagar a loja E TODOS esses pedidos para sempre? O histórico deles some do painel e do banco; só fica nas planilhas de fechamento já baixadas e em backups feitos antes.\n\nSe quiser guardar, cancele e baixe um backup na aba Lojas e backup.`);
+    const confirmed = await askConfirm(
+      `A loja "${unit.nome}" tem ${orderCount} pedido(s)${closedNote}.\n\nApagar a loja E TODOS esses pedidos para sempre? O histórico deles some do painel e do banco; só fica nas planilhas de fechamento já baixadas e em backups feitos antes.\n\nSe quiser guardar, cancele e baixe um backup na aba Lojas e backup.`,
+      { title: 'Apagar loja e pedidos', okLabel: 'Apagar tudo', danger: true },
+    );
     if (!confirmed) {
       showFeedback('A loja não foi apagada.');
       return;

@@ -1739,7 +1739,7 @@ test('best sellers: approving counts items, cancelling subtracts, rejecting and 
   assert.deepEqual([all.data.idle[0].category, all.data.idle[0].priceCents], ['Sem categoria', 3000]);
   assert.equal(all.data.byWeekday.length, 7);
   const weekdayOf = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
-  assert.equal(all.data.byWeekday[weekdayOf('2029-01-20')].quantity, 3);
+  assert.equal(all.data.byWeekday[weekdayOf('2029-01-20')].quantity, weekdayOf(today) === weekdayOf('2029-01-20') ? 9 : 3);
   assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.quantity, 0), all.data.totalQuantity);
   assert.equal(all.data.byWeekday.reduce((sum, row) => sum + row.revenueCents, 0), all.data.totalRevenueCents);
   // Ticket médio (0034): um pedido por aprovação, com a receita em produtos dele; rejeitado não conta.

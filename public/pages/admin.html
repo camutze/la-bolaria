@@ -11,11 +11,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../css/style.css?v=46" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=17" />
+  <link rel="stylesheet" href="../css/style.css?v=48" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=18" />
   <link rel="stylesheet" href="../css/admin-charts.css?v=3" />
 </head>
 <body class="min-h-screen bg-bolaria-cream font-sans text-bolaria-forest">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-bolaria-oliveDark focus:px-4 py-2 text-sm font-semibold text-white shadow-lg">Pular para o conteúdo principal</a>
   <header class="admin-header border-b border-bolaria-sage/20 bg-white">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 md:px-8">
       <div class="flex flex-wrap items-center gap-3">
@@ -30,7 +31,7 @@
     </div>
   </header>
 
-  <main class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">
+  <main id="main-content" class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">
     <div id="feedback" class="hidden" role="status" aria-live="polite" title="Toque para fechar"></div>
 
     <!-- Único login do site: "La Bolaria" e "<LOJA> · CURITIBA" (core.js: applyStoreLabel), sem saudação nem logo.
@@ -612,7 +613,7 @@
                 <div id="image-crop-wrap" class="hidden space-y-2 rounded-2xl border border-bolaria-sage/35 bg-bolaria-cream/70 p-3">
                   <p class="text-xs font-semibold text-bolaria-oliveDark">Arraste a foto e ajuste o zoom (o círculo mostra o recorte do PDF):</p>
                   <div id="image-crop-stage" class="relative mx-auto h-[200px] w-[200px] cursor-grab select-none overflow-hidden rounded-2xl bg-bolaria-sageLight ring-1 ring-black/15 touch-none active:cursor-grabbing">
-                    <img id="image-crop-img" alt="Enquadramento da foto do produto" draggable="false" class="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none" />
+                    <img id="image-crop-img" width="200" height="200" alt="Enquadramento da foto do produto" draggable="false" class="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none" />
                     <div aria-hidden="true" class="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-white/90 shadow-[0_0_0_999px_rgba(0,0,0,0.28)]"></div>
                   </div>
                   <div class="flex items-center gap-2">
@@ -621,7 +622,7 @@
                     <button id="image-crop-reset" type="button" class="rounded-full border border-bolaria-sage bg-white px-2.5 py-1 text-xs font-semibold hover:bg-bolaria-sageLight">Centralizar</button>
                   </div>
                 </div>
-                <img id="image-preview-static" alt="Prévia da foto do produto" class="max-h-40 rounded-xl object-cover" />
+                <img id="image-preview-static" width="160" height="160" alt="Prévia da foto do produto" class="max-h-40 rounded-xl object-cover" />
                 <button id="remove-image" type="button" class="block text-xs font-semibold text-red-700 underline">Remover foto</button>
               </div>
               <div class="rounded-2xl border border-bolaria-sage/30 p-3">
@@ -805,24 +806,24 @@
   <script src="/script/icons.js?v=2"></script>
   <script src="../script/vendor/fflate.js?v=1"></script>
   <script src="../script/vendor/qrcode-generator-2.0.4.js?v=1"></script>
-  <script src="../script/admin/core.js?v=39"></script>
-  <script src="../script/admin/profiles.js?v=10"></script>
+  <script src="../script/admin/core.js?v=40"></script>
+  <script src="../script/admin/profiles.js?v=11"></script>
   <script src="../script/admin/icon-choices.js?v=1"></script>
   <script src="../script/admin/icon-picker.js?v=1"></script>
   <script src="../script/admin/sheets.js?v=4"></script>
-  <script src="../script/admin/catalog.js?v=26"></script>
+  <script src="../script/admin/catalog.js?v=27"></script>
   <script src="../script/admin/menu-print.js?v=14"></script>
-  <script src="../script/admin/units.js?v=24"></script>
-  <script src="../script/admin/orders.js?v=36"></script>
-  <script src="../script/admin/couriers.js?v=5"></script>
-  <script src="../script/admin/coupons.js?v=2"></script>
-  <script src="../script/admin/promotions.js?v=6"></script>
-  <script src="../script/admin/backup.js?v=5"></script>
-  <script src="../script/admin/google.js?v=5"></script>
+  <script src="../script/admin/units.js?v=25"></script>
+  <script src="../script/admin/orders.js?v=37"></script>
+  <script src="../script/admin/couriers.js?v=6"></script>
+  <script src="../script/admin/coupons.js?v=3"></script>
+  <script src="../script/admin/promotions.js?v=7"></script>
+  <script src="../script/admin/backup.js?v=6"></script>
+  <script src="../script/admin/google.js?v=6"></script>
   <script src="../script/admin/sales-charts.js?v=3"></script>
   <script src="../script/admin/sales.js?v=8"></script>
   <script src="../script/admin/manual-order.js?v=2"></script>
-  <script src="../script/admin/main.js?v=46"></script>
+  <script src="../script/admin/main.js?v=47"></script>
   <!-- Motor .xlsx (I20), compartilhado com o Worker: módulo, roda depois dos scripts acima e expõe buildXlsx no window. -->
   <script type="module" src="../script/xlsx.mjs?v=2"></script>
 </body>

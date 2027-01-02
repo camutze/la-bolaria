@@ -321,18 +321,23 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-unit-name]').forEach((element) => { element.textContent = displayName; });
     document.title = unitSlug ? `La Bolaria ${unit.nome} · Curitiba` : 'La Bolaria · Curitiba';
     renderLinks(linksForUnit(unit));
+    document.getElementById('links')?.removeAttribute('aria-busy');
     renderWhatsAppFloat(unit);
   };
-  renderUnit();
+  if (!apiUrl) renderUnit();
   const loadUnit = async () => {
     if (!apiUrl) return;
+    const status = document.getElementById('links-status');
+    status.classList.add('hidden');
+    status.replaceChildren();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
     try {
       const response = await fetch(`${apiUrl}/api/menu`, { signal: controller.signal });
       if (!response.ok) throw new Error(`O servidor respondeu ${response.status}.`);
       const menu = await response.json();
       if (!unitSlug) {
+        renderUnit();
         renderOtherStores(Array.isArray(menu.units) ? menu.units : [], '');
         return;
       }
@@ -347,13 +352,20 @@ document.addEventListener('DOMContentLoaded', () => {
       clearTimeout(timeout);
     }
   };
-  loadUnit().catch((error) => {
+  const runLoad = () => loadUnit().catch((error) => {
     console.error('Não foi possível carregar os links da unidade.', error);
     const status = document.getElementById('links-status');
-    status.textContent = unitSlug
-      ? 'Não foi possível carregar os links desta loja.'
-      : 'Não foi possível carregar a lista de lojas.';
+    status.replaceChildren(document.createTextNode(unitSlug
+      ? 'Não foi possível carregar os links desta loja. '
+      : 'Não foi possível carregar a lista de lojas. '));
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'ml-1 font-bold underline underline-offset-2';
+    retry.textContent = 'Tentar novamente';
+    retry.addEventListener('click', runLoad);
+    status.appendChild(retry);
     status.classList.remove('hidden');
-    renderLinks(linksForUnit(unit));
+    renderUnit();
   });
+  runLoad();
 });

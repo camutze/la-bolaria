@@ -23,10 +23,52 @@ button, a, input, select, label, summary, [role="button"] { touch-action: manipu
   --bolaria-cream-warm: #f5eac8;
   --bolaria-cream-border: #dfc99e;
   --bolaria-gold: #e3b45a;
+  --bolaria-gold-hover: #ebc377;
   --bolaria-gold-dark: #916e2a;
 
+  /* Tokens semânticos (Design System · contraste WCAG AA) */
+  --text-primary: #3d5237;
+  --text-strong: #2b3a25;
+  --text-muted: #53664c;
+  --surface-border: rgba(150, 176, 138, 0.32);
+  --color-success: #2e6b3e;
+  --color-success-soft: #ebf5ee;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fdf6e3;
+  --color-danger: #b42318;
+  --color-danger-soft: #fef3f2;
+  --focus-ring: #e3b45a;
+
+  /* Escala de raios e elevações */
+  --radius-sm: 0.625rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.5rem;
+  --radius-pill: 9999px;
+
+  --shadow-xs: 0 1px 2px rgba(43, 58, 37, 0.06);
+  --shadow-sm: 0 4px 12px -4px rgba(61, 82, 55, 0.12);
   --shadow-soft: 0 10px 30px -12px rgba(61, 82, 55, 0.25);
   --shadow-lift: 0 18px 40px -16px rgba(61, 82, 55, 0.35);
+}
+
+/* Foco acessível global (WCAG AA): baixa especificidade via :where() para respeitar focos customizados. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Garante contraste AA (>= 4.5:1) para textos secundários sobre superfícies claras. */
+.text-bolaria-forest\/60,
+.text-bolaria-forest\/55 {
+  color: rgb(61 82 55 / 0.78);
+}
+
+/* Micro-feedback tátil imediato (Diretriz dos 0,1 s). */
+:where(button:not(:disabled), a.rounded-full):active {
+  transform: scale(0.985);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button:not(:disabled), a.rounded-full):active { transform: none; }
 }
 
 html {
@@ -1813,3 +1855,96 @@ html[data-role="admin"] .admin-header button.rounded-full:hover {
   color: #916e2a;
   font-weight: 600;
 }
+
+/* =========================================================================
+   Componentes Base: Skeleton Screens, Estados Vazios e Utilitários (Task 002)
+   ========================================================================= */
+.tnum { font-variant-numeric: tabular-nums; }
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #ecefe7;
+  border-radius: var(--radius-sm);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+  animation: bolaria-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes bolaria-shimmer {
+  100% { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none; display: none; }
+}
+
+.skeleton-line { height: 0.875rem; border-radius: var(--radius-pill); }
+.skeleton-line--sm { height: 0.7rem; }
+.skeleton-line--lg { height: 1.25rem; }
+.skeleton-circle { border-radius: var(--radius-pill); }
+.skeleton-pill { height: 2.5rem; border-radius: var(--radius-pill); }
+.skeleton-card {
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2.25rem 1.25rem;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px dashed var(--surface-border);
+}
+.empty-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-pill);
+  background: var(--bolaria-sage-light);
+  color: var(--bolaria-olive-dark);
+  font-size: 1.35rem;
+}
+.empty-state__title {
+  margin: 0.25rem 0 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--bolaria-olive-dark);
+}
+.empty-state__text {
+  margin: 0;
+  max-width: 24rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.empty-state__action {
+  margin-top: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--bolaria-sage);
+  background: #ffffff;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--bolaria-olive-dark);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.empty-state__action:hover { background: var(--bolaria-sage-light); }

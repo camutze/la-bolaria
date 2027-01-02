@@ -1114,10 +1114,28 @@ function chooseScheduleSlot(slotId) {
 }
 
 /* ---------- Carregamento do cardápio e da loja ---------- */
-function showMenuStatus(message) {
+function showMenuStatus(message, { retry = false } = {}) {
   const status = $('#menu-status');
-  status.textContent = message;
+  if (!status) return;
   status.classList.toggle('hidden', !message);
+  if (!message) {
+    status.textContent = '';
+    return;
+  }
+  if (!retry || typeof document.createElement !== 'function' || typeof document.createTextNode !== 'function' || typeof status.replaceChildren !== 'function') {
+    status.textContent = message;
+    return;
+  }
+  status.replaceChildren(document.createTextNode(`${message} `));
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ml-2 inline-flex items-center rounded-full bg-bolaria-olive px-3.5 py-1 text-xs font-bold text-white hover:bg-bolaria-oliveDark';
+  btn.textContent = 'Tentar novamente';
+  btn.addEventListener('click', () => {
+    showMenuStatus('');
+    loadRemoteMenu().then(() => { renderChips(); render(); renderBag(); });
+  });
+  status.appendChild(btn);
 }
 
 function isValidPrice(value) {
@@ -1210,9 +1228,10 @@ async function loadRemoteMenu() {
     if (!bolos.length) showMenuStatus('O cardápio está sendo preparado. Volte em instantes!');
   } catch (error) {
     console.error('Não foi possível carregar o cardápio atualizado.', error);
-    showMenuStatus('Não foi possível carregar o cardápio. Verifique sua conexão e recarregue a página.');
+    showMenuStatus('Não foi possível carregar o cardápio. Verifique sua conexão.', { retry: true });
   } finally {
     clearTimeout(timeout);
+    $('#grid')?.removeAttribute?.('aria-busy');
   }
 }
 
@@ -2283,6 +2302,17 @@ function bindEvents() {
   $('#customer-phone').addEventListener('input', (event) => {
     event.target.value = formatPhoneInput(event.target.value);
     renderPhoneCheck();
+  });
+  // Lei de Postel: normaliza espaços extras em nome, endereço e cupom ao sair do campo.
+  for (const selector of ['#customer-name', '#delivery-address']) {
+    $(selector)?.addEventListener('blur', (event) => {
+      const cleaned = String(event.target.value || '').replace(/\s+/g, ' ').trim();
+      if (cleaned !== event.target.value) event.target.value = cleaned;
+    });
+  }
+  $('#coupon-code')?.addEventListener('blur', (event) => {
+    const cleaned = String(event.target.value || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (cleaned !== event.target.value) event.target.value = cleaned;
   });
   $('#customer-forget')?.addEventListener('click', forgetCustomer);
   $('#coupon-entry-form')?.addEventListener('submit', (event) => {

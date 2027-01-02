@@ -136,7 +136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   admin$('#feedback').addEventListener('click', (event) => event.currentTarget.classList.add('hidden'));
-  admin$('#unit-list').addEventListener('click', (event) => {
+  admin$('#unit-list').addEventListener('click', async (event) => {
     const agendaForm = event.target.closest('[data-unit-agenda-form]');
     if (agendaForm) {
       try {
@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
       const title = row.querySelector('[data-custom-link-title]')?.value.trim() || 'este botão';
-      if (!window.confirm(`Apagar o botão "${title}" do Linktree?`)) return;
+      if (!(await askConfirm(`Apagar o botão "${title}" do Linktree?`, { title: 'Apagar botão', okLabel: 'Apagar', danger: true }))) return;
       const form = row.closest('[data-unit-form]');
       if (linkEdit?.row === row) finishLinkEdit();
       row.remove();
@@ -391,13 +391,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     admin$('#image-preview').classList.add('hidden');
   });
   admin$('#product-list').addEventListener('click', async (event) => {
+    if (event.target.closest('[data-clear-product-filters]')) {
+      adminState.productQuery = '';
+      adminState.productCategoryFilter = '';
+      adminState.productUnitFilter = '';
+      adminState.productSoldOutOnly = false;
+      adminState.productDisabledOnly = false;
+      const search = admin$('#product-search');
+      if (search) search.value = '';
+      const cat = admin$('#product-category-filter');
+      if (cat) cat.value = '';
+      const sold = admin$('#product-soldout-only');
+      if (sold) sold.checked = false;
+      const off = admin$('#product-disabled-only');
+      if (off) off.checked = false;
+      renderProductUnitFilter();
+      renderProductList();
+      return;
+    }
     const editButton = event.target.closest('[data-edit-product]');
     const deleteButton = event.target.closest('[data-delete-product]');
     try {
       if (editButton) {
         const product = adminState.products.find((item) => item.id === editButton.dataset.editProduct);
         if (product) editProduct(product);
-      } else if (deleteButton && window.confirm('Excluir este produto e a foto associada?')) {
+      } else if (deleteButton && (await askConfirm('Excluir este produto e a foto associada?', { title: 'Excluir produto', okLabel: 'Excluir', danger: true }))) {
         await adminRequest(`/api/admin/products/${encodeURIComponent(deleteButton.dataset.deleteProduct)}`, { method: 'DELETE' });
         await refreshMenu();
         showFeedback('Produto excluído.');
@@ -465,7 +483,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   admin$('#category-list').addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete-category]');
-    if (!button || !window.confirm('Excluir esta categoria? Ela precisa estar sem produtos.')) return;
+    if (!button || !(await askConfirm('Excluir esta categoria? Ela precisa estar sem produtos.', { title: 'Excluir categoria', okLabel: 'Excluir', danger: true }))) return;
     try {
       await adminRequest(`/api/admin/categories/${encodeURIComponent(button.dataset.deleteCategory)}`, { method: 'DELETE' });
       await refreshMenu();

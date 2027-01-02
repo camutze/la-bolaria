@@ -142,7 +142,7 @@ async function saveCourier(form) {
 
 async function deleteCourier(id) {
   const courier = adminState.couriers.find((c) => c.id === id);
-  if (!window.confirm(`Excluir o motoboy "${courier?.name || ''}"? O histórico de entregas já concluídas é mantido.`)) return;
+  if (!(await askConfirm(`Excluir o motoboy "${courier?.name || ''}"? O histórico de entregas já concluídas é mantido.`, { title: 'Excluir motoboy', okLabel: 'Excluir', danger: true }))) return;
   await adminRequest(`/api/admin/couriers/${encodeURIComponent(id)}`, { method: 'DELETE' });
   await loadCouriers();
   showFeedback('Motoboy excluído.');

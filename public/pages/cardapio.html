@@ -19,16 +19,17 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
 
 
   <script src="/script/icons.js?v=2"></script>
 
-  <link rel="stylesheet" href="../css/style.css?v=47" />
-  <link rel="stylesheet" href="../css/tailwind.css?v=17" />
+  <link rel="stylesheet" href="../css/style.css?v=48" />
+  <link rel="stylesheet" href="../css/tailwind.css?v=18" />
 </head>
 
 <body class="relative flex min-h-screen flex-col bg-bolaria-cream font-sans text-bolaria-forest antialiased">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-bolaria-oliveDark focus:px-4 py-2 text-sm font-semibold text-white shadow-lg">Pular para o conteúdo principal</a>
   <!-- Barra superior -->
   <header class="site-header sticky top-0 z-30 border-b border-bolaria-sage/20 bg-bolaria-cream/85 backdrop-blur-md">
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-8">
@@ -81,7 +82,7 @@
     </div>
   </section>
 
-  <main class="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-4 md:px-8">
+  <main id="main-content" class="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-20 pt-4 md:px-8">
     <!-- Último pedido desta loja feito neste aparelho nas últimas 12 h (cardapio.js: renderTrackingBanner). -->
     <section id="order-tracking-banner" class="hidden mb-4 flex items-center gap-3 rounded-2xl bg-bolaria-sageLight px-4 py-3 text-bolaria-oliveDark shadow-sm" aria-label="Acompanhe seu pedido">
       <span aria-hidden="true" class="text-2xl">📦</span>
@@ -148,8 +149,15 @@
     <p id="result-info" class="mt-4 text-sm font-medium text-bolaria-forest/60" aria-live="polite"></p>
     <p id="menu-status" class="hidden mt-3 rounded-2xl bg-bolaria-creamWarm px-4 py-3 text-sm text-bolaria-oliveDark" role="status"></p>
 
-    <!-- Grade de bolos -->
-    <div id="grid" class="mt-4 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 md:gap-6"></div>
+    <!-- Grade de bolos (skeleton inicial substituído por render() assim que /api/menu responder) -->
+    <div id="grid" class="mt-4 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 md:gap-6" aria-busy="true">
+      <div class="skeleton-card overflow-hidden p-3" aria-hidden="true"><div class="skeleton aspect-square w-full rounded-xl"></div><div class="skeleton skeleton-line mt-3 w-3/4"></div><div class="skeleton skeleton-line--sm mt-2 w-1/2"></div><div class="skeleton skeleton-pill mt-3 w-full"></div></div>
+      <div class="skeleton-card overflow-hidden p-3" aria-hidden="true"><div class="skeleton aspect-square w-full rounded-xl"></div><div class="skeleton skeleton-line mt-3 w-2/3"></div><div class="skeleton skeleton-line--sm mt-2 w-1/2"></div><div class="skeleton skeleton-pill mt-3 w-full"></div></div>
+      <div class="skeleton-card overflow-hidden p-3" aria-hidden="true"><div class="skeleton aspect-square w-full rounded-xl"></div><div class="skeleton skeleton-line mt-3 w-4/5"></div><div class="skeleton skeleton-line--sm mt-2 w-1/2"></div><div class="skeleton skeleton-pill mt-3 w-full"></div></div>
+      <div class="skeleton-card overflow-hidden p-3" aria-hidden="true"><div class="skeleton aspect-square w-full rounded-xl"></div><div class="skeleton skeleton-line mt-3 w-3/4"></div><div class="skeleton skeleton-line--sm mt-2 w-2/5"></div><div class="skeleton skeleton-pill mt-3 w-full"></div></div>
+      <div class="skeleton-card hidden overflow-hidden p-3 lg:block" aria-hidden="true"><div class="skeleton aspect-square w-full rounded-xl"></div><div class="skeleton skeleton-line mt-3 w-3/4"></div><div class="skeleton skeleton-line--sm mt-2 w-1/2"></div><div class="skeleton skeleton-pill mt-3 w-full"></div></div>
+      <div class="skeleton-card hidden overflow-hidden p-3 lg:block" aria-hidden="true"><div class="skeleton aspect-square w-full rounded-xl"></div><div class="skeleton skeleton-line mt-3 w-2/3"></div><div class="skeleton skeleton-line--sm mt-2 w-1/2"></div><div class="skeleton skeleton-pill mt-3 w-full"></div></div>
+    </div>
 
     <!-- Estado vazio -->
     <div id="empty" class="hidden flex flex-col items-center py-16 text-center">
@@ -439,6 +447,6 @@
 
   <script src="../script/config.js?v=3"></script>
   <script src="../script/aviso.js?v=3"></script>
-  <script src="../script/cardapio.js?v=69"></script>
+  <script src="../script/cardapio.js?v=70"></script>
 </body>
 </html>

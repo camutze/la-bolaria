@@ -243,8 +243,37 @@
     box.hidden = !showConfirm && !showHurry && !showCancel;
   }
 
-  async function runCustomerAction(code, action, button, confirmMessage, successMessage) {
-    if (confirmMessage && !window.confirm(confirmMessage)) return;
+  async function confirmCustomerAction(title, message, okLabel, { danger = false } = {}) {
+    const dialog = $('order-confirm-dialog');
+    if (typeof dialog?.showModal !== 'function') return window.confirm(message);
+    $('order-confirm-title').textContent = title;
+    $('order-confirm-message').textContent = message;
+    const okBtn = $('order-confirm-ok');
+    const cancelBtn = $('order-confirm-cancel');
+    okBtn.textContent = okLabel;
+    okBtn.className = danger ? 'button button--danger' : 'button button--primary';
+    return new Promise((resolve) => {
+      const done = (accepted) => {
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        dialog.removeEventListener('cancel', onCancel);
+        if (dialog.open) dialog.close();
+        resolve(accepted);
+      };
+      const onOk = () => done(true);
+      const onCancel = () => done(false);
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      dialog.addEventListener('cancel', onCancel);
+      dialog.showModal();
+    });
+  }
+
+  async function runCustomerAction(code, action, button, confirmOpts, successMessage) {
+    if (confirmOpts) {
+      const ok = await confirmCustomerAction(confirmOpts.title, confirmOpts.message, confirmOpts.okLabel, { danger: confirmOpts.danger });
+      if (!ok) return;
+    }
     button.disabled = true;
     showActionFeedback('');
     try {
@@ -269,11 +298,13 @@
     }
   }
 
-  function renderMissing(code, message) {
+  function renderMissing(code, message, { retry = false } = {}) {
     $('state-loading').hidden = true;
     $('state-order').hidden = true;
     $('state-missing').hidden = false;
     if (message) $('missing-text').textContent = message;
+    const retryBtn = $('missing-retry');
+    if (retryBtn) retryBtn.hidden = !retry;
     const saved = code ? savedOrder(code) : null;
     const contact = saved ? whatsappUrl(saved.unitWhatsapp, saved.number) : '';
     $('missing-contact').hidden = !contact;
@@ -290,7 +321,7 @@
     } catch {
       // Sem internet: mantém o que já estava na tela e tenta de novo depois.
       if (lastOrder) $('order-updated').textContent = 'Sem conexão agora. Tentando de novo em instantes…';
-      else renderMissing(code, 'Não conseguimos carregar o pedido. Confira a sua internet e recarregue a página.');
+      else renderMissing(code, 'Não conseguimos carregar o pedido. Confira a sua internet e tente novamente.', { retry: true });
       return true;
     }
     if (response.status === 404) {
@@ -300,7 +331,7 @@
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       if (lastOrder) $('order-updated').textContent = body.error || 'Não foi possível atualizar agora.';
-      else renderMissing(code, body.error || 'Não foi possível carregar o pedido agora. Tente de novo em alguns minutos.');
+      else renderMissing(code, body.error || 'Não foi possível carregar o pedido agora. Tente de novo em alguns minutos.', { retry: response.status !== 429 });
       return response.status !== 429;
     }
     lastOrder = await response.json();
@@ -323,12 +354,17 @@
       renderMissing('', 'O link do pedido está incompleto. Confira o link que veio na mensagem do WhatsApp.');
       return;
     }
+    $('missing-retry')?.addEventListener('click', async () => {
+      $('state-missing').hidden = true;
+      $('state-loading').hidden = false;
+      if (await refresh(code)) schedule(code);
+    });
     $('order-confirm-received')?.addEventListener('click', (event) => {
       runCustomerAction(
         code,
         'confirm-received',
         event.currentTarget,
-        'Confirmar que você já recebeu este pedido?',
+        { title: 'Confirmar recebimento', message: 'Confirmar que você já recebeu este pedido?', okLabel: 'Sim, já recebi' },
         'Obrigado por confirmar! Bom apetite 💚',
       );
     });
@@ -337,7 +373,7 @@
         code,
         'hurry',
         event.currentTarget,
-        '',
+        null,
         'Aviso enviado para a loja! Vamos priorizar o seu pedido.',
       );
     });
@@ -346,7 +382,7 @@
         code,
         'cancel',
         event.currentTarget,
-        'Tem certeza que deseja cancelar esta encomenda?',
+        { title: 'Cancelar encomenda', message: 'Tem certeza que deseja cancelar esta encomenda?', okLabel: 'Cancelar encomenda', danger: true },
         'Sua encomenda foi cancelada.',
       );
     });

@@ -272,7 +272,7 @@ function renderProductList() {
       : adminState.productSoldOutOnly
         ? 'Nenhum produto esgotado. 🎉'
         : 'Nenhum produto encontrado. Tente outra palavra ou limpe o filtro.';
-    list.innerHTML = `<p class="py-6 text-center text-sm text-bolaria-forest/60">${emptyMsg}</p>`;
+    list.innerHTML = `<div class="empty-state my-4"><span class="empty-state__icon" aria-hidden="true">${adminState.productSoldOutOnly ? '🎉' : '🔎'}</span><p class="empty-state__text">${emptyMsg}</p>${filtering ? '<button type="button" data-clear-product-filters class="empty-state__action">Limpar filtros</button>' : ''}</div>`;
     return;
   }
   list.innerHTML = products.map((product) => `
@@ -907,22 +907,26 @@ async function saveProduct(event) {
     const lojas = isCashier() ? undefined : readProductUnits(form);
     const validoAte = readProductExpiry(form);
     if (Array.isArray(lojas) && !lojas.length
-      && !window.confirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?')) return;
+      && !(await askConfirm('Nenhuma loja marcada: o produto não vai aparecer em nenhum cardápio. Salvar assim?', { title: 'Salvar sem lojas', okLabel: 'Salvar assim' }))) return;
     const rawPrice = adminFormValue(form, 'preco').trim();
     const parsedPrice = tamanhos.length ? Math.min(...tamanhos.map((size) => size.preco)) : Number(rawPrice);
     if (!tamanhos.length && (rawPrice === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000)) {
       throw new Error('Informe o preço do produto entre R$ 0,00 e R$ 100.000,00.');
     }
 
+    const setSubmitText = (text) => { if (submitButton) submitButton.textContent = text; };
     const selectedImage = form.elements.namedItem('image').files[0];
     if (selectedImage) {
+      setSubmitText('Convertendo foto…');
       const imageFile = await convertImageToWebP(selectedImage, imageCropState.active ? imageCropState : null);
+      setSubmitText('Enviando foto…');
       const upload = new FormData();
       upload.set('image', imageFile, imageFile.name);
       const result = await adminRequest('/api/admin/upload', { method: 'POST', body: upload });
       adminState.imageKey = result.imageKey;
       adminState.imageUrl = result.imageUrl;
     }
+    setSubmitText('Salvando produto…');
 
     const product = {
       nome: adminFormValue(form, 'nome').trim(),
@@ -954,7 +958,10 @@ async function saveProduct(event) {
     showFeedback('Produto salvo. O cardápio público já pode exibir a alteração.');
   } finally {
     adminState.savingProduct = false;
-    if (submitButton) submitButton.disabled = false;
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = 'Salvar produto';
+    }
   }
 }
 

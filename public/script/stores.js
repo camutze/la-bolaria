@@ -100,6 +100,7 @@ async function loadStores() {
   const apiUrl = (window.LABOLARIA_API_URL?.trim() || window.location.origin).replace(/\/+$/, '');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
+  storesContainer.setAttribute?.('aria-busy', 'true');
   try {
     const response = await fetch(`${apiUrl}/api/menu`, { signal: controller.signal });
     if (!response.ok) throw new Error(`O servidor respondeu ${response.status}.`);
@@ -109,11 +110,22 @@ async function loadStores() {
     window.labolariaAviso?.mostrar({ pagina: 'inicio', notice: menu.notice, promotions: menu.promotions });
   } catch (error) {
     console.error('Não foi possível carregar as lojas.', error);
-    const message = element('p', 'w-full max-w-md rounded-[1.75rem] bg-red-50 px-5 py-6 text-center text-sm text-red-800 ring-1 ring-red-200',
-      'Não foi possível carregar as lojas. Tente novamente mais tarde.');
-    storesContainer.replaceChildren(message);
+    const box = element('div', 'w-full max-w-md rounded-[1.75rem] bg-white/95 px-6 py-7 text-center shadow-xl shadow-bolaria-forest/15 ring-1 ring-red-200');
+    box.append(
+      element('p', 'text-sm font-semibold text-red-800', 'Não foi possível carregar as lojas agora.'),
+      element('p', 'mt-1 text-xs text-bolaria-forest/70', 'Confira sua internet e tente novamente.'),
+    );
+    const retry = element('button', 'mt-4 inline-flex items-center justify-center rounded-full bg-bolaria-olive px-5 py-2.5 text-sm font-bold text-white hover:bg-bolaria-oliveDark', 'Tentar novamente');
+    retry.type = 'button';
+    retry.addEventListener?.('click', () => {
+      box.textContent = 'Tentando novamente…';
+      loadStores();
+    });
+    box.append(retry);
+    storesContainer.replaceChildren(box);
   } finally {
     clearTimeout(timeout);
+    storesContainer.removeAttribute?.('aria-busy');
   }
 }
 

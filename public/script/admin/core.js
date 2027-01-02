@@ -141,6 +141,14 @@ function escapeAdminHtml(value) {
   return element.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+/** Confirmação padronizada via <dialog id="action-confirm"> (Task 009), com fallback gracioso para window.confirm. */
+async function askConfirm(message, options = {}) {
+  if (typeof confirmAction === 'function') {
+    return Boolean(await confirmAction(message, options));
+  }
+  return window.confirm(message);
+}
+
 function adminUrl(path) {
   if (!adminApiUrl) throw new Error('Configure LABOLARIA_API_URL em script/config.js com o endereço do Worker.');
   return `${adminApiUrl}${path}`;

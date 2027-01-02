@@ -437,7 +437,7 @@ async function togglePromotionActive(promotionId) {
 async function deletePromotion(promotionId) {
   const promotion = adminState.promotions.find((item) => item.id === promotionId);
   if (!promotion) return;
-  if (!window.confirm(`Excluir o desconto "${promotion.name}"? Para só tirar do cardápio por um tempo, use "Pausar".\n\nPedidos já feitos mantêm o preço com desconto.`)) return;
+  if (!(await askConfirm(`Excluir o desconto "${promotion.name}"? Para só tirar do cardápio por um tempo, use "Pausar".\n\nPedidos já feitos mantêm o preço com desconto.`, { title: 'Excluir desconto', okLabel: 'Excluir', danger: true }))) return;
   await adminRequest(`/api/admin/promotions/${encodeURIComponent(promotionId)}`, { method: 'DELETE' });
   if (adminState.editingPromotionId === promotionId) resetPromotionForm();
   await loadPromotions();

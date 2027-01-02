@@ -327,7 +327,7 @@ async function deleteCoupon(couponId) {
   const pending = coupon.pendingCount
     ? `\n\n${coupon.pendingCount} pedido(s) pendente(s) usam este cupom e mantêm o desconto já calculado.`
     : '';
-  if (!window.confirm(`Excluir o cupom ${coupon.code}? Para só suspender, use "Pausar".${pending}`)) return;
+  if (!(await askConfirm(`Excluir o cupom ${coupon.code}? Para só suspender, use "Pausar".${pending}`, { title: 'Excluir cupom', okLabel: 'Excluir', danger: true }))) return;
   await adminRequest(`/api/admin/coupons/${encodeURIComponent(couponId)}`, { method: 'DELETE' });
   if (adminState.editingCouponId === couponId) resetCouponForm();
   await loadCoupons();

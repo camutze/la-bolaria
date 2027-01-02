@@ -117,12 +117,15 @@ function renderProfileChallenge(result, { replacing = false } = {}) {
 
 function showProfileOptions() {
   const units = profileProof.units || [];
+  const activeRole = profileProof.replacing ? adminState.session?.role : '';
+  const activeUnit = profileProof.replacing && activeRole === 'cashier' ? adminState.session?.unitId : '';
+  const currentBadge = '<span class="ml-2 inline-block rounded-full bg-bolaria-gold/40 px-2 py-0.5 text-[11px] font-bold text-bolaria-oliveDark">Atual</span>';
   showProfilePanel('Quem está acessando?', `
     <div class="mt-4 grid gap-2 sm:grid-cols-2">
-      <button type="button" data-super-profile class="${PROFILE_SECONDARY}">Super Admin</button>
+      <button type="button" data-super-profile class="${PROFILE_SECONDARY} text-left">👑 Super Admin${activeRole === 'admin' ? currentBadge : ''}</button>
       ${units.map((unit, index) => `<button type="button" data-cashier-profile="${index}" ${unit.cashierEnabled ? '' : 'disabled'}
         class="rounded-xl border border-bolaria-sage/40 px-4 py-3 text-left font-semibold hover:bg-bolaria-sageLight disabled:opacity-50">
-        Caixa · ${escapeAdminHtml(unit.nome)}
+        🧾 Caixa · ${escapeAdminHtml(unit.nome)}${activeUnit === unit.id ? currentBadge : ''}
         ${unit.cashierEnabled ? '' : '<span class="block text-xs font-normal">Caixa sem senha configurada</span>'}
       </button>`).join('')}
     </div>
@@ -289,7 +292,7 @@ async function logoutAdmin({ switchProfile = false } = {}) {
 async function loadAuthLogs() {
   const list = admin$('#auth-logs-list');
   if (!list || isCashier()) return;
-  list.innerHTML = '<p class="text-bolaria-forest/60">Carregando histórico…</p>';
+  list.innerHTML = '<div class="space-y-2" aria-busy="true"><div class="skeleton h-14 w-full rounded-xl"></div><div class="skeleton h-14 w-full rounded-xl"></div><div class="skeleton h-14 w-full rounded-xl"></div></div>';
   try {
     const { logs = [] } = await adminRequest('/api/admin/auth-logs');
     if (!logs.length) {

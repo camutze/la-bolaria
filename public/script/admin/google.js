@@ -120,7 +120,7 @@ async function connectGoogle() {
 }
 
 async function disconnectGoogle() {
-  if (!window.confirm('Desconectar a conta Google?\n\nO backup automático e os eventos das encomendas param. Os arquivos que já estão no Drive e os eventos já criados continuam lá.')) return;
+  if (!(await askConfirm('Desconectar a conta Google?\n\nO backup automático e os eventos das encomendas param. Os arquivos que já estão no Drive e os eventos já criados continuam lá.', { title: 'Desconectar Google', okLabel: 'Desconectar', danger: true }))) return;
   await adminRequest('/api/admin/google', { method: 'DELETE' });
   showFeedback('Conta Google desconectada.');
   await loadGoogleStatus();

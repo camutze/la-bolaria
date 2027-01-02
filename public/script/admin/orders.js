@@ -1423,7 +1423,10 @@ async function closeRegister(button, unitId = '') {
   globalThis.localStorage?.setItem('labolaria-cashier-name', cashier);
   const store = closingStoreLabel(unitId);
   const storeText = store === 'todas as lojas' ? ' de todas as lojas' : store ? ` da loja ${store}` : '';
-  if (!window.confirm(`Fechar o caixa${storeText} em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`)) return false;
+  if (!(await askConfirm(
+    `Fechar o caixa${storeText} em nome de ${cashier}?\n\nVai baixar uma planilha do Excel com os pedidos do histórico (aprovados, rejeitados e cancelados) e depois APAGAR esses pedidos do banco de dados. Guarde a planilha: ela passa a ser o único registro deles. Pedidos pendentes continuam na lista.`,
+    { title: 'Fechar caixa', okLabel: 'Fechar caixa', danger: true },
+  ))) return false;
   button.disabled = true;
   try {
     const result = await adminRequest('/api/admin/orders/close', { method: 'POST', body: JSON.stringify(unitId ? { unitId } : {}) });

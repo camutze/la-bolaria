@@ -155,7 +155,7 @@ async function importBackup(event) {
     const message = isZip
       ? `A importação substituirá os dados atuais, inclusive pedidos, e restaurará ${images.size} foto(s) do ZIP. Deseja continuar?`
       : 'A importação substituirá lojas, links, categorias, produtos e pedidos atuais. Deseja continuar?';
-    if (!window.confirm(message)) return;
+    if (!(await askConfirm(message, { title: 'Importar backup', okLabel: 'Importar e substituir', danger: true }))) return;
 
     const result = await restoreBackup(backup, images);
     form.reset();
