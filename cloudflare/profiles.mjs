@@ -1,7 +1,7 @@
 // Segundo fator do Super Admin e acesso dos caixas, sempre após a conta Google autorizada.
 import {
   clientIp, createSession, getLinkedGoogleAdmin, isSessionRevoked, MISSING_CLIENT_IP_ERROR,
-  readSession, sessionSecret, signature,
+  readSession, recordAuthAttempt, sessionSecret, signature,
 } from './auth.mjs';
 import { base64UrlEncode, NO_STORE, readLimitedBody, responseJson } from './http.mjs';
 import {
@@ -141,10 +141,17 @@ export async function handleProfileAuth(request, env, url, origin) {
       || !body.password.length || body.password.length > 128) return fail('Informe a loja e a senha do caixa.', 400, origin);
     if (!await readAdminAccess(env, stage)) return fail('O acesso mudou. Entre novamente.', 401, origin);
     const cashier = await readCashier(env, body.unitId);
-    if (cashier?.enabled !== 1) return fail('Caixa sem senha configurada.', 403, origin);
+    if (cashier?.enabled !== 1) {
+      await recordAuthAttempt(env, request, url, { event: 'cashier', outcome: 'denied', actor: linked.email, unitId: body.unitId, detail: 'Caixa desativado ou sem senha' });
+      return fail('Caixa sem senha configurada.', 403, origin);
+    }
     const attempt = await reserveAttempt(env, request, url, `cashier:${body.unitId}`, secret, origin);
-    if (attempt.error) return attempt.error;
+    if (attempt.error) {
+      await recordAuthAttempt(env, request, url, { event: 'cashier', outcome: 'blocked', actor: linked.email, unitId: body.unitId, detail: 'Muitas tentativas (rate limit)' });
+      return attempt.error;
+    }
     if (!await verifyCredential(body.password, { salt: cashier.password_salt, hash: cashier.password_hash }, secret, 'cashier')) {
+      await recordAuthAttempt(env, request, url, { event: 'cashier', outcome: 'denied', actor: linked.email, unitId: body.unitId, detail: 'Senha do caixa incorreta' });
       return fail('Senha do caixa incorreta.', 401, origin);
     }
     const claims = { role: 'cashier', unitId: body.unitId, sessionVersion: cashier.session_version };
@@ -152,6 +159,7 @@ export async function handleProfileAuth(request, env, url, origin) {
     if (!permissions) return fail('O acesso ao caixa mudou. Entre novamente.', 401, origin);
     const token = await createSession(stage.sub, secret, claims);
     await clearAttempts(env, attempt.key);
+    await recordAuthAttempt(env, request, url, { event: 'cashier', outcome: 'ok', actor: linked.email, unitId: body.unitId, detail: 'Entrou no Caixa' });
     const { role, unitId } = claims;
     return responseJson({ token, role, unitId, permissions, email: linked.email }, 200, origin, NO_STORE);
   }
@@ -159,13 +167,25 @@ export async function handleProfileAuth(request, env, url, origin) {
   const code = typeof body.code === 'string' ? body.code.trim() : '';
   if (!code || code.length > 20) return fail('Informe o código para continuar.', 400, origin);
   const attempt = await reserveAttempt(env, request, url, 'admin', secret, origin);
-  if (attempt.error) return attempt.error;
+  if (attempt.error) {
+    await recordAuthAttempt(env, request, url, { event: 'admin', outcome: 'blocked', actor: linked.email, detail: 'Muitas tentativas (rate limit)' });
+    return attempt.error;
+  }
   if (setup) return confirmTotp(env, stage, code, secret, linked.email, origin, attempt.key);
   const current = await readTotp(env);
   if (!current || current.session_version !== stage.sessionVersion) return fail('O acesso mudou. Entre novamente.', 401, origin);
-  if (!await consumeTotp(env, current, code, secret) && !await consumeRecovery(env, current, code, secret)) {
+  const usedTotp = await consumeTotp(env, current, code, secret);
+  const usedRecovery = !usedTotp && await consumeRecovery(env, current, code, secret);
+  if (!usedTotp && !usedRecovery) {
+    await recordAuthAttempt(env, request, url, { event: 'admin', outcome: 'denied', actor: linked.email, detail: 'Código do Authenticator inválido' });
     return fail('Código inválido ou já utilizado.', 401, origin);
   }
+  await recordAuthAttempt(env, request, url, {
+    event: 'admin',
+    outcome: 'ok',
+    actor: linked.email,
+    detail: usedRecovery ? 'Entrou no Super Admin (código de reserva)' : 'Entrou no Super Admin',
+  });
   return adminResult(env, stage, current.session_version, secret, linked.email, origin, attempt.key);
 }
 
@@ -208,6 +228,28 @@ async function configureCashier(request, env, origin, unitId, secret, current) {
 export async function handleProfilesAdmin(request, env, url, origin, session) {
   if (session.role !== 'admin') return null;
   const secret = sessionSecret(env, url);
+  if (url.pathname === '/api/admin/auth-logs' && request.method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT l.id, l.created_at, l.event, l.outcome, l.actor, l.unit_id, l.ip_masked, l.user_agent, l.detail,
+              u.name AS unit_name
+       FROM auth_audit_log l
+       LEFT JOIN units u ON u.id = l.unit_id
+       ORDER BY l.id DESC LIMIT 50`,
+    ).all();
+    const logs = (results || []).map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      event: row.event,
+      outcome: row.outcome,
+      actor: row.actor || '',
+      unitId: row.unit_id || null,
+      unitName: row.unit_name || '',
+      ipMasked: row.ip_masked || '',
+      userAgent: row.user_agent || '',
+      detail: row.detail || '',
+    }));
+    return responseJson({ logs }, 200, origin, NO_STORE);
+  }
   const match = url.pathname.match(/^\/api\/admin\/units\/([a-z0-9-]+)\/cashier$/i);
   if (match && ['GET', 'PUT'].includes(request.method)) {
     const unitId = match[1];

@@ -474,10 +474,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       showFeedback(error.message, true);
     }
   });
-  admin$('#product-form').elements.namedItem('sobEncomenda').addEventListener('change', updateLeadTimeField);
+  admin$('#product-form').elements.namedItem('sobEncomenda').addEventListener('change', (event) => {
+    if (event.target.checked) {
+      const form = admin$('#product-form');
+      const untracked = form.elements.namedItem('semControle');
+      if (untracked) untracked.checked = true;
+      for (const box of admin$('#size-rows')?.querySelectorAll?.('[data-size-untracked]') || []) box.checked = true;
+    }
+    updateLeadTimeField();
+  });
   admin$('#product-form').elements.namedItem('semValidade')?.addEventListener('change', () => updateExpiryField());
   admin$('#size-rows').addEventListener('change', (event) => {
-    if (event.target.closest?.('[data-size-scheduled]')) updateLeadTimeField();
+    const scheduled = event.target.closest?.('[data-size-scheduled]');
+    if (scheduled) {
+      if (scheduled.checked) {
+        const untracked = scheduled.closest('[data-size-row]')?.querySelector?.('[data-size-untracked]');
+        if (untracked) untracked.checked = true;
+      }
+      updateLeadTimeField();
+    }
   });
   admin$('#product-form').elements.namedItem('image').addEventListener('change', (event) => {
     const file = event.target.files[0];

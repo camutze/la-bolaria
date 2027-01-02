@@ -403,6 +403,10 @@ async function saveStockFlag(box) {
       }
     } else {
       apply(product, result);
+      for (const flags of result.tamanhos || []) {
+        const item = (product.tamanhos || []).find((candidate) => candidate.id === flags.id);
+        if (item) apply(item, flags);
+      }
     }
     // O Worker apaga o estoque de quem deixou de ser controlado: a lista acompanha.
     const dropped = productStockItems(product).filter(({ size: item }) => !itemTracksStock(product, item))

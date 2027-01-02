@@ -8,6 +8,7 @@ import {
   dayLabel,
   isValidDate,
   isOpenDay,
+  isWithinBusinessHours,
   normalizeScheduleConfig,
   publicScheduleConfig,
   todayStatus,
@@ -48,6 +49,8 @@ test('schedule config is validated and normalized, with safe defaults', () => {
   assert.deepEqual(config, {
     enabled: true,
     manualClosed: false,
+    openTime: '',
+    closeTime: '',
     leadTimeHours: 24,
     maxDaysAhead: 30,
     closedWeekdays: [0, 1],
@@ -190,4 +193,17 @@ test('manualClosed blocks today and future days indefinitely until reopened manu
   assert.equal(todayStatus(reopened, '2026-12-12'), 'open');
   assert.equal(isOpenDay(reopened, '2026-12-15'), true);
   assert.equal(availableDays(reopened, { now }).length > 0, true);
+});
+
+test('I43: business hours validate openTime/closeTime and check Brasília time', () => {
+  assert.match(validateScheduleConfig({ openTime: '18:00', closeTime: '09:00' }).error, /abertura antes do fechamento/);
+  assert.match(validateScheduleConfig({ openTime: '09:00', closeTime: '' }).error, /horário de abertura e fechamento/);
+  const { config } = validateScheduleConfig({ openTime: '09:00', closeTime: '18:00' });
+  assert.equal(config.openTime, '09:00');
+  assert.equal(config.closeTime, '18:00');
+  assert.equal(isWithinBusinessHours(config, at('2026-12-12T08:59:00-03:00')), false);
+  assert.equal(isWithinBusinessHours(config, at('2026-12-12T09:00:00-03:00')), true);
+  assert.equal(isWithinBusinessHours(config, at('2026-12-12T17:59:00-03:00')), true);
+  assert.equal(isWithinBusinessHours(config, at('2026-12-12T18:00:00-03:00')), false);
+  assert.equal(isWithinBusinessHours(DEFAULT_SCHEDULE, at('2026-12-12T03:00:00-03:00')), true);
 });

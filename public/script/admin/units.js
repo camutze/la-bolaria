@@ -524,6 +524,15 @@ function renderAgendaForm(form, config) {
         <input name="maxDaysAhead" type="number" min="1" max="90" step="1" required value="${config.maxDaysAhead}" class="${inputClass}" />
       </label>
     </div>
+    <div class="grid grid-cols-2 gap-2">
+      <label class="text-xs font-semibold">Abre às <span class="font-normal text-bolaria-forest/60">(opcional)</span>
+        <input name="openTime" type="time" value="${escapeAdminHtml(config.openTime || '')}" class="${inputClass}" />
+      </label>
+      <label class="text-xs font-semibold">Fecha às <span class="font-normal text-bolaria-forest/60">(opcional)</span>
+        <input name="closeTime" type="time" value="${escapeAdminHtml(config.closeTime || '')}" class="${inputClass}" />
+      </label>
+    </div>
+    <p class="text-xs text-bolaria-forest/65">Fora deste horário (Brasília), a loja aparece como fechada na página inicial e não aceita pedidos imediatos. Deixe em branco para não limitar por horário.</p>
     <fieldset>
       <legend class="text-xs font-semibold">Dias de funcionamento</legend>
       <p class="mt-1 text-xs text-bolaria-forest/65">Pedidos imediatos e agendados ficam indisponíveis nos dias desmarcados. Esta configuração vale mesmo quando a agenda está desligada.</p>
@@ -597,6 +606,8 @@ function readAgendaForm(form) {
   };
   return {
     enabled: form.elements.namedItem('enabled').checked,
+    openTime: String(form.elements.namedItem('openTime')?.value || '').trim(),
+    closeTime: String(form.elements.namedItem('closeTime')?.value || '').trim(),
     leadTimeHours: whole('leadTimeHours', 'a antecedência mínima'),
     maxDaysAhead: whole('maxDaysAhead', 'quantos dias à frente a agenda abre'),
     closedWeekdays: [...form.querySelectorAll('[data-open-weekday]')]

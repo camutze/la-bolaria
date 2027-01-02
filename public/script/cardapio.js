@@ -830,16 +830,30 @@ function isUnitOpenToday(unit, now = Date.now()) {
     && !blockedDates.includes(date);
 }
 
+function isUnitWithinHours(unit, now = Date.now()) {
+  const openTime = unit?.agenda?.openTime || '';
+  const closeTime = unit?.agenda?.closeTime || '';
+  if (!/^\d{2}:\d{2}$/.test(openTime) || !/^\d{2}:\d{2}$/.test(closeTime)) return true;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
+  const current = Number(parts.hour) * 60 + Number(parts.minute);
+  const [oh, om] = openTime.split(':').map(Number);
+  const [ch, cm] = closeTime.split(':').map(Number);
+  return current >= oh * 60 + om && current < ch * 60 + cm;
+}
+
 /**
  * Estado único de "loja fechada", usado pelo banner, pelo selo do cabeçalho, pela sacola
  * e pelo envio. O dia vem sempre de isUnitOpenToday (America/Sao_Paulo).
  */
 function unitAvailabilityState(unit = unidadeAtiva(), now = Date.now()) {
   const openToday = isUnitOpenToday(unit, now);
+  const withinHours = isUnitWithinHours(unit, now);
   const manualClosed = unit?.agenda?.manualClosed === true;
   const enabled = !manualClosed && Boolean(unit?.agenda?.enabled);
   const nome = unit?.nome || 'loja';
-  if (openToday) return { openToday, scheduleEnabled: enabled, bannerMessage: '', bagMessage: '', action: null };
+  if (openToday && withinHours) return { openToday: true, scheduleEnabled: enabled, bannerMessage: '', bagMessage: '', action: null };
   if (manualClosed) {
     return {
       openToday: false,
@@ -848,6 +862,24 @@ function unitAvailabilityState(unit = unidadeAtiva(), now = Date.now()) {
       bagMessage: 'Esta loja está fechada no momento e não está aceitando pedidos.',
       action: unit?.whatsapp ? 'whatsapp' : null,
     };
+  }
+  if (openToday && !withinHours) {
+    const horario = `${unit.agenda.openTime} às ${unit.agenda.closeTime}`;
+    return enabled
+      ? {
+        openToday: false,
+        scheduleEnabled: true,
+        bannerMessage: `A ${nome} está fechada no momento (atendimento das ${horario}). Você pode montar seu pedido e agendá-lo para o próximo horário disponível.`,
+        bagMessage: `Estamos fora do horário de atendimento (${horario}). Escolha uma data e um horário para agendar seu pedido.`,
+        action: 'schedule',
+      }
+      : {
+        openToday: false,
+        scheduleEnabled: false,
+        bannerMessage: `A ${nome} está fechada no momento. Nosso horário de atendimento é das ${horario}.`,
+        bagMessage: `Estamos fora do horário de atendimento (${horario}). Volte no horário de funcionamento para fazer seu pedido.`,
+        action: unit?.whatsapp ? 'whatsapp' : null,
+      };
   }
   return enabled
     ? {

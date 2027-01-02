@@ -8,6 +8,7 @@ const BRASILIA_TIME_ZONE = 'America/Sao_Paulo';
 const BRASILIA_OFFSET = '-03:00';
 const WEEKDAY_LABELS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const SLOT_ID_PATTERN = /^(\d{2})-(\d{2})$/;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -20,6 +21,8 @@ export const MAX_BLOCKED_DATES = 100;
 export const DEFAULT_SCHEDULE = Object.freeze({
   enabled: false,
   manualClosed: false,
+  openTime: '',
+  closeTime: '',
   leadTimeHours: 24,
   maxDaysAhead: 30,
   // Dias da semana em que a loja não funciona (0 = domingo). Valem para pedidos imediatos e
@@ -114,6 +117,11 @@ export function validateScheduleConfig(body) {
 
   if (typeof input.enabled !== 'boolean') return { error: 'Informe se o agendamento está ativo.' };
   if (typeof input.manualClosed !== 'boolean') return { error: 'Informe se a loja está fechada manualmente.' };
+  const openTime = typeof input.openTime === 'string' ? input.openTime.trim() : '';
+  const closeTime = typeof input.closeTime === 'string' ? input.closeTime.trim() : '';
+  if ((openTime || closeTime) && (!TIME_PATTERN.test(openTime) || !TIME_PATTERN.test(closeTime) || openTime >= closeTime)) {
+    return { error: 'Informe horário de abertura e fechamento válidos (ex.: 09:00 e 18:00), com abertura antes do fechamento.' };
+  }
   if (!isInteger(input.leadTimeHours, 0, MAX_LEAD_TIME_HOURS)) {
     return { error: `A antecedência deve ser um número inteiro de 0 a ${MAX_LEAD_TIME_HOURS} horas.` };
   }
@@ -160,6 +168,8 @@ export function validateScheduleConfig(body) {
     config: {
       enabled: input.enabled,
       manualClosed: input.manualClosed,
+      openTime,
+      closeTime,
       leadTimeHours: input.leadTimeHours,
       maxDaysAhead: input.maxDaysAhead,
       closedWeekdays: [...input.closedWeekdays].sort((a, b) => a - b),
@@ -186,6 +196,8 @@ export function publicScheduleConfig(config) {
   return {
     enabled: config.enabled,
     manualClosed: Boolean(config.manualClosed),
+    openTime: config.openTime || '',
+    closeTime: config.closeTime || '',
     leadTimeHours: config.leadTimeHours,
     maxDaysAhead: config.maxDaysAhead,
     closedWeekdays: [...config.closedWeekdays],
@@ -227,6 +239,19 @@ export function todayStatus(config, today) {
 export function isOpenDay(config, date) {
   if (config.manualClosed) return false;
   return !config.closedWeekdays.includes(weekdayOf(date)) && !config.blockedDates.includes(date);
+}
+
+/** Dentro do horário de atendimento em Brasília? Sem openTime/closeTime = sem restrição de horário. */
+export function isWithinBusinessHours(config, now = Date.now()) {
+  if (!config?.openTime || !config?.closeTime) return true;
+  const openMatch = TIME_PATTERN.exec(config.openTime);
+  const closeMatch = TIME_PATTERN.exec(config.closeTime);
+  if (!openMatch || !closeMatch) return true;
+  const { hour, minute } = brasiliaToday(now);
+  const current = hour * 60 + minute;
+  const open = Number(openMatch[1]) * 60 + Number(openMatch[2]);
+  const close = Number(closeMatch[1]) * 60 + Number(closeMatch[2]);
+  return current >= open && current < close;
 }
 
 function countFor(counts, date, slotId) {

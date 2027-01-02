@@ -22,8 +22,11 @@ import {
 import { syncOrderCalendar } from './google.mjs';
 import { createOrderReceiptPdf, formatOrderNumber } from './order-receipt.mjs';
 import {
+  canCustomerCancel,
+  canCustomerConfirmReceived,
   completeStaleProgress,
   createPublicCode,
+  customerHurryState,
   DELIVERY_AUTO_COMPLETE_MS,
   PROGRESS_STEPS,
   progressError,
@@ -45,6 +48,7 @@ import {
   availableDays,
   brasiliaToday,
   isOpenDay,
+  isWithinBusinessHours,
   normalizeScheduleConfig,
   requiredLeadHours,
   scheduledLabel,
@@ -486,6 +490,11 @@ async function prepareOrder(env, body, { panel = false } = {}) {
       ? 'A loja está fechada hoje. Escolha um agendamento em um dia aberto.'
       : 'A loja está fechada hoje e não está aceitando agendamentos no momento.';
     return orderError(error, 409);
+  } else if (!isWithinBusinessHours(scheduleConfig)) {
+    const error = scheduleConfig.enabled
+      ? `Estamos fora do horário de atendimento (${scheduleConfig.openTime} às ${scheduleConfig.closeTime}). Escolha um agendamento.`
+      : `Estamos fora do horário de atendimento (${scheduleConfig.openTime} às ${scheduleConfig.closeTime}).`;
+    return orderError(error, 409);
   }
   // Estoque (stock.mjs): nenhum pedido, imediato ou agendado, passa do que há na loja.
   if (catalog.tracked.size) {
@@ -751,6 +760,106 @@ export async function handleOrderTracking(request, env, url, origin, publicCode)
   });
 }
 
+/** Ações públicas do cliente na página /p/<código>: confirmar recebimento, acelerar e cancelar agendado (I45/I46). */
+export async function handleOrderCustomerAction(request, env, url, origin, ctx, publicCode, action) {
+  const throttle = await checkOrderRateLimit(request, env, url, {
+    scope: 'cust:',
+    limit: 20,
+    message: 'Muitas ações em seguida. Aguarde 15 minutos e tente novamente.',
+    record: true,
+  });
+  if (throttle.error) return responseJson({ error: throttle.error }, throttle.status, origin, NO_STORE);
+  const order = validPublicCode(publicCode)
+    ? await (async () => {
+      await completeStaleProgress(env);
+      return env.DB.prepare(
+        `SELECT orders.*, units.name AS unit_name, units.whatsapp AS unit_whatsapp, units.slug AS unit_slug, units.review_url AS unit_review_url,
+                units.schedule_config AS unit_schedule_config
+         FROM orders JOIN units ON units.id = orders.unit_id
+         WHERE orders.public_code = ?`,
+      ).bind(publicCode).first();
+    })()
+    : null;
+  if (!order) {
+    return responseJson({ error: 'Pedido não encontrado. Ele pode já ter sido concluído.' }, 404, origin, NO_STORE);
+  }
+  const now = Date.now();
+  if (action === 'confirm-received') {
+    if (!canCustomerConfirmReceived(order)) {
+      return responseJson({ error: 'Este pedido não pode ser marcado como recebido agora.' }, 409, origin, NO_STORE);
+    }
+    const result = await env.DB.prepare(
+      `UPDATE orders SET progress = 'delivered', progress_auto = 0, progress_updated_at = ?, customer_confirmed_at = ?
+       WHERE id = ? AND status = 'approved' AND (progress IS NULL OR progress <> 'delivered')`,
+    ).bind(now, now, order.id).run();
+    if (!result.meta?.changes) {
+      return responseJson({ error: 'Este pedido já foi atualizado.' }, 409, origin, NO_STORE);
+    }
+    order.progress = 'delivered';
+    order.progress_auto = 0;
+    order.progress_updated_at = now;
+    order.customer_confirmed_at = now;
+  } else if (action === 'hurry') {
+    const hurry = customerHurryState(order, now);
+    if (!hurry.eligible) {
+      return responseJson({ error: 'Não é possível pedir para acelerar este pedido nesta etapa.' }, 409, origin, NO_STORE);
+    }
+    if (!hurry.allowed) {
+      const minutes = Math.max(1, Math.ceil(hurry.cooldownMs / 60000));
+      return responseJson({ error: `Você já avisou a loja há pouco. Aguarde ${minutes} min para pedir novamente.` }, 429, origin, NO_STORE);
+    }
+    await env.DB.prepare(
+      'UPDATE orders SET hurry_requested_at = ?, hurry_count = COALESCE(hurry_count, 0) + 1 WHERE id = ?',
+    ).bind(now, order.id).run();
+    order.hurry_requested_at = now;
+    order.hurry_count = (order.hurry_count || 0) + 1;
+  } else if (action === 'cancel') {
+    if (!canCustomerCancel(order, now)) {
+      return responseJson({
+        error: 'Só é possível cancelar pedidos agendados com pelo menos 24 horas de antecedência antes da entrega.',
+      }, 409, origin, NO_STORE);
+    }
+    const cancel = env.DB.prepare(
+      `UPDATE orders SET status = 'cancelled', status_updated_at = ?, cancelled_by = 'customer'
+       WHERE id = ? AND status = ?`,
+    ).bind(now, order.id, order.status);
+    let result;
+    if (order.status === 'approved') {
+      const salesReset = await loadSalesReset(env);
+      [result] = await env.DB.batch([
+        cancel,
+        env.DB.prepare(
+          `UPDATE coupons SET used_count = MAX(used_count - 1, 0)
+           WHERE code = (SELECT coupon_code FROM orders WHERE id = ? AND status = 'cancelled' AND status_updated_at = ?)`,
+        ).bind(order.id, now),
+        ...uncountSaleStatements(env, order, order.status_updated_at, now, salesReset),
+        ...returnStockStatements(env, order, order.status_updated_at, now),
+      ]);
+    } else {
+      result = await cancel.run();
+    }
+    if (!result.meta?.changes) {
+      return responseJson({ error: 'O pedido foi alterado. Atualize a página.' }, 409, origin, NO_STORE);
+    }
+    if (order.status === 'approved' && touchesStock(order)) {
+      await invalidateMenuCache(url.origin);
+    }
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(syncOrderCalendar(env, order.id).catch((error) => console.error('Calendar sync failed', error)));
+    }
+    order.status = 'cancelled';
+    order.status_updated_at = now;
+    order.cancelled_by = 'customer';
+  }
+  const label = order.scheduled_date
+    ? scheduledLabel(normalizeScheduleConfig(order.unit_schedule_config), order.scheduled_date, order.scheduled_slot)
+    : '';
+  return responseJson(publicOrderView(order, { scheduledLabel: label, now }), 200, origin, {
+    ...NO_STORE,
+    'X-Robots-Tag': 'noindex, nofollow',
+  });
+}
+
 /** /a/<código>: o link curto "Para a loja aprovar" leva ao painel com o pedido (o painel exige login). */
 export async function approvalRedirectUrl(env, url, publicCode) {
   const target = new URL('/pages/admin', url.origin);
@@ -803,6 +912,10 @@ export function orderForAdmin(order) {
     progressAuto: Boolean(order.progress_auto),
     source: order.source || 'site',
     rejectionReason: order.status === 'rejected' ? order.rejection_reason ?? null : null,
+    cancelledBy: order.status === 'cancelled' ? order.cancelled_by ?? null : null,
+    hurryRequestedAt: order.hurry_requested_at ?? null,
+    hurryCount: order.hurry_count || 0,
+    customerConfirmedAt: order.customer_confirmed_at ?? null,
     courierId: order.courier_id ?? null,
     courierName: order.courier_name ?? null,
     deliveryOrder: order.delivery_order ?? null,

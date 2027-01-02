@@ -16,6 +16,20 @@ function storeOpenToday(unit, now = Date.now()) {
   return !closed.includes(WEEKDAYS[parts.weekday]) && !blocked.includes(`${parts.year}-${parts.month}-${parts.day}`);
 }
 
+/** A loja está dentro do horário de atendimento em Brasília? */
+function storeWithinHours(unit, now = Date.now()) {
+  const openTime = unit?.agenda?.openTime || '';
+  const closeTime = unit?.agenda?.closeTime || '';
+  if (!/^\d{2}:\d{2}$/.test(openTime) || !/^\d{2}:\d{2}$/.test(closeTime)) return true;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
+  const current = Number(parts.hour) * 60 + Number(parts.minute);
+  const [oh, om] = openTime.split(':').map(Number);
+  const [ch, cm] = closeTime.split(':').map(Number);
+  return current >= oh * 60 + om && current < ch * 60 + cm;
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -38,12 +52,21 @@ function storeCard(unit, now) {
   );
   head.append(logo, title);
 
-  const open = storeOpenToday(unit, now);
+  const openToday = storeOpenToday(unit, now);
+  const withinHours = storeWithinHours(unit, now);
+  const open = openToday && withinHours;
   const manualClosed = unit.agenda?.manualClosed === true;
+  const statusText = open
+    ? (unit.agenda?.closeTime ? `Aberta agora · até ${unit.agenda.closeTime}` : 'Aberta hoje')
+    : manualClosed
+      ? 'Loja fechada'
+      : openToday && !withinHours
+        ? `Loja fechada · Abre às ${unit.agenda.openTime}${unit.agenda?.enabled ? ' · aceita encomendas' : ''}`
+        : unit.agenda?.enabled
+          ? 'Loja fechada hoje · aceita encomendas'
+          : 'Loja fechada hoje';
   const status = element('p', `store-status mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${open ? 'store-status--open' : 'store-status--closed'}`);
-  status.append(element('span', 'h-2 w-2 rounded-full bg-current'), document.createTextNode(
-    open ? 'Aberta hoje' : manualClosed ? 'Fechada no momento' : unit.agenda?.enabled ? 'Fechada hoje · aceita encomendas' : 'Fechada hoje',
-  ));
+  status.append(element('span', 'h-2 w-2 rounded-full bg-current'), document.createTextNode(statusText));
 
   const actions = element('div', 'mt-5 grid gap-2 sm:grid-cols-2');
   const order = element('a', 'inline-flex items-center justify-center gap-2 rounded-full bg-bolaria-gold px-5 py-3 text-sm font-bold text-bolaria-oliveDark shadow-md shadow-bolaria-gold/40 transition hover:-translate-y-0.5 hover:bg-[#EBC377] focus:outline-none focus-visible:ring-4 focus-visible:ring-bolaria-sage/50', '🛒 Fazer pedido');

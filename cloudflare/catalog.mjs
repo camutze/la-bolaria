@@ -335,13 +335,14 @@ function validPrice(value) {
 function productVariantRows(body, existing = new Map()) {
   const variants = (body.tamanhos || []).map((variant, position) => {
     const current = variant.id ? existing.get(variant.id) : undefined;
+    const madeToOrder = body.sobEncomenda === true || variant.sobEncomenda === true;
     return {
       id: current ? variant.id : crypto.randomUUID(),
       name: variant.nome.trim(),
       priceCents: Math.round(variant.preco * 100),
       available: variant.disponivel === false ? 0 : 1,
       madeToOrder: variant.sobEncomenda === true ? 1 : 0,
-      trackStock: typeof variant.controlaEstoque === 'boolean' ? (variant.controlaEstoque ? 1 : 0) : (current?.track_stock ?? 1),
+      trackStock: madeToOrder ? 0 : (typeof variant.controlaEstoque === 'boolean' ? (variant.controlaEstoque ? 1 : 0) : (current?.track_stock ?? 1)),
       position,
     };
   });
@@ -498,8 +499,8 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
         body.imageKey || null,
         body.disponivel === false ? 0 : 1,
         body.sobEncomenda ? 1 : 0,
-        // Produto novo nasce controlado: "Esgotado" até alguém lançar o estoque (I13).
-        body.controlaEstoque === false ? 0 : 1,
+        // Produto novo nasce controlado: "Esgotado" até alguém lançar o estoque (I13). "Somente agendado" marca "Sem controle" (I41).
+        body.sobEncomenda || body.controlaEstoque === false ? 0 : 1,
         body.antecedenciaHoras ?? null,
         body.categoria,
       ),
@@ -546,8 +547,15 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
     }
     for (const target of targets) {
       if (body.controlaEstoque !== undefined) target.track_stock = body.controlaEstoque ? 1 : 0;
-      if (body.sobEncomenda !== undefined) target.made_to_order = body.sobEncomenda ? 1 : 0;
+      if (body.sobEncomenda !== undefined) {
+        target.made_to_order = body.sobEncomenda ? 1 : 0;
+        if (body.sobEncomenda) target.track_stock = 0; // I41: somente agendado marca sem controle automaticamente.
+      }
       if (body.desativado !== undefined) target.available = body.desativado ? 0 : 1;
+    }
+    if (body.sobEncomenda === true && targets.includes(product) && variants.length) {
+      for (const variant of variants) variant.track_stock = 0;
+      targets = [product, ...variants];
     }
     const updates = targets.map((target) => (target === product
       ? env.DB.prepare('UPDATE products SET track_stock = ?, made_to_order = ?, available = ? WHERE id = ?')
@@ -581,7 +589,9 @@ export async function handleCatalogAdmin(request, env, url, origin, { cashierUni
       body,
       new Map((existing.results || []).map((variant) => [variant.id, variant])),
     );
-    const trackStock = typeof body.controlaEstoque === 'boolean' ? (body.controlaEstoque ? 1 : 0) : (current.track_stock ?? 0);
+    const trackStock = body.sobEncomenda
+      ? 0
+      : (typeof body.controlaEstoque === 'boolean' ? (body.controlaEstoque ? 1 : 0) : (current.track_stock ?? 0));
     // Manter os ids dos tamanhos preserva sacolas já abertas no cardápio.
     await env.DB.batch([
       env.DB.prepare(

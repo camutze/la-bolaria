@@ -44,6 +44,43 @@ export function clientIp(request, url) {
 
 export const MISSING_CLIENT_IP_ERROR = 'Não foi possível identificar a sua conexão. Tente de novo.';
 
+const AUTH_AUDIT_MAX_ROWS = 50;
+
+export function maskClientIp(ip) {
+  if (!ip) return '';
+  if (ip === 'local') return 'local';
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return `${ip.split('.').slice(0, 3).join('.')}.xxx`;
+  if (ip.includes(':')) return `${ip.split(':').slice(0, 3).join(':')}:xxxx`;
+  return ip.slice(0, 16);
+}
+
+/** Grava tentativa de acesso (sucesso/falha) mantendo somente as últimas 50 linhas (I44). */
+export async function recordAuthAttempt(env, request, url, { event, outcome, actor = '', unitId = null, detail = '' }) {
+  try {
+    const ip = clientIp(request, url) || '';
+    const userAgent = String(request?.headers?.get?.('User-Agent') || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    await env.DB.prepare(
+      `INSERT INTO auth_audit_log (created_at, event, outcome, actor, unit_id, ip_masked, user_agent, detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      Date.now(),
+      String(event || '').slice(0, 30),
+      String(outcome || '').slice(0, 20),
+      String(actor || '').slice(0, 120),
+      unitId ? String(unitId).slice(0, 100) : null,
+      maskClientIp(ip),
+      userAgent,
+      String(detail || '').slice(0, 160),
+    ).run();
+    await env.DB.prepare(
+      `DELETE FROM auth_audit_log
+       WHERE id NOT IN (SELECT id FROM auth_audit_log ORDER BY id DESC LIMIT ?)`,
+    ).bind(AUTH_AUDIT_MAX_ROWS).run();
+  } catch {
+    // Nunca impede o fluxo de autenticação se a tabela ainda não existir.
+  }
+}
+
 export function sessionSecret(env, url) {
   return env.SESSION_SECRET || (isLocalDevelopment(url) ? 'local-development-session-secret-do-not-use-in-production' : '');
 }
@@ -171,6 +208,7 @@ export async function authenticateGoogle(request, env, origin, url) {
     ).bind(ipHash, now, ipHash, now - 900),
   ]);
   if (!reserved.meta?.changes) {
+    await recordAuthAttempt(env, request, url, { event: 'google', outcome: 'blocked', detail: 'Muitas tentativas (rate limit)' });
     return responseJson({ error: 'Muitas tentativas de acesso. Aguarde 15 minutos e tente novamente.' }, 429, origin);
   }
 
@@ -187,6 +225,12 @@ export async function authenticateGoogle(request, env, origin, url) {
   }
   const identity = await verifyGoogleIdentityToken(body.credential, env.GOOGLE_CLIENT_ID);
   if (!identity || identity.email !== expectedEmail) {
+    await recordAuthAttempt(env, request, url, {
+      event: 'google',
+      outcome: 'denied',
+      actor: identity?.email || '',
+      detail: 'Conta Google não autorizada',
+    });
     return responseJson({ error: 'A conta Google não está autorizada para este painel.' }, 401, origin);
   }
 
@@ -196,10 +240,22 @@ export async function authenticateGoogle(request, env, origin, url) {
   ).bind(identity.sub, identity.email, Date.now()).run();
   const linkedAccount = await getLinkedGoogleAdmin(env);
   if (linkedAccount?.google_sub !== identity.sub || linkedAccount.email !== expectedEmail) {
+    await recordAuthAttempt(env, request, url, {
+      event: 'google',
+      outcome: 'denied',
+      actor: identity.email,
+      detail: 'Conta diferente da vinculada',
+    });
     return responseJson({ error: 'Este painel já está vinculado a outra conta Google.' }, 403, origin);
   }
 
   await env.DB.prepare('DELETE FROM login_attempts WHERE ip_hash = ?').bind(ipHash).run();
+  await recordAuthAttempt(env, request, url, {
+    event: 'google',
+    outcome: 'ok',
+    actor: linkedAccount.email,
+    detail: 'Login Google validado',
+  });
   const totp = await env.DB.prepare('SELECT session_version FROM admin_totp WHERE id = 1').first();
   const email = linkedAccount.email;
   if (!totp) {

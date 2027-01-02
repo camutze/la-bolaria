@@ -508,6 +508,17 @@ function renderOrders() {
     const rejectionReason = order.status === 'rejected' && order.rejectionReason
       ? `<p><span class="font-semibold">Motivo da recusa:</span> ${escapeAdminHtml(order.rejectionReason)}</p>`
       : '';
+    const hurryBanner = order.hurryRequestedAt && (order.status === 'pending' || (order.status === 'approved' && order.progress !== 'delivered'))
+      ? `<p class="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">⚡ Cliente pediu para acelerar às ${escapeAdminHtml(new Date(order.hurryRequestedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${order.hurryCount > 1 ? ` (${order.hurryCount}×)` : ''}</p>`
+      : '';
+    const customerBadges = [
+      order.status === 'cancelled' && order.cancelledBy === 'customer'
+        ? '<span class="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">❌ Cancelado pelo cliente</span>'
+        : '',
+      order.status === 'approved' && order.progress === 'delivered' && order.customerConfirmedAt
+        ? '<span class="rounded-full bg-bolaria-sageLight px-3 py-1 text-xs font-bold text-bolaria-oliveDark">✅ Confirmado pelo cliente</span>'
+        : '',
+    ].filter(Boolean).join('');
     const fee = order.fulfillment === 'delivery' && order.deliveryFeeCents != null
       ? `<p><span class="font-semibold">Frete:</span> ${order.deliveryFeeCents === 0 ? 'grátis' : formatAdminCurrency(order.deliveryFeeCents)}</p>`
       : '';
@@ -533,11 +544,13 @@ function renderOrders() {
             ${totalBadge}
             ${order.scheduledLabel ? `<span class="rounded-full ${order.scheduledDate === todayKey && order.status === 'approved' && order.progress !== 'delivered' ? 'bg-bolaria-gold font-bold' : 'bg-bolaria-creamWarm font-semibold'} px-3 py-1 text-xs text-bolaria-oliveDark">${order.scheduledDate === todayKey && order.status === 'approved' && order.progress !== 'delivered' ? `📅 Fazer hoje · ${escapeAdminHtml(standbyTimeLabel(order))}` : `📅 ${escapeAdminHtml(order.scheduledLabel)}`}</span>` : ''}
             ${order.source === 'painel' ? '<span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-bolaria-oliveDark ring-1 ring-bolaria-sage/40">✍️ Lançado no painel</span>' : ''}
+            ${customerBadges}
             <span class="rounded-full ${awaitingCustomer(order) ? 'bg-bolaria-gold text-bolaria-oliveDark' : 'bg-bolaria-sageLight'} px-3 py-1 text-xs font-semibold">${escapeAdminHtml(orderProgressLabel(order))}</span>
           </div>
         </div>
         <div class="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,.7fr)]">
           <div class="space-y-2">
+            ${hurryBanner}
             <ul class="space-y-1">${itemRows}</ul>
             ${order.notes ? `<p class="rounded-xl border border-bolaria-gold/60 bg-bolaria-creamWarm px-3 py-2 text-sm font-semibold text-bolaria-oliveDark">📝 Obs.: ${escapeAdminHtml(order.notes)}</p>` : ''}
             <p class="text-sm"><span class="font-semibold">Subtotal:</span> ${formatAdminCurrency(order.subtotalCents)}</p>
@@ -1044,7 +1057,15 @@ async function pollPendingOrders() {
     const result = await adminRequest('/api/admin/orders?view=pending');
     if (!Array.isArray(result.orders)) return;
     const fresh = newPendingIds(orderAlerts.knownIds, result.orders);
-    const changed = !orderAlerts.knownIds || orderAlerts.knownIds.size !== result.orders.length || fresh.length > 0;
+    orderAlerts.knownHurries ??= new Map();
+    const freshHurries = [];
+    for (const order of result.orders) {
+      if (order.hurryRequestedAt && orderAlerts.knownHurries.get(order.id) !== order.hurryRequestedAt) {
+        if (orderAlerts.knownIds) freshHurries.push(order);
+        orderAlerts.knownHurries.set(order.id, order.hurryRequestedAt);
+      }
+    }
+    const changed = !orderAlerts.knownIds || orderAlerts.knownIds.size !== result.orders.length || fresh.length > 0 || freshHurries.length > 0;
     orderAlerts.knownIds = new Set(result.orders.map((order) => order.id));
     if (result.counts) renderOrderViewCounts(result.counts);
     else renderOrderViewCounts({ ...adminState.orderCounts, pending: result.orders.length });
@@ -1062,7 +1083,13 @@ async function pollPendingOrders() {
     for (const id of fresh) standbyBoard.fresh.add(id);
     // Com a tela de descanso à vista (e aba visível), o quadro dela se atualiza (e busca os agendados de hoje).
     if (isStandbyVisible() && document.visibilityState !== 'hidden') refreshStandbyBoard({ pending: false });
-    if (!fresh.length) return;
+    if (!fresh.length) {
+      if (freshHurries.length) {
+        playOrderAlertSound();
+        showFeedback(`⚡ ${freshHurries[0].customerName || 'Cliente'} pediu para acelerar o pedido!`);
+      }
+      return;
+    }
     playOrderAlertSound();
     flashOrderTitle(fresh.length);
     const first = result.orders.find((order) => order.id === fresh[0]);

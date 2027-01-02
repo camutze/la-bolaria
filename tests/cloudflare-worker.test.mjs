@@ -1971,7 +1971,7 @@ test('admin can export and replace validated database backups', async () => {
   const { backup: exportedBackup, imageKeys: exportedImageKeys } = await exported.json();
   assert.equal(exportedBackup.format, 'la-bolaria-d1-backup');
   // Versão 3: sem as colunas removidas na migration 0012, mesmo que o banco ainda as tenha.
-  assert.equal(exportedBackup.version, 20);
+  assert.equal(exportedBackup.version, 21);
   assert.equal('shape' in exportedBackup.tables.categories[0], false);
   assert.equal('art' in exportedBackup.tables.products[0], false);
   assert.equal('ifood_url' in exportedBackup.tables.products[0], false);
@@ -2259,7 +2259,7 @@ test('backup routes for the browser: data without photos, one photo per request,
   const data = await api('/api/admin/backup/data');
   assert.equal(data.status, 200);
   const exported = await data.json();
-  assert.equal(exported.backup.version, 20);
+  assert.equal(exported.backup.version, 21);
   assert.deepEqual(exported.imageKeys, [oldKey]);
 
   const webp = new Uint8Array([...strToU8('RIFF'), 0, 0, 0, 0, ...strToU8('WEBPVP8 ')]);
@@ -2527,10 +2527,10 @@ test('products with sizes store each size price and use the lowest as the starti
   assert.equal(productInsert.boundValues[5], 2200);
   assert.equal(variantInserts.length, 3);
   assert.deepEqual(variantInserts.map((statement) => statement.boundValues.slice(2)), [
-    // nome, preço, disponível, somente agendado, controla estoque (tamanho novo: sim), posição
+    // nome, preço, disponível, somente agendado, controla estoque (I41: somente agendado grava 0), posição
     ['Baby', 2200, 1, 0, 1, 0],
     ['Médio', 2600, 0, 0, 1, 1],
-    ['Grande', 3600, 1, 1, 1, 2],
+    ['Grande', 3600, 1, 1, 0, 2],
   ]);
 
   // Na edição, ids de tamanhos que já pertencem ao produto são mantidos; ids estranhos são trocados.
@@ -2723,14 +2723,14 @@ test('I13: "Sem controle" and "Somente agendado" are saved per product or size, 
   assert.equal((await request('00000000-0000-4000-8000-000000000009', { controlaEstoque: false }, token)).status, 404);
   assert.equal((await request(productId, { variantId: '00000000-0000-4000-8000-0000000000ff', sobEncomenda: true }, token)).status, 409);
 
-  // Grande "Somente agendado": o estoque dele some (nas duas lojas); o do Médio fica.
+  // Grande "Somente agendado": marca sem controle automaticamente (I41) e o estoque dele some; o do Médio fica.
   const scheduled = await request(productId, { variantId: sizeG, sobEncomenda: true }, token);
   assert.equal(scheduled.status, 200);
   assert.deepEqual(await scheduled.json(), {
-    ok: true, controlaEstoque: true, sobEncomenda: true, desativado: false,
+    ok: true, controlaEstoque: false, sobEncomenda: true, desativado: false,
     tamanhos: [
       { id: sizeM, controlaEstoque: true, sobEncomenda: false, desativado: false },
-      { id: sizeG, controlaEstoque: true, sobEncomenda: true, desativado: false },
+      { id: sizeG, controlaEstoque: false, sobEncomenda: true, desativado: false },
     ],
   });
   assert.equal(env.DB.variants[1].made_to_order, 1);
@@ -3231,8 +3231,8 @@ test('T04: products can be made to order, with an optional lead time', async () 
   assert.equal((await send({ ...base, sobEncomenda: true, antecedenciaHoras: 48 })).status, 201);
   const insert = env.DB.batchStatements[0];
   assert.match(insert.query, /available, made_to_order, track_stock, lead_time_hours, position/);
-  // disponível, somente agendado, controla estoque (produto novo: sim, I13), antecedência
-  assert.deepEqual(insert.boundValues.slice(7, 11), [1, 1, 1, 48]);
+  // disponível, somente agendado, controla estoque (I41: somente agendado marca sem controle = 0), antecedência
+  assert.deepEqual(insert.boundValues.slice(7, 11), [1, 1, 0, 48]);
 
   // Sem os campos: produto comum, controlado, antecedência da loja. "Sem controle" grava 0.
   assert.equal((await send({ ...base, antecedenciaHoras: null })).status, 201);
@@ -3662,7 +3662,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 20);
+  assert.equal(backup.version, 21);
   assert.equal(backup.tables.units[0].schedule_config, config);
   assert.equal(backup.tables.products[0].made_to_order, 1);
   assert.equal(backup.tables.products[0].lead_time_hours, 48);
@@ -3676,7 +3676,7 @@ test('T14: backup v3 keeps the agenda, made-to-order products and scheduled orde
   const imported = await importBackup(backup);
   assert.equal(imported.status, 200);
   const ordersInsert = env.DB.batchStatements.find((statement) => statement.query.startsWith('INSERT INTO orders'));
-  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order\) SELECT/);
+  assert.match(ordersInsert.query, /scheduled_date, scheduled_slot, calendar_event_id, calendar_sync_error, coupon_code, discount_cents, progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order, hurry_requested_at, hurry_count, customer_confirmed_at, cancelled_by\) SELECT/);
   assert.match(ordersInsert.query, /COALESCE\(json_extract\(value, '\$\.source'\), 'site'\)/);
   assert.equal((await importBackup(withOrder({ source: 'whatsapp' }))).status, 400);
   assert.equal((await importBackup(withOrder({ source: 'painel' }))).status, 200);
@@ -3958,7 +3958,7 @@ test('backup v4 carries coupons and the order discount, and rejects broken coupo
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 20);
+  assert.equal(backup.version, 21);
   assert.equal(backup.tables.coupons[0].code, 'BACKUP5');
   assert.equal(backup.tables.coupons[0].used_count, 3);
 
@@ -4113,7 +4113,7 @@ test('backup v5 carries promotions and rejects broken ones', async () => {
   const exported = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env);
   assert.equal(exported.status, 200);
   const { backup } = await exported.json();
-  assert.equal(backup.version, 20);
+  assert.equal(backup.version, 21);
   assert.equal(backup.tables.promotions[0].name, 'Natal');
 
   const importBackup = (data) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
@@ -4853,7 +4853,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   const exportResponse = await trackingFetch(env, '/api/admin/backup/data', { headers: { Authorization: `Bearer ${token}` } });
   const exported = await exportResponse.json();
   assert.equal(exportResponse.status, 200, JSON.stringify(exported));
-  assert.equal(exported.backup.version, 20);
+  assert.equal(exported.backup.version, 21);
   const row = exported.backup.tables.orders[0];
   assert.equal(row.public_code, order.publicCode);
   assert.equal(row.progress, 'ready_for_pickup');
@@ -4871,7 +4871,7 @@ test('backup v6 keeps the order step and short code, and rejects repeated or inv
   assert.equal((await apply(withOrders([{ ...row, progress_auto: 2 }]))).status, 400);
   assert.equal((await apply(exported.backup)).status, 200);
   const sql = env.DB.batchQueries.find((query) => query.startsWith('INSERT INTO orders'));
-  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order\) SELECT/);
+  assert.match(sql, /progress, progress_updated_at, progress_auto, public_code, source, rejection_reason, courier_id, courier_name, delivery_order, hurry_requested_at, hurry_count, customer_confirmed_at, cancelled_by\) SELECT/);
 });
 
 /* ---------- Lançar pedido pelo painel ---------- */
@@ -5105,7 +5105,7 @@ test('backup v8 carries the free shipping promotion and its minimum', async () =
   const token = await login(env);
   const headers = { Origin: origin, Authorization: `Bearer ${token}` };
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 20);
+  assert.equal(exported.backup.version, 21);
   assert.equal(exported.backup.tables.promotions[0].min_subtotal_cents, 6000);
   const apply = (backup) => worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ backup, images: {} }),
@@ -6034,7 +6034,7 @@ test('I29: backup preserves disabled items with stock, allows >2000-char setting
 
   // 3) Export e restore v18 preservam "Desativado" (available = 0) + estoque guardado, aceitam setting > 2000 chars e usam IMAGES.list().
   const exported = await (await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/data', { headers }), env)).json();
-  assert.equal(exported.backup.version, 20);
+  assert.equal(exported.backup.version, 21);
   const applyRes = await worker.fetch(new Request('https://api.example.workers.dev/api/admin/backup/import/apply', {
     method: 'POST', headers,
     body: JSON.stringify({ backup: exported.backup, images: { [stagedKey1]: stagedKey1, [stagedKey2]: stagedKey2 } }),
@@ -6386,4 +6386,38 @@ test('POST /api/admin/switch-profile issues profile_select token without revokin
     headers: { Origin: origin, Authorization: `Bearer ${adminToken}` },
   }), env);
   assert.equal(stillLogged.status, 200);
+});
+
+test('I44/I45/I46: auth audit log helper, customer confirm-received, hurry cooldown and scheduled-only >=24h cancel', async () => {
+  const { maskClientIp } = await import('../cloudflare/auth.mjs');
+  assert.equal(maskClientIp('203.0.113.42'), '203.0.113.xxx');
+  assert.equal(maskClientIp('local'), 'local');
+
+  const {
+    canCustomerCancel,
+    canCustomerConfirmReceived,
+    customerHurryState,
+    HURRY_COOLDOWN_MS,
+  } = await import('../cloudflare/order-tracking.mjs');
+
+  const now = Date.parse('2027-01-10T10:00:00-03:00');
+  // I45: confirmar recebimento só quando aprovado e não entregue.
+  assert.equal(canCustomerConfirmReceived({ status: 'pending', progress: null }), false);
+  assert.equal(canCustomerConfirmReceived({ status: 'approved', progress: 'out_for_delivery' }), true);
+  assert.equal(canCustomerConfirmReceived({ status: 'approved', progress: 'delivered' }), false);
+
+  // I45: pedir para acelerar respeita etapa e cooldown de 15 min.
+  assert.equal(customerHurryState({ status: 'pending', hurry_requested_at: null }, now).allowed, true);
+  assert.equal(customerHurryState({ status: 'approved', progress: 'out_for_delivery' }, now).eligible, false);
+  const cooling = customerHurryState({ status: 'pending', hurry_requested_at: now - 5 * 60 * 1000 }, now);
+  assert.equal(cooling.eligible, true);
+  assert.equal(cooling.allowed, false);
+  assert.equal(cooling.cooldownMs, HURRY_COOLDOWN_MS - 5 * 60 * 1000);
+  assert.equal(customerHurryState({ status: 'pending', hurry_requested_at: now - HURRY_COOLDOWN_MS }, now).allowed, true);
+
+  // I46: cancelar só em pedidos agendados com >= 24h antes do início da faixa.
+  assert.equal(canCustomerCancel({ status: 'pending', scheduled_date: null, scheduled_slot: null }, now), false, 'imediato não pode cancelar');
+  assert.equal(canCustomerCancel({ status: 'approved', progress: 'preparing', scheduled_date: '2027-01-11', scheduled_slot: '12-15' }, now), true, '26h antes: pode cancelar');
+  assert.equal(canCustomerCancel({ status: 'approved', progress: 'preparing', scheduled_date: '2027-01-11', scheduled_slot: '09-12' }, now), false, '23h antes: bloqueado');
+  assert.equal(canCustomerCancel({ status: 'approved', progress: 'out_for_delivery', scheduled_date: '2027-01-12', scheduled_slot: '12-15' }, now), false, 'já saiu para entrega: bloqueado');
 });

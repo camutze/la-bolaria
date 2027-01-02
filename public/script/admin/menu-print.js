@@ -472,7 +472,7 @@ function buildMenuPrintHtml({
 
       <footer class="bottom-wave">
         <svg class="bottom-wave__curve" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0,26 Q300,0 600,18 T1200,12 L1200,40 L0,40 Z" fill="#8FA882"/></svg>
-        <div class="bottom-wave__bar"><span>${escapeAdminHtml(footerLine)}</span></div>
+        <div class="bottom-wave__bar"><span>${escapeAdminHtml(footerLine)}</span><span class="bottom-wave__date">Atualizado em ${escapeAdminHtml(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date()))}</span></div>
       </footer>
     </section>`;
 
@@ -803,6 +803,7 @@ function buildMenuPrintHtml({
       display: block;
     }
     .bottom-wave__bar {
+      position: relative;
       background: #8FA882;
       padding: 2px 10mm 5.5mm;
       text-align: center;
@@ -812,6 +813,16 @@ function buildMenuPrintHtml({
       font-weight: 600;
       letter-spacing: 0.05em;
       line-height: 1.2;
+    }
+    .bottom-wave__date {
+      position: absolute;
+      right: 7mm;
+      bottom: 5.5mm;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      font-size: 7.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: rgba(255, 255, 255, 0.9);
     }
 
     .empty { padding: 20px; text-align: center; border-radius: 12px; background: rgba(255,255,255,0.85); color: #46543C; font-size: 12px; }

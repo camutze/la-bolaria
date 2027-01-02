@@ -285,6 +285,47 @@ async function logoutAdmin({ switchProfile = false } = {}) {
   }
 }
 
+/** Carrega e renderiza as últimas 50 tentativas de acesso (somente Super Admin, I44). */
+async function loadAuthLogs() {
+  const list = admin$('#auth-logs-list');
+  if (!list || isCashier()) return;
+  list.innerHTML = '<p class="text-bolaria-forest/60">Carregando histórico…</p>';
+  try {
+    const { logs = [] } = await adminRequest('/api/admin/auth-logs');
+    if (!logs.length) {
+      list.innerHTML = '<p class="text-bolaria-forest/60">Nenhuma tentativa registrada ainda.</p>';
+      return;
+    }
+    const fmt = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit',
+    });
+    const eventLabel = (log) => (log.event === 'admin' ? '👑 Super Admin'
+      : log.event === 'cashier' ? `🧾 Caixa${log.unitName ? ` · ${log.unitName}` : ''}`
+        : '🔑 Google');
+    const badgeClass = (outcome) => (outcome === 'ok'
+      ? 'bg-bolaria-sageLight text-bolaria-oliveDark'
+      : outcome === 'blocked'
+        ? 'bg-amber-100 text-amber-900'
+        : 'bg-red-100 text-red-800');
+    const badgeText = (outcome) => (outcome === 'ok' ? '✅ Entrou' : outcome === 'blocked' ? '⛔ Bloqueado' : '❌ Negado');
+    list.innerHTML = logs.map((log) => `
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bolaria-cream px-3 py-2">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold text-bolaria-forest">
+            <span class="mr-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeClass(log.outcome)}">${badgeText(log.outcome)}</span>
+            ${escapeAdminHtml(eventLabel(log))}
+            ${log.actor ? `<span class="font-normal text-bolaria-forest/70">· ${escapeAdminHtml(log.actor)}</span>` : ''}
+          </p>
+          <p class="mt-0.5 text-bolaria-forest/70">${escapeAdminHtml(log.detail || '')}${log.ipMasked ? ` · IP ${escapeAdminHtml(log.ipMasked)}` : ''}</p>
+          ${log.userAgent ? `<p class="truncate text-[11px] text-bolaria-forest/55">${escapeAdminHtml(log.userAgent)}</p>` : ''}
+        </div>
+        <span class="shrink-0 font-mono text-[11px] text-bolaria-forest/70">${escapeAdminHtml(fmt.format(new Date(log.createdAt)))}</span>
+      </div>`).join('');
+  } catch (error) {
+    list.innerHTML = `<p class="text-red-700">${escapeAdminHtml(error.message)}</p>`;
+  }
+}
+
 function setupProfileUi() {
   document.addEventListener('visibilitychange', requestCashierWakeLock);
   window.addEventListener('storage', (event) => {
@@ -296,6 +337,10 @@ function setupProfileUi() {
   admin$('#switch-profile')?.addEventListener('click', () => {
     exitPanel({ switchProfile: true }).catch((error) => showFeedback(error.message, true));
   });
+  admin$('#auth-logs-section')?.addEventListener('toggle', (event) => {
+    if (event.currentTarget.open) loadAuthLogs();
+  });
+  admin$('#refresh-auth-logs')?.addEventListener('click', () => { loadAuthLogs(); });
   admin$('#profile-panel')?.addEventListener('click', (event) => {
     if (!profileProof) return;
     if (event.target.closest('[data-profile-back]')) {

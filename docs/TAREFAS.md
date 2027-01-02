@@ -1,10 +1,10 @@
 # Tarefas e plano · La Bolaria
 
-Backlog único e plano de implementação, atualizado em 31/12/2026. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). Segurança: [SEGURANCA.md](./SEGURANCA.md). Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
+Backlog único e plano de implementação, atualizado em 01/01/2027. Regras de trabalho, arquitetura e mapa de arquivos: [AGENTS.md](../AGENTS.md). Segurança: [SEGURANCA.md](./SEGURANCA.md). Ideias novas entram primeiro no [ideias.md](./ideias.md) e depois são classificadas aqui.
 
 **Categorias:** **Implementar** (planejado, sem custo externo — faça na ordem) · **Futuros** (viável, mas depende de decisão, custo ou terceiros — só com aval do usuário) · **Sonho** (grande ou indefinido — precisa de conversa antes de virar plano).
 
-**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0043`. **Próximo item:** `I41`. **Próxima versão do backup:** `21`.
+**Tamanho:** **P** = horas, **M** = um dia, **G** = vários dias. **Próxima migration:** `0045`. **Próximo item:** `I47`. **Próxima versão do backup:** `22`.
 
 ---
 
@@ -27,7 +27,7 @@ Backlog único e plano de implementação, atualizado em 31/12/2026. Regras de t
 
 ## Implementar
 
-*(Sem itens pendentes no momento — I37, I38, I39 e I40 concluídos em 31/12/2026.)*
+*(Sem itens pendentes no momento — I41 a I46 concluídos em 01/01/2027.)*
 
 ---
 

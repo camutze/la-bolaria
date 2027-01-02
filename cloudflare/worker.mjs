@@ -21,7 +21,7 @@ import { deleteExpiredProducts } from './product-expiry.mjs';
 import { handleGoogleAdmin, handleGoogleCallback } from './google.mjs';
 import { addCorsHeaders, allowedOrigin, responseJson } from './http.mjs';
 import {
-  approvalRedirectUrl, handleCouponValidate, handleCreateOrder, handleOrderReceipt, handleOrdersAdmin,
+  approvalRedirectUrl, handleCouponValidate, handleCreateOrder, handleOrderCustomerAction, handleOrderReceipt, handleOrdersAdmin,
   handleOrderTracking, handleShortReceipt, handleUnitAgenda,
 } from './orders.mjs';
 import { completeStaleProgress } from './order-tracking.mjs';
@@ -234,6 +234,10 @@ async function route(request, env, ctx) {
     const orderTrackingMatch = url.pathname.match(/^\/api\/orders\/by-code\/([^/]{1,40})$/);
     if (orderTrackingMatch && request.method === 'GET') {
       return await handleOrderTracking(request, env, url, origin, orderTrackingMatch[1]);
+    }
+    const orderCustomerActionMatch = url.pathname.match(/^\/api\/orders\/by-code\/([^/]{1,40})\/(confirm-received|hurry|cancel)$/);
+    if (orderCustomerActionMatch && request.method === 'POST') {
+      return await handleOrderCustomerAction(request, env, url, origin, ctx, orderCustomerActionMatch[1], orderCustomerActionMatch[2]);
     }
 
     if (url.pathname === '/api/auth/google/config' && request.method === 'GET') {

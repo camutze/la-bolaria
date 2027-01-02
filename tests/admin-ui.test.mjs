@@ -1853,8 +1853,8 @@ test('home page: each store gets a card with "Fazer pedido", the Linktree link a
   };
   assert.deepEqual(anchors(saoJose), [['/pages/cardapio?unidade=u-2', '🛒 Fazer pedido'], ['/sao-jose', 'Links da loja ↗']]);
   assert.equal(find(centro, (n) => /store-status/.test(n.className)).textContent, 'Aberta hoje');
-  assert.equal(find(saoJose, (n) => /store-status/.test(n.className)).textContent, 'Fechada hoje · aceita encomendas');
-  assert.equal(find(batel, (n) => /store-status/.test(n.className)).textContent, 'Fechada hoje', 'data bloqueada');
+  assert.equal(find(saoJose, (n) => /store-status/.test(n.className)).textContent, 'Loja fechada hoje · aceita encomendas');
+  assert.equal(find(batel, (n) => /store-status/.test(n.className)).textContent, 'Loja fechada hoje', 'data bloqueada');
 
   context.renderStores([]);
   assert.match(container.children[0].textContent, /Em breve, uma loja pertinho de você/);
@@ -3214,6 +3214,8 @@ test('T20: the store agenda form builds the Worker JSON and shows Worker errors'
   const agenda = context.readAgendaForm(form);
   assert.deepEqual(JSON.parse(JSON.stringify(agenda)), {
     enabled: true,
+    openTime: '',
+    closeTime: '',
     leadTimeHours: 48,
     maxDaysAhead: 30,
     closedWeekdays: [0, 1],
@@ -6234,4 +6236,23 @@ test('catalog disabled-only filter shows fully disabled products and products wi
   `, context);
   context.renderProductList();
   assert.match(list.innerHTML, /Nenhum produto desativado\./);
+});
+
+test('I42: menu print PDF includes export date in bottom-right corner', () => {
+  const context = loadAdminScripts({
+    window: { LABOLARIA_API_URL: 'https://api.example.test', location: { origin: 'https://la.bolaria.workers.dev' } },
+    document: {
+      addEventListener() {},
+      createElement: () => ({
+        set textContent(v) { this.innerHTML = String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
+      }),
+    },
+  });
+  const html = context.buildMenuPrintHtml({
+    unit: { id: 'u1', nome: 'Hauer', slug: 'hauer' },
+    categories: [{ id: 'bolos', nome: 'Bolos', cor: '#688048' }],
+    products: [{ id: 'p1', nome: 'Cenoura', categoria: 'bolos', preco: 26, disponivel: true, tamanhos: [] }],
+    promotions: [],
+  });
+  assert.match(html, /class="bottom-wave__date">Atualizado em \d{2}\/\d{2}\/\d{4}<\/span>/);
 });

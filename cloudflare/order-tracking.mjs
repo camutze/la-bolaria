@@ -3,6 +3,7 @@
 import { signature } from './auth.mjs';
 import { base64UrlEncode } from './http.mjs';
 import { formatOrderNumber } from './order-receipt.mjs';
+import { slotStartEpoch } from './schedule.mjs';
 
 export const PUBLIC_CODE_LENGTH = 10;
 const PUBLIC_CODE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -13,6 +14,12 @@ export const DELIVERY_AUTO_COMPLETE_MS = 4 * 60 * 60 * 1000;
 
 /** Quando o motoboy clica em "Iniciar entrega" (/m/), a baixa automática ocorre após 1 hora. */
 export const COURIER_AUTO_COMPLETE_MS = 60 * 60 * 1000;
+
+/** Intervalo mínimo entre cliques de "Pedir para acelerar" na página /p/ (I45). */
+export const HURRY_COOLDOWN_MS = 15 * 60 * 1000;
+
+/** Antecedência mínima para o cliente cancelar pedido agendado na página /p/ (I46). */
+export const CUSTOMER_CANCEL_MIN_LEAD_MS = 24 * 60 * 60 * 1000;
 
 /** O PDF curto vale até 7 dias depois da aprovação ou da data agendada, o que vier depois. */
 export const SHORT_RECEIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -111,17 +118,51 @@ function firstName(name) {
   return String(name || '').trim().split(/\s+/)[0].slice(0, 40);
 }
 
+/** Cliente pode confirmar recebimento (I45): pedido aprovado e ainda não entregue. */
+export function canCustomerConfirmReceived(order) {
+  return order?.status === 'approved' && order.progress !== 'delivered';
+}
+
+/** Cliente pode pedir para acelerar (I45): pendente ou aprovado ainda em preparo, respeitando cooldown de 15 min. */
+export function customerHurryState(order, now = Date.now()) {
+  const eligible = order?.status === 'pending'
+    || (order?.status === 'approved' && (!order.progress || order.progress === 'preparing'));
+  if (!eligible) return { eligible: false, allowed: false, cooldownMs: 0 };
+  const last = Number(order.hurry_requested_at) || 0;
+  const elapsed = last ? now - last : HURRY_COOLDOWN_MS;
+  if (last && elapsed >= 0 && elapsed < HURRY_COOLDOWN_MS) {
+    return { eligible: true, allowed: false, cooldownMs: HURRY_COOLDOWN_MS - elapsed };
+  }
+  return { eligible: true, allowed: true, cooldownMs: 0 };
+}
+
+/**
+ * Cliente pode cancelar na página /p/ (I46):
+ * somente pedidos agendados, com pelo menos 24h de antecedência antes do início da faixa,
+ * e enquanto não tiver saído para entrega / pronto para retirada / entregue.
+ */
+export function canCustomerCancel(order, now = Date.now()) {
+  if (!order || !order.scheduled_date || !order.scheduled_slot) return false;
+  if (!['pending', 'approved'].includes(order.status)) return false;
+  if (order.status === 'approved' && ['out_for_delivery', 'ready_for_pickup', 'delivered'].includes(order.progress)) {
+    return false;
+  }
+  const start = slotStartEpoch(order.scheduled_date, order.scheduled_slot);
+  return Number.isFinite(start) && (start - now) >= CUSTOMER_CANCEL_MIN_LEAD_MS;
+}
+
 /**
  * O que a página /p/<código> recebe. Nunca endereço, telefone, observações nem nome completo:
  * quem tem o link é o cliente, mas o link pode ser repassado.
  */
-export function publicOrderView(order, { scheduledLabel = '' } = {}) {
+export function publicOrderView(order, { scheduledLabel = '', now = Date.now() } = {}) {
   let items = [];
   try {
     items = JSON.parse(order.items);
   } catch {
     items = [];
   }
+  const hurry = customerHurryState(order, now);
   return {
     code: order.public_code,
     number: formatOrderNumber(order.created_at),
@@ -131,6 +172,15 @@ export function publicOrderView(order, { scheduledLabel = '' } = {}) {
     progressUpdatedAt: order.status === 'approved' ? order.progress_updated_at ?? null : null,
     statusUpdatedAt: order.status_updated_at,
     rejectionReason: order.status === 'rejected' ? order.rejection_reason ?? null : null,
+    cancelledBy: order.status === 'cancelled' ? order.cancelled_by ?? null : null,
+    hurryRequestedAt: order.hurry_requested_at ?? null,
+    hurryCount: order.hurry_count || 0,
+    customerConfirmedAt: order.customer_confirmed_at ?? null,
+    canConfirmReceived: canCustomerConfirmReceived(order),
+    canHurryEligible: hurry.eligible,
+    canHurry: hurry.allowed,
+    hurryCooldownMs: hurry.cooldownMs,
+    canCancel: canCustomerCancel(order, now),
     createdAt: order.created_at,
     fulfillment: order.fulfillment,
     scheduledLabel,

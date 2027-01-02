@@ -74,7 +74,7 @@
     const delivery = order.fulfillment === 'delivery';
     if (order.status === 'pending') return 'Recebemos o seu pedido! Agora é só esperar a loja aprovar.';
     if (order.status === 'rejected') return 'A loja não pôde aceitar este pedido.';
-    if (order.status === 'cancelled') return 'Este pedido foi cancelado.';
+    if (order.status === 'cancelled') return order.cancelledBy === 'customer' ? 'Você cancelou este pedido.' : 'Este pedido foi cancelado.';
     return {
       preparing: 'Seu pedido está sendo preparado com carinho. 🧁',
       out_for_delivery: 'Seu pedido saiu para entrega! Logo chega aí.',
@@ -182,6 +182,7 @@
     renderTimeline(order);
 
     $('order-waiting').hidden = order.status !== 'pending';
+    renderCustomerActions(order);
     const final = $('order-final');
     final.hidden = order.status !== 'rejected' && order.status !== 'cancelled';
     final.textContent = finalMessage(order);
@@ -205,6 +206,67 @@
       ? `Atualizado às ${timeFormat.format(new Date())}.`
       : `Atualizado às ${timeFormat.format(new Date())} · a página se atualiza sozinha.`;
     document.title = `Pedido nº ${order.number} · La Bolaria`;
+  }
+
+  function showActionFeedback(message, isError = false) {
+    const el = $('order-action-feedback');
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || '';
+    el.className = isError ? 'action-feedback action-feedback--error' : 'action-feedback';
+  }
+
+  function renderCustomerActions(order) {
+    const box = $('order-customer-actions');
+    const confirmBtn = $('order-confirm-received');
+    const hurryBtn = $('order-hurry');
+    const cancelBtn = $('order-cancel');
+    if (!box || !confirmBtn || !hurryBtn || !cancelBtn) return;
+
+    const showConfirm = Boolean(order.canConfirmReceived);
+    const showHurry = Boolean(order.canHurryEligible);
+    const showCancel = Boolean(order.canCancel);
+
+    confirmBtn.hidden = !showConfirm;
+    confirmBtn.textContent = order.fulfillment === 'pickup' ? '✅ Já retirei meu pedido' : '✅ Já recebi meu pedido';
+
+    hurryBtn.hidden = !showHurry;
+    if (showHurry) {
+      const waitMin = order.hurryCooldownMs > 0 ? Math.max(1, Math.ceil(order.hurryCooldownMs / 60000)) : 0;
+      hurryBtn.disabled = !order.canHurry;
+      hurryBtn.textContent = waitMin
+        ? `⚡ Aviso enviado · aguarde ${waitMin} min`
+        : '⚡ Pedir para acelerar';
+    }
+
+    cancelBtn.hidden = !showCancel;
+    box.hidden = !showConfirm && !showHurry && !showCancel;
+  }
+
+  async function runCustomerAction(code, action, button, confirmMessage, successMessage) {
+    if (confirmMessage && !window.confirm(confirmMessage)) return;
+    button.disabled = true;
+    showActionFeedback('');
+    try {
+      const response = await fetch(`/api/orders/by-code/${code}/${action}`, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        showActionFeedback(data.error || 'Não foi possível concluir agora.', true);
+        if (lastOrder) renderCustomerActions(lastOrder);
+        return;
+      }
+      lastOrder = data;
+      render(lastOrder);
+      showActionFeedback(successMessage);
+      if (isFinished(lastOrder)) clearTimeout(timer);
+    } catch {
+      showActionFeedback('Sem conexão agora. Tente novamente em instantes.', true);
+      if (lastOrder) renderCustomerActions(lastOrder);
+    }
   }
 
   function renderMissing(code, message) {
@@ -261,6 +323,33 @@
       renderMissing('', 'O link do pedido está incompleto. Confira o link que veio na mensagem do WhatsApp.');
       return;
     }
+    $('order-confirm-received')?.addEventListener('click', (event) => {
+      runCustomerAction(
+        code,
+        'confirm-received',
+        event.currentTarget,
+        'Confirmar que você já recebeu este pedido?',
+        'Obrigado por confirmar! Bom apetite 💚',
+      );
+    });
+    $('order-hurry')?.addEventListener('click', (event) => {
+      runCustomerAction(
+        code,
+        'hurry',
+        event.currentTarget,
+        '',
+        'Aviso enviado para a loja! Vamos priorizar o seu pedido.',
+      );
+    });
+    $('order-cancel')?.addEventListener('click', (event) => {
+      runCustomerAction(
+        code,
+        'cancel',
+        event.currentTarget,
+        'Tem certeza que deseja cancelar esta encomenda?',
+        'Sua encomenda foi cancelada.',
+      );
+    });
     if (await refresh(code)) schedule(code);
     document.addEventListener('visibilitychange', async () => {
       if (document.visibilityState !== 'visible' || (lastOrder && isFinished(lastOrder))) return;
